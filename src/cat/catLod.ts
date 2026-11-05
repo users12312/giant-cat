@@ -15,10 +15,16 @@ export interface CatLod extends Cat {
   setCoat(design: CoatDesign): void;
 }
 
+/** 냥님은 안개를 안 받는다(거대할 때 색이 바래 녹색빛 도는 것 방지). 재질마다 fog 끄기 */
+function noFog(root: THREE.Object3D) {
+  root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; for (const mt of (Array.isArray(m.material) ? m.material : [m.material]) as (THREE.Material & { fog?: boolean })[]) { mt.fog = false; mt.needsUpdate = true; } });
+}
+
 export async function createCatLod(opts: { lodUrl: string; url: string; length?: number }): Promise<CatLod> {
   const lite = await createCat({ url: opts.lodUrl, length: opts.length });
   let full: Cat | null = null;
   let wantFull = false;
+  noFog(lite.root);
   const root = new THREE.Group(); root.name = 'cat'; root.add(lite.root);
   const shapes = new Map<string, number>();
   let look: [THREE.Vector3 | null, boolean] = [null, false];
@@ -39,7 +45,7 @@ export async function createCatLod(opts: { lodUrl: string; url: string; length?:
     c.play(lite.current(), 0);
     for (const [k, v] of shapes) c.setShape(k, v);
     c.setLookTarget(look[0], look[1]);
-    c.root.visible = false; root.add(c.root); full = c; apply();
+    noFog(c.root); c.root.visible = false; root.add(c.root); full = c; apply();
     if (coat) paintCoat(c.root, coat);
   }).catch((e) => console.warn('고화질 고양이 불러오기 실패', e));
 

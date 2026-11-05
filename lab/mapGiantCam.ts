@@ -16,7 +16,7 @@ export interface GiantCam {
 
 export function createGiantCam(): GiantCam {
   let g = 0, lastFar = 0;
-  const pos = new THREE.Vector3(), tgt = new THREE.Vector3(), rPos = new THREE.Vector3(), rTgt = new THREE.Vector3();
+  const pos = new THREE.Vector3(), tgt = new THREE.Vector3(), hPos = new THREE.Vector3(), hTgt = new THREE.Vector3(), rPos = new THREE.Vector3(), rTgt = new THREE.Vector3();
   return {
     apply(dt, cam, o) {
       const L = CAT_LEN * o.size;
@@ -26,10 +26,19 @@ export function createGiantCam(): GiantCam {
       if (g < 0.002) return 0;
       const fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw);
       const back = Math.min(C.backMax, L * C.backFrac) * o.zoomRatio;
-      const hUp = RULES.giant.cloudY + RULES.giant.camAboveCloud; // 아주 클 땐 구름 위로 올라가 머리가 구름을 뚫은 모습을 본다
-      pos.set(o.head.x - fx * back, o.catY + L * C.heightFrac + 3 + (hUp - (o.catY + L * C.heightFrac + 3)) * sm(60, 130, o.size) * (hUp > L * C.heightFrac + 3 ? 1 : 0), o.head.z - fz * back);
+      pos.set(o.head.x - fx * back, o.catY + L * C.heightFrac + 3, o.head.z - fz * back);
       const fy = o.catY + L * C.faceFrac;
       tgt.set(MAP.catPos.x, fy + o.tilt * L * 0.1, headZ(o.size) - L * 0.05);
+      // 아주 클 땐(~150배) 마을 땅바닥 높이에서 올려다보는 '영웅 샷': 작은 마을·광부가 앞에, 몸이 구름 띠를 뚫고 솟는다
+      const h = sm(C.heroStart, C.heroFull, o.size);
+      if (h > 0.001) {
+        const hz = Math.min(MAP.south + C.heroOver, Math.max(o.head.z + 8, headZ(o.size) + C.heroBackFrac * L));
+        hPos.set(o.head.x * 0.5, o.catY + C.heroH, hz);
+        hTgt.set(MAP.catPos.x, C.heroLookFrac * L + o.tilt * L * 0.08, headZ(o.size) - C.heroLookZ * L);
+        pos.lerp(hPos, h); tgt.lerp(hTgt, h);
+      }
+      const fov = 60 + C.heroFov * h;
+      if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
       rPos.copy(cam.position); rTgt.set(o.head.x + fx * 4, o.head.y - 0.3, o.head.z + fz * 4);
       cam.position.lerpVectors(rPos, pos, g);
       cam.lookAt(tgt.lerp(rTgt, 1 - g));

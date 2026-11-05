@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RULES, catBodyRadius } from '../shared/rules';
 import { MAP } from './mapWorld';
 import { groundY } from './mapNpc';
+import { headZ } from './mapGiant';
 import type { MineArea } from './mapMine';
 
 const CFG = RULES.fur;
@@ -58,6 +59,11 @@ export function createFurSet(scene: THREE.Scene, area: MineArea): FurSet {
       const bodyR = catBodyRadius(size); // 냥님 몸 막힘 원(mapLab pushOut)과 같은 식: 안쪽에 떨어지면 못 줍는다
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, d = bodyR + 1 + Math.random() * (catLen * 0.4 + 2);
+        if (size >= RULES.giant.anchor.startSize) { // 거대: 몸이 북쪽으로 밀려났으니 입(앞끝) 앞 마당에 떨어진다
+          const sp = Math.min(MAP.halfW - 3, 4 + catLen * 0.12);
+          add(0, THREE.MathUtils.clamp(MAP.catPos.x + Math.cos(a) * sp * Math.random(), -MAP.halfW + 1.5, MAP.halfW - 1.5), Math.min(headZ(size) + 5 + Math.abs(Math.sin(a)) * (4 + catLen * 0.08), MAP.south - 2), r);
+          continue;
+        }
         add(
           0,
           THREE.MathUtils.clamp(MAP.catPos.x + Math.cos(a) * d, -MAP.halfW + 1.5, MAP.halfW - 1.5),

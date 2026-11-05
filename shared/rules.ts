@@ -42,8 +42,9 @@ export const RULES = {
     anchor: { mouthFrac: 0.42, startSize: 12, fullSize: 40, headZ12: -24, headZFull: -33 },
     bowl: { startSize: 25, fullSize: 60, minR: 3, maxR: 9, ahead: 3.5 }, // 큰 밥그릇: 입 앞(남쪽) ahead m, 반지름 minR→maxR
     eatEverySec: [9, 14] as [number, number], eatSec: 3.2, // 거대할 때 고개 숙여 그릇 먹는 간격·길이
-    cam: { startSize: 30, fullSize: 55, backFrac: 1.05, backMax: 280, heightFrac: 0.1, faceFrac: 0.36, nearM: 24 }, // 올려다보기 카메라
-    cloudY: 45, camAboveCloud: 35, skyShowSize: 30, // 구름 층 높이(m), 구름·하늘이 나타나기 시작하는 크기
+    cam: { startSize: 30, fullSize: 55, backFrac: 1.05, backMax: 280, heightFrac: 0.1, faceFrac: 0.36, nearM: 24,
+      heroStart: 70, heroFull: 130, heroH: 7, heroOver: 70, heroBackFrac: 0.4, heroLookFrac: 0.27, heroLookZ: 0.12, heroFov: 8 }, // 영웅 샷: 땅높이(m)·입에서 뒤로 물러날 몸길이 비율·바라볼 높이/앞뒤 비율·시야각 더함, // 올려다보기 카메라
+    cloudY: 42, skyShowSize: 30, // 구름 층 높이(m), 구름·하늘이 나타나기 시작하는 크기
     shake: { startSize: 40, amp: 0.04, ampPerSize: 0.0012 }, // 땅 흔들림(m)
   },
   // 맵 시험장 카메라 후퇴 (lab/mapCamera.ts). 냥님이 커지면 거리·높이를 늘려 얼굴이 화면 위쪽 1/3에 들어오게

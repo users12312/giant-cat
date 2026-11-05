@@ -54,6 +54,7 @@ if (q.has('clean')) { document.body.classList.add('clean'); scene.fog = null; } 
 const camera = new THREE.PerspectiveCamera(q.get('cam') === 'top' ? 45 : 60, 1, 0.5, 400);
 const hemi = new THREE.HemisphereLight(0xfff6e8, 0x8a9a6a, 1.5);
 scene.add(hemi);
+const HEMI_G0 = new THREE.Color(0x8a9a6a), HEMI_G1 = new THREE.Color(0xcdb89c);
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 150 });
@@ -92,6 +93,7 @@ let skyT = q.get('sky') === '1' && !ONLINE ? 3 : -1;
 cat.root.position.copy(catCenter).setY(CAT_Y);
 scene.add(cat.root);
 const cushion = scene.getObjectByName('cushion')!;
+const EAT_TEST = q.get('eat') === '1';
 let hideCave = false, eatTimer = 0, idleTimer = 6, fullOn = false;
 
 // ── 나
@@ -326,6 +328,7 @@ renderer.setAnimationLoop(() => {
   if (giant.wantEat(dt) && eatTimer <= 0 && !sky.breaking) eatTimer = RULES.giant.eatSec; // 거대: 가끔 고개 숙여 그릇 먹기
   eatTimer -= dt; idleTimer -= dt;
   const cur = cat.current();
+  if (EAT_TEST && giant.bowlMode && !sky.breaking && eatTimer < 1) eatTimer = 5; // ?eat=1: 시험용 계속 먹기
   if (eatTimer > 0) { if (cur !== 'eat') cat.play('eat'); }
   else if (cur === 'eat') cat.play('idle');
   else if (idleTimer <= 0) {
@@ -365,6 +368,7 @@ renderer.setAnimationLoop(() => {
   // 굴 안(입구에서 4m 이상 들어간 곳)에서는 해·하늘빛을 줄여 광부도 굴빛에 맞춘다
   const dim = THREE.MathUtils.damp(hemi.intensity, area.deep(pos.x, pos.z) ? 0.45 : 1.5, 3, dt);
   hemi.intensity = dim; sun.intensity = (dim / 1.5) * 2.2;
+  hemi.groundColor.copy(HEMI_G0).lerp(HEMI_G1, THREE.MathUtils.smoothstep(shownSize, 8, 45)); // 거대할 땐 아래 빛을 따뜻하게(올리브빛이 냥님 얼굴 밑에 끼는 것 방지)
 
   // 냥님이 화면 밖(그림자 판 밖도)이면 아예 그리지 않는다 (뼈 모델은 자동 판별이 꺼져 있음)
   camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

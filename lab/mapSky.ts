@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RULES } from '../shared/rules';
 import { GROWTH } from '../shared/growth';
+import { createClouds } from './mapClouds';
 
 const G = RULES.giant;
 const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -37,18 +38,7 @@ export function createSky(scene: THREE.Scene, startSize: number, testSky: boolea
   dg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const domeMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, transparent: true, opacity: 0, fog: false, depthWrite: false });
   const dome = new THREE.Mesh(dg, domeMat); dome.renderOrder = -10; dome.frustumCulled = false; dome.visible = false; scene.add(dome);
-  // 구름: 격자에서 흔들어 놓은 납작한 덩어리들
-  const N0: { x: number; z: number; s: number; y: number }[] = [];
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let gx = -700; gx < 700; gx += 85) for (let gz = -780; gz < 300; gz += 85) {
-    if (rnd() > 0.68) continue;
-    N0.push({ x: gx + (rnd() - 0.5) * 70, z: gz + (rnd() - 0.5) * 70, s: 38 + rnd() * 34, y: G.cloudY + (rnd() - 0.5) * 12 });
-  }
-  const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xa4b4c6, flatShading: true, transparent: true, opacity: 0.94 });
-  const clouds = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), cloudMat, N0.length);
-  const cc = new THREE.Color(); for (let i = 0; i < N0.length; i++) clouds.setColorAt(i, cc.setHSL(0.58, 0.25, 0.86 + rnd() * 0.14)); // 구름마다 살짝 다른 밝기
-  clouds.frustumCulled = false; clouds.visible = false; scene.add(clouds);
-  const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  const clouds = createClouds(scene);
   // 빛줄기·번쩍임
   const rayTex = gradTex('ray'), glowTex = gradTex('glow');
   const rays = new THREE.Group(); rays.visible = false; scene.add(rays);
@@ -60,11 +50,11 @@ export function createSky(scene: THREE.Scene, startSize: number, testSky: boolea
   glow.visible = false; scene.add(glow);
   // 큰 글씨·번쩍
   const text = document.createElement('div');
-  text.textContent = '냥님이 하늘을 뚫었다!';
-  Object.assign(text.style, { position: 'fixed', left: '0', right: '0', top: '30%', textAlign: 'center', fontSize: 'min(9vw,60px)', whiteSpace: 'nowrap', fontWeight: '900', color: '#fff', pointerEvents: 'none', opacity: '0', zIndex: '30',
-    textShadow: '0 0 18px #ffd86b, 0 4px 0 #c4554a, 0 0 40px #fff6c8', fontFamily: 'inherit', transform: 'scale(0.6)' });
+  text.innerHTML = '<div>냥님이</div><div>하늘을 뚫었다!</div>'; // 줄을 직접 나눠 폰에서 어색하게 안 꺾이게
+  Object.assign(text.style, { position: 'fixed', left: '0', right: '0', top: '22%', textAlign: 'center', fontSize: 'min(12vw,64px)', lineHeight: '1.18', whiteSpace: 'nowrap', fontWeight: '900', color: '#fffdf0', pointerEvents: 'none', opacity: '0', zIndex: '30',
+    webkitTextStroke: '7px #b8473e', paintOrder: 'stroke fill', textShadow: '0 5px 0 #8a2f2a, 0 8px 18px rgba(60,20,10,0.45)', fontFamily: 'inherit', transform: 'scale(0.6)' } as Partial<CSSStyleDeclaration>);
   const flash = document.createElement('div');
-  Object.assign(flash.style, { position: 'fixed', inset: '0', background: '#fff8dc', pointerEvents: 'none', opacity: '0', zIndex: '29' });
+  Object.assign(flash.style, { position: 'fixed', inset: '0', background: '#ffe9a8', pointerEvents: 'none', opacity: '0', zIndex: '29' });
   document.body.append(flash, text);
 
   let ev = -1, tilt = 0;
@@ -78,28 +68,16 @@ export function createSky(scene: THREE.Scene, startSize: number, testSky: boolea
     },
     update(dt, cam, size, L, headZ, cx, catY) {
       const show = sm(G.skyShowSize, G.skyShowSize + 30, size);
-      dome.visible = clouds.visible = show > 0.001;
-      domeMat.opacity = show; cloudMat.opacity = 0.94 * show;
+      dome.visible = show > 0.001;
+      domeMat.opacity = show;
+      if (ev >= 0) ev += dt;
       if (dome.visible) {
         dome.position.copy(cam.position); dome.scale.setScalar(cam.far * 0.9);
         // 머리가 구름을 넘은 정도 → 구멍 크기. 연출 중엔 구멍이 더 넓어짐
-        if (ev >= 0) ev += dt;
         const pierce = sm(G.cloudY - 20, G.cloudY + 20, 0.4 * L);
-        const wide = 1 + (ev >= 0 ? 1.6 * (1 - Math.pow(1 - Math.min(1, ev / 2.8), 3)) : 0);
-        const R = (0.15 * L + 8) * pierce * wide;
-        const az = headZ + 0.3 * L, bz = headZ - 0.65 * L;
-        for (let i = 0; i < N0.length; i++) {
-          const n = N0[i], pr = n.s * 0.95;
-          let x = n.x, z = n.z;
-          if (R > 0) {
-            const zc = Math.min(az, Math.max(bz, z)), dx = x - cx, dz = z - zc, d = Math.hypot(dx, dz), need = R + pr;
-            if (d < need) { const k = need / Math.max(d, 0.001); x = cx + dx * k; z = zc + dz * k; if (d < 0.001) x = cx + need; }
-          }
-          if (Math.abs(cam.position.y - n.y) < 45) { const ex = x - cam.position.x, ez = z - cam.position.z, ed = Math.hypot(ex, ez), en = 55 + pr; if (ed < en) { const k = en / Math.max(ed, 0.001); x = cam.position.x + ex * k; z = cam.position.z + ez * k; } } // 카메라 둘레 구름 비움
-          m4.compose(v.set(x, n.y, z), q0, sc.set(n.s * 1.25, n.s * 0.36, n.s)); clouds.setMatrixAt(i, m4);
-        }
-        clouds.instanceMatrix.needsUpdate = true;
-      }
+        const wide = 1 + (ev >= 0 ? 0.6 * (1 - Math.pow(1 - Math.min(1, ev / 2.8), 3)) : 0);
+        clouds.update(show, cam, { hole: (0.13 * L + 4) * wide, az: headZ - 0.04 * L, bz: headZ - 0.7 * L, cx, collar: pierce });
+      } else clouds.update(0, cam, { hole: 0, az: 0, bz: 0, cx, collar: 0 });
       // 연출
       const t = ev;
       const base = seen && size > 140 ? 0.1 : 0;
@@ -107,14 +85,14 @@ export function createSky(scene: THREE.Scene, startSize: number, testSky: boolea
       const amt = Math.max(base * sm(8, 12, t < 0 ? 99 : t), k);
       rays.visible = glow.visible = amt > 0.01;
       if (rays.visible) {
-        const hy = catY + 0.4 * L, hz = headZ - 0.08 * L;
+        const hy = catY + 0.46 * L, hz = headZ - 0.3 * L; // 머리 뒤쪽에 둬서 고양이를 가리지 않게
         rays.position.set(cx, hy, hz); rays.quaternion.copy(cam.quaternion); rays.rotateZ(performance.now() * 0.00003);
-        rays.scale.setScalar(L * 0.9); rayMat.opacity = amt * 0.8;
-        glow.position.set(cx, hy, hz); glow.scale.setScalar(L * (0.25 + 0.3 * Math.max(0, amt - 0.12))); glow.material.opacity = amt * 0.9;
+        rays.scale.setScalar(L * 0.9); rayMat.opacity = amt * 0.42;
+        glow.position.set(cx, hy, hz); glow.scale.setScalar(L * (0.2 + 0.25 * Math.max(0, amt - 0.12))); glow.material.opacity = amt * 0.5;
       }
       if (t >= 0) {
         const fl = t < 0.25 ? t / 0.25 : Math.max(0, 1 - (t - 0.25) / 1.4);
-        flash.style.opacity = String(fl * 0.85);
+        flash.style.opacity = String(fl * 0.3);
         const ti = sm(0.4, 1.0, t) * (1 - sm(4.2, 5.4, t));
         text.style.opacity = String(ti); text.style.transform = `scale(${0.7 + 0.3 * Math.min(1, (t - 0.4) / 0.8) + 0.05 * Math.sin(t * 3)})`;
         tilt = Math.sin(Math.PI * Math.min(1, t / 6));
