@@ -7,7 +7,7 @@ import { createSnackShop } from '../src/world/shops/snackShop';
 import { createPickaxeShop } from '../src/world/shops/pickaxeShop';
 import type { ShopBuild } from '../src/world/shops/kit';
 import type { OreType } from '../src/world/mine/index';
-import { createMineArea } from './mapMine';
+import { createMineArea, buildWestRidge } from './mapMine';
 
 export type { OreType };
 
@@ -41,7 +41,7 @@ export const ORE_VALUE: Record<OreType, number> = { stone: 1, copper: 3, gold: 1
 export interface Blocker { x: number; z: number; r: number }
 
 const C = {
-  grass: 0x9cc46a, path: 0xd9c49a, dirt: 0xa98a63, rock: 0x8a8178, wood: 0x8a5a34,
+  grass: 0x9cc46a, path: 0xd9c49a, dirt: 0xa98a63, wood: 0x8a5a34,
   roof: 0x5d6b7a, plaster: 0xf0e6d2, red: 0xc4554a, gold: 0xe8b84a, cushion: 0xb8434f,
 };
 const mat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
@@ -74,12 +74,11 @@ export function buildWorld(scene: THREE.Scene) {
   path(0, 10, 9, 6); // 가게 쪽
   path(-9, 8, 9, 6); // 가로질러
 
-  // 경계: 서쪽은 광산 산이 막고(그 위쪽만 바위 상자), 동쪽 낮은 담, 북쪽 큰 산(고양이가 커지면 이쪽으로)
-  add(new THREE.BoxGeometry(10, 9, 22), C.rock, -B.halfW - 3, 4.5, -15); // 광산 산 북쪽 이웃(z -26~-4)
+  // 경계: 서쪽은 광산 산 + 바위 능선(울타리 없음), 동쪽 낮은 담, 북쪽 큰 산(고양이가 커지면 이쪽으로)
+  // 능선 안쪽 밑단 = 걷는 땅의 서쪽 끝(x = -halfW). 플레이어는 mapLab 의 x 제한(-halfW+0.5)에서 막힘. 바깥으로 약 32m 두께
+  buildWestRidge(scene, { xIn: -MAP.halfW, zFrom: MAP.north - 30, zTo: MAP.south + 26, ox: MAP.mine.x, oz: MAP.mine.z });
   for (let z = B.north + 2; z < B.south; z += 3) {
     add(new THREE.BoxGeometry(0.5, 1.2, 2.6), C.wood, B.halfW + 0.5, 0.6, z); // 동쪽 울타리
-    // 서쪽 울타리: 광산 입구 앞 바위 더미(z 2.4~13.6)와 북쪽 바위 상자 자리는 비운다
-    add(new THREE.BoxGeometry(0.5, 1.2, 2.6), C.wood, -B.halfW - 0.5, 0.6, z).visible = z > -4.5 && (z < 2 || z > 14);
   }
   for (let x = -B.halfW; x <= B.halfW; x += 3) add(new THREE.BoxGeometry(2.6, 1.2, 0.5), C.wood, x, 0.6, B.south + 0.5);
   const mtn = add(new THREE.ConeGeometry(34, 30, 7), 0x7c8f6a, 0, 15, B.north - 22, false);
