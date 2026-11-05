@@ -91,7 +91,10 @@ export function moveOk(px: number, pz: number, lastAt: number, x: number, z: num
   return dist(px, pz, x, z) <= T.moveSpeed * N.speedSlack * sec + 0.5;
 }
 
-/** i번 광석 앞인가. 광석 좌표가 아직 없으면 "광산 안"이면 통과(임시) */
+/**
+ * i번 광석 앞인가. 좌표(MAP_POINTS.orePos)는 shared/mineOres.json 에서 온다(tools/dump-ores.ts 가 뽑음).
+ * 그 파일이 비어 있으면(아직 안 뽑음) "광산 안"이면 통과(임시).
+ */
 export function nearOre(x: number, z: number, i: number): boolean {
   const p = MAP_POINTS.orePos?.[i];
   if (p) return dist(x, z, p[0], p[1]) <= T.ore.reach + N.reachSlack;

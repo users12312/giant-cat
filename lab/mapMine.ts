@@ -5,11 +5,10 @@ import * as THREE from 'three';
 import { buildMine, FOOTPRINT, MINE } from '../src/world/mine/index';
 import type { Mine } from '../src/world/mine/index';
 import { hash } from '../src/world/mine/kit';
+import { MINE_ROT, mineToLocal, mineToWorld } from './mapMineXf';
+import type { XZ } from './mapMineXf';
 
-const ROT = Math.PI / 2;
-const C = Math.cos(ROT), S = Math.sin(ROT);
-
-export interface XZ { x: number; z: number }
+export type { XZ };
 export interface MineArea {
   mine: Mine;
   /** 산이 땅을 덮는 둘레(세계 x,z). 맵 땅에 이 모양 구멍을 낸다 */
@@ -32,18 +31,12 @@ export interface MineArea {
 export function createMineArea(scene: THREE.Scene, ox: number, oz: number): MineArea {
   const mine = buildMine();
   mine.group.position.set(ox, 0, oz);
-  mine.group.rotation.y = ROT;
+  mine.group.rotation.y = MINE_ROT;
   scene.add(mine.group);
 
-  const toLocal = (x: number, z: number, out: XZ = { x: 0, z: 0 }): XZ => {
-    const dx = x - ox, dz = z - oz;
-    out.x = dx * C - dz * S; out.z = dx * S + dz * C;
-    return out;
-  };
-  const toWorld = (lx: number, lz: number, out: XZ = { x: 0, z: 0 }): XZ => {
-    out.x = ox + lx * C + lz * S; out.z = oz - lx * S + lz * C;
-    return out;
-  };
+  // 변환 식은 mapMineXf.ts 한 곳(tools/dump-ores.ts 도 같은 식으로 광석 좌표를 뽑는다)
+  const toLocal = (x: number, z: number, out: XZ = { x: 0, z: 0 }): XZ => mineToLocal(ox, oz, x, z, out);
+  const toWorld = (lx: number, lz: number, out: XZ = { x: 0, z: 0 }): XZ => mineToWorld(ox, oz, lx, lz, out);
 
   const _a: XZ = { x: 0, z: 0 };
   const _p = new THREE.Vector3(), _h = new THREE.Vector3(), _c = new THREE.Vector3();

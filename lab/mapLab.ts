@@ -4,6 +4,8 @@
 //   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
 //   pick=1~10 (곡괭이 단계로 시작, 머리 색 확인용) · cam=top (예전 위에서 내려다보기) · zoom=거리 · yaw=시점
 // 카메라(후퇴)는 mapCamera.ts, 털은 mapFur.ts, 깃발 밀어내기는 mapFlags.ts, 감정 표현(😊 단추·숫자키 1~8)은 mapEmote.ts. 곡괭이 숫자는 shared/rules.ts pickaxe.
+// ?online=1 : 서버(src/net, 주소는 VITE_SERVER)와 연결. NPC 를 끄고 다른 사람을 광부로 보여 주며, 지갑·광석·털·냥님 크기는 서버 값이다(mapOnline.ts).
+//   &room=r3 (친구 방) · &newid=1 (저장된 신분증 버리고 새로 받기). 온라인에서는 npc·size·evolve·at·spot 설정은 무시된다. ?online 이 없으면 혼자 시험 모드.
 import * as THREE from 'three';
 import { createCat, Cat, CatAction } from '../src/cat/cat';
 import { lookOfSize, allowedActions, isAllowed, MODEL_URL, CatModel } from '../src/cat/stages';
@@ -18,12 +20,16 @@ import { createCameraRig, CAM_ZOOM0 } from './mapCamera';
 import { createFurSet } from './mapFur';
 import { updateFlags } from './mapFlags';
 import { createMapEmotes } from './mapEmote';
+import { createOnline, Online, LabStats } from './mapOnline';
+import { fetchCat } from '../src/net/client';
 
 const q = new URLSearchParams(location.search);
+const ONLINE = q.get('online') === '1';
 const BOOST = Number(q.get('boost') ?? 1);
-const CAT_LEN = 1.9; // 1배 = 사람만 한 고양이(몸길이 m)
+const T = RULES.town; // 게임 숫자(값·가격·거리)는 shared/rules.ts town 에서 읽는다
+const CAT_LEN = T.catLength; // 1배 = 사람만 한 고양이(몸길이 m)
 const MINER_H = 1.4, MS = MINER_H / 0.35;
-const SPEED = 11;
+const SPEED = T.moveSpeed;
 
 // ── 화면
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -50,10 +56,12 @@ const { zones, blockers, area, flags } = buildWorld(scene);
 const catZone = zones.find((z) => z.kind === 'cat')!;
 
 // ── 냥님 (청년냥·왕냥 두 모델). 처음엔 지금 단계 모델만 불러오고, 왕냥은 첫 화면이 뜬 뒤 뒤에서 불러온다
-const evolveTest = q.get('evolve') === '1';
-const startSize = Number(q.get('size') ?? (evolveTest ? 11.5 : 1)) || 1;
+const evolveTest = !ONLINE && q.get('evolve') === '1';
+const first = ONLINE ? await fetchCat() : null; // 온라인: 처음 모양을 서버의 지금 고양이로(못 가져오면 혼자 모드처럼 시작했다가 서버 값이 오면 따라감)
+const startSize = first ? first.size : Number(q.get('size') ?? (evolveTest ? 11.5 : 1)) || 1;
 let growth = newGrowthState();
-if (startSize > 1) growth = applyFood(growth, GROWTH.M0 * (startSize ** 3 - 1)); // 시험용: 처음부터 이 크기
+if (first) growth = { mass: first.mass, stageIndex: first.stage };
+else if (startSize > 1) growth = applyFood(growth, GROWTH.M0 * (startSize ** 3 - 1)); // 시험용: 처음부터 이 크기
 let shownSize = startSize;
 let curModel: CatModel = lookOfSize(shownSize, growth.stageIndex).model;
 let cat: Cat = await createCat({ url: MODEL_URL[curModel], length: CAT_LEN });
@@ -75,7 +83,7 @@ if (q.get('at')) { const [ax, az] = q.get('at')!.split(',').map(Number); pos.set
 else if (SPOT_MINE) { const w = area.toWorld(0, 5); pos.set(w.x, 0, w.z); }
 scene.add(me.root);
 me.root.rotation.y = SPOT_MINE ? -Math.PI / 2 : Math.PI; // 처음엔 냥님 쪽(북쪽)을 봄. 광산 시작이면 서쪽(입구)
-const st = { coins: 0, snacks: 0, fur: 0, pick: THREE.MathUtils.clamp(Math.floor(Number(q.get('pick') ?? 1)) || 1, 1, RULES.pickaxe.maxLevel) };
+const st: LabStats = { coins: 0, snacks: 0, fur: 0, pick: THREE.MathUtils.clamp(Math.floor(Number(q.get('pick') ?? 1)) || 1, 1, RULES.pickaxe.maxLevel) };
 me.setPickTier(pickaxeSpec(st.pick).headTier);
 const furs = createFurSet(scene, area);
 
@@ -94,11 +102,23 @@ function throwSnack(from: THREE.Vector3, mine: boolean, food?: number) {
 /** 털 n 개 떨어뜨림 (덩어리 크기는 냥님 크기에 따라) */
 const dropFur = (n: number) => furs.drop(n, CAT_LEN * shownSize, shownSize);
 
-// ── 감정 표현 (😊 단추·숫자키 1~8·말풍선: mapEmote.ts)
-const emotes = createMapEmotes(scene, document.getElementById('ui')!, document.getElementById('act')!, me.root, MINER_H);
+// ── 감정 표현 (😊 단추·숫자키 1~8·말풍선: mapEmote.ts). 온라인이면 고른 감정을 서버에도 보낸다
+let online: Online | null = null;
+const emotes = createMapEmotes(scene, document.getElementById('ui')!, document.getElementById('act')!, me.root, MINER_H,
+  ONLINE ? (id) => online?.emote(id) : undefined);
 
-// ── NPC
-const npcs = createNpcs(scene, Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say);
+// ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
+const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say);
+
+// ── 온라인 연결 (?online=1)
+if (ONLINE) {
+  online = createOnline({
+    scene, zones, area, furs, me, pos, st, minerScale: MS,
+    room: q.get('room') ?? undefined, newId: q.has('newid'),
+    say: emotes.say, toast, throwSnack, catSize: () => shownSize,
+    onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감)
+  });
+}
 
 // ── 입력
 const keys = new Set<string>();
@@ -147,21 +167,27 @@ function act() {
     const { power, swingSec } = pickaxeSpec(st.pick); // 단계별 캐기 힘·치는 간격 (shared/rules.ts)
     swingCd = swingSec;
     const ore = near.ore, ores = area.mine.ores;
+    online?.noteSwing();
     me.swing(() => {
-      ore.hp -= power;
+      // 온라인: 내려치는 순간 서버에 "쳤다"만 보낸다. 체력·광석 값·깨짐은 서버가 정해 알려 준다(mapOnline)
+      if (online) online.hit(ore.index); else ore.hp -= power;
       ores.setScale(ore.index, 0.85);
       setTimeout(() => { if (ore.respawn <= 0) ores.setScale(ore.index, 1); }, 80); // 다 캐서 숨은 광석은 다시 키우지 않는다
-      if (ore.hp <= 0) { st.coins += ORE_VALUE[ore.type] * power; ore.respawn = 2.5; ores.setVisible(ore.index, false); toast(`+${ORE_VALUE[ore.type] * power} 광석`); }
+      if (!online && ore.hp <= 0) { st.coins += ORE_VALUE[ore.type] * power; ore.respawn = T.ore.respawnSec; ores.setVisible(ore.index, false); toast(`+${ORE_VALUE[ore.type] * power} 광석`); }
     });
   } else if (near.kind === 'snack') {
-    const n = Math.floor(st.coins / 5);
-    if (n > 0) { st.coins -= n * 5; st.snacks += n; me.hop(); toast(`츄르 ${n}개 샀다`); } else toast('광석이 모자라요 (츄르 1개 = 5)');
+    if (online) { online.buy(); return; } // 몇 개 샀는지는 서버가 지갑으로 알려 준다
+    const n = Math.floor(st.coins / T.churuPrice);
+    if (n > 0) { st.coins -= n * T.churuPrice; st.snacks += n; me.hop(); toast(`츄르 ${n}개 샀다`); } else toast(`광석이 모자라요 (츄르 1개 = ${T.churuPrice})`);
   } else if (near.kind === 'cat') {
     if (st.snacks <= 0) { toast('바칠 츄르가 없어요'); return; }
-    const n = Math.min(st.snacks, 12); st.snacks -= n;
+    const n = Math.min(st.snacks, T.tributeMax);
+    if (online) { online.tribute(n); online.noteTribute(); me.hop(); return; } // 날아가는 츄르는 서버가 "누가 바쳤다(fed)"고 알려 줄 때 보인다
+    st.snacks -= n;
     for (let i = 0; i < n; i++) setTimeout(() => throwSnack(pos, true), i * 70);
     me.hop();
   } else if (near.kind === 'pickaxe') {
+    if (online) { online.upgrade(); return; } // 털·광석이 되는지는 서버가 정한다
     const cost = pickaxeUpgradeCost(st.pick); // 다음 단계에 필요한 털·광석 (최대 단계면 null)
     if (!cost) { toast(`곡괭이가 최고 단계(${RULES.pickaxe.maxLevel}단계)예요`); return; }
     if (st.fur >= cost.fur && st.coins >= cost.ore) {
@@ -205,19 +231,21 @@ renderer.setAnimationLoop(() => {
   pushOut(pos, [{ x: MAP.catPos.x, z: MAP.catPos.z, r: CAT_LEN * shownSize * 0.38 + 0.6 }], 0.5);
   me.root.position.copy(pos).setY(groundY(pos, area));
   me.update(dt); swingCd -= dt;
+  online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
 
   // 가까운 곳
   near = null; let best = 1e9;
   // 조공 자리: 냥님 얼굴 바로 앞. 커질수록 앞으로 나오고 넓어짐
-  catZone.pos.set(MAP.catPos.x, 0, MAP.catPos.z + CAT_LEN * shownSize * 0.5 + 1.2);
-  catZone.r = 2 + shownSize * 0.35;
+  catZone.pos.set(MAP.catPos.x, 0, MAP.catPos.z + CAT_LEN * shownSize * 0.5 + T.tributeZone.ahead);
+  catZone.r = T.tributeZone.base + shownSize * T.tributeZone.perSize;
   for (const z of zones) { const d = Math.hypot(pos.x - z.pos.x, pos.z - z.pos.z); if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; } }
   btn.textContent = near ? near.label : '·';
   btn.classList.toggle('on', !!near);
   for (const z of zones) if (z.ore && z.ore.respawn > 0) { z.ore.respawn -= dt; if (z.ore.respawn <= 0) { z.ore.hp = oreHp(z.ore.type); area.mine.ores.setVisible(z.ore.index, true); } }
 
   // 털 줍기
-  const gotFur = furs.update(dt, pos);
+  // 온라인: 털은 서버가 정하고, 가까이 가면 서버에 줍겠다고 물어본다(개수는 서버 지갑이 알려 줌)
+  const gotFur = furs.update(dt, pos, online ? online.askPick : undefined);
   if (gotFur > 0) { st.fur += gotFur; toast(`냥님 털 +${gotFur}`); }
 
   // 시험용 ?evolve=1: 몇 초 뒤 마지막 단계(왕냥)까지 모자란 만큼 한 번에 먹임
@@ -234,9 +262,11 @@ renderer.setAnimationLoop(() => {
     f.m.rotation.x += dt * 12;
     if (f.t >= 1) {
       scene.remove(f.m); flies.splice(i, 1);
-      growth = applyFood(growth, f.food ?? GROWTH.foodValue.churu * BOOST * (f.mine ? 1 : 0.3));
+      if (!ONLINE) { // 온라인에서는 먹는 연출만. 크기는 서버가 계산한 값(cat 메시지), 털도 서버가 떨어뜨린다
+        growth = applyFood(growth, f.food ?? GROWTH.foodValue.churu * T.feedMul * BOOST * (f.mine ? 1 : 0.3));
+        if (Math.random() < T.fur.chancePerChuru) dropFur(1);
+      }
       eatTimer = 1.5;
-      if (Math.random() < 0.04) dropFur(1);
     }
   }
 
@@ -267,7 +297,7 @@ renderer.setAnimationLoop(() => {
     const pool: CatAction[] = allowedActions(curModel, ['groom', 'shake_off', 'yawn', 'paw_tap', 'stretch', 'idle_sit', 'kneading']); // 왕냥은 금지 동작 뺌
     const a = pool[Math.floor(Math.random() * pool.length)];
     if (cat.available.includes(a)) cat.play(a);
-    if (a === 'shake_off') setTimeout(() => dropFur(3 + Math.floor(Math.random() * 3)), 600);
+    if (a === 'shake_off' && !ONLINE) setTimeout(() => dropFur(3 + Math.floor(Math.random() * 3)), 600); // 온라인은 서버가 정한 털만
     idleTimer = 5 + Math.random() * 6;
   }
   cat.setLookTarget(me.root.position.clone().setY(me.root.position.y + MINER_H), Math.hypot(pos.x - MAP.catPos.x, pos.z - MAP.catPos.z) < 12 + shownSize * 2);
@@ -297,7 +327,8 @@ renderer.setAnimationLoop(() => {
   toastT -= dt; if (toastT <= 0) toastEl.style.opacity = '0';
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   hud.innerHTML = `<b>광석</b> ${st.coins} · <b>츄르</b> ${st.snacks} · <b>털</b> ${st.fur} · <b>곡괭이</b> ${st.pick}단계<br>` +
-    `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}`;
+    `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}` +
+    (online ? `<br>${online.hud()}` : '');
   renderer.render(scene, camera);
 });
 

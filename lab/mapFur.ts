@@ -1,4 +1,6 @@
 // 냥님 털 덩어리: 떨어뜨리기(냥님이 클수록 덩어리도 크게) · 개수 상한(넘으면 오래된 것부터 사라짐) · 줍기.
+// 혼자 모드: 가까이 가면 바로 줍는다. 온라인 모드(mapOnline.ts): 털은 서버가 정해 주고(put), 가까이 가면 서버에 "줍겠다"고 물어본다(update 의 ask).
+// 지우는 것도 서버가 "누가 주웠다"고 알려 줄 때(take)만 한다.
 import * as THREE from 'three';
 import { RULES } from '../shared/rules';
 import { MAP } from './mapWorld';
@@ -6,15 +8,26 @@ import { groundY } from './mapNpc';
 import type { MineArea } from './mapMine';
 
 const CFG = RULES.fur;
-const PICK_R = 1.3; // 줍는 거리(덩어리 반지름에 더해진다)
+const PICK_R = RULES.town.fur.pickReach; // 줍는 거리(m). 혼자 모드는 덩어리 반지름을 더한다
+const ASK_SEC = 0.6; // 온라인: 같은 털을 서버에 다시 물어보기까지
 
-interface Fur { m: THREE.Mesh; r: number; seed: number }
+/** id 0 = 혼자 모드 털, 1 이상 = 서버 털 번호 */
+interface Fur { m: THREE.Mesh; r: number; seed: number; id: number; asked: number }
 
 export interface FurSet {
   /** 냥님 둘레 바닥에 n 개 떨어뜨린다. catLen = 냥님 몸길이(m), size = 지금 크기 배율 */
   drop(n: number, catLen: number, size: number): void;
-  /** 매 프레임: 둥실 돌리고, pos 가 닿은 털을 주워 개수를 돌려준다 */
-  update(dt: number, pos: THREE.Vector3): number;
+  /** 온라인: 서버가 정한 털 하나를 (x, z) 에 놓는다. size = 냥님 크기 배율(덩어리 크기용) */
+  put(id: number, x: number, z: number, size: number): void;
+  /** 온라인: 서버가 없앤 털 지우기 */
+  take(id: number): void;
+  /** 모두 지우기(다시 접속해서 서버가 털 목록을 새로 줄 때) */
+  clear(): void;
+  /**
+   * 매 프레임: 둥실 돌리고, 닿은 털을 줍는다.
+   * ask 가 없으면(혼자 모드) 바로 주워서 개수를 돌려준다. ask 가 있으면 서버 털은 줍지 않고 ask(id) 로 물어보기만 한다(0 을 돌려줌).
+   */
+  update(dt: number, pos: THREE.Vector3, ask?: (id: number) => void): number;
   readonly count: number;
 }
 
@@ -27,7 +40,13 @@ export function createFurSet(scene: THREE.Scene, area: MineArea): FurSet {
   const geo = new THREE.SphereGeometry(1, 8, 6); // 단위 구, 크기는 mesh.scale 로
   const mat = new THREE.MeshStandardMaterial({ color: 0xffd9a8, roughness: 1, emissive: 0x553311 });
   const furs: Fur[] = [];
-  const p = new THREE.Vector3();
+
+  function add(id: number, x: number, z: number, r: number) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, 0, z); m.scale.set(r, r * 0.75, r); m.castShadow = true;
+    scene.add(m); furs.push({ m, r, seed: Math.random() * 6, id, asked: 0 });
+    while (furs.length > CFG.maxCount) scene.remove(furs.shift()!.m); // 오래된 것부터 사라짐
+  }
 
   return {
     get count() { return furs.length; },
@@ -36,25 +55,41 @@ export function createFurSet(scene: THREE.Scene, area: MineArea): FurSet {
       const bodyR = catLen * 0.38 + 0.6; // 냥님 몸 막힘 원(mapLab pushOut)과 같게: 안쪽에 떨어지면 못 줍는다
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, d = bodyR + 1 + Math.random() * (catLen * 0.4 + 2);
-        const m = new THREE.Mesh(geo, mat);
-        p.set(
-          THREE.MathUtils.clamp(MAP.catPos.x + Math.cos(a) * d, -MAP.halfW + 1.5, MAP.halfW - 1.5),
+        add(
           0,
+          THREE.MathUtils.clamp(MAP.catPos.x + Math.cos(a) * d, -MAP.halfW + 1.5, MAP.halfW - 1.5),
           Math.min(MAP.catPos.z + Math.abs(Math.sin(a)) * d * 0.9 + 2, MAP.south - 2),
+          r,
         );
-        m.position.copy(p); m.scale.set(r, r * 0.75, r); m.castShadow = true;
-        scene.add(m); furs.push({ m, r, seed: Math.random() * 6 });
-        while (furs.length > CFG.maxCount) scene.remove(furs.shift()!.m); // 오래된 것부터 사라짐
       }
     },
-    update(dt, pos) {
+    put(id, x, z, size) {
+      if (furs.some((f) => f.id === id)) return;
+      add(id, x, z, furRadius(size));
+    },
+    take(id) {
+      const i = furs.findIndex((f) => f.id === id);
+      if (i < 0) return;
+      scene.remove(furs[i].m);
+      furs.splice(i, 1);
+    },
+    clear() {
+      for (const f of furs) scene.remove(f.m);
+      furs.length = 0;
+    },
+    update(dt, pos, ask) {
       let got = 0;
-      const now = performance.now() / 300;
+      const t = performance.now();
+      const bob = t / 300;
       for (let i = furs.length - 1; i >= 0; i--) {
         const f = furs[i];
         f.m.rotation.y += dt * 2;
-        f.m.position.y = groundY(f.m.position, area) + f.r * 0.75 + 0.05 + Math.sin(now + f.seed) * 0.08 * (1 + f.r);
-        if (Math.hypot(f.m.position.x - pos.x, f.m.position.z - pos.z) < PICK_R + f.r) {
+        f.m.position.y = groundY(f.m.position, area) + f.r * 0.75 + 0.05 + Math.sin(bob + f.seed) * 0.08 * (1 + f.r);
+        const d = Math.hypot(f.m.position.x - pos.x, f.m.position.z - pos.z);
+        if (f.id !== 0 && ask) {
+          // 서버 털: 서버 검사(pickReach + 여유) 안에 들어오게 덩어리 반지름은 더하지 않는다
+          if (d < PICK_R && t - f.asked > ASK_SEC * 1000) { f.asked = t; ask(f.id); }
+        } else if (d < PICK_R + f.r) {
           scene.remove(f.m); furs.splice(i, 1); got++;
         }
       }

@@ -7,6 +7,7 @@ import { createSnackShop } from '../src/world/shops/snackShop';
 import { createPickaxeShop } from '../src/world/shops/pickaxeShop';
 import type { ShopBuild } from '../src/world/shops/kit';
 import type { OreType } from '../src/world/mine/index';
+import { RULES } from '../shared/rules';
 import { createMineArea, buildWestRidge } from './mapMine';
 
 export type { OreType };
@@ -35,8 +36,8 @@ export type ZoneKind = 'ore' | 'pickaxe' | 'snack' | 'cat';
 export interface Zone { kind: ZoneKind; pos: THREE.Vector3; r: number; label: string; ore?: OreNode }
 /** 광석 하나: index = mine.oreSpots / mine.ores 의 번호 */
 export interface OreNode { index: number; type: OreType; hp: number; respawn: number }
-export const oreHp = (t: OreType) => (t === 'stone' ? 2 : 3);
-export const ORE_VALUE: Record<OreType, number> = { stone: 1, copper: 3, gold: 10, diamond: 40 };
+export const oreHp = (t: OreType): number => RULES.town.ore.hp[t]; // 광석 숫자는 shared/rules.ts town
+export const ORE_VALUE: Record<OreType, number> = RULES.town.ore.value;
 /** 앞마당 뒤쪽 깃발: obj = 배율(K) 그룹 안의 묶음, ang = 냥님 자리 기준 각도(라디안) */
 export interface Flag { obj: THREE.Group; ang: number }
 /** 원 모양 막힘(건물·바위) */
@@ -128,7 +129,7 @@ export function buildWorld(scene: THREE.Scene) {
   area.mine.oreSpots.forEach((s, i) => {
     const w = area.toWorld(s.pos.x, s.pos.z);
     const node: OreNode = { index: i, type: s.type, hp: oreHp(s.type), respawn: 0 };
-    zones.push({ kind: 'ore', pos: new THREE.Vector3(w.x, 0, w.z), r: 1.6, label: '캐기', ore: node });
+    zones.push({ kind: 'ore', pos: new THREE.Vector3(w.x, 0, w.z), r: RULES.town.ore.reach, label: '캐기', ore: node });
   });
   const sg = area.toWorld(0, 4);
   sign(scene, '광산', sg.x, 9.6, sg.z, 1.8);
