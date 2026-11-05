@@ -8,13 +8,13 @@ import type { Env } from './env';
 import { catStub } from './env';
 import type { FeederRow, RoomReport } from './cat';
 import { loadPlayer, savePlayers, type PlayerSave } from './db';
-import { RULES } from '../../shared/rules';
+import { RULES, pickaxeSpec, pickaxeUpgradeCost } from '../../shared/rules';
 import { MAP_POINTS, zoneOf } from '../../shared/mapPoints';
 import { gameDayKst } from '../../shared/coat';
 import {
   CLOSE, PROTOCOL_VERSION,
   type Anim, type CatView, type ClientMsg, type FurView, type MinerInfo, type Nick, type NoReason,
-  type OreView, type PosRow, type ServerMsg, type Wallet,
+  type OreView, type PosRow, type ServerMsg, type Wallet, type ZoneId,
 } from '../../shared/protocol';
 import {
   parseClientMsg, parseNick, parseColor, takeToken, tooManyStrikes, moveOk, nearOre, nearSpot, nearCatFace,
@@ -28,7 +28,7 @@ const N = RULES.net;
 interface Att extends PlayerSave, Bucket {
   n: number; // 방 안 번호
   x: number; z: number; yaw: number; a: Anim;
-  zone: 'village' | 'mine';
+  zone: ZoneId;
   mt: number; // 마지막으로 인정한 이동 시각
   hitAt: number; tribAt: number; emoteAt: number;
   furMin: number; furCnt: number; // 털 줍기 1분 창(시작 시각, 개수)
@@ -83,10 +83,12 @@ export class RoomDO extends DurableObject<Env> {
 
     const now = Date.now();
     const saved: PlayerSave | null = carry ?? (await loadPlayer(this.env.DB, pid));
-    // 닉·색은 이번 접속에서 고른 것(목록 안 번호만 받음). 안 보냈으면 저장된 것
+    // 닉은 이번 접속에서 고른 것(목록 안 번호만 받음). 안 보냈으면 저장된 것
+    // 색은 원하는 색(폰이 보낸 c, 없으면 저장된 것)을 방 안에서 안 겹치게 서버가 정한다(같은 폰의 창 두 개도 색이 다름)
     const q = url.searchParams;
+    const n = this.nextNumber();
     const nick: Nick = q.has('nick') ? parseNick(q.get('nick')) : (saved?.nick ?? [0, 0]);
-    const color = q.has('c') ? parseColor(q.get('c')) : (saved?.color ?? 0);
+    const color = this.pickColor(q.has('c') ? parseColor(q.get('c')) : (saved?.color ?? 0), n);
     const isNew = !saved;
     const base: PlayerSave = saved ?? {
       id: pid, nick, color, w: { ore: 0, churu: 0, fur: 0, pick: 1 }, day: this.day, fed: 0, total: 0,
@@ -96,7 +98,7 @@ export class RoomDO extends DurableObject<Env> {
       id: pid, nick, color, w: { ...base.w },
       day: this.day, fed: base.day === this.day ? base.fed : 0, total: base.total,
       tok: N.msgBurst, tokAt: now, strikes: 0,
-      n: this.nextNumber(),
+      n,
       x: carry ? carry.x : sp.x, z: carry ? carry.z : sp.z, yaw: 0, a: 0,
       zone: carry ? carry.zone : 'village', mt: now,
       hitAt: 0, tribAt: 0, emoteAt: 0, furMin: now, furCnt: 0,
@@ -180,7 +182,8 @@ export class RoomDO extends DurableObject<Env> {
       return;
     }
     a.x = m.x; a.z = m.z; a.yaw = m.yaw; a.a = m.a; a.mt = now;
-    a.zone = zoneOf(m.x, m.z) ?? a.zone;
+    const zone = zoneOf(m.x, m.z) ?? a.zone;
+    if (zone !== a.zone) { a.zone = zone; this.onZoneChange(ws, a); }
     this.dirtyPos.add(ws);
     if (!this.flushTimer) this.flushTimer = setTimeout(() => this.flushPos(), 1000 / N.posHz);
   }
@@ -188,16 +191,17 @@ export class RoomDO extends DurableObject<Env> {
   private onHit(ws: WebSocket, a: Att, i: number, now: number) {
     const ore = this.ores[i];
     if (!ore) return;
-    // 휘두르기 간격: 곡괭이 단계 p 면 swingSec/√p. 이보다 빠른 치기는 조용히 무시
-    const gap = (T.swingSec / Math.sqrt(a.w.pick)) * N.cooldownSlack * 1000;
+    // 휘두르기 간격: rules.pickaxe 표(단계별 swingSec). 이보다 빠른 치기는 조용히 무시
+    const pk = pickaxeSpec(a.w.pick);
+    const gap = pk.swingSec * N.cooldownSlack * 1000;
     if (now - a.hitAt < gap) return;
     if (ore.back > now) return this.no(ws, 'gone', 'hit');
     if (ore.back !== 0) { ore.back = 0; ore.hp = T.ore.hp[MAP_POINTS.ores[i]]; } // 다시 생김
     if (!nearOre(a.x, a.z, i)) return this.no(ws, 'far', 'hit');
     a.hitAt = now;
-    ore.hp -= a.w.pick;
+    ore.hp -= pk.power;
     if (ore.hp > 0) { this.send(ws, { t: 'hp', i, hp: ore.hp }); return; }
-    const got = T.ore.value[MAP_POINTS.ores[i]] * a.w.pick;
+    const got = T.ore.value[MAP_POINTS.ores[i]] * pk.power;
     a.w.ore = Math.min(T.walletMax.ore, a.w.ore + got);
     a.dirty = true;
     ore.hp = 0;
@@ -256,13 +260,12 @@ export class RoomDO extends DurableObject<Env> {
 
   private onUpgrade(ws: WebSocket, a: Att) {
     if (!nearSpot(a.x, a.z, MAP_POINTS.pickaxeShop)) return this.no(ws, 'far', 'upgrade');
-    const p = a.w.pick;
-    if (p >= T.pickaxe.maxLevel) return this.no(ws, 'max', 'upgrade');
-    const needFur = T.pickaxe.furPerLevel * p, needOre = T.pickaxe.orePerLevel * p;
-    if (a.w.fur < needFur || a.w.ore < needOre) return this.no(ws, 'poor', 'upgrade');
-    a.w.fur -= needFur;
-    a.w.ore -= needOre;
-    a.w.pick = p + 1;
+    const cost = pickaxeUpgradeCost(a.w.pick); // rules.pickaxe 표. 최대 단계면 null
+    if (!cost) return this.no(ws, 'max', 'upgrade');
+    if (a.w.fur < cost.fur || a.w.ore < cost.ore) return this.no(ws, 'poor', 'upgrade');
+    a.w.fur -= cost.fur;
+    a.w.ore -= cost.ore;
+    a.w.pick = pickaxeSpec(a.w.pick).level + 1;
     a.dirty = true;
     this.sendWallet(ws, a);
   }
@@ -271,13 +274,13 @@ export class RoomDO extends DurableObject<Env> {
   private flushPos() {
     this.flushTimer = null;
     if (this.dirtyPos.size === 0) return;
-    const rows: Record<'village' | 'mine', PosRow[]> = { village: [], mine: [] };
+    const rows: Record<ZoneId, PosRow[]> = { village: [], mine: [] };
     for (const ws of this.dirtyPos) {
       const a = this.players.get(ws);
       if (a) rows[a.zone].push([a.n, q10(a.x), q10(a.z), yaw8(a.yaw), a.a]);
     }
     this.dirtyPos.clear();
-    // 구역 경계를 막 넘은 사람은 다음 번에 그 구역 목록에 들어간다(입구에서 잠깐 겹쳐 보이는 정도)
+    // 구역을 막 넘은 사람은 새 구역 목록에 들어간다. 옛 구역 사람에게는 onZoneChange 의 'zone' 메시지가 이미 갔다
     const text = {
       village: rows.village.length ? JSON.stringify({ t: 'pos', p: rows.village } satisfies ServerMsg) : null,
       mine: rows.mine.length ? JSON.stringify({ t: 'pos', p: rows.mine } satisfies ServerMsg) : null,
@@ -286,6 +289,20 @@ export class RoomDO extends DurableObject<Env> {
       const s = text[a.zone];
       if (s) this.sendText(ws, s);
     }
+  }
+
+  /**
+   * 사람이 마을↔광산을 넘음. 위치는 같은 구역 사람에게만 가서, 그냥 두면 옛 구역 사람 화면에는 입구에 멈춘 채 남는다.
+   * → 방 전체에 '마지막 위치 + 새 구역'을 한 번 보내고(옛 구역은 숨기고 새 구역은 보임),
+   *   넘어온 본인에게는 새 구역 사람들의 지금 위치를 한 번 준다(가만히 서 있는 사람은 위치가 다시 안 오므로).
+   */
+  private onZoneChange(ws: WebSocket, a: Att) {
+    this.broadcast({ t: 'zone', n: a.n, zone: a.zone, x: Math.round(a.x * 10) / 10, z: Math.round(a.z * 10) / 10 });
+    const rows: PosRow[] = [];
+    for (const [other, o] of this.players) {
+      if (other !== ws && o.zone === a.zone) rows.push([o.n, q10(o.x), q10(o.z), yaw8(o.yaw), o.a]);
+    }
+    if (rows.length) this.send(ws, { t: 'pos', p: rows });
   }
 
   // ───────── 고양이 서버와 맞추기
@@ -388,6 +405,15 @@ export class RoomDO extends DurableObject<Env> {
     return 1000 + Math.floor(Math.random() * 1000);
   }
 
+  /** 안전모 색: 원하는 색이 방에서 안 쓰이면 그대로, 쓰이면 비어 있는 첫 색, 다 찼으면 방 안 번호로 돌려 씀 */
+  private pickColor(want: number, n: number): number {
+    const used = new Set<number>();
+    for (const a of this.players.values()) used.add(a.color);
+    if (!used.has(want)) return want;
+    for (let c = 0; c < N.colors; c++) if (!used.has(c)) return c;
+    return n % N.colors;
+  }
+
   private oreViews(now: number): OreView[] {
     return this.ores.map((o, i) => ({
       i,
@@ -435,7 +461,7 @@ export class RoomDO extends DurableObject<Env> {
 }
 
 function info(a: Att): MinerInfo {
-  return { n: a.n, nick: a.nick, color: a.color, x: a.x, z: a.z, yaw: a.yaw, a: a.a };
+  return { n: a.n, nick: a.nick, color: a.color, zone: a.zone, x: a.x, z: a.z, yaw: a.yaw, a: a.a };
 }
 
 function furView(f: Fur): FurView {

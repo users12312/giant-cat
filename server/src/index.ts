@@ -27,7 +27,7 @@ export default {
         // TODO(공개 전): Cloudflare Turnstile 확인을 여기 붙인다(신분증 무한 발급 막기)
         return json(await issueToken(env.ID_SECRET), 200, cors);
       }
-      if (url.pathname === '/ws' && req.method === 'GET') return connect(req, url, env);
+      if (url.pathname === '/ws' && req.method === 'GET') return connect(req, url, env, cors);
       if (url.pathname === '/cat' && req.method === 'GET') {
         return cached(req, ctx, 2, cors, async () => json(await catStub(env).look(), 200));
       }
@@ -42,15 +42,19 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-/** 웹소켓 접속: /ws?v=1&tk=신분증&nick=12-7&c=3&room=r2(친구 방, 없어도 됨) */
-async function connect(req: Request, url: URL, env: Env): Promise<Response> {
-  if (req.headers.get('Upgrade') !== 'websocket') return new Response('웹소켓으로 접속하세요', { status: 426 });
-  if (Number(url.searchParams.get('v')) !== PROTOCOL_VERSION) return json({ reload: true }, 409);
+/**
+ * 웹소켓 접속: /ws?v=2&tk=신분증&nick=12-7&c=3&room=r2(친구 방, 없어도 됨)
+ * 버전·신분증은 웹소켓인지 보기 전에 먼저 검사한다. 브라우저는 웹소켓 접속이 거절된 이유(409·401)를 알려 주지 않으므로,
+ * 폰이 접속에 실패하면 같은 주소를 일반 요청으로 한 번 보내 이유를 확인한다(방 배정은 하지 않고 426 으로 끝남).
+ */
+async function connect(req: Request, url: URL, env: Env, cors: Record<string, string>): Promise<Response> {
+  if (Number(url.searchParams.get('v')) !== PROTOCOL_VERSION) return json({ reload: true }, 409, cors);
   const pid = await verifyToken(url.searchParams.get('tk'), env.ID_SECRET);
-  if (!pid) return json({ newId: true }, 401); // 폰은 /id 로 새 신분증을 받고 다시 접속
+  if (!pid) return json({ newId: true }, 401, cors); // 폰은 /id 로 새 신분증을 받고 다시 접속
+  if (req.headers.get('Upgrade') !== 'websocket') return new Response('웹소켓으로 접속하세요', { status: 426, headers: cors });
 
   const room = await catStub(env).assign(url.searchParams.get('room'));
-  if (!room) return json({ watch: true }, 503); // 방 개수 상한 → 구경 모드
+  if (!room) return json({ watch: true }, 503, cors); // 방 개수 상한 → 구경 모드
 
   // 폰이 보낸 X-Player 같은 머리글은 덮어쓴다(방 서버는 이 값만 믿는다)
   const headers = new Headers(req.headers);

@@ -7,7 +7,7 @@ import { createMiner, Miner } from '../src/miner/miner';
 import { createNetClient } from '../src/net/client';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
 import { RULES, pickaxeSpec } from '../shared/rules';
-import { EMOTES, type Anim, type CatView, type ClientMsg, type MinerInfo, type NoReason, type Wallet } from '../shared/protocol';
+import { EMOTES, type Anim, type CatView, type ClientMsg, type MinerInfo, type NoReason, type Wallet, type ZoneId } from '../shared/protocol';
 import type { Zone, OreNode } from './mapWorld';
 import type { MineArea } from './mapMine';
 import type { FurSet } from './mapFur';
@@ -59,7 +59,8 @@ export interface Online {
   hud(): string;
 }
 
-interface Other { m: Miner; tx: number; tz: number; tyaw: number; a: Anim; cd: number }
+/** zone = 그 사람이 있는 구역. 내 구역과 다르면 화면에서 숨긴다(위치도 안 오므로 마지막 자리에 멈춰 보이기 때문) */
+interface Other { m: Miner; tx: number; tz: number; tyaw: number; a: Anim; cd: number; zone: ZoneId }
 
 const NO_TEXT: Record<NoReason, string> = {
   far: '너무 멀어요', poor: '광석이 모자라요', gone: '이미 없어요', max: '최대예요', wait: '잠깐만요',
@@ -79,6 +80,7 @@ export function createOnline(c: OnlineCtx): Online {
   const oreNodes = new Map<number, OreNode>();
   for (const z of c.zones) if (z.ore) oreNodes.set(z.ore.index, z.ore);
   let myN = 0; // 방 안 내 번호(welcome 전에는 0)
+  let myZone: ZoneId = 'village'; // 서버가 정해 주는 내 구역(welcome·zone 메시지)
   let cat: CatView | null = null;
   let clockOff: number | null = null; // 서버 시계 - 내 시계(ms). 광석 다시 생기는 시각을 맞출 때만 쓴다
   let todayFed = 0;
@@ -100,8 +102,17 @@ export function createOnline(c: OnlineCtx): Online {
     m.root.scale.setScalar(c.minerScale);
     m.root.position.set(i.x, 0, i.z);
     m.root.rotation.y = i.yaw; // join·welcome 의 yaw 는 라디안, pos 묶음의 yaw 만 0~255
+    m.root.visible = i.zone === myZone;
     c.scene.add(m.root);
-    others.set(i.n, { m, tx: i.x, tz: i.z, tyaw: i.yaw, a: i.a, cd: 0 });
+    others.set(i.n, { m, tx: i.x, tz: i.z, tyaw: i.yaw, a: i.a, cd: 0, zone: i.zone });
+  }
+
+  /** 같은 구역 사람만 보인다. 새로 보이게 될 때는 마지막 자리로 바로 옮겨 놓고 시작(미끄러져 오지 않게) */
+  function showIfSameZone(o: Other) {
+    const vis = o.zone === myZone;
+    if (vis === o.m.root.visible) return;
+    o.m.root.visible = vis;
+    if (vis) { o.m.root.position.x = o.tx; o.m.root.position.z = o.tz; }
   }
 
   // ───────── 서버 값 반영
@@ -142,6 +153,9 @@ export function createOnline(c: OnlineCtx): Online {
     myN = m.me; todayFed = m.todayFed;
     applyWallet(m.wallet, false);
     clearOthers();
+    const mine = m.miners.find((i) => i.n === myN);
+    myZone = mine?.zone ?? 'village'; // 남을 놓기 전에 내 구역부터
+    if (mine) c.me.setHatColor(hatOf(mine.color)); // 내 안전모 색 = 서버가 정해 준 색
     for (const i of m.miners) {
       if (i.n === myN) { c.pos.x = i.x; c.pos.z = i.z; } // 서버가 아는 내 자리에서 시작(다시 접속했을 때 어긋나지 않게)
       else addOther(i);
@@ -161,6 +175,17 @@ export function createOnline(c: OnlineCtx): Online {
       o.tx = x10 / 10; o.tz = z10 / 10; o.tyaw = (yaw8 / 256) * Math.PI * 2; o.a = a;
     }
   });
+  net.on('zone', (m) => {
+    if (m.n === myN) { // 내가 구역을 넘음: 이제 새 구역 사람만 보인다
+      myZone = m.zone;
+      for (const o of others.values()) showIfSameZone(o);
+      return;
+    }
+    const o = others.get(m.n);
+    if (!o) return;
+    o.zone = m.zone; o.tx = m.x; o.tz = m.z; // 마지막 위치 + 새 구역
+    showIfSameZone(o);
+  });
   net.on('fix', (m) => { c.pos.x = m.x; c.pos.z = m.z; }); // 서버가 인정 못 한 이동 → 그 자리로
   net.on('wallet', (m) => { todayFed = m.todayFed; applyWallet(m.w, true); });
   net.on('hp', (m) => { const n = oreNodes.get(m.i); if (n) n.hp = m.hp; });
@@ -168,7 +193,9 @@ export function createOnline(c: OnlineCtx): Online {
   net.on('mined', (m) => c.toast(`+${m.got} 광석`));
   net.on('fed', (m) => {
     const mine = m.n === myN;
-    const from = mine ? c.pos : others.get(m.n)?.m.root.position;
+    const o = mine ? undefined : others.get(m.n);
+    if (o && !o.m.root.visible) return; // 다른 구역 사람이 바친 건 이 화면에 안 보임
+    const from = mine ? c.pos : o?.m.root.position;
     if (!from) return;
     const k = Math.min(T.tributeMax, Math.max(1, Math.floor(m.count)));
     for (let i = 0; i < k; i++) setTimeout(() => c.throwSnack(from, mine), i * 70);
@@ -179,7 +206,7 @@ export function createOnline(c: OnlineCtx): Online {
   net.on('emote', (m) => {
     if (m.n === myN) return; // 내 풍선은 누를 때 이미 띄웠다
     const o = others.get(m.n), def = EMOTE_LIST[m.e];
-    if (o && def) c.say(o.m.root, def.id);
+    if (o && def && o.m.root.visible) c.say(o.m.root, def.id);
   });
   net.on('reset', () => { c.toast('새 날이에요! 새 냥님이 왔어요'); c.furs.clear(); });
   net.on('no', (m) => {
@@ -190,7 +217,7 @@ export function createOnline(c: OnlineCtx): Online {
   net.onState((s) => {
     if (s === 'online') c.toast('접속했어요');
     else if (s === 'retry') { c.toast('연결이 끊겼어요. 다시 접속해요'); clearOthers(); myN = 0; }
-    else if (s === 'reload') { c.toast('새로고침 해 주세요'); clearOthers(); myN = 0; }
+    else if (s === 'reload') { c.toast('새 버전이 있어요. 새로고침 해 주세요'); clearOthers(); myN = 0; }
     else if (s === 'dup') { c.toast('다른 창에서 접속했어요'); clearOthers(); myN = 0; }
   });
 
@@ -216,6 +243,7 @@ export function createOnline(c: OnlineCtx): Online {
     const k = 1 - Math.exp(-12 * dt);
     for (const o of others.values()) {
       const r = o.m.root, p = r.position;
+      if (!r.visible) continue; // 다른 구역 사람은 그리지도 움직이지도 않음
       const dx = o.tx - p.x, dz = o.tz - p.z, d = Math.hypot(dx, dz);
       if (d > SNAP_M) { p.x = o.tx; p.z = o.tz; } else { p.x += dx * k; p.z += dz * k; }
       p.y = groundY(p, c.area);
@@ -252,6 +280,7 @@ export function createOnline(c: OnlineCtx): Online {
     noteSwing: () => { swingT = ACT_SEC; },
     noteTribute: () => { tribT = ACT_SEC; },
     hud() {
+      if (net.state === 'reload') return '<b>새 버전이 있어요</b> · 새로고침 해 주세요'; // 토스트는 금방 사라지므로 계속 보이게
       if (net.state !== 'online') return net.state === 'retry' || net.state === 'connecting' ? '서버에 접속 중…' : '서버와 끊김';
       const nat = cat ? ` · 전국 ${cat.players}명 · 오늘 ${cat.fedToday}개` : '';
       return `<b>온라인</b> 같은 방 ${others.size + 1}명${nat} · 내가 바친 ${todayFed}개`;

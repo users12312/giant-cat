@@ -13,8 +13,8 @@ import { createEvolution } from './mapEvolve';
 import { createMiner } from '../src/miner/miner';
 import { createJoystick } from '../src/ui/joystick';
 import { newGrowthState, applyFood, currentSize, massFromSize, GROWTH } from '../shared/growth';
-import { RULES, pickaxeSpec, pickaxeUpgradeCost } from '../shared/rules';
-import { buildWorld, MAP, K, ORE_VALUE, oreHp, Zone } from './mapWorld';
+import { RULES, pickaxeSpec, pickaxeUpgradeCost, catBodyRadius } from '../shared/rules';
+import { buildWorld, fadeSigns, MAP, K, ORE_VALUE, oreHp, Zone } from './mapWorld';
 import { createNpcs, pushOut, groundY } from './mapNpc';
 import { createCameraRig, CAM_ZOOM0 } from './mapCamera';
 import { createFurSet } from './mapFur';
@@ -228,7 +228,7 @@ renderer.setAnimationLoop(() => {
   pos.z = THREE.MathUtils.clamp(pos.z, MAP.north + 1, MAP.south - 0.5);
   area.constrain(pos, 0.5);
   pushOut(pos, blockers, 0.5);
-  pushOut(pos, [{ x: MAP.catPos.x, z: MAP.catPos.z, r: CAT_LEN * shownSize * 0.38 + 0.6 }], 0.5);
+  pushOut(pos, [{ x: MAP.catPos.x, z: MAP.catPos.z, r: catBodyRadius(shownSize) }], 0.5); // 몸 막힘 원(서버 털 자리와 같은 식)
   me.root.position.copy(pos).setY(groundY(pos, area));
   me.update(dt); swingCd -= dt;
   online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
@@ -325,6 +325,7 @@ renderer.setAnimationLoop(() => {
   hemi.intensity = dim; sun.intensity = (dim / 1.5) * 2.2;
 
   toastT -= dt; if (toastT <= 0) toastEl.style.opacity = '0';
+  fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   hud.innerHTML = `<b>광석</b> ${st.coins} · <b>츄르</b> ${st.snacks} · <b>털</b> ${st.fur} · <b>곡괭이</b> ${st.pick}단계<br>` +
     `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}` +

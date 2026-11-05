@@ -157,6 +157,23 @@ function house(_s: THREE.Scene, add: Adder, x: number, z: number, w: number, d: 
   const r = add(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2, 4), roof, x, 4, z); r.rotation.y = rotY + Math.PI / 4;
 }
 
+const signs: THREE.Sprite[] = []; // 만든 글자판 모음(fadeSigns 가 매 프레임 훑음)
+const signPos = new THREE.Vector3();
+
+/**
+ * 카메라가 가까운 글자판을 부드럽게 투명하게(깊이 검사를 꺼 둔 글자판이라 가까우면 화면을 다 가림).
+ * 거리 hideM 이하면 안 보이고, hideM+fadeM 이상이면 완전히 보임. 매 프레임, 카메라 자리가 정해진 뒤에 부른다.
+ */
+export function fadeSigns(camera: THREE.Camera) {
+  const S = RULES.sign;
+  for (const sp of signs) {
+    const d = sp.getWorldPosition(signPos).distanceTo(camera.position);
+    const a = THREE.MathUtils.smoothstep(d, S.hideM, S.hideM + S.fadeM);
+    sp.material.opacity = a;
+    sp.visible = a > 0.01;
+  }
+}
+
 /** 떠 있는 글자판(항상 카메라를 봄) */
 export function sign(scene: THREE.Object3D, text: string, x: number, y: number, z: number, scale = 1) {
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
@@ -166,5 +183,6 @@ export function sign(scene: THREE.Object3D, text: string, x: number, y: number, 
   g.fillText(text, 256, 66);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
   sp.scale.set(4 * scale, 1 * scale, 1); sp.position.set(x, y, z); sp.renderOrder = 10; scene.add(sp);
+  signs.push(sp);
   return sp;
 }

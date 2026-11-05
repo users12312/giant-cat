@@ -67,15 +67,20 @@ export const RULES = {
       respawnSec: 2.5, // 깨진 뒤 다시 생기는 시간(방마다 따로)
       reach: 1.6, // 광석에서 이 거리 안이어야 캐짐(m)
     },
-    swingSec: 0.32, // 곡괭이 1단계 휘두르기 간격(초). 단계 p 면 0.32/√p
     churuPrice: 5, // 츄르 1개 = 광석 값 5
     tributeMax: 12, // 한 번에 바치는 최대 츄르
     tributeSec: 0.8, // 조공 사이 최소 간격(초)
     // 조공 자리(얼굴 앞): 고양이 자리에서 남쪽으로 (몸길이×크기×0.5 + ahead), 반지름 base + 크기×perSize
     tributeZone: { ahead: 1.2, base: 2, perSize: 0.35 },
     feedMul: 1, // 츄르 1개가 고양이 몸무게에 주는 배율(성장 속도 조정용. 몸무게 값은 shared/growth.ts)
-    pickaxe: { furPerLevel: 3, orePerLevel: 20, maxLevel: 6 }, // 단계 p→p+1 에 털 3p·광석 20p
+    // 냥님 몸 막힘 원 반지름 = 몸길이 × 크기 × lenFactor + pad (m). 시험장 밀어내기와 서버 털 자리가 같이 씀(catBodyRadius)
+    catBody: { lenFactor: 0.38, pad: 0.6 },
+    // 곡괭이 단계별 능력·값은 위 RULES.pickaxe 한 곳(pickaxeSpec·pickaxeUpgradeCost)
     fur: {
+      ringGap: 1, // 털은 냥님 몸 막힘 원에서 이만큼 바깥부터(m)
+      ringMin: 2, // 털이 떨어지는 고리의 최소 두께(m). 단 안쪽이 몸에 거의 닿아도 이만큼은 확보
+      edgeGap: 1.5, // 앞마당 단 가장자리에서 이만큼 안쪽까지만(m)
+      mapMargin: 1.5, // 맵 경계에서 이만큼 안쪽까지만(m)
       chancePerChuru: 0.04, // 츄르 1개 먹을 때 털이 떨어질 확률
       shedPerMin: 1, // 조공과 상관없이 1분에 평균 몇 번 털을 털어 내나(한 번에 3~5개)
       pickReach: 1.3, // 털에서 이 거리 안이면 주움(m)
@@ -85,6 +90,8 @@ export const RULES = {
     },
     walletMax: { ore: 1_000_000, churu: 999, fur: 9_999 }, // 넘치지 않게 막는 상한
   },
+  // 떠 있는 글자판(lab/mapWorld.ts sign): 카메라가 이 거리 안이면 투명, 거기서 fadeM 만큼 멀어질 때까지 서서히 나타남
+  sign: { hideM: 6, fadeM: 4 },
   // 감정 표현 (src/ui/emote*.ts, lab/mapEmote.ts). 목록 8개는 src/ui/emotes.ts
   emote: {
     cooldownSec: EMOTE_COOLDOWN_SEC, // 감정을 또 띄우려면 기다리는 시간(어떤 감정이든 같이 적용)
@@ -127,6 +134,12 @@ export function pickaxeUpgradeCost(level: number): { fur: number; ore: number } 
   const lv = clampLv(level);
   if (lv >= RULES.pickaxe.maxLevel) return null;
   return { fur: RULES.pickaxe.upgradeFur[lv - 1], ore: RULES.pickaxe.upgradeOre[lv - 1] };
+}
+
+/** 냥님 몸 막힘 원 반지름(m). 크기 size 배일 때 */
+export function catBodyRadius(size: number): number {
+  const b = RULES.town.catBody;
+  return RULES.town.catLength * size * b.lenFactor + b.pad;
 }
 
 /** 몸집 배율: 2^log10(1 + 몸무게/1000) → 1만 2배, 10만 4배, 100만 8배, 1000만 16배 */

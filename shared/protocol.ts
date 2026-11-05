@@ -3,7 +3,7 @@
 // 원칙: 폰은 "무엇을 하려고 했다"만 보낸다. 돌·츄르·털 개수, 성공 여부는 서버가 정해서 알려 준다.
 
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2; // 2: MinerInfo.zone · 'zone' 메시지 추가
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {
@@ -33,11 +33,15 @@ export interface Wallet {
 /** 닉네임 = [앞말 번호, 뒷말 번호]. 단어 목록은 폰에 있다(예: "졸린" + "감자") */
 export type Nick = [number, number];
 
+/** 한 방 안의 구역: 마을 · 광산. 위치(pos)는 같은 구역 사람에게만 간다 */
+export type ZoneId = 'village' | 'mine';
+
 /** 같은 방 광부 한 명 */
 export interface MinerInfo {
   n: number; // 방 안 번호(짧게 보내려고)
   nick: Nick;
-  color: number; // 안전모 색 번호
+  color: number; // 안전모 색 번호(서버가 방 안에서 겹치지 않게 정해 줌. 내 것도 이 값을 따른다)
+  zone: ZoneId; // 지금 있는 구역
   x: number; z: number; yaw: number; a: Anim;
 }
 
@@ -93,6 +97,7 @@ export type ServerMsg =
   | { t: 'join'; m: MinerInfo }
   | { t: 'leave'; n: number }
   | { t: 'pos'; p: PosRow[] } // 초당 5번, 바뀐 사람만, 같은 구역(마을/광산) 사람만
+  | { t: 'zone'; n: number; zone: ZoneId; x: number; z: number } // n 번이 구역을 옮김(방 전체에 한 번, 본인 포함). x·z = 마지막 위치. 내 구역과 다르면 화면에서 숨김
   | { t: 'fix'; x: number; z: number } // 서버가 인정 못 한 이동 → 이 자리로 돌아가기
   | { t: 'wallet'; w: Wallet; todayFed: number } // 내 지갑이 바뀜
   | { t: 'hp'; i: number; hp: number } // 내가 친 광석의 남은 체력(나에게만)

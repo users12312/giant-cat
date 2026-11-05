@@ -2,7 +2,7 @@
 // 혼자 모드: 가까이 가면 바로 줍는다. 온라인 모드(mapOnline.ts): 털은 서버가 정해 주고(put), 가까이 가면 서버에 "줍겠다"고 물어본다(update 의 ask).
 // 지우는 것도 서버가 "누가 주웠다"고 알려 줄 때(take)만 한다.
 import * as THREE from 'three';
-import { RULES } from '../shared/rules';
+import { RULES, catBodyRadius } from '../shared/rules';
 import { MAP } from './mapWorld';
 import { groundY } from './mapNpc';
 import type { MineArea } from './mapMine';
@@ -52,7 +52,7 @@ export function createFurSet(scene: THREE.Scene, area: MineArea): FurSet {
     get count() { return furs.length; },
     drop(n, catLen, size) {
       const r = furRadius(size);
-      const bodyR = catLen * 0.38 + 0.6; // 냥님 몸 막힘 원(mapLab pushOut)과 같게: 안쪽에 떨어지면 못 줍는다
+      const bodyR = catBodyRadius(size); // 냥님 몸 막힘 원(mapLab pushOut)과 같은 식: 안쪽에 떨어지면 못 줍는다
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, d = bodyR + 1 + Math.random() * (catLen * 0.4 + 2);
         add(

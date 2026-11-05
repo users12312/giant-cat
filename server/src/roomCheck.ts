@@ -1,6 +1,6 @@
 // 방 서버의 검사 모음: 메시지 모양 확인, 도배 막기, 속도·거리 확인.
 // 폰에서 온 값은 믿지 않는다. 여기서 통과한 것만 방이 처리한다.
-import { RULES } from '../../shared/rules';
+import { RULES, catBodyRadius } from '../../shared/rules';
 import { MAP_POINTS, inBox, zoneOf } from '../../shared/mapPoints';
 import { ANIM_MAX, EMOTES, type Anim, type ClientMsg, type Nick } from '../../shared/protocol';
 
@@ -121,12 +121,25 @@ export function nearCatFace(x: number, z: number, size: number): boolean {
   return nearSpot(x, z, catFace(size));
 }
 
-/** 털이 떨어질 자리: 고양이 둘레 남쪽 반원(광장 쪽). rnd 는 0~1 난수 함수 */
+/**
+ * 털이 떨어질 자리: 고양이 몸 막힘 원(크기 반영) 바깥 ~ 앞마당 단 안쪽 사이 고리, 그리고 맵 경계 안.
+ * 몸 안쪽이나 맵 밖에 떨어지면 아무도 못 줍는다. rnd 는 0~1 난수 함수.
+ */
 export function furSpot(size: number, rnd: () => number): { x: number; z: number } {
-  const c = MAP_POINTS.cat;
-  const a = rnd() * Math.PI * 2;
-  const r = 3 + rnd() * (T.catLength * size * 0.6 + 2);
-  return { x: c.x + Math.cos(a) * r, z: c.z + Math.abs(Math.sin(a)) * r * 0.9 + 2 };
+  const c = MAP_POINTS.cat, v = MAP_POINTS.village, F = T.fur;
+  const inner = catBodyRadius(size) + F.ringGap;
+  // 냥님이 단보다 커서 고리가 없어지면 몸 바로 바깥 ringMin 두께로
+  const outer = Math.max(inner + F.ringMin, MAP_POINTS.daisR - F.edgeGap);
+  const minX = v.minX + F.mapMargin, maxX = v.maxX - F.mapMargin;
+  const minZ = v.minZ + F.mapMargin, maxZ = v.maxZ - F.mapMargin;
+  for (let k = 0; k < 16; k++) {
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(inner * inner + rnd() * (outer * outer - inner * inner)); // 넓이가 고르게
+    const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
+    if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) return { x, z };
+  }
+  // 16번 다 맵 밖이면(냥님이 맵보다 커짐) 몸 정남쪽 가장자리, 맵 안으로 맞춰서
+  return { x: Math.min(maxX, Math.max(minX, c.x)), z: Math.min(maxZ, Math.max(minZ, c.z + inner)) };
 }
 
 /** 위치를 0.1m 정수로(보내는 글자 수를 줄임) */
