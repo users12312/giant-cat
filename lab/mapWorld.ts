@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { createSnackShop } from '../src/world/shops/snackShop';
 import { createPickaxeShop } from '../src/world/shops/pickaxeShop';
+import { createAltar } from '../src/world/town/altar';
+import { buildTown } from '../src/world/town/village';
 import type { ShopBuild } from '../src/world/shops/kit';
 import type { OreType } from '../src/world/mine/index';
 import { RULES } from '../shared/rules';
@@ -61,33 +63,16 @@ export function buildWorld(scene: THREE.Scene) {
   const area = createMineArea(scene, MAP.mine.x, MAP.mine.z);
 
   // 땅: 광산 산 둘레만큼 구멍을 내야 내리막 갱도가 땅에 가려지지 않는다(모양 y = -z)
-  const gs = new THREE.Shape([new THREE.Vector2(-160, -135), new THREE.Vector2(100, -135), new THREE.Vector2(100, 140), new THREE.Vector2(-160, 140)]);
+  const gs = new THREE.Shape([new THREE.Vector2(-260, -270), new THREE.Vector2(260, -270), new THREE.Vector2(260, 260), new THREE.Vector2(-260, 260)]);
   gs.holes.push(new THREE.Path(area.footprint.map(([x, z]) => new THREE.Vector2(x, -z))));
   const ground = new THREE.Mesh(new THREE.ShapeGeometry(gs).rotateX(-Math.PI / 2), mat(C.grass));
   ground.receiveShadow = true; scene.add(ground);
-
-  const path = (x1: number, z1: number, x2: number, z2: number, w = 3) => {
-    const len = Math.hypot(x2 - x1, z2 - z1);
-    const p = add(new THREE.PlaneGeometry(w, len), C.path, (x1 + x2) / 2, 0.02, (z1 + z2) / 2, false);
-    p.rotation.x = -Math.PI / 2; p.rotation.z = Math.atan2(x2 - x1, z2 - z1) + Math.PI;
-  };
-  path(0, 28, 0, -8, 4); // 가운데 큰길
-  path(0, 14, -9, 8); // 광산 쪽
-  path(-9, 8, -13, 8, 3.5); // 광산 앞마당까지 이어짐
-  path(0, 10, 9, 6); // 가게 쪽
-  path(-9, 8, 9, 6); // 가로질러
+  // 길·땅 무늬·오두막·울타리·소품·나무·먼 산은 src/world/town/village.ts (경계 안 걷는 땅 위에 덮는다)
+  const town = buildTown(scene, { K, halfW: MAP.halfW, north: MAP.north, south: MAP.south });
 
   // 경계: 서쪽은 광산 산 + 바위 능선(울타리 없음), 동쪽 낮은 담, 북쪽 큰 산(고양이가 커지면 이쪽으로)
   // 능선 안쪽 밑단 = 걷는 땅의 서쪽 끝(x = -halfW). 플레이어는 mapLab 의 x 제한(-halfW+0.5)에서 막힘. 바깥으로 약 32m 두께
   buildWestRidge(scene, { xIn: -MAP.halfW, zFrom: MAP.north - 30, zTo: MAP.south + 26, ox: MAP.mine.x, oz: MAP.mine.z });
-  for (let z = B.north + 2; z < B.south; z += 3) {
-    add(new THREE.BoxGeometry(0.5, 1.2, 2.6), C.wood, B.halfW + 0.5, 0.6, z); // 동쪽 울타리
-  }
-  for (let x = -B.halfW; x <= B.halfW; x += 3) add(new THREE.BoxGeometry(2.6, 1.2, 0.5), C.wood, x, 0.6, B.south + 0.5);
-  const mtn = add(new THREE.ConeGeometry(34, 30, 7), 0x7c8f6a, 0, 15, B.north - 22, false);
-  mtn.scale.z = 0.5;
-  add(new THREE.ConeGeometry(20, 22, 6), 0x6d8060, -26, 11, B.north - 12, false);
-  add(new THREE.ConeGeometry(18, 18, 6), 0x6d8060, 26, 9, B.north - 10, false);
 
   // ── 곡괭이 상점(고양이 귀 공방): 광산 바로 남쪽 옆, 앞(계산대)이 광장 쪽 길을 봄. 배율 적용 뒤에 실제 크기(m)로 놓는다
   const PICK = { x: -8.5, z: 17, rot: Math.atan2(8.5, -6) };
@@ -97,33 +82,20 @@ export function buildWorld(scene: THREE.Scene) {
   sign(world, '진상품 가게', SNACK.x, 4.3, SNACK.z);
 
   // ── 냥님 앞마당: 북쪽 둥근 단 + 방석 + 깃발
-  add(new THREE.CylinderGeometry(B.daisR, B.daisR + 0.6, 1.2, 40), 0xcfc2a8, B.catPos.x, 0.6, B.catPos.z);
-  for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(4, 0.3, 0.8), 0xbfb296, 0, 0.15 + i * 0.3, B.catPos.z + B.daisR + 1.6 - i * 0.6); // 계단
-  const cushion = add(new THREE.CylinderGeometry(1.6, 1.7, 0.5, 32), C.cushion, B.catPos.x, 1.45, B.catPos.z);
-  cushion.scale.z = 0.8; cushion.name = 'cushion';
-  // 깃발: 하나씩 묶음(Group)으로 만든다. 냥님이 커지면 mapFlags.ts 가 바깥으로 밀어낸다(처음 자리는 단 둘레)
-  const flags: Flag[] = [];
-  for (let a = 0; a < 8; a++) {
-    const ang = Math.PI * 0.15 + (a / 7) * Math.PI * 0.7; // 뒤쪽 반원에 깃발
-    const g = new THREE.Group();
-    g.position.set(B.catPos.x + Math.cos(ang) * (B.daisR + 1.5), 0, B.catPos.z - Math.sin(ang) * (B.daisR + 1.5));
-    for (const [geo, color, x, y] of [
-      [new THREE.CylinderGeometry(0.12, 0.12, 6, 6), C.wood, 0, 3],
-      [new THREE.BoxGeometry(1.6, 1.1, 0.06), a % 2 ? C.gold : C.red, 0.8, 5.3],
-    ] as const) {
-      const m = new THREE.Mesh(geo, mat(color)); m.position.set(x, y, 0); m.castShadow = true; m.receiveShadow = true; g.add(m);
-    }
-    world.add(g); flags.push({ obj: g, ang });
-  }
+  // 단·계단·방석('cushion')·깃발은 src/world/town/altar.ts 가 만든다. 깃발은 mapFlags.ts 가 냥님이 커지면 바깥으로 민다
+  const altar = createAltar({
+    x: B.catPos.x, z: B.catPos.z, daisR: B.daisR, daisH: B.daisH, flagR: B.daisR + 1.5,
+    flagAngs: Array.from({ length: 8 }, (_, a) => Math.PI * 0.15 + (a / 7) * Math.PI * 0.7), // 뒤쪽 반원
+  });
+  world.add(altar.root);
+  const flags: Flag[] = altar.flagObjs.map((obj, a) => ({ obj, ang: Math.PI * 0.15 + (a / 7) * Math.PI * 0.7 }));
   zones.push({ kind: 'cat', pos: new THREE.Vector3(B.catPos.x, 0, B.catPos.z + B.daisR + 2.5), r: 4.5, label: '조공' }); // 위치·크기는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮김
   sign(world, '냥님 앞마당', 0, 1.6, B.catPos.z + B.daisR + 3.6, 0.8);
-
-  // 마을 장식: 남쪽 집 몇 채
-  for (const [x, z] of [[-9, 26], [9, 24], [10, 16]] as const) { house(scene, add, x, z, 3.5, 3, C.plaster, C.roof, 0); blockers.push({ x, z, r: 2.4 }); }
 
   // 배율 적용
   for (const z of zones) { z.pos.multiplyScalar(K); z.r *= K; }
   for (const b of blockers) { b.x *= K; b.z *= K; b.r *= K; }
+  blockers.push(...town.blockers); // 오두막·우물·나무 막힘 원(이미 m)
 
   // ── 광산 광석: 이미 실제 좌표(m)라 배율 적용 뒤에 넣는다. 광석 막힘 원은 광산 로컬 막기(area.constrain)가 따로 쓴다
   area.mine.oreSpots.forEach((s, i) => {
@@ -149,12 +121,6 @@ function placeShop(scene: THREE.Scene, shop: ShopBuild, x: number, z: number, ro
   const p = toWorld(shop.counter.x, shop.counter.z);
   zones.push({ kind, pos: new THREE.Vector3(p.x, 0, p.z), r, label });
   for (const b of shop.blockers) { const w = toWorld(b.x, b.z); blockers.push({ x: w.x, z: w.z, r: b.r }); }
-}
-
-type Adder = (g: THREE.BufferGeometry, c: number, x: number, y: number, z: number, s?: boolean) => THREE.Mesh;
-function house(_s: THREE.Scene, add: Adder, x: number, z: number, w: number, d: number, wall: number, roof: number, rotY: number) {
-  const b = add(new THREE.BoxGeometry(w, 3, d), wall, x, 1.5, z); b.rotation.y = rotY;
-  const r = add(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2, 4), roof, x, 4, z); r.rotation.y = rotY + Math.PI / 4;
 }
 
 const signs: THREE.Sprite[] = []; // 만든 글자판 모음(fadeSigns 가 매 프레임 훑음)
