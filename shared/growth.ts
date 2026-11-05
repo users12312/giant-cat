@@ -5,9 +5,9 @@
  * - 크기(S) = (M/M0)^(1/3)로 계산
  * - 더 큰 고양이는 더 많은 열량을 소모
  *
- * 참고값 (M0=100) — 출생부터 누적해서 필요한 먹이:
- *   크기 1.5배 → 238 · 2배 → 700 · 3배 → 2,600 · 5배 → 12,400
- *   크기 8배 → 51,100 · 12배(건물) → 172,700 · 20배 → 799,900
+ * 2026-11-06 개정(docs/거대화-설계.md): 마지막은 '하늘 뚫기'(150배).
+ * 크기는 기준점(ANCHORS) 사이를 로그로 잇는다(구간마다 거듭제곱). 3배까지는 예전 세제곱근과 같다.
+ * 1인당 하루 먹이 약 100 가정: 50명 ≈ 3배 · 300명 ≈ 12배(왕냥) · 1,000명 ≈ 40배 · 3,000명 ≈ 150배(하늘)
  * 시간당 소모(대사량): 크기 1배 ≈ 6 · 5배 ≈ 236 · 12배 ≈ 1,695
  *
  * 단계(stageSizes)는 계산용 하한값이며, 실제 모델 교체 시점(아기·청년·통통·왕냥)은
@@ -25,7 +25,10 @@ export const GROWTH = {
     b: 0.2,
     exponent: 0.75,
   },
-  stageSizes: [1, 1.5, 3, 6, 12] as const,
+  // 아기 · 청년 · 통통 · 통통(최대) · 왕냥 · 거대냥(산보다 큼) · 하늘냥(구름 뚫음, 마지막)
+  stageSizes: [1, 1.5, 3, 6, 12, 40, 150] as const,
+  /** [먹은 양 M, 크기 S] 기준점. 마지막 점이 최대 크기 */
+  anchors: [[100, 1], [2700, 3], [30000, 12], [100000, 40], [300000, 150]] as const,
   // 청년냥 모델의 모양 키 값 (src/cat/stages.ts 가 크기에 따라 섞는다)
   shape: {
     babyThin: 0.6, // 1배(아기)일 때 thin 키 값. 청년 크기(stageSizes[1])에서 0
@@ -44,24 +47,29 @@ export interface CatGrowthState {
  * S = (M / M0)^(1/3)
  */
 export function sizeFromMass(mass: number): number {
-  return Math.pow(mass / GROWTH.M0, 1 / 3);
+  const A = GROWTH.anchors;
+  if (mass <= A[0][0]) return Math.pow(mass / GROWTH.M0, 1 / 3);
+  for (let i = 1; i < A.length; i++) {
+    const [m0, s0] = A[i - 1], [m1, s1] = A[i];
+    if (mass <= m1) return s0 * Math.pow(s1 / s0, Math.log(mass / m0) / Math.log(m1 / m0));
+  }
+  return A[A.length - 1][1]; // 하늘 뚫기에서 멈춤
 }
 
-/**
- * 크기에서 질량 계산
- * M = M0 * S^3
- */
+/** 크기에서 질량 계산 (sizeFromMass 의 역함수) */
 export function massFromSize(size: number): number {
-  return GROWTH.M0 * Math.pow(size, 3);
+  const A = GROWTH.anchors;
+  if (size <= A[0][1]) return GROWTH.M0 * Math.pow(size, 3);
+  for (let i = 1; i < A.length; i++) {
+    const [m0, s0] = A[i - 1], [m1, s1] = A[i];
+    if (size <= s1 + 1e-9) return m0 * Math.pow(m1 / m0, Math.log(size / s0) / Math.log(s1 / s0));
+  }
+  return A[A.length - 1][0];
 }
 
-/**
- * 주어진 크기에 도달하기 위해 필요한 누적 음식량
- * 출생 시 M=M0, S=1이므로
- * foodNeeded = M0*(S^3 - 1)
- */
+/** 주어진 크기에 도달하기 위해 필요한 누적 음식량 */
 export function foodNeededForSize(size: number): number {
-  return GROWTH.M0 * (Math.pow(size, 3) - 1);
+  return massFromSize(size) - GROWTH.M0;
 }
 
 /**

@@ -17,8 +17,10 @@ export const LOD_URL: Record<CatModel, string> = {
   king: '/models/cat-king-lod1.glb',
 };
 
-/** 왕냥 단계 인덱스 (stageSizes 의 마지막) */
-export const KING_STAGE = GROWTH.stageSizes.length - 1;
+/** 왕냥 단계 인덱스 (12배). 그 위 거대냥·하늘냥도 왕냥 모델 */
+export const KING_STAGE = 4;
+/** 마지막 '하늘 뚫기' 단계 */
+export const SKY_STAGE = GROWTH.stageSizes.length - 1;
 
 /** 왕냥에서 쓰지 않을 동작 (아직 품질 미달) */
 export const KING_BANNED: readonly CatAction[] = ['sleep', 'lie_side_belly', 'groom_lie'];
