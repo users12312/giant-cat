@@ -34,7 +34,7 @@ export interface GroundOpt { x0: number; x1: number; z0: number; z1: number; fie
 
 /** 걷는 땅 덮개 한 장(그리기 1번). base = 아래 땅 색(가장자리가 여기로 이어짐) */
 export function buildGround(o: GroundOpt) {
-  const cell = 3.4, nx = Math.ceil((o.x1 - o.x0) / cell), nz = Math.ceil((o.z1 - o.z0) / cell);
+  const cell = 5.6, nx = Math.ceil((o.x1 - o.x0) / cell), nz = Math.ceil((o.z1 - o.z0) / cell);
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   const GD = new THREE.Color(0x8cbc5e), GM = new THREE.Color(0x9cc46a), GL = new THREE.Color(0xa8cc6e);
   const BASE = new THREE.Color(o.base);

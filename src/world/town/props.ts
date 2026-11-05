@@ -2,8 +2,9 @@
 // 모두 Kit(도형 모음)에 색을 입혀 쌓는다 → 나중에 한 덩어리로 합쳐 그리기 1번.
 import * as THREE from 'three';
 import { Kit, M, box, cyl, ball, lantern } from '../shops/kit';
+import { glints } from './mining';
 
-export const WOOD = 0x9a6a3e, WOOD_D = 0x6e4a2e, STONE = 0xb3aa9a, STONE_D = 0x9a9183;
+export const WOOD = 0x9a6a3e, WOOD_D = 0x6e4a2e, STONE = 0xd2bf9c, STONE_D = 0xb59f7c;
 const ROCKS = [0xc9a497, 0xbe988a, 0xd2b0a2, 0xb48f82];
 
 /** 발바닥 무늬(+z 를 보는 납작한 원 5개). m = 놓을 자리·방향, s = 크기 */
@@ -50,7 +51,7 @@ export function crate(k: Kit, x: number, y: number, z: number, sz = 0.8, yaw = 0
 }
 
 /** 광석 수레(바퀴 4, 광석 더미) */
-export function cart(k: Kit, rand: () => number, x: number, z: number, yaw: number) {
+export function cart(k: Kit, rand: () => number, x: number, z: number, yaw: number, g?: Kit) {
   k.push(M([x, 0, z], 1, [0, yaw, 0]));
   k.add(box(1.7, 0.7, 1.05), 0x7b5133, M([0, 0.62, 0]));
   k.add(box(1.8, 0.1, 1.15), WOOD_D, M([0, 0.98, 0]), 0);
@@ -58,6 +59,7 @@ export function cart(k: Kit, rand: () => number, x: number, z: number, yaw: numb
   for (const sx of [-0.6, 0.6]) for (const sz of [-0.58, 0.58]) k.add(cyl(0.24, 0.24, 0.1, 7).rotateX(Math.PI / 2), 0x3f3a40, M([sx, 0.26, sz]), 0);
   const ore = [0xd2b0a2, 0xf2c14e, 0xa9c6d8, 0xc9a497];
   for (let i = 0; i < 5; i++) k.add(new THREE.IcosahedronGeometry(1, 0), ore[i % 4], M([-0.55 + (i % 3) * 0.55, 1.1 + rand() * 0.12, (i < 3 ? -0.2 : 0.22)], 0.3 + rand() * 0.12, [rand() * 3, rand() * 3, 0]), 0.05);
+  if (g) { g.push(M([x, 0, z], 1, [0, yaw, 0])); glints(g, 0, 1.25, 0, 4, 0.9, rand); g.pop(); } // 반짝 광석
   k.pop();
 }
 

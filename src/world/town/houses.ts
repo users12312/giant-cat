@@ -16,10 +16,10 @@ const tri = (w: number, rh: number, depth: number) => {
 };
 
 /** 고양이 귀 한 쌍(바깥 주황 + 안쪽 분홍). 가운데 (x,y,z), 간격 gap */
-function ears(s: Kit, x: number, y: number, z: number, gap: number, sc = 1) {
+function ears(s: Kit, x: number, y: number, z: number, gap: number, sc = 1, col = 0xd4673f) {
   for (const sx of [-1, 1]) {
-    s.add(cyl(0, 0.36 * sc, 0.75 * sc, 4).rotateY(Math.PI / 4), 0xf0a35a, M([x + sx * gap, y + 0.3 * sc, z], [1, 1, 0.45], [0, 0, -sx * 0.22]), 0);
-    s.add(cyl(0, 0.22 * sc, 0.5 * sc, 4).rotateY(Math.PI / 4), 0xf4aab4, M([x + sx * gap, y + 0.22 * sc, z + 0.1 * sc], [1, 1, 0.4], [0, 0, -sx * 0.22]), 0);
+    s.add(cyl(0, 0.4 * sc, 0.85 * sc, 4).rotateY(Math.PI / 4), col, M([x + sx * gap, y + 0.3 * sc, z], [1, 1, 0.45], [0, 0, -sx * 0.22]), 0);
+    s.add(cyl(0, 0.24 * sc, 0.56 * sc, 4).rotateY(Math.PI / 4), 0xf6cfae, M([x + sx * gap, y + 0.22 * sc, z + 0.1 * sc], [1, 1, 0.4], [0, 0, -sx * 0.22]), 0);
   }
 }
 
@@ -70,27 +70,40 @@ export function cottage(s: Kit, g: Kit, o: Cottage) {
   for (const sx of [-1, 1]) s.add(box(0.08, h * 0.9, 0.1), TIM, M([sx * (w / 2 + 0.02), y0 + h / 2, d * 0.2], 1, [0.8, 0, 0]), 0);
   // 지붕: 양쪽 판 + 기와 줄무늬 + 처마 + 용마루
   const ov = 0.5, hw = w / 2 + ov, drop = ov * rh / (w / 2), L = Math.hypot(hw, rh + drop), ang = Math.atan2(rh + drop, hw), D = d + 0.8;
-  const dark = new THREE.Color(o.roof).offsetHSL(0, 0, -0.07).getHex();
+  const dark = new THREE.Color(o.roof).offsetHSL(0, 0, -0.07).getHex(), light = new THREE.Color(o.roof).offsetHSL(0.01, 0, 0.06).getHex();
   for (const sx of [-1, 1]) {
     s.push(M([sx * hw / 2, yt + rh - (rh + drop) / 2 + 0.1, 0], 1, [0, 0, -sx * ang]));
     s.add(box(L, 0.2, D), o.roof, undefined, 0.03);
-    for (const t of [-0.3, 0.05, 0.4]) s.add(box(0.1, 0.26, D + 0.02), dark, M([t * L, 0.02, 0]), 0);
-    s.add(box(0.14, 0.3, D + 0.04), dark, M([L / 2, 0, 0]), 0);
+    for (let i = 0; i < 4; i++) s.add(box(L / 4 - 0.04, 0.13, D + 0.02), i % 2 ? dark : light, M([(i - 1.5) * L / 4, 0.1, 0]), 0.02); // 기와 줄(번갈아 밝고 어둡게)
+    s.add(box(0.16, 0.3, D + 0.04), dark, M([L / 2, 0, 0]), 0);
     s.pop();
   }
   s.add(box(0.34, 0.16, D + 0.05), dark, M([0, yt + rh + 0.12, 0]), 0);
   for (const sz of [-1, 1]) s.add(tri(w, rh, 0.16), o.wall, M([0, yt, sz * d / 2 - (sz > 0 ? 0.08 : 0.08)]), 0.02);
   s.add(box(0.12, rh, 0.08), TIM, M([0, yt + rh / 2, d / 2 + 0.09]), 0);
   s.add(box(w * 0.55, 0.1, 0.08), TIM, M([0, yt + rh * 0.22, d / 2 + 0.09]), 0);
-  s.add(cyl(0.3, 0.3, 0.06, 8).rotateX(Math.PI / 2), TIM, M([0, yt + rh * 0.55, d / 2 + 0.09]), 0);
-  g.add(cyl(0.22, 0.22, 0.06, 8).rotateX(Math.PI / 2), WARM, M([0, yt + rh * 0.55, d / 2 + 0.13]), 0);
+  s.add(cyl(0.42, 0.42, 0.06, 10).rotateX(Math.PI / 2), 0xb4703c, M([0, yt + rh * 0.5, d / 2 + 0.09]), 0);
+  s.add(cyl(0.34, 0.34, 0.06, 10).rotateX(Math.PI / 2), 0xf8e2b8, M([0, yt + rh * 0.5, d / 2 + 0.12]), 0);
+  pawAt(s, 0xe08a4c, M([0, yt + rh * 0.5 - 0.02, d / 2 + 0.16]), 0.3); // 발바닥 간판
+  for (const sx of [-1, 1]) s.add(box(0.1, h * 0.92, 0.07), TIM, M([sx * w * 0.16, y0 + h * 0.5, d / 2 + 0.03]), 0); // 문 옆 반목조 기둥
+  s.add(box(w, 0.1, 0.07), TIM, M([0, y0 + h * 0.12, d / 2 + 0.03]), 0);
   door(s, 0, y0, d / 2);
   for (const sx of [-1, 1]) frontWindow(s, g, sx * w * 0.3, y0 + h * 0.58, d / 2, o.accent, fl);
   for (const sx of [-1, 1]) sideWindow(s, g, sx * (w / 2 + 0.02), y0 + h * 0.58, -d * 0.12);
   chimney(s, w * 0.2, -d * 0.2, yt - 0.5, yt + rh + 0.4);
-  if (o.ears) ears(s, 0, yt + rh, d / 2 + 0.3, 0.55);
+  if (o.ears) ears(s, 0, yt + rh, d / 2 + 0.3, Math.min(0.9, w * 0.13));
+  planterBarrels(s, w / 2 + 0.7, d / 2 - 0.2, fl);
   if (o.lamp) lantern(s, g, 1.0, y0 + 1.2, d / 2 + 0.25, 0.75, 0);
   s.pop();
+}
+
+/** 집 옆 통 화분 둘(꽃 덤불) */
+function planterBarrels(s: Kit, x: number, z: number, fl: number[]) {
+  for (const sx of [-1, 1]) {
+    s.add(cyl(0.34, 0.3, 0.55, 7), 0x9a6438, M([sx * x, 0.27, z]));
+    s.add(ball(0.42, 5, 3), 0x5f9a46, M([sx * x, 0.7, z], [1, 0.7, 1]), 0.04);
+    for (let i = 0; i < 4; i++) s.add(ball(0.1, 4, 3), fl[(i + (sx > 0 ? 1 : 0)) % fl.length], M([sx * x + Math.sin(i * 1.6) * 0.3, 0.88 + (i % 2) * 0.06, z + Math.cos(i * 1.6) * 0.3]), 0);
+  }
 }
 
 export interface Round { x: number; z: number; rot: number; r: number; h: number; wall: number; roof: number; accent: number }
@@ -109,7 +122,8 @@ export function roundCottage(s: Kit, g: Kit, o: Round) {
     s.add(cyl(rr, rr + (r + 0.6) * 0.3 / 2.5 * 0.5, 0.14, 10, true), dark, M([0, yt + ch * t, 0]), 0);
   }
   s.add(ball(0.2, 5, 4), 0xe8b84a, M([0, yt + ch + 0.05, 0]), 0);
-  ears(s, 0, yt + ch * 0.62, r * 0.35, 0.62, 0.85);
+  ears(s, 0, yt + ch * 0.4, r * 0.7, 0.95, 1.15);
+  planterBarrels(s, r + 0.6, r * 0.7, [0xf4a3b5, 0xfff1a8, 0xffffff]);
   door(s, 0, y0, r - 0.05);
   s.push(M([0, 0, 0], 1, [0, 0.95, 0]));
   frontWindow(s, g, 0, y0 + h * 0.58, r - 0.05, o.accent, [0xf4a3b5, 0xfff1a8]);

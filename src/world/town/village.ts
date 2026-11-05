@@ -8,6 +8,7 @@ import { fenceRun, lampPost, crate, cart, well, rocks, bench, logs, signpost, ga
 import { roundTree, pine, bush } from './trees';
 import { buildBackdrop } from './backdrop';
 import { bunkhouse, toolShed, bakeryStall, watchtower } from './houses2';
+import { railStub, pickRack, orePile, mineLamp } from './mining';
 import { fountain, plazaCurb, planter, noticeBoard } from './plaza';
 
 export interface TownOpt { K: number; halfW: number; north: number; south: number }
@@ -30,10 +31,10 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   const H = {
     a: { x: -14.6, z: 57 }, c: { x: 14.8, z: 52.5 }, d: { x: 17.6, z: 34.5 }, e: { x: 11 * K, z: -2 * K },
   };
-  cottage(s, g, { ...H.a, rot: face(H.a.x, H.a.z, 0, H.a.z - 5), w: 6.8, d: 5.4, h: 3.0, rh: 2.0, wall: 0xf1e3c6, roof: 0x5e6a84, accent: 0xc86a4a, ears: true, lamp: true });
-  roundCottage(s, g, { ...H.c, rot: face(H.c.x, H.c.z, 0, H.c.z - 6), r: 3.1, h: 2.9, wall: 0xf0d2ae, roof: 0x6d5470, accent: 0x4c8a8a });
-  cottage(s, g, { ...H.d, rot: face(H.d.x, H.d.z, 0, H.d.z + 2), w: 6.6, d: 5.2, h: 2.9, rh: 1.9, wall: 0xdfe6c8, roof: 0x4f6f78, accent: 0x7a5fa0, lamp: true, flowers: [0xffc27a, 0xfff1a8, 0xf4a3b5] });
-  cottage(s, g, { ...H.e, rot: face(H.e.x, H.e.z, 0, H.e.z + 4), w: 5.0, d: 4.2, h: 2.5, rh: 1.3, wall: 0xd9b98a, roof: 0x7a5348, accent: 0x4c8a8a, ears: true });
+  cottage(s, g, { ...H.a, rot: face(H.a.x, H.a.z, 0, H.a.z - 5), w: 6.8, d: 5.4, h: 3.0, rh: 2.0, wall: 0xf5e9cf, roof: 0xc9633f, accent: 0x8a5a34, ears: true, lamp: true });
+  roundCottage(s, g, { ...H.c, rot: face(H.c.x, H.c.z, 0, H.c.z - 6), r: 3.1, h: 2.9, wall: 0xf3dfba, roof: 0xd0704a, accent: 0x8a5a34 });
+  cottage(s, g, { ...H.d, rot: face(H.d.x, H.d.z, 0, H.d.z + 2), w: 6.6, d: 5.2, h: 2.9, rh: 1.9, wall: 0xf6ebd2, roof: 0xbf5a3a, accent: 0x8a5a34, ears: true, lamp: true, flowers: [0xffc27a, 0xfff1a8, 0xf4a3b5] });
+  cottage(s, g, { ...H.e, rot: face(H.e.x, H.e.z, 0, H.e.z + 4), w: 5.0, d: 4.2, h: 2.5, rh: 1.3, wall: 0xefd9b0, roof: 0xcf6b45, accent: 0x8a5a34, ears: true });
   for (const [h, r] of [[H.a, 2.4], [H.c, 2.4], [H.d, 2.4], [H.e, 1.8]] as const) blockers.push({ x: h.x, z: h.z, r: r * K });
   // 집 앞 샛길
   for (const h of Object.values(H)) segs.push({ x1: h.x + (h.x < 0 ? 4 : -4), z1: h.z, x2: 0, z2: h.z, w: 2.0 });
@@ -63,9 +64,9 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   s.tag = '울타리';
   // ── 울타리: 동쪽(남쪽 끝에서 광장 높이까지), 남쪽(대문 자리 비움)
   const fx = halfW + 0.5 * K, fz = south + 0.5 * K, gate = 6.2;
-  fenceRun(s, rand, fx, fz, fx, -3 * K, 4.2);
-  fenceRun(s, rand, fx, fz, gate + 0.8, fz, 4.2);
-  fenceRun(s, rand, -gate - 0.8, fz, -halfW, fz, 4.2);
+  fenceRun(s, rand, fx, fz, fx, -3 * K, 5.4);
+  fenceRun(s, rand, fx, fz, gate + 0.8, fz, 5.4);
+  fenceRun(s, rand, -gate - 0.8, fz, -halfW, fz, 5.4);
   gatePillar(s, g, gate, fz); gatePillar(s, g, -gate, fz);
 
   s.tag = '소품';
@@ -76,9 +77,16 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   cr(H.a, 4.2, 2.6, 0, 0.85, 0.3); cr(H.a, 4.5, 3.6, 0, 0.7, -0.2); cr(H.a, 4.3, 2.8, 0.85, 0.6, 0.5);
   logs(s, ...hAd(H.a, -3.8, -2.4), 0.3);
   cr(H.d, -4.4, 2.0, 0, 0.8, 0.2);
-  cart(s, rand, ...hAd(H.d, -4.8, -1.2), 1.4);
+  cart(s, rand, ...hAd(H.d, -4.8, -1.2), 1.4, g); railStub(s, H.d.x - 4.8, H.d.z - 1.2, 1.4 + Math.PI / 2, 3.2);
   logs(s, ...hAd(H.c, 4.0, 2.5), -0.4);
-  cart(s, rand, -24, 22.5, 0.5); cart(s, rand, -26.5, 14, -0.4);
+  cart(s, rand, -24, 22.5, 0.5, g); cart(s, rand, -26.5, 14, -0.4, g);
+  // 광산 느낌: 광산 길가 레일 토막·곡괭이 걸이·버팀 광석 더미·광산 등
+  railStub(s, -24, 22.5, 0.5 + Math.PI / 2, 3.6); railStub(s, -26.5, 14, -0.4 + Math.PI / 2, 3);
+  pickRack(s, -15.5, 22.8, -0.55); blockers.push({ x: -15.5, z: 22.8, r: 1.0 });
+  orePile(s, g, -21.5, 11.2, 0.2, rand); blockers.push({ x: -21.5, z: 11.2, r: 1.2 });
+  mineLamp(s, g, -21.5, 19.2, 0); mineLamp(s, g, -21.5, 12.8, Math.PI); mineLamp(s, g, 4.2, 34, Math.PI);
+  orePile(s, g, 21.5, 40, -1.3, rand); blockers.push({ x: 21.5, z: 40, r: 1.2 });
+  pickRack(s, 10, 36.5, 0.2);
   well(s, 11, 46); blockers.push({ x: 11, z: 46, r: 1.4 });
   bench(s, -9, -14, Math.PI); bench(s, 9, -14, Math.PI); bench(s, -12, 8, Math.PI / 2); bench(s, 12, 8, -Math.PI / 2);
   signpost(s, 5.2, 31, 0.15);
@@ -100,10 +108,10 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
     if (Math.abs(x) < 8) continue;
     pine(s, rand, x + rand() * 3, north + 1.5 + rand() * 3, 1.3 + rand() * 0.5, true);
   }
-  for (const [x, z] of [[-24, 62], [26, -30], [-27, -22], [27, -46], [-26, 28]] as const) { roundTree(s, rand, x, z, 1.1); blockers.push({ x, z, r: 0.9 }); }
-  for (let z = south - 1.5; z > -3 * K; z -= 6) bush(s, rand, halfW - 0.2 - rand() * 0.6, z + rand(), 0.9 + rand() * 0.4); // 동쪽 울타리 안쪽 덤불
-  for (let x = -halfW + 2; x < halfW; x += 5) if (Math.abs(x) > gate + 1) bush(s, rand, x + rand(), south - 0.4 - rand() * 0.5, 0.9 + rand() * 0.4);
-  for (const h of [H.a, H.c, H.d]) for (let i = 0; i < 3; i++) bush(s, rand, h.x + (rand() - 0.5) * 9, h.z + (h.z > 20 * K ? 3.6 : -3.6) + rand(), 0.8 + rand() * 0.4);
+  for (const [x, z] of [[-24, 62], [26, -30], [-27, -22], [27, -46], [-26, 28]] as const) { roundTree(s, rand, x, z, 1.1, 7); blockers.push({ x, z, r: 0.9 }); }
+  for (let z = south - 1.5; z > -3 * K; z -= 9) bush(s, rand, halfW - 0.2 - rand() * 0.6, z + rand(), 0.9 + rand() * 0.4); // 동쪽 울타리 안쪽 덤불
+  for (let x = -halfW + 2; x < halfW; x += 9) if (Math.abs(x) > gate + 1) bush(s, rand, x + rand(), south - 0.4 - rand() * 0.5, 0.9 + rand() * 0.4);
+  for (const h of [H.a, H.c, H.d]) for (let i = 0; i < 2; i++) bush(s, rand, h.x + (rand() - 0.5) * 9, h.z + (h.z > 20 * K ? 3.6 : -3.6) + rand(), 0.8 + rand() * 0.4);
 
   // ── 합쳐서 메시로
   const body = new THREE.Mesh(s.build(), solidMat()); body.receiveShadow = true; body.name = 'town-body';

@@ -9,11 +9,11 @@ interface Base { x: number; z: number; rot: number }
 /** 박공지붕(능선 = z 방향). 가로 w · 세로 d, 벽 위 yt 에서 시작 */
 function gable(s: Kit, w: number, d: number, yt: number, rh: number, roof: number) {
   const ov = 0.45, hw = w / 2 + ov, drop = ov * rh / (w / 2), L = Math.hypot(hw, rh + drop), ang = Math.atan2(rh + drop, hw), D = d + 0.7;
-  const dark = new THREE.Color(roof).offsetHSL(0, 0, -0.07).getHex();
+  const dark = new THREE.Color(roof).offsetHSL(0, 0, -0.07).getHex(), light = new THREE.Color(roof).offsetHSL(0.01, 0, 0.06).getHex();
   for (const sx of [-1, 1]) {
     s.push(M([sx * hw / 2, yt + rh - (rh + drop) / 2 + 0.1, 0], 1, [0, 0, -sx * ang]));
     s.add(box(L, 0.2, D), roof, undefined, 0.03);
-    for (const t of [-0.3, 0.1, 0.45]) s.add(box(0.1, 0.26, D + 0.02), dark, M([t * L, 0.02, 0]), 0);
+    for (let i = 0; i < 4; i++) s.add(box(L / 4 - 0.04, 0.13, D + 0.02), i % 2 ? dark : light, M([(i - 1.5) * L / 4, 0.1, 0]), 0.02); // 기와 줄
     s.pop();
   }
   s.add(box(0.3, 0.16, D + 0.05), dark, M([0, yt + rh + 0.12, 0]), 0);
@@ -37,7 +37,7 @@ const smoke = (s: Kit, x: number, y: number, z: number) => {
 
 /** 광부 숙소: 긴 목조집. 문 하나 + 창 셋 + 처마 밑 곡괭이 걸이 + 장화·통. 가로 w(긴 쪽) */
 export function bunkhouse(s: Kit, g: Kit, o: Base & { w: number }) {
-  const w = o.w, d = 4.4, h = 2.3, rh = 1.35, y0 = 0.4, yt = y0 + h, wall = 0xb98c5e;
+  const w = o.w, d = 4.4, h = 2.3, rh = 1.35, y0 = 0.4, yt = y0 + h, wall = 0xe3cda2;
   s.push(M([o.x, 0, o.z], 1, [0, o.rot, 0])); g.push(M([o.x, 0, o.z], 1, [0, o.rot, 0]));
   s.add(box(w + 0.3, y0, d + 0.3), STONE_D, M([0, y0 / 2, 0]));
   s.add(box(w, h, d), wall, M([0, y0 + h / 2, 0]), 0.02);
@@ -45,7 +45,7 @@ export function bunkhouse(s: Kit, g: Kit, o: Base & { w: number }) {
   for (const sx of [-1, 1]) s.add(box(0.22, h + 0.05, d + 0.1), TIM, M([sx * w / 2, y0 + h / 2, 0]), 0.02);
   s.add(box(w + 0.1, 0.16, d + 0.1), TIM, M([0, yt - 0.08, 0]), 0);
   s.push(M([0, 0, 0], 1, [0, Math.PI / 2, 0])); // 능선이 가로(x) 방향
-  gable(s, d, w, yt, rh, 0x8a4a3c); gables(s, d, w, yt, rh, wall);
+  gable(s, d, w, yt, rh, 0xc4603e); gables(s, d, w, yt, rh, wall);
   s.pop();
   // 문(가운데) + 창 둘씩
   s.add(box(1.0, 1.65, 0.12), TIM, M([0, y0 + 0.83, d / 2 + 0.02]), 0);
@@ -79,8 +79,8 @@ export function toolShed(s: Kit, g: Kit, o: Base) {
   s.add(box(w, h, d), wall, M([0, y0 + h / 2, 0]), 0.02);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.add(box(0.2, h + 0.05, 0.2), TIM, M([sx * w / 2, y0 + h / 2, sz * d / 2]), 0.02);
   // 외쪽지붕: 앞이 낮고 뒤가 높음
-  s.add(box(w + 0.8, 0.18, d + 0.9), 0x5e6a84, M([0, yt + 0.28, 0.0], 1, [0.2, 0, 0]), 0.03);
-  s.add(box(w + 0.8, 0.12, 0.2), 0x474f66, M([0, yt + 0.14, d / 2 + 0.43]), 0);
+  s.add(box(w + 0.8, 0.18, d + 0.9), 0xc9633f, M([0, yt + 0.28, 0.0], 1, [0.2, 0, 0]), 0.03);
+  s.add(box(w + 0.8, 0.12, 0.2), 0xa8502f, M([0, yt + 0.14, d / 2 + 0.43]), 0);
   for (const sx of [-1, 1]) s.add(box(0.1, 0.5, d + 0.1), wall, M([sx * (w / 2 - 0.05), yt + 0.2, 0], 1, [0.2, 0, 0]), 0);
   // 큰 두 짝 문(X 버팀)
   s.add(box(1.7, 1.55, 0.1), TIM, M([-0.2, y0 + 0.78, d / 2 + 0.03]), 0);
@@ -153,10 +153,10 @@ export function watchtower(s: Kit, g: Kit, o: Base) {
   for (const sz of [-1, 1]) s.add(box(bw + 0.9, 0.5, 0.08), 0x9a6438, M([0, py + 0.35, sz * (bw / 2 + 0.4)]), 0);
   for (const sx of [-1, 1]) s.add(box(0.08, 0.5, bw + 0.9), 0x9a6438, M([sx * (bw / 2 + 0.4), py + 0.35, 0]), 0);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.add(box(0.14, hh, 0.14), WOOD_D, M([sx * (bw / 2 + 0.35), py + 0.1 + hh / 2, sz * (bw / 2 + 0.35)]), 0);
-  s.add(cyl(0, (bw + 1.9) / Math.SQRT2, 1.3, 4).rotateY(Math.PI / 4), 0x7a5348, M([0, py + 0.1 + hh + 0.65, 0]), 0.03);
+  s.add(cyl(0, (bw + 1.9) / Math.SQRT2, 1.3, 4).rotateY(Math.PI / 4), 0xb85a3a, M([0, py + 0.1 + hh + 0.65, 0]), 0.03);
   s.add(ball(0.16, 5, 4), 0xe8b84a, M([0, py + hh + 1.5, 0]), 0);
   for (const sx of [-1, 1]) { // 지붕 위 고양이 귀
-    s.add(cyl(0, 0.3, 0.7, 4).rotateY(Math.PI / 4), 0xf0a35a, M([sx * 0.55, py + hh + 1.35, 0.5], [1, 1, 0.45], [0, 0, -sx * 0.22]), 0);
+    s.add(cyl(0, 0.3, 0.7, 4).rotateY(Math.PI / 4), 0xc9633f, M([sx * 0.55, py + hh + 1.35, 0.5], [1, 1, 0.45], [0, 0, -sx * 0.22]), 0);
   }
   // 사다리 + 걸린 등불 + 발바닥 판
   for (const sx of [-0.28, 0.28]) s.add(box(0.07, ph + 0.2, 0.07), 0xc08c55, M([sx, 0.7 + (ph + 0.2) / 2, bw / 2 + 0.3], 1, [-0.08, 0, 0]), 0);
