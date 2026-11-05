@@ -1,0 +1,223 @@
+// 맵 틀 시험장: 캐기 → 진상품 사기 → 냥님께 조공(뿌리기) → 털 줍기 → 곡괭이 강화.
+// PC: WASD/방향키 이동, F·스페이스 = 행동, 마우스 휠 = 확대·축소.  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추, 두 손가락 = 확대·축소.
+// 주소: /lab/map.html?npc=30&boost=20 (boost = 조공 효과 배율, 성장 확인용)
+import * as THREE from 'three';
+import { createCat, CatAction } from '../src/cat/cat';
+import { createMiner } from '../src/miner/miner';
+import { createJoystick } from '../src/ui/joystick';
+import { newGrowthState, applyFood, currentSize, GROWTH } from '../shared/growth';
+import { buildWorld, MAP, ORE_VALUE, Zone } from './mapWorld';
+import { createNpcs, pushOut, groundY } from './mapNpc';
+
+const q = new URLSearchParams(location.search);
+const BOOST = Number(q.get('boost') ?? 1);
+const CAT_LEN = 1.9; // 1배 = 사람만 한 고양이(몸길이 m)
+const MINER_H = 1.7, MS = MINER_H / 0.35;
+const SPEED = 6.5;
+
+// ── 화면
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfe3f2);
+scene.fog = new THREE.Fog(0xbfe3f2, 70, 150);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 300);
+scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a9a6a, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 150 });
+scene.add(sun, sun.target);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+const { zones, blockers } = buildWorld(scene);
+
+// ── 냥님
+const cat = await createCat({ url: '/models/cat-adult.glb', length: CAT_LEN });
+cat.root.position.copy(MAP.catPos).setY(1.7);
+scene.add(cat.root);
+let growth = newGrowthState();
+const cushion = scene.getObjectByName('cushion')!;
+let shownSize = 1;
+let eatTimer = 0, idleTimer = 6;
+
+// ── 나
+const me = createMiner(0xffd54a);
+me.root.scale.setScalar(MS);
+const pos = MAP.spawn.clone();
+if (q.get('at')) { const [ax, az] = q.get('at')!.split(',').map(Number); pos.set(ax, 0, az); }
+scene.add(me.root);
+const st = { coins: 0, snacks: 0, fur: 0, pick: 1 };
+
+// ── 날아가는 먹이·털
+const snackGeo = new THREE.CapsuleGeometry(0.12, 0.35, 4, 8);
+const snackMat = new THREE.MeshStandardMaterial({ color: 0xff9a3c, roughness: 0.5 });
+interface Fly { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; mine: boolean }
+const flies: Fly[] = [];
+function mouth() { const L = CAT_LEN * shownSize; return new THREE.Vector3(MAP.catPos.x, 1.7 + L * 0.42, MAP.catPos.z + L * 0.42); }
+function throwSnack(from: THREE.Vector3, mine: boolean) {
+  const m = new THREE.Mesh(snackGeo, snackMat); scene.add(m);
+  const to = mouth().add(new THREE.Vector3((Math.random() - 0.5) * 0.6 * shownSize, 0, (Math.random() - 0.5) * 0.4 * shownSize));
+  flies.push({ m, from: from.clone().setY(from.y + 1.4), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine });
+}
+const furGeo = new THREE.SphereGeometry(0.28, 8, 6);
+const furMat = new THREE.MeshStandardMaterial({ color: 0xffd9a8, roughness: 1, emissive: 0x553311 });
+const furs: THREE.Mesh[] = [];
+function dropFur(n: number) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * (CAT_LEN * shownSize * 0.6 + 2);
+    const f = new THREE.Mesh(furGeo, furMat);
+    f.position.set(MAP.catPos.x + Math.cos(a) * r, 0, MAP.catPos.z + Math.abs(Math.sin(a)) * r * 0.9 + 2);
+    f.position.y = groundY(f.position) + 0.3; scene.add(f); furs.push(f);
+  }
+}
+
+// ── NPC
+const npcs = createNpcs(scene, Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false));
+
+// ── 입력
+const keys = new Set<string>();
+addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'KeyF' || e.code === 'Space') { e.preventDefault(); act(); } });
+addEventListener('keyup', (e) => keys.delete(e.code));
+const joy = createJoystick(document.getElementById('ui')!);
+let joyV = { x: 0, y: 0 }, joyId = -1;
+const pinch = new Map<number, { x: number; y: number }>();
+let zoom = Number(q.get('zoom') ?? 46), pinchD = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch.size === 2) { joy.hide(); joyId = -1; joyV = { x: 0, y: 0 }; const [a, b] = [...pinch.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); return; }
+  if (e.pointerType !== 'mouse') { joyId = e.pointerId; joy.show(e.clientX, e.clientY); }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!pinch.has(e.pointerId)) return;
+  pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch.size === 2) { const [a, b] = [...pinch.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoom = THREE.MathUtils.clamp(zoom * (pinchD / d), 12, 120); pinchD = d; }
+  else if (e.pointerId === joyId) joyV = joy.move(e.clientX, e.clientY);
+});
+const up = (e: PointerEvent) => { pinch.delete(e.pointerId); if (e.pointerId === joyId) { joyId = -1; joyV = { x: 0, y: 0 }; joy.hide(); } };
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+addEventListener('wheel', (e) => { zoom = THREE.MathUtils.clamp(zoom * (1 + e.deltaY * 0.001), 12, 120); }, { passive: true });
+const btn = document.getElementById('act') as HTMLButtonElement;
+btn.addEventListener('pointerdown', (e) => { e.stopPropagation(); act(); });
+
+// ── 행동
+let near: Zone | null = null;
+let swingCd = 0;
+function act() {
+  if (!near) return;
+  if (near.kind === 'ore' && near.ore && near.ore.respawn <= 0 && swingCd <= 0) {
+    swingCd = 0.32 / Math.sqrt(st.pick);
+    const ore = near.ore;
+    me.swing(() => {
+      ore.hp -= st.pick;
+      ore.mesh.scale.setScalar(0.85); setTimeout(() => ore.mesh.scale.setScalar(1), 80);
+      if (ore.hp <= 0) { st.coins += ORE_VALUE[ore.type] * st.pick; ore.respawn = 2.5; ore.mesh.visible = false; toast(`+${ORE_VALUE[ore.type] * st.pick} 광석`); }
+    });
+  } else if (near.kind === 'snack') {
+    const n = Math.floor(st.coins / 5);
+    if (n > 0) { st.coins -= n * 5; st.snacks += n; me.hop(); toast(`츄르 ${n}개 샀다`); } else toast('광석이 모자라요 (츄르 1개 = 5)');
+  } else if (near.kind === 'cat') {
+    if (st.snacks <= 0) { toast('바칠 츄르가 없어요'); return; }
+    const n = Math.min(st.snacks, 12); st.snacks -= n;
+    for (let i = 0; i < n; i++) setTimeout(() => throwSnack(pos, true), i * 70);
+    me.hop();
+  } else if (near.kind === 'pickaxe') {
+    const needFur = 3 * st.pick, needCoin = 20 * st.pick;
+    if (st.fur >= needFur && st.coins >= needCoin) { st.fur -= needFur; st.coins -= needCoin; st.pick++; me.hop(); toast(`곡괭이 ${st.pick}단계!`); }
+    else toast(`필요: 냥님 털 ${needFur} · 광석 ${needCoin}`);
+  }
+}
+const toastEl = document.getElementById('toast')!;
+let toastT = 0;
+function toast(s: string) { toastEl.textContent = s; toastEl.style.opacity = '1'; toastT = 1.6; }
+
+// ── 루프
+const hud = document.getElementById('hud')!;
+const camOff = new THREE.Vector3(0, Math.sin(0.73), Math.cos(0.73)); // 약 42도 내려다봄
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  // 이동
+  let mx = joyV.x, mz = -joyV.y;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) mz -= 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) mz += 1;
+  const ml = Math.hypot(mx, mz);
+  if (ml > 0.01) {
+    const k = Math.min(ml, 1) / ml;
+    pos.x += mx * k * SPEED * dt; pos.z += mz * k * SPEED * dt;
+    me.root.rotation.y = Math.atan2(mx, mz);
+  }
+  me.setWalk(ml > 0.01 ? 1.5 * Math.min(ml, 1) : 0);
+  const inMine = pos.z > 4.6 && pos.z < 11.4;
+  pos.x = THREE.MathUtils.clamp(pos.x, inMine ? -16.6 : -MAP.halfW + 0.5, MAP.halfW - 0.5);
+  pos.z = THREE.MathUtils.clamp(pos.z, MAP.north + 1, MAP.south - 0.5);
+  pushOut(pos, blockers, 0.5);
+  pushOut(pos, [{ x: MAP.catPos.x, z: MAP.catPos.z, r: CAT_LEN * shownSize * 0.38 + 0.6 }], 0.5);
+  me.root.position.copy(pos).setY(groundY(pos));
+  me.update(dt); swingCd -= dt;
+
+  // 가까운 곳
+  near = null; let best = 1e9;
+  for (const z of zones) { const d = Math.hypot(pos.x - z.pos.x, pos.z - z.pos.z); if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; } }
+  btn.textContent = near ? near.label : '·';
+  btn.classList.toggle('on', !!near);
+  for (const z of zones) if (z.ore && z.ore.respawn > 0) { z.ore.respawn -= dt; if (z.ore.respawn <= 0) { z.ore.hp = z.ore.type === 'stone' ? 2 : 3; z.ore.mesh.visible = true; } }
+
+  // 털 줍기
+  for (let i = furs.length - 1; i >= 0; i--) {
+    const f = furs[i]; f.rotation.y += dt * 2; f.position.y = groundY(f.position) + 0.3 + Math.sin(performance.now() / 300 + i) * 0.08;
+    if (Math.hypot(f.position.x - pos.x, f.position.z - pos.z) < 1.3) { scene.remove(f); furs.splice(i, 1); st.fur++; toast('냥님 털 +1'); }
+  }
+
+  // 날아가는 먹이 → 도착하면 성장
+  for (let i = flies.length - 1; i >= 0; i--) {
+    const f = flies[i]; f.t += dt / f.dur;
+    const t = Math.min(f.t, 1);
+    f.m.position.lerpVectors(f.from, f.to, t); f.m.position.y += Math.sin(t * Math.PI) * (2.5 + shownSize);
+    f.m.rotation.x += dt * 12;
+    if (f.t >= 1) {
+      scene.remove(f.m); flies.splice(i, 1);
+      growth = applyFood(growth, GROWTH.foodValue.churu * BOOST * (f.mine ? 1 : 0.3));
+      eatTimer = 1.5;
+      if (Math.random() < 0.04) dropFur(1);
+    }
+  }
+
+  // 냥님 행동
+  const target = currentSize(growth);
+  shownSize += (target - shownSize) * Math.min(1, dt * 1.5);
+  cat.setScale(shownSize);
+  cushion.scale.set(shownSize, 1, shownSize * 0.8);
+  cat.root.position.y = 1.7;
+  eatTimer -= dt; idleTimer -= dt;
+  const cur = cat.current();
+  if (eatTimer > 0) { if (cur !== 'eat') cat.play('eat'); }
+  else if (cur === 'eat') cat.play('idle');
+  else if (idleTimer <= 0) {
+    const pool: CatAction[] = ['groom', 'shake_off', 'yawn', 'paw_tap', 'stretch', 'idle_sit', 'kneading'];
+    const a = pool[Math.floor(Math.random() * pool.length)];
+    if (cat.available.includes(a)) cat.play(a);
+    if (a === 'shake_off') setTimeout(() => dropFur(3 + Math.floor(Math.random() * 3)), 600);
+    idleTimer = 5 + Math.random() * 6;
+  }
+  cat.setLookTarget(me.root.position.clone().setY(me.root.position.y + MINER_H), Math.hypot(pos.x - MAP.catPos.x, pos.z - MAP.catPos.z) < 12 + shownSize * 2);
+  cat.update(dt);
+  npcs.update(dt, blockers);
+
+  // 카메라: 고정 각도로 나를 따라감
+  const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, -MAP.halfW + 4, MAP.halfW - 4), 0, pos.z - 3);
+  camera.position.copy(look).addScaledVector(camOff, zoom);
+  camera.lookAt(look);
+  sun.position.copy(look).add(new THREE.Vector3(18, 40, 22)); sun.target.position.copy(look);
+
+  toastT -= dt; if (toastT <= 0) toastEl.style.opacity = '0';
+  hud.innerHTML = `<b>광석</b> ${st.coins} · <b>츄르</b> ${st.snacks} · <b>털</b> ${st.fur} · <b>곡괭이</b> ${st.pick}단계<br>` +
+    `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}`;
+  renderer.render(scene, camera);
+});

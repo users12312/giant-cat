@@ -1,0 +1,142 @@
+// 맵 틀(블록아웃): 단순 도형으로 '냥님을 모시는 탄광 마을' 배치를 잡는다.
+// 좌표: +x 동쪽(오른쪽), -z 북쪽(화면 위쪽). 카메라는 남쪽 위에서 비스듬히 내려다본다.
+// 동선: 남쪽 입구 → 서쪽 광산(캐기) → 동쪽 진상품 가게(사기) → 북쪽 냥님 앞마당(조공).
+import * as THREE from 'three';
+
+export const MAP = {
+  halfW: 14, // 좌우 경계(±x)
+  north: -34, // 위쪽 경계(z)
+  south: 30, // 아래쪽 경계(z)
+  spawn: new THREE.Vector3(0, 0, 22),
+  catPos: new THREE.Vector3(0, 1.2, -16), // 앞마당 단 위
+  daisR: 9,
+};
+
+export type ZoneKind = 'ore' | 'pickaxe' | 'snack' | 'cat';
+export interface Zone { kind: ZoneKind; pos: THREE.Vector3; r: number; label: string; ore?: OreNode }
+export interface OreNode { mesh: THREE.Mesh; type: OreType; hp: number; respawn: number }
+export type OreType = 'stone' | 'copper' | 'gold' | 'diamond';
+export const ORE_COLOR: Record<OreType, number> = { stone: 0x8d8a85, copper: 0xc8743a, gold: 0xf2c230, diamond: 0x6fe3f0 };
+export const ORE_VALUE: Record<OreType, number> = { stone: 1, copper: 3, gold: 10, diamond: 40 };
+/** 원 모양 막힘(건물·바위) */
+export interface Blocker { x: number; z: number; r: number }
+
+const C = {
+  grass: 0x9cc46a, path: 0xd9c49a, dirt: 0xa98a63, rock: 0x8a8178, wood: 0x8a5a34,
+  roof: 0x5d6b7a, plaster: 0xf0e6d2, red: 0xc4554a, gold: 0xe8b84a, cushion: 0xb8434f,
+};
+const mat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
+
+export function buildWorld(scene: THREE.Scene) {
+  const zones: Zone[] = [];
+  const blockers: Blocker[] = [];
+  const add = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, shadow = true) => {
+    const m = new THREE.Mesh(geo, mat(color)); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m;
+  };
+  const W = MAP.halfW * 2, D = MAP.south - MAP.north;
+
+  // 땅·길
+  const ground = add(new THREE.PlaneGeometry(W + 60, D + 60), C.grass, 0, 0, (MAP.south + MAP.north) / 2, false);
+  ground.rotation.x = -Math.PI / 2;
+  const path = (x1: number, z1: number, x2: number, z2: number, w = 3) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const p = add(new THREE.PlaneGeometry(w, len), C.path, (x1 + x2) / 2, 0.02, (z1 + z2) / 2, false);
+    p.rotation.x = -Math.PI / 2; p.rotation.z = Math.atan2(x2 - x1, z2 - z1) + Math.PI;
+  };
+  path(0, 28, 0, -8, 4); // 가운데 큰길
+  path(0, 14, -9, 8); // 광산 쪽
+  path(0, 10, 9, 6); // 가게 쪽
+  path(-9, 8, 9, 6); // 가로질러
+
+  // 경계: 서쪽 바위산(광산이 파고든 곳), 동쪽 낮은 담, 북쪽 큰 산(고양이가 커지면 이쪽으로)
+  // 서쪽 바위산: 광산 자리(z 4~12)는 비워 두고 위·아래·뒤로 나눠 쌓는다
+  add(new THREE.BoxGeometry(10, 9, 30), C.rock, -MAP.halfW - 3, 4.5, -11);
+  add(new THREE.BoxGeometry(10, 2.5, 7), C.rock, -MAP.halfW - 3, 1.25, 15.5); // 남쪽은 낮게: 카메라에서 갱도 안이 보이게
+  add(new THREE.BoxGeometry(5, 9, 8), C.rock, -MAP.halfW - 5.5, 4.5, 8);
+  blockers.push({ x: -MAP.halfW - 0.5, z: 3, r: 0.8 }, { x: -MAP.halfW - 0.5, z: 13, r: 0.8 });
+  for (let z = MAP.north + 2; z < MAP.south; z += 3) {
+    add(new THREE.BoxGeometry(0.5, 1.2, 2.6), C.wood, MAP.halfW + 0.5, 0.6, z); // 동쪽 울타리
+    add(new THREE.BoxGeometry(0.5, 1.2, 2.6), C.wood, -MAP.halfW - 0.5, 0.6, z).visible = z > 19 || z < -11;
+  }
+  for (let x = -MAP.halfW; x <= MAP.halfW; x += 3) add(new THREE.BoxGeometry(2.6, 1.2, 0.5), C.wood, x, 0.6, MAP.south + 0.5);
+  const mtn = add(new THREE.ConeGeometry(34, 30, 7), 0x7c8f6a, 0, 15, MAP.north - 22, false);
+  mtn.scale.z = 0.5;
+  add(new THREE.ConeGeometry(20, 22, 6), 0x6d8060, -26, 11, MAP.north - 12, false);
+  add(new THREE.ConeGeometry(18, 18, 6), 0x6d8060, 26, 9, MAP.north - 10, false);
+
+  // ── 광산: 서쪽 바위산에 얕게 파인 갱도. 나무 틀이 3겹, 안쪽 벽에 광석.
+  const mineX = -MAP.halfW + 1.5, mineZ = 8;
+  const cave = add(new THREE.BoxGeometry(6, 5, 8), 0x4a4038, mineX - 1.5, 2.5, mineZ); // 파인 공간(어두운 벽)
+  (cave.material as THREE.MeshStandardMaterial).side = THREE.BackSide;
+  for (let i = 0; i < 3; i++) {
+    const fx = mineX + 1.4 - i * 2.2;
+    add(new THREE.BoxGeometry(0.5, 4.2, 0.5), C.wood, fx, 2.1, mineZ - 3.4);
+    add(new THREE.BoxGeometry(0.5, 4.2, 0.5), C.wood, fx, 2.1, mineZ + 3.4);
+    add(new THREE.BoxGeometry(0.7, 0.5, 7.4), C.wood, fx, 4.3, mineZ);
+  }
+  add(new THREE.BoxGeometry(0.2, 0.2, 9), 0x666666, mineX, 0.1, mineZ, false).position.x = mineX - 0.5; // 수레 선로
+  // 광석(각자 따로 보이는 개인 광석이라는 가정)
+  const oreSpots: [number, number, OreType][] = [
+    [-0.8, -2.4, 'stone'], [-2.2, -2.6, 'copper'], [-3.4, -1.2, 'stone'], [-3.6, 0.6, 'gold'],
+    [-3.3, 2.2, 'stone'], [-2.1, 2.6, 'copper'], [-0.9, 2.5, 'stone'], [-3.8, -2.6, 'diamond'],
+  ];
+  for (const [dx, dz, type] of oreSpots) {
+    const m = add(new THREE.IcosahedronGeometry(type === 'diamond' ? 0.55 : 0.75, 0), ORE_COLOR[type], mineX + dx, 0.6, mineZ + dz);
+    if (type === 'diamond' || type === 'gold') (m.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(ORE_COLOR[type]).multiplyScalar(0.25);
+    const node: OreNode = { mesh: m, type, hp: type === 'stone' ? 2 : 3, respawn: 0 };
+    zones.push({ kind: 'ore', pos: m.position.clone().setY(0), r: 1.6, label: '캐기', ore: node });
+    blockers.push({ x: m.position.x, z: m.position.z, r: 0.7 });
+  }
+  sign(scene, '광산', mineX + 2, 5.6, mineZ);
+
+  // ── 곡괭이 상점: 광산 바로 남쪽 옆
+  house(scene, add, -8.5, 17, 5, 4, C.plaster, C.roof, 0.6);
+  add(new THREE.BoxGeometry(2.6, 0.9, 1), C.wood, -8.5, 0.45, 14.4); // 계산대
+  zones.push({ kind: 'pickaxe', pos: new THREE.Vector3(-8.5, 0, 13.4), r: 2, label: '곡괭이' });
+  blockers.push({ x: -8.5, z: 17, r: 3.2 });
+  sign(scene, '곡괭이 상점', -8.5, 6.2, 17);
+
+  // ── 진상품 가게: 동쪽
+  house(scene, add, 9.5, 5, 5.5, 4.5, C.plaster, C.red, -0.4);
+  add(new THREE.BoxGeometry(1, 0.9, 3), C.wood, 6.6, 0.45, 5);
+  zones.push({ kind: 'snack', pos: new THREE.Vector3(5.4, 0, 5), r: 2.2, label: '진상품' });
+  blockers.push({ x: 9.5, z: 5, r: 3.4 });
+  sign(scene, '진상품 가게', 9.5, 6.4, 5);
+
+  // ── 냥님 앞마당: 북쪽 둥근 단 + 방석 + 깃발
+  add(new THREE.CylinderGeometry(MAP.daisR, MAP.daisR + 0.6, 1.2, 40), 0xcfc2a8, MAP.catPos.x, 0.6, MAP.catPos.z);
+  for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(4, 0.3, 0.8), 0xbfb296, 0, 0.15 + i * 0.3, MAP.catPos.z + MAP.daisR + 1.6 - i * 0.6); // 계단
+  const cushion = add(new THREE.CylinderGeometry(1.6, 1.7, 0.5, 32), C.cushion, MAP.catPos.x, 1.45, MAP.catPos.z);
+  cushion.scale.z = 0.8; cushion.name = 'cushion';
+  for (let a = 0; a < 8; a++) {
+    const ang = Math.PI * 0.15 + (a / 7) * Math.PI * 0.7; // 뒤쪽 반원에 깃발
+    const x = MAP.catPos.x + Math.cos(ang) * (MAP.daisR + 1.5), z = MAP.catPos.z - Math.sin(ang) * (MAP.daisR + 1.5);
+    add(new THREE.CylinderGeometry(0.12, 0.12, 6, 6), C.wood, x, 3, z);
+    add(new THREE.BoxGeometry(1.6, 1.1, 0.06), a % 2 ? C.gold : C.red, x + 0.8, 5.3, z);
+  }
+  zones.push({ kind: 'cat', pos: new THREE.Vector3(MAP.catPos.x, 0, MAP.catPos.z + MAP.daisR + 2.5), r: 4.5, label: '조공' });
+  sign(scene, '냥님 앞마당', 0, 1.6, MAP.catPos.z + MAP.daisR + 3.6, 0.8);
+
+  // 마을 장식: 남쪽 집 몇 채
+  for (const [x, z] of [[-9, 26], [9, 24], [10, 16]] as const) { house(scene, add, x, z, 3.5, 3, C.plaster, C.roof, 0); blockers.push({ x, z, r: 2.4 }); }
+
+  return { zones, blockers };
+}
+
+type Adder = (g: THREE.BufferGeometry, c: number, x: number, y: number, z: number, s?: boolean) => THREE.Mesh;
+function house(_s: THREE.Scene, add: Adder, x: number, z: number, w: number, d: number, wall: number, roof: number, rotY: number) {
+  const b = add(new THREE.BoxGeometry(w, 3, d), wall, x, 1.5, z); b.rotation.y = rotY;
+  const r = add(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2, 4), roof, x, 4, z); r.rotation.y = rotY + Math.PI / 4;
+}
+
+/** 떠 있는 글자판(항상 카메라를 봄) */
+export function sign(scene: THREE.Scene, text: string, x: number, y: number, z: number, scale = 1) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = 'rgba(42,47,69,0.85)'; g.beginPath(); g.roundRect(4, 14, 504, 100, 50); g.fill();
+  g.fillStyle = '#fff'; g.font = 'bold 60px system-ui, "Malgun Gothic"'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 66);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
+  sp.scale.set(4 * scale, 1 * scale, 1); sp.position.set(x, y, z); sp.renderOrder = 10; scene.add(sp);
+  return sp;
+}
