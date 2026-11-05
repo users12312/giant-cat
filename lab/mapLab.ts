@@ -101,6 +101,7 @@ function throwSnack(from: THREE.Vector3, mine: boolean, food?: number) {
 }
 /** 털 n 개 떨어뜨림 (덩어리 크기는 냥님 크기에 따라) */
 const dropFur = (n: number) => furs.drop(n, CAT_LEN * shownSize, shownSize);
+if (q.get("furtest")) dropFur(Number(q.get("furtest"))); // 시험: 시작할 때 털 n 개 떨어뜨리기 (?furtest=12)
 
 // ── 감정 표현 (😊 단추·숫자키 1~8·말풍선: mapEmote.ts). 온라인이면 고른 감정을 서버에도 보낸다
 let online: Online | null = null;
@@ -287,7 +288,9 @@ renderer.setAnimationLoop(() => {
   const mul = evo.update(dt); // 연출 중 크기 배율(아니면 1)
   if (curModel === 'adult') { cat.setShape('thin', want.thin); cat.setShape('chubby', want.chubby); cat.setShape('fluffy', want.fluffy); }
   cat.setScale(shownSize * Math.max(mul, 0.001));
-  cushion.scale.set(shownSize / K, 1, (shownSize / K) * 0.8); // 무리 배율(K)과 상관없이 냥님 크기에 맞춤
+  // 방석: 냥님 크기를 따라 커지되 단 윗면의 maxFrac 까지만(돌 테두리가 보이게). 너비에 맞춰 높이도 조금 키움
+  const cu = RULES.town.cushion, cx = Math.min(shownSize / K, (cu.maxFrac * MAP.daisR / K) / cu.baseR);
+  cushion.scale.set(cx, Math.min(cu.maxHeight, Math.max(1, 1 + (cx - 1) * cu.heightGrow)), cx * cu.depthRatio);
   cat.root.position.y = CAT_Y;
   eatTimer -= dt; idleTimer -= dt;
   const cur = cat.current();

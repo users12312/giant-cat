@@ -47,9 +47,11 @@ export const RULES = {
   // 털 (맵 시험장)
   fur: {
     maxCount: 40, // 바닥에 동시에 있는 털 덩어리 상한(넘으면 오래된 것부터 사라짐)
-    baseRadius: 0.28, // 냥님 1배일 때 털 덩어리 반지름(m)
-    sizeGrow: 0.5, // 크기 배율이 1 커질 때마다 늘어나는 정도(0.5 = 절반만 따라 커짐)
-    maxRadius: 2.2, // 털 덩어리 반지름 상한(m)
+    baseRadius: 0.24, // 냥님 1배일 때 털 뭉치 반지름(m). 작은 솜털 느낌
+    sizeGrow: 0.06, // 크기 배율이 1 커질 때마다 늘어나는 정도(아주 조금만 커짐)
+    maxRadius: 0.5, // 털 뭉치 반지름 상한(m). 이 이상 커지면 바위처럼 보임
+    color: 0xffeccf, // 털 색(밝은 크림)
+    opacity: 0.9, // 살짝 비치는 정도(1 = 불투명)
   },
   exchange: { food: 3, churu: 30, rareChuru: 150 },
   weight: { food: 1, churu: 12, rareChuru: 60 },
@@ -76,6 +78,14 @@ export const RULES = {
     // 냥님 몸 막힘 원 반지름 = 몸길이 × 크기 × lenFactor + pad (m). 시험장 밀어내기와 서버 털 자리가 같이 씀(catBodyRadius)
     catBody: { lenFactor: 0.38, pad: 0.6 },
     // 곡괭이 단계별 능력·값은 위 RULES.pickaxe 한 곳(pickaxeSpec·pickaxeUpgradeCost)
+    // 냥님 방석: 크기가 커져도 단 윗면의 일부만 덮어 돌 테두리가 보이게(altar.ts 방석 반지름 기준)
+    cushion: {
+      baseR: 1.74, // 방석 모델의 기본 반지름(맵 배율 K 전 값). altar.ts 방석과 같아야 함
+      maxFrac: 0.8, // 방석 반지름이 단 윗면 반지름의 이 비율을 넘지 않음
+      depthRatio: 0.75, // 앞뒤(z) 길이 / 좌우(x) 길이
+      heightGrow: 0.2, // 너비가 1 커질 때 높이가 따라 커지는 정도(폭신함 유지)
+      maxHeight: 1.9, // 높이 배율 상한
+    },
     fur: {
       ringGap: 1, // 털은 냥님 몸 막힘 원에서 이만큼 바깥부터(m)
       ringMin: 2, // 털이 떨어지는 고리의 최소 두께(m). 단 안쪽이 몸에 거의 닿아도 이만큼은 확보

@@ -2,6 +2,7 @@
 // 혼자 모드: 가까이 가면 바로 줍는다. 온라인 모드(mapOnline.ts): 털은 서버가 정해 주고(put), 가까이 가면 서버에 "줍겠다"고 물어본다(update 의 ask).
 // 지우는 것도 서버가 "누가 주웠다"고 알려 줄 때(take)만 한다.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RULES, catBodyRadius } from '../shared/rules';
 import { MAP } from './mapWorld';
 import { groundY } from './mapNpc';
@@ -37,13 +38,15 @@ export function furRadius(size: number) {
 }
 
 export function createFurSet(scene: THREE.Scene, area: MineArea): FurSet {
-  const geo = new THREE.SphereGeometry(1, 8, 6); // 단위 구, 크기는 mesh.scale 로
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffd9a8, roughness: 1, emissive: 0x553311 });
+  // 솜털 뭉치: 작은 구 3개를 합친 모양(단위 크기, 실제 크기는 mesh.scale 로)
+  const geo = mergeGeometries(([[0, 0, 0, 1], [0.55, -0.12, 0.2, 0.62], [-0.45, -0.1, -0.3, 0.55]] as const).map(([x, y, z, s]) =>
+    new THREE.SphereGeometry(s, 8, 5).translate(x, y, z)), false)!;
+  const mat = new THREE.MeshStandardMaterial({ color: CFG.color, roughness: 1, emissive: 0x8a7458, emissiveIntensity: 0.35, transparent: true, opacity: CFG.opacity });
   const furs: Fur[] = [];
 
   function add(id: number, x: number, z: number, r: number) {
     const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, 0, z); m.scale.set(r, r * 0.75, r); m.castShadow = true;
+    m.position.set(x, 0, z); m.scale.set(r, r * 0.8, r);
     scene.add(m); furs.push({ m, r, seed: Math.random() * 6, id, asked: 0 });
     while (furs.length > CFG.maxCount) scene.remove(furs.shift()!.m); // 오래된 것부터 사라짐
   }

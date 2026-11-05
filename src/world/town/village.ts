@@ -7,6 +7,9 @@ import { cottage, roundCottage } from './houses';
 import { fenceRun, lampPost, crate, cart, well, rocks, bench, logs, signpost, gatePillar } from './props';
 import { roundTree, pine, bush } from './trees';
 import { buildBackdrop } from './backdrop';
+import { bunkhouse, toolShed, bakeryStall, watchtower } from './houses2';
+import { fountain, plazaCurb, planter, noticeBoard } from './plaza';
+import { buildCobbleBands, buildPlazaPaving } from './paving';
 
 export interface TownOpt { K: number; halfW: number; north: number; south: number }
 export interface TownBlocker { x: number; z: number; r: number }
@@ -37,6 +40,27 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   for (const h of Object.values(H)) segs.push({ x1: h.x + (h.x < 0 ? 4 : -4), z1: h.z, x2: 0, z2: h.z, w: 2.2 });
   const field = makePathField(segs, plazas);
 
+  // ── 큰길 둘레 새 건물 4채: 길을 둘러싸고 막힘 원 추가(길·가게·광산길·계단 자리는 피함)
+  s.tag = '새건물';
+  const PZ = { x: 0, z: 5 * K }; // 광장 가운데
+  bunkhouse(s, g, { x: -11, z: 48, rot: Math.PI / 2, w: 8 });
+  for (const z of [45.4, 48, 50.6]) blockers.push({ x: -11, z, r: 2.4 });
+  toolShed(s, g, { x: 11.8, z: 29.5, rot: -Math.PI / 2 });
+  blockers.push({ x: 11.8, z: 29.5, r: 2.2 });
+  bakeryStall(s, g, { x: -8.4, z: 5, rot: face(-8.4, 5, 0, 14) });
+  blockers.push({ x: -8.4, z: 5, r: 2.2 });
+  watchtower(s, g, { x: -13.5, z: -2, rot: face(-13.5, -2, 0, 6) });
+  blockers.push({ x: -13.5, z: -2, r: 1.9 });
+
+  s.tag = '광장';
+  // ── 광장: 고양이 석상 분수, 돌 테두리, 꽃 화분, 게시판
+  fountain(s, g, PZ.x, PZ.z); blockers.push({ x: PZ.x, z: PZ.z, r: 2.9 });
+  plazaCurb(s, PZ.x, PZ.z, 7.6, (x, z) => Math.abs(x - PZ.x) < 2.9 || (Math.abs(z - 15) < 3 && Math.abs(x) > 5));
+  for (const [x, z] of [[-6.4, 3], [6.4, 3], [-5.8, -4.5], [5.8, -4.5]] as const) {
+    planter(s, x, z, 0, x < 0 ? [0xf4a3b5, 0xfff1a8] : [0xffc27a, 0xd7b6f0]); blockers.push({ x, z, r: 0.9 });
+  }
+  noticeBoard(s, 6.9, 26, 0); blockers.push({ x: 6.9, z: 26, r: 1.3 });
+
   s.tag = '울타리';
   // ── 울타리: 동쪽(남쪽 끝에서 광장 높이까지), 남쪽(대문 자리 비움)
   const fx = halfW + 0.5 * K, fz = south + 0.5 * K, gate = 6.2;
@@ -63,16 +87,16 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
 
   s.tag = '나무';
   // ── 나무·덤불: 울타리 바깥은 숲, 안쪽은 덤불 줄 + 집 곁 나무 몇 그루
-  for (let z = south + 4; z > north; z -= 8) {
+  for (let z = south + 4; z > north; z -= 10) {
     const sk = 1 + rand() * 0.5;
     if (rand() < 0.5) pine(s, rand, fx + 3 + rand() * 3, z + rand() * 3, sk * 1.5, true); else roundTree(s, rand, fx + 3 + rand() * 3, z + rand() * 3, sk * 1.25);
-    if (rand() < 0.35) pine(s, rand, fx + 9 + rand() * 4, z + rand() * 3, sk * 1.7, true);
+    if (rand() < 0.15) pine(s, rand, fx + 9 + rand() * 4, z + rand() * 3, sk * 1.7, true);
   }
-  for (let x = -halfW + 4; x < halfW + 14; x += 11) { // 남쪽 바깥은 멀리 두어 카메라를 가리지 않게
+  for (let x = -halfW + 4; x < halfW + 14; x += 14) { // 남쪽 바깥은 멀리 두어 카메라를 가리지 않게
     if (rand() < 0.5) roundTree(s, rand, x + rand() * 3, south + 20 + rand() * 6, 1.3 + rand() * 0.5);
     else pine(s, rand, x + rand() * 3, south + 18 + rand() * 6, 1.8 + rand() * 0.5, true);
   }
-  for (let x = -halfW - 5; x < halfW + 30; x += 6) pine(s, rand, x + rand() * 2, north - 4 - rand() * 4, 1.8 + rand() * 0.8, true); // 북쪽 숲
+  for (let x = -halfW - 5; x < halfW + 30; x += 9) pine(s, rand, x + rand() * 2, north - 4 - rand() * 4, 1.8 + rand() * 0.8, true); // 북쪽 숲
   for (let x = -halfW + 6; x < halfW - 4; x += 7) { // 북쪽 안쪽 가장자리
     if (Math.abs(x) < 8) continue;
     pine(s, rand, x + rand() * 3, north + 1.5 + rand() * 3, 1.3 + rand() * 0.5, true);
@@ -90,14 +114,17 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   for (let i = 0; i < 5; i++) { const a = rand() * 6.28, r = rand() * 14; paws.push([Math.cos(a) * r * 1.3, 5 * K + Math.sin(a) * r * 0.6, rand() * 6.28]); }
   const ground = buildGround({ x0: -halfW - 3, x1: halfW + 16, z0: north - 6, z1: south + 18, field, paws, base: 0x9cc46a });
   const grass = buildGrass({
-    x0: -halfW, x1: halfW + 14, z0: north, z1: south + 14, tufts: 80, flowerPatches: 10,
+    x0: -halfW, x1: halfW + 14, z0: north, z1: south + 14, tufts: 56, flowerPatches: 10,
     ok: (x, z) => field(x, z) > 2.2 && !(Math.hypot(x, z + 16 * K) < 10 * K && z < -8 * K),
   });
   const back = buildBackdrop();
-  scene.add(ground.mesh, grass.group, body, glow, back.mesh);
+  // 돌판 길: 큰길 가운데 + 샛길(띠 그림 1장), 광장 둥근 포장
+  const cb = buildCobbleBands(segs.slice(0, 6).map((sg, i) => (i === 0 ? { seg: sg, width: 5.0, z0: 64, z1: -9.5 } : { seg: sg, width: Math.min(3.2, sg.w * 0.55) })));
+  const pv = buildPlazaPaving(PZ.x, PZ.z, 7.6);
+  scene.add(ground.mesh, grass.group, body, glow, back.mesh, cb.mesh, pv.mesh);
   const tri = (m: THREE.Mesh) => m.geometry.attributes.position.count / 3;
-  const stats = { ground: ground.tris, grass: Math.round(grass.tris), body: tri(body), glow: tri(glow), backdrop: Math.round(back.tris) };
+  const stats = { ground: ground.tris, grass: Math.round(grass.tris), body: tri(body), glow: tri(glow), backdrop: Math.round(back.tris), paving: cb.tris + pv.tris };
   const tris = Object.values(stats).reduce((a, c) => a + c, 0);
-  if (typeof location !== 'undefined') console.info('[town] tris', tris, JSON.stringify(s.stats), JSON.stringify(stats), 'draws 6+');
-  return { blockers, tris, draws: 7, stats };
+  if (typeof location !== 'undefined') console.info('[town] tris', tris, JSON.stringify(s.stats), JSON.stringify(stats), 'draws 9');
+  return { blockers, tris, draws: 9, stats };
 }

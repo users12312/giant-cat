@@ -47,15 +47,15 @@ function tasselMesh(cushion: THREE.Object3D) {
   const geo = k.build();
   const im = new THREE.InstancedMesh(geo, solidMat(), 4);
   im.name = 'cushionTassels'; im.castShadow = true; im.frustumCulled = false;
-  let lx = -1, lz = -1; const m4 = new THREE.Matrix4();
+  let lx = -1, lz = -1, ly = -1; const m4 = new THREE.Matrix4();
   const sync = () => {
     const sx = cushion.scale.x, sz = cushion.scale.z;
-    if (sx === lx && sz === lz) return;
-    lx = sx; lz = sz;
+    if (sx === lx && sz === lz && cushion.scale.y === ly) return;
+    lx = sx; lz = sz; ly = cushion.scale.y;
     const s = 1 + (sx - 1) * 0.35;
     for (let i = 0; i < 4; i++) {
       const t = Math.PI / 4 + (i * Math.PI) / 2;
-      im.setMatrixAt(i, m4.compose(new THREE.Vector3(Math.sin(t) * 1.8 * sx, 0.3, Math.cos(t) * 1.8 * sz), new THREE.Quaternion(), new THREE.Vector3(s, s, s)));
+      im.setMatrixAt(i, m4.compose(new THREE.Vector3(Math.sin(t) * 1.8 * sx, 0.3 * cushion.scale.y, Math.cos(t) * 1.8 * sz), new THREE.Quaternion(), new THREE.Vector3(s, s, s)));
     }
     im.instanceMatrix.needsUpdate = true;
   };
@@ -132,10 +132,11 @@ export function createAltar(o: AltarOpts): Altar {
 
   // ── 공양물: 양탄자 양옆 앞쪽
   const fy = H + 0.01;
-  foodBowl(k, -3.7, fy, R - 2.0, 0.62); foodBowl(k, -5.2, fy, R - 3.4, 0.5);
-  waterBowl(k, -2.9, fy, R - 3.1, 0.5);
-  fishTray(k, 3.8, fy, R - 2.1, -0.25);
-  crystals(k, glow, 5.3, fy, R - 3.4, 1.0); crystals(k, glow, 2.8, fy, R - 3.3, 0.6);
+  // 방석이 가장 크게 커져도(타원 반지름 약 x 7.6 · z 5.7) 덮이지 않게 앞쪽(+z)으로 바짝 둔다
+  foodBowl(k, -3.9, fy, R - 1.7, 0.62); foodBowl(k, -5.4, fy, R - 2.9, 0.5);
+  waterBowl(k, -2.9, fy, R - 2.6, 0.5);
+  fishTray(k, 3.9, fy, R - 1.8, -0.25);
+  crystals(k, glow, 5.4, fy, R - 2.9, 1.0); crystals(k, glow, 2.8, fy, R - 2.7, 0.6);
 
   // ── 합치기
   const root = new THREE.Group(); root.name = 'altar';
