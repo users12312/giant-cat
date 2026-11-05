@@ -28,6 +28,9 @@ import { createMapGuide } from './mapGuide';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
 import { fetchCat } from '../src/net/client';
+import { createGiant, catCenter, headZ } from './mapGiant'; // 거대 냥님: 자리·밥그릇·흔들림
+import { createGiantCam } from './mapGiantCam';
+import { createSky } from './mapSky';
 
 const q = new URLSearchParams(location.search);
 const ONLINE = q.get('online') === '1';
@@ -68,7 +71,7 @@ const catZone = zones.find((z) => z.kind === 'cat')!;
 // ── 냥님 (청년냥·왕냥 두 모델). 처음엔 지금 단계 모델만 불러오고, 왕냥은 첫 화면이 뜬 뒤 뒤에서 불러온다
 const evolveTest = !ONLINE && q.get('evolve') === '1';
 const first = ONLINE ? await fetchCat() : null; // 온라인: 처음 모양을 서버의 지금 고양이로(못 가져오면 혼자 모드처럼 시작했다가 서버 값이 오면 따라감)
-const startSize = first ? first.size : Number(q.get('size') ?? (evolveTest ? 11.5 : 1)) || 1;
+const startSize = first ? first.size : Number(q.get('size') ?? (q.get('sky') === '1' ? 149 : evolveTest ? 11.5 : 1)) || 1; // ?sky=1: 149배에서 시작해 몇 초 뒤 하늘 뚫기
 let growth = newGrowthState();
 if (first) growth = { mass: first.mass, stageIndex: first.stage };
 else if (startSize > 1) growth = applyFood(growth, massFromSize(startSize) - GROWTH.M0); // 시험용: 처음부터 이 크기
@@ -83,7 +86,10 @@ let kingCat: CatLod | null = null; // 뒤에서 불러온 왕냥 (청년냥으�
 const evo = createEvolution(scene);
 let evolveT = evolveTest ? 3.5 : -1; // ?evolve=1: 이 초가 지나면 자동으로 먹이를 한 번 준다
 const CAT_Y = 1.7 * K; // 방석 윗면
-cat.root.position.copy(MAP.catPos).setY(CAT_Y);
+const giant = createGiant(scene, q.get('shake') !== '0'); giant.update(shownSize, 0, 0, 'idle');
+const gcam = createGiantCam(), sky = createSky(scene, startSize, q.get('sky') === '1');
+let skyT = q.get('sky') === '1' && !ONLINE ? 3 : -1;
+cat.root.position.copy(catCenter).setY(CAT_Y);
 scene.add(cat.root);
 const cushion = scene.getObjectByName('cushion')!;
 let hideCave = false, eatTimer = 0, idleTimer = 6, fullOn = false;
@@ -106,11 +112,11 @@ const snackGeo = new THREE.CapsuleGeometry(0.12, 0.35, 4, 8);
 const snackMat = new THREE.MeshStandardMaterial({ color: 0xff9a3c, roughness: 0.5 });
 interface Fly { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; mine: boolean; food?: number }
 const flies: Fly[] = [];
-function mouth() { const L = CAT_LEN * shownSize; return new THREE.Vector3(MAP.catPos.x, CAT_Y + L * 0.42, MAP.catPos.z + L * 0.42); }
+function mouth() { if (giant.bowlMode) return giant.bowlPos.clone().setY(giant.bowlPos.y + 0.6 * giant.bowlR); const L = CAT_LEN * shownSize; return new THREE.Vector3(catCenter.x, CAT_Y + L * 0.42, catCenter.z + L * 0.42); }
 /** food 를 주면 그 양만큼 먹임(시험용). 없으면 츄르 1개 몫 */
 function throwSnack(from: THREE.Vector3, mine: boolean, food?: number) {
   const m = new THREE.Mesh(snackGeo, snackMat); scene.add(m);
-  const to = mouth().add(new THREE.Vector3((Math.random() - 0.5) * 0.6 * shownSize, 0, (Math.random() - 0.5) * 0.4 * shownSize));
+  const to = mouth().add(new THREE.Vector3((Math.random() - 0.5) * (giant.bowlMode ? giant.bowlR * 0.8 : 0.6 * shownSize), 0, (Math.random() - 0.5) * (giant.bowlMode ? giant.bowlR * 0.8 : 0.4 * shownSize)));
   flies.push({ m, from: from.clone().setY(from.y + 1.4), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine, food });
 }
 /** 털 n 개 떨어뜨림 (덩어리 크기는 냥님 크기에 따라) */
@@ -247,7 +253,7 @@ renderer.setAnimationLoop(() => {
   pos.z = THREE.MathUtils.clamp(pos.z, MAP.north + 1, MAP.south - 0.5);
   area.constrain(pos, 0.5);
   pushOut(pos, blockers, 0.5);
-  pushOut(pos, [{ x: MAP.catPos.x, z: MAP.catPos.z, r: catBodyRadius(shownSize) }], 0.5); // 몸 막힘 원(서버 털 자리와 같은 식)
+  pushOut(pos, [{ x: catCenter.x, z: catCenter.z, r: catBodyRadius(shownSize) }], 0.5); // 몸 막힘 원(서버 털 자리와 같은 식)
   me.root.position.copy(pos).setY(groundY(pos, area));
   me.update(dt); swingCd -= dt;
   online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
@@ -261,8 +267,8 @@ renderer.setAnimationLoop(() => {
   // 가까운 곳
   near = null; let best = 1e9;
   // 조공 자리: 냥님 얼굴 바로 앞. 커질수록 앞으로 나오고 넓어짐
-  catZone.pos.set(MAP.catPos.x, 0, MAP.catPos.z + CAT_LEN * shownSize * 0.5 + T.tributeZone.ahead);
-  catZone.r = T.tributeZone.base + shownSize * T.tributeZone.perSize;
+  if (giant.bowlMode) { catZone.pos.set(giant.bowlPos.x, 0, giant.bowlPos.z + giant.bowlR * 0.6); catZone.r = giant.bowlR + 4; } // 거대: 큰 밥그릇 앞
+  else { catZone.pos.set(catCenter.x, 0, catCenter.z + CAT_LEN * shownSize * 0.5 + T.tributeZone.ahead); catZone.r = T.tributeZone.base + shownSize * T.tributeZone.perSize; }
   for (const z of zones) { const d = Math.hypot(pos.x - z.pos.x, pos.z - z.pos.z); if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; } }
   btn.textContent = near ? near.label : '·';
   btn.classList.toggle('on', !!near);
@@ -283,7 +289,7 @@ renderer.setAnimationLoop(() => {
   for (let i = flies.length - 1; i >= 0; i--) {
     const f = flies[i]; f.t += dt / f.dur;
     const t = Math.min(f.t, 1);
-    f.m.position.lerpVectors(f.from, f.to, t); f.m.position.y += Math.sin(t * Math.PI) * (2.5 + shownSize);
+    f.m.position.lerpVectors(f.from, f.to, t); f.m.position.y += Math.sin(t * Math.PI) * (giant.bowlMode ? 5 : 2.5 + shownSize);
     f.m.rotation.x += dt * 12;
     if (f.t >= 1) {
       scene.remove(f.m); flies.splice(i, 1);
@@ -304,7 +310,7 @@ renderer.setAnimationLoop(() => {
   if (kingCat && !evo.active && curModel === 'adult' && want.model === 'king') {
     const L = CAT_LEN * shownSize;
     toast('냥님이 왕냥으로 자랐다!');
-    evo.start(cat, kingCat, new THREE.Vector3(MAP.catPos.x, CAT_Y + L * 0.3, MAP.catPos.z), L * 0.6, (now) => {
+    evo.start(cat, kingCat, new THREE.Vector3(catCenter.x, CAT_Y + L * 0.3, catCenter.z), L * 0.6, (now) => {
       cat = now as CatLod; curModel = 'king'; // 지금 동작·크기·따라보기는 그대로 이어짐(따라보기는 아래에서 매 프레임 지정)
       if (!isAllowed('king', cat.current())) cat.play('idle', 0);
     });
@@ -315,7 +321,9 @@ renderer.setAnimationLoop(() => {
   // 방석: 냥님 크기를 따라 커지되 단 윗면의 maxFrac 까지만(돌 테두리가 보이게). 너비에 맞춰 높이도 조금 키움
   const cu = RULES.town.cushion, cx = Math.min(shownSize / K, (cu.maxFrac * MAP.daisR / K) / cu.baseR);
   cushion.scale.set(cx, Math.min(cu.maxHeight, Math.max(1, 1 + (cx - 1) * cu.heightGrow)), cx * cu.depthRatio);
-  cat.root.position.y = CAT_Y;
+  cat.root.position.set(catCenter.x, CAT_Y, catCenter.z);
+  giant.update(shownSize, dt, performance.now() / 1000, cat.current());
+  if (giant.wantEat(dt) && eatTimer <= 0 && !sky.breaking) eatTimer = RULES.giant.eatSec; // 거대: 가끔 고개 숙여 그릇 먹기
   eatTimer -= dt; idleTimer -= dt;
   const cur = cat.current();
   if (eatTimer > 0) { if (cur !== 'eat') cat.play('eat'); }
@@ -327,12 +335,13 @@ renderer.setAnimationLoop(() => {
     if (a === 'shake_off' && !ONLINE) setTimeout(() => dropFur(3 + Math.floor(Math.random() * 3)), 600); // 온라인은 서버가 정한 털만
     idleTimer = 5 + Math.random() * 6;
   }
-  cat.setLookTarget(me.root.position.clone().setY(me.root.position.y + MINER_H), Math.hypot(pos.x - MAP.catPos.x, pos.z - MAP.catPos.z) < 12 + shownSize * 2);
+  if (giant.bowlMode && eatTimer > 0) cat.setLookTarget(giant.bowlPos.clone().setY(giant.bowlPos.y + 0.3), true); // 그릇 쪽으로 고개
+  else cat.setLookTarget(me.root.position.clone().setY(me.root.position.y + MINER_H), Math.hypot(pos.x - catCenter.x, pos.z - catCenter.z) < 12 + shownSize * 2);
   // 고화질 고양이는 화면에서 클 때만(카메라 거리 대비 몸길이, 켜고 끄는 선을 달리해 깜빡임 방지)
   const catFrac = CAT_LEN * shownSize / Math.max(1, camera.position.distanceTo(cat.root.position));
   cat.setDetail(catFrac > (fullOn ? 0.1 : 0.14) ? (fullOn = true) : (fullOn = false));
   cat.update(dt);
-  npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : 75, cam: camera.position });
+  npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : shownSize > 25 ? 45 : 75, cam: camera.position });
 
   // 카메라: 고정 각도로 나를 따라감
   if (keys.has('KeyQ')) yaw += dt * 1.8;
@@ -344,6 +353,9 @@ renderer.setAnimationLoop(() => {
       inMine: area.open(pos.x, pos.z), // 광산 안·문턱에서는 후퇴 안 함
       fit: (h, c) => area.fitCamera(h, c), // 굴 안에서는 벽·천장 밖으로 안 나가게
     });
+    gcam.fit(camera, scene.fog as THREE.Fog | null, shownSize);
+    gcam.apply(dt, camera, { size: shownSize, head, yaw, zoomRatio: zoom / CAM_ZOOM0, catY: CAT_Y, inMine: area.open(pos.x, pos.z), tilt: sky.tilt });
+    camera.position.add(giant.shake);
   } else {
   const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, -MAP.halfW + 4, MAP.halfW - 4), 0, pos.z - 3);
   camera.position.copy(look).addScaledVector(camOff, zoom);
@@ -356,8 +368,11 @@ renderer.setAnimationLoop(() => {
 
   // 냥님이 화면 밖(그림자 판 밖도)이면 아예 그리지 않는다 (뼈 모델은 자동 판별이 꺼져 있음)
   camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  catSphere.center.copy(MAP.catPos).setY(CAT_Y + CAT_LEN * shownSize * 0.3); catSphere.radius = CAT_LEN * shownSize * 1.1;
+  catSphere.center.copy(catCenter).setY(CAT_Y + CAT_LEN * shownSize * 0.3); catSphere.radius = CAT_LEN * shownSize * 1.1;
   cat.root.visible = frustum.intersectsSphere(catSphere) || evo.active;
+  if (skyT >= 0) { skyT -= dt; if (skyT < 0) throwSnack(pos, true, massFromSize(GROWTH.stageSizes[GROWTH.stageSizes.length - 1]) - growth.mass + 1); } // ?sky=1
+  if (sky.maybeBreak(growth.stageIndex, shownSize)) eatTimer = 0; // 하늘 뚫기 연출(글씨는 mapSky 가 큼직하게)
+  if (!TOP) sky.update(dt, camera, shownSize, CAT_LEN * shownSize, headZ(shownSize), catCenter.x, CAT_Y);
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
   dayCoat.update(dt);
 

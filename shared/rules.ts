@@ -36,6 +36,16 @@ export const RULES = {
     // 곡괭이 머리 색 등급: 0 돌 · 1 구리 · 2 금 · 3 다이아 (src/miner/parts/colors.ts PICK_HEAD 번호)
     headTier: [0, 0, 1, 1, 1, 2, 2, 2, 3, 3],
   },
+  // ── 거대 냥님(12배 넘어서) 보이는 방식. lab/mapGiant*.ts·mapSky.ts 가 읽는다. 북쪽 고양이 타워 등이 자리를 맞출 때도 여기 숫자를 본다
+  giant: {
+    // 입(머리 앞끝) z 한도: 12배 때 headZ12 → 40배 이상 headZFull 로 점점 눌려, 몸 중심이 그만큼 북쪽으로 밀려남(m, 맵 좌표)
+    anchor: { mouthFrac: 0.42, startSize: 12, fullSize: 40, headZ12: -24, headZFull: -33 },
+    bowl: { startSize: 25, fullSize: 60, minR: 3, maxR: 9, ahead: 3.5 }, // 큰 밥그릇: 입 앞(남쪽) ahead m, 반지름 minR→maxR
+    eatEverySec: [9, 14] as [number, number], eatSec: 3.2, // 거대할 때 고개 숙여 그릇 먹는 간격·길이
+    cam: { startSize: 30, fullSize: 55, backFrac: 1.05, backMax: 280, heightFrac: 0.1, faceFrac: 0.36, nearM: 24 }, // 올려다보기 카메라
+    cloudY: 45, camAboveCloud: 35, skyShowSize: 30, // 구름 층 높이(m), 구름·하늘이 나타나기 시작하는 크기
+    shake: { startSize: 40, amp: 0.04, ampPerSize: 0.0012 }, // 땅 흔들림(m)
+  },
   // 맵 시험장 카메라 후퇴 (lab/mapCamera.ts). 냥님이 커지면 거리·높이를 늘려 얼굴이 화면 위쪽 1/3에 들어오게
   camera: {
     refZoom: 7, // 기본 따라가기 거리(m). 사용자가 바꾼 확대 값은 이 위에 곱한다
