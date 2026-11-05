@@ -30,7 +30,8 @@ export function createLookAt(head: THREE.Bone, neck: THREE.Bone | null): LookAt 
   const e = new THREE.Euler(0, 0, 0, 'YXZ');
   // 모델마다 머리 '앞' 방향이 다름 → 처음 자세에서 머리→머리끝 방향을 앞쪽으로 추정
   const fwd = new THREE.Vector3(0, 0, 1);
-  const child = head.children.find((c) => (c as THREE.Bone).isBone);
+  const kids = head.children.filter((c) => (c as THREE.Bone).isBone);
+  const child = kids.find((c) => /end/i.test(c.name)) ?? kids[0]; // 새 모델: head_end = 코끝 방향
   if (child && child.position.lengthSq() > 1e-10) fwd.copy(child.position).normalize();
   const baseQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), fwd);
   const baseInv = baseQ.clone().invert();

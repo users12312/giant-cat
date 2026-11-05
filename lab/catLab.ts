@@ -22,13 +22,17 @@ const rim = new THREE.DirectionalLight(0xffe2c0, 1.2); rim.position.set(-6, 5, -
 const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.ShadowMaterial({ opacity: 0.18 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
-const cat = await createCat({ url: q.get('model') ?? '/models/cat-temp.glb', length: 4 });
+const cat = await createCat({ url: q.get('model') ?? '/models/cat-adult.glb', length: 4 });
 scene.add(cat.root);
 
 const top = document.getElementById('top')!;
 function resize() { const r = top.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(top); resize();
-let orbit = 0.6; camera.position.set(14 * Math.sin(orbit), 5, 14 * Math.cos(orbit)); camera.lookAt(0, 1.5, 0);
+let orbit = Number(q.get('orbit') ?? 0.6);
+// elev = 카메라 내려다보는 각도(도). 게임 카메라는 약 40
+const camY = 1.5 + 14 * Math.tan(THREE.MathUtils.degToRad(Number(q.get('elev') ?? 14)));
+const camD = Number(q.get('dist') ?? 14);
+camera.position.set(camD * Math.sin(orbit), camY, camD * Math.cos(orbit)); camera.lookAt(0, 1.5, 0);
 
 // 참고 영상
 const ref = document.getElementById('ref') as HTMLVideoElement;
@@ -39,7 +43,12 @@ const bar = document.getElementById('bar')!;
 const info = document.getElementById('info')!;
 const btns = new Map<string, HTMLButtonElement>();
 function mk(label: string, on: () => void) { const b = document.createElement('button'); b.textContent = label; b.onclick = on; bar.appendChild(b); return b; }
-const NAMES: Record<CatAction, string> = { idle: '대기', walk: '걷기', run: '달리기', eat: '먹기', headbutt: '박치기', loaf: '식빵', sleep: '자기', groom: '그루밍' };
+const NAMES: Record<CatAction, string> = {
+  idle: '대기', idle_sit: '앉아 있기', loaf: '식빵', sleep: '자기', lie_side_belly: '배 보이기',
+  stand_to_sit: '앉기', sit_to_stand: '일어서기(앉음)', stand_to_lie: '눕기', lie_to_stand: '일어서기(누움)',
+  walk: '걷기', run: '달리기', eat: '먹기', groom: '그루밍', groom_lie: '누워 핥기', kneading: '꾹꾹이', stretch: '기지개', yawn: '하품',
+  paw_tap: '앞발 톡', roll: '뒹굴기', pounce: '덮치기', shake_off: '몸 털기', headbutt: '박치기',
+};
 for (const a of cat.available) btns.set(a, mk(NAMES[a], () => setAct(a)));
 let look = true;
 const lookBtn = mk('따라보기', () => { look = !look; lookBtn.classList.toggle('on', look); if (!look) cat.setLookTarget(null); });
@@ -64,8 +73,8 @@ renderer.setAnimationLoop(() => {
   auto += dt;
   if (q.has('autolook')) pointer.set(Math.sin(auto * 0.7) * 5, 2 + Math.sin(auto * 1.3), 6);
   if (look) cat.setLookTarget(pointer);
-  const cx = 14 * Math.sin(orbit), cz = 14 * Math.cos(orbit);
-  camera.position.lerp(new THREE.Vector3(cx, 5, cz), Math.min(1, dt * 4)); camera.lookAt(0, 1.5, 0);
+  const cx = camD * Math.sin(orbit), cz = camD * Math.cos(orbit);
+  camera.position.lerp(new THREE.Vector3(cx, camY, cz), Math.min(1, dt * 4)); camera.lookAt(0, 1.5, 0);
   cat.update(dt);
   renderer.render(scene, camera);
 });
