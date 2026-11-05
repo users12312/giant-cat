@@ -1,21 +1,30 @@
 // 꼬마 광부: 큰 머리(키의 약 42%)·노란 안전모·멜빵바지의 장난감 비율 사람(약 2500 삼각형, 그리기 1번 + 그림자 1번).
-// 모양은 parts/(kit·head·body) 에서 모든 광부가 함께 쓰고(뼈 있는 도형 하나), 여기서는 뼈(관절)를 코드로 움직인다.
+// 모양은 parts/(kit·head·body·butler) 에서 모든 광부가 함께 쓰고(뼈 있는 도형 하나), 여기서는 뼈(관절)를 코드로 움직인다.
+// 옷: 광부 옷(광산) / 집사 옷(냥님께 간식 드릴 때). 같은 몸·뼈대·동작이고 도형만 바꿔 끼운다(옷마다 그리기 1번 그대로).
 // 동작: 걷기/달리기(팔다리 엇갈림·몸통 비틀기·머리 까딱), 착지 찌그러짐, 숨쉬기·눈 깜빡임·두리번,
-//       곡괭이질(뒤로 젖히기 → 내려치기 → 튕김), 기쁨 깡충.
+//       곡괭이질(뒤로 젖히기 → 내려치기 → 튕김), 기쁨 깡충, 연미복 꼬리 흔들림(집사 옷).
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
-import { getKit, hatMaterial, J, B, bindPos } from './parts/kit';
+import { getKit, hatMaterial, hairIndex, J, B, bindPos } from './parts/kit';
+
+export type Outfit = 'miner' | 'butler';
 
 export interface Miner {
   root: THREE.Group; // 표면에 세워지는 그룹: 위쪽 = 표면 바깥, 앞쪽 = +z, 발바닥 y=0
   setHatColor(c: number): void;
+  /** 옷 갈아입기: 'miner' 광부 옷(곡괭이 보임) / 'butler' 집사 옷(곡괭이 숨김) */
+  setOutfit(o: Outfit): void;
+  /** 지금 입은 옷 */
+  outfit(): Outfit;
+  /** 머리색 0~4(검정·갈색·금발·은발·분홍). 집사 옷은 나비넥타이 색도 같이 바뀌고, 광부 옷은 모자 아래 머리만 바뀐다 */
+  setHairColor(index: number): void;
   /** 걷는 빠르기: 0 가만히, 1 걷기, 1 초과는 달리기(1.6 = Shift 달리기) */
   setWalk(v: number): void;
   /** 곡괭이 휘두르기. 내려치는 순간에 onImpact */
   swing(onImpact?: () => void): void;
   /** 깡충(돌 받을 때·밥 줄 때 등 작은 기쁨) */
   hop(): void;
-  /** 0(낮)~1(밤): 이마 랜턴이 빛난다 */
+  /** 0(낮)~1(밤): 이마 랜턴(집사 옷은 허리 등불)이 빛난다 */
   setNight(n: number): void;
   update(dt: number): void;
   /** 꾸미기 자리: head(모자 위, 고양이 귀 머리띠 등) / back(가방 위) — 여기에 물건을 add 하면 같이 움직인다 */
@@ -51,12 +60,13 @@ export function createMiner(hatColor = 0xf0b030): Miner {
   // 뼈(관절): 온몸이 도형 하나라서 그리기 1번. 뼈 위치는 kit 의 묶을 때 자세와 같다
   const P = bindPos();
   const bones = P.map(() => new THREE.Bone());
-  const parent = [-1, B.body, B.body, B.body, B.torso, B.chest, B.chest, B.arm1, B.chest, B.head];
+  const parent = [-1, B.body, B.body, B.body, B.torso, B.chest, B.chest, B.arm1, B.chest, B.head, B.chest];
   bones.forEach((b, i) => {
     if (parent[i] < 0) b.position.copy(P[i]);
     else { b.position.copy(P[i]).sub(P[parent[i]]); bones[parent[i]].add(b); }
   });
-  const body = new THREE.SkinnedMesh(G.miner, hatMaterial(hatColor));
+  let hat = hatColor, hair = -1, wear: Outfit = 'miner';
+  const body = new THREE.SkinnedMesh(G.miner, hatMaterial(hat, hair));
   body.add(bones[B.body]);
   root.add(body);
   body.bind(new THREE.Skeleton(bones));
@@ -66,11 +76,17 @@ export function createMiner(hatColor = 0xf0b030): Miner {
   const torso = bones[B.torso], chest = bones[B.chest]; // chest = 숨쉬기 늘임
   const arms = [bones[B.arm0], bones[B.arm1]]; // 0 = 빈손(+x), 1 = 곡괭이 든 오른손(-x)
   const grip = bones[B.grip], head = bones[B.head], eyes = bones[B.eyes];
+  const tails = bones[B.tails]; // 연미복 꼬리(집사 옷)
   const back = grp(chest, 0, 0.07, -0.035);
   const glow = new THREE.Sprite(M.glow);
-  glow.position.copy(J.lamp).add(new THREE.Vector3(0, 0, 0.02)); glow.scale.setScalar(0.34); glow.visible = false;
-  head.add(glow);
+  glow.visible = false;
   const headSlot = grp(head, 0, J.headTop, 0);
+  /** 빛 번짐: 광부 옷은 이마 랜턴, 집사 옷은 허리 등불 */
+  function placeGlow() {
+    if (wear === 'butler') { chest.add(glow); glow.position.copy(J.lantern).add(new THREE.Vector3(0, 0, 0.008)); glow.scale.setScalar(0.16); }
+    else { head.add(glow); glow.position.copy(J.lamp).add(new THREE.Vector3(0, 0, 0.02)); glow.scale.setScalar(0.34); }
+  }
+  placeGlow();
 
   // 상태
   let t = random() * 10, phase = 0, walk = 0, walkTarget = 0, landing = 0, hopT = 1, prevCos = 1;
@@ -91,7 +107,19 @@ export function createMiner(hatColor = 0xf0b030): Miner {
   return {
     root,
     slots: { head: headSlot, back },
-    setHatColor: (c) => { body.material = hatMaterial(c); },
+    setHatColor: (c) => { hat = c; body.material = hatMaterial(hat, hair); },
+    setOutfit(o) {
+      wear = o === 'butler' ? 'butler' : 'miner';
+      body.geometry = wear === 'butler' ? G.butler : G.miner;
+      headSlot.position.y = wear === 'butler' ? J.hairTop : J.headTop;
+      placeGlow();
+    },
+    outfit: () => wear,
+    setHairColor(index) {
+      const h = hairIndex(index);
+      if (h < 0) return;
+      hair = h; body.material = hatMaterial(hat, hair);
+    },
     setWalk: (v) => { walkTarget = max(0, v); },
     swing(onImpact) {
       // 이전 곡괭이질 중간이면 지금 자세에서 이어서 시작(튀지 않게)
@@ -159,6 +187,11 @@ export function createMiner(hatColor = 0xf0b030): Miner {
       arms[1].rotation.x = pose[0] + (1 - sw) * s * armA * 0.45 + breathe * 0.03;
       arms[1].rotation.z = -(0.16 + pose[6]);
       grip.rotation.x = pose[1]; grip.rotation.y = pose[8];
+
+      // ── 연미복 꼬리: 걸으면 뒤로 살짝 들리고 걸음마다 흔들린다(광부 옷엔 도형이 없어 안 보인다) ──
+      const tailT = w * (0.1 + run * 0.3) + abs(s) * 0.1 * w + hopArms * 0.4 + landing * 0.06;
+      tails.rotation.x += (tailT - tails.rotation.x) * (1 - exp(-12 * dt));
+      tails.rotation.z = c * 0.07 * w;
 
       // ── 머리: 걸음 반대로 비틀어 앞을 보고, 가만히 있으면 두리번 ──
       if (w < 0.05 && !swinging) {

@@ -95,7 +95,7 @@ const pinch = new Map<number, { x: number; y: number }>();
 const TOP = q.get('cam') === 'top';
 let zoom = Number(q.get('zoom') ?? (TOP ? 46 : 7)), pinchD = 0;
 const ZMIN = TOP ? 12 : 3.5, ZMAX = TOP ? 400 : 40;
-let yaw = 0; // 카메라가 바라보는 방향(0 = 북쪽, 냥님 쪽)
+let yaw = Number(q.get('yaw') ?? 0); // 카메라가 바라보는 방향(0 = 북쪽, 냥님 쪽)
 // 폰: 왼쪽 절반 = 조이스틱, 오른쪽 절반 = 끌어서 시점 돌리기(두 손가락 = 확대). PC: 마우스 끌기 = 시점, 휠 = 확대, Q/E = 돌리기
 canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse' && e.clientX < innerWidth / 2 && joyId < 0) { joyId = e.pointerId; joy.show(e.clientX, e.clientY); return; }

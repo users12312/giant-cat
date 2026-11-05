@@ -7,8 +7,8 @@ import { MC } from './colors';
 const Sph = (r: number, w: number, h: number) => new THREE.SphereGeometry(r, w, h);
 const Cyl = (a: number, b: number, h: number, n: number, open = false) => new THREE.CylinderGeometry(a, b, h, n, 1, open);
 const RBox = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 1, r);
-/** 몸통 단면은 앞뒤로 납작(ZS). 셔츠 반지름 SR, 바지 허리 반지름 PR — 몸통 관절(엉덩이 높이) 기준 */
-const ZS = 0.8, SR = 0.032, PR = 0.035;
+/** 몸통 단면은 앞뒤로 납작(ZS). 셔츠 반지름 SR, 바지 허리 반지름 PR — 몸통 관절(엉덩이 높이) 기준. 집사 옷도 같은 몸을 쓴다 */
+export const ZS = 0.8, SR = 0.032, PR = 0.035;
 const BIB_R = SR + 0.0022, BIB_TOP = 0.088, BELT_Y = 0.028;
 /** 가슴판 앞면 위의 점(x, y)과 바깥을 보는 회전 */
 function onBib(x: number, y: number, out = 0.0012) {

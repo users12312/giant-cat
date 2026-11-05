@@ -1,6 +1,7 @@
-// 광부 머리: 큰 둥근 얼굴 + 짧은 갈색 머리(앞머리·옆머리) + 귀 + 노란 안전모(밴드·랜턴). 좌표는 목 관절 기준.
+// 광부 머리: 큰 둥근 얼굴 + 짧은 머리(앞머리·옆머리) + 귀 + 노란 안전모(밴드·랜턴). 좌표는 목 관절 기준.
+// 얼굴(buildFace)은 집사 옷 머리와 함께 쓴다. 머리카락은 흰색으로 칠하고 사람마다 고른 머리색을 곱한다(K_HAIR).
 import * as THREE from 'three';
-import { part, facet, onEllipsoid, V3, K_HAT, K_LAMP } from './shape';
+import { part, facet, onEllipsoid, V3, K_HAT, K_LAMP, K_HAIR } from './shape';
 import { MC } from './colors';
 
 /** 머리(피부) 타원체 중심·반지름, 모자 돔 중심·반지름 (목 관절 기준) */
@@ -29,10 +30,11 @@ function tuft(p: V3, dir: V3, len: number, w: number, flat = 0.45) {
   const out = new THREE.Vector3(p[0] - HC[0], 0, p[2] - HC[2]).normalize();
   const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q).projectOnPlane(d).normalize();
   const twist = new THREE.Quaternion().setFromUnitVectors(fwd, out.projectOnPlane(d).normalize());
-  return part(g, MC.hair, add(p, [d.x * len * 0.5, d.y * len * 0.5, d.z * len * 0.5]), twist.multiply(q));
+  return part(g, MC.white, add(p, [d.x * len * 0.5, d.y * len * 0.5, d.z * len * 0.5]), twist.multiply(q), [1, 1, 1], K_HAIR);
 }
 
-export function buildHead() {
+/** 얼굴(광부·집사 공용): 얼굴·머리 피부, 목, 귀, 볼터치, 코. 입·머리카락·모자는 옷마다 따로 */
+export function buildFace() {
   const gs: THREE.BufferGeometry[] = [];
   gs.push(part(Sph(1, 13, 9), MC.skin, HC, [0, 0, 0], HR)); // 얼굴·머리
   gs.push(part(new THREE.CylinderGeometry(0.014, 0.016, 0.03, 6, 1, true), MC.skin, [0, 0.008, 0])); // 목
@@ -44,12 +46,17 @@ export function buildHead() {
   }
   const n = onEllipsoid(HC, HR, 0, -0.028, 0.0004);
   gs.push(part(Sph(0.0042, 5, 3), MC.nose, n.p, n.q, [1.1, 0.85, 0.7])); // 코
+  return gs;
+}
+
+export function buildHead() {
+  const gs = buildFace();
   const m = onEllipsoid(HC, HR, 0, -0.045, 0.0002);
   gs.push(part(new THREE.CircleGeometry(1, 6), MC.mouth, m.p, m.q, [0.0038, 0.0016, 1])); // 입
 
   // ── 머리카락: 모자 아래 덮개 + 뒷머리 + 앞머리·옆머리 가닥 ──
-  gs.push(part(Sph(1, 10, 5), MC.hair, add(HC, [0, 0.006, -0.004]), [0, 0, 0], [HR[0] * 1.04, HR[1] * 1.0, HR[2] * 1.05])); // 윗머리(모자 속)
-  gs.push(part(Sph(1, 8, 5), MC.hair, add(HC, [0, -0.008, -0.02]), [0, 0, 0], [0.062, 0.056, 0.05])); // 뒷머리(목덜미까지)
+  gs.push(part(Sph(1, 10, 5), MC.white, add(HC, [0, 0.006, -0.004]), [0, 0, 0], [HR[0] * 1.04, HR[1] * 1.0, HR[2] * 1.05], K_HAIR)); // 윗머리(모자 속)
+  gs.push(part(Sph(1, 8, 5), MC.white, add(HC, [0, -0.008, -0.02]), [0, 0, 0], [0.062, 0.056, 0.05], K_HAIR)); // 뒷머리(목덜미까지)
   // 앞머리: 이마를 가로질러 아래로 뻗는 짧은 뾰족 가닥(사이로 이마가 보인다)
   const fr: [number, number, number][] = [[-0.052, 0.021, 0.012], [-0.034, 0.02, 0.012], [-0.015, 0.018, 0.011], [0.004, 0.02, 0.012], [0.024, 0.017, 0.011], [0.042, 0.021, 0.012]];
   fr.forEach(([x, len, w], i) => {

@@ -2,6 +2,9 @@
 // 좌표: +x 동쪽(오른쪽), -z 북쪽(화면 위쪽). 카메라는 남쪽 위에서 비스듬히 내려다본다.
 // 동선: 남쪽 입구 → 서쪽 광산(캐기) → 동쪽 진상품 가게(사기) → 북쪽 냥님 앞마당(조공).
 import * as THREE from 'three';
+import { createSnackShop } from '../src/world/shops/snackShop';
+import { createPickaxeShop } from '../src/world/shops/pickaxeShop';
+import type { ShopBuild } from '../src/world/shops/kit';
 
 /** 맵 배율: 아래 숫자(기본 배치)를 통째로 키운다. 광부 키는 mapLab 의 MINER_H */
 export const K = 2.2;
@@ -101,19 +104,12 @@ export function buildWorld(scene: THREE.Scene) {
   }
   sign(world, '광산', mineX + 2, 5.6, mineZ);
 
-  // ── 곡괭이 상점: 광산 바로 남쪽 옆
-  house(scene, add, -8.5, 17, 5, 4, C.plaster, C.roof, 0.6);
-  add(new THREE.BoxGeometry(2.6, 0.9, 1), C.wood, -8.5, 0.45, 14.4); // 계산대
-  zones.push({ kind: 'pickaxe', pos: new THREE.Vector3(-8.5, 0, 13.4), r: 2, label: '곡괭이' });
-  blockers.push({ x: -8.5, z: 17, r: 3.2 });
-  sign(world, '곡괭이 상점', -8.5, 6.2, 17);
-
-  // ── 진상품 가게: 동쪽
-  house(scene, add, 9.5, 5, 5.5, 4.5, C.plaster, C.red, -0.4);
-  add(new THREE.BoxGeometry(1, 0.9, 3), C.wood, 6.6, 0.45, 5);
-  zones.push({ kind: 'snack', pos: new THREE.Vector3(5.4, 0, 5), r: 2.2, label: '진상품' });
-  blockers.push({ x: 9.5, z: 5, r: 3.4 });
-  sign(world, '진상품 가게', 9.5, 6.4, 5);
+  // ── 곡괭이 상점(고양이 귀 공방): 광산 바로 남쪽 옆, 앞(계산대)이 광장 쪽 길을 봄. 배율 적용 뒤에 실제 크기(m)로 놓는다
+  const PICK = { x: -8.5, z: 17, rot: Math.atan2(8.5, -6) };
+  sign(world, '곡괭이 상점', PICK.x, 4.6, PICK.z);
+  // ── 진상품 가게(통조림 깡통): 동쪽, 계산대가 서쪽 광장을 봄
+  const SNACK = { x: 9.5, z: 5, rot: -Math.PI / 2 };
+  sign(world, '진상품 가게', SNACK.x, 4.3, SNACK.z);
 
   // ── 냥님 앞마당: 북쪽 둥근 단 + 방석 + 깃발
   add(new THREE.CylinderGeometry(B.daisR, B.daisR + 0.6, 1.2, 40), 0xcfc2a8, B.catPos.x, 0.6, B.catPos.z);
@@ -135,7 +131,22 @@ export function buildWorld(scene: THREE.Scene) {
   // 배율 적용
   for (const z of zones) { z.pos.multiplyScalar(K); z.r *= K; }
   for (const b of blockers) { b.x *= K; b.z *= K; b.r *= K; }
+
+  // 상점(코드로 만든 모델, 단위 m): 배율이 이미 들어간 실제 좌표에 둔다
+  placeShop(scene, createPickaxeShop(), PICK.x * K, PICK.z * K, PICK.rot, 'pickaxe', '곡괭이', 4.4, zones, blockers);
+  placeShop(scene, createSnackShop(), SNACK.x * K, SNACK.z * K, SNACK.rot, 'snack', '진상품', 4.8, zones, blockers);
   return { zones, blockers };
+}
+
+/** 상점을 놓고 계산대 앞 자리(행동 구역)와 막힘 원을 세상 좌표로 옮겨 넣는다 */
+function placeShop(scene: THREE.Scene, shop: ShopBuild, x: number, z: number, rotY: number,
+  kind: ZoneKind, label: string, r: number, zones: Zone[], blockers: Blocker[]) {
+  shop.group.position.set(x, 0, z); shop.group.rotation.y = rotY; scene.add(shop.group);
+  const c = Math.cos(rotY), s = Math.sin(rotY);
+  const toWorld = (lx: number, lz: number) => ({ x: x + lx * c + lz * s, z: z - lx * s + lz * c });
+  const p = toWorld(shop.counter.x, shop.counter.z);
+  zones.push({ kind, pos: new THREE.Vector3(p.x, 0, p.z), r, label });
+  for (const b of shop.blockers) { const w = toWorld(b.x, b.z); blockers.push({ x: w.x, z: w.z, r: b.r }); }
 }
 
 type Adder = (g: THREE.BufferGeometry, c: number, x: number, y: number, z: number, s?: boolean) => THREE.Mesh;

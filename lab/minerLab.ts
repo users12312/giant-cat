@@ -1,9 +1,10 @@
-// 광부 시험장: 대기·걷기·달리기·곡괭이질·깡충·밤 랜턴을 폰 세로 화면에서 확인.
+// 광부 시험장: 대기·걷기·달리기·곡괭이질·깡충·밤 랜턴·옷 갈아입기(광부/집사)·머리색을 폰 세로 화면에서 확인.
 // 주소 예: /lab/miner.html?act=walk&view=multi(앞·옆·뒤·게임 4칸) | view=front|side|back|3q|game &night=1 &crowd=1
+//          &outfit=butler(집사 옷) &hair=0~4(검정·갈색·금발·은발·분홍)
 // 참고그림 비교: &ref=1(회색 배경·몸 전체 크게) &tpose=1(팔을 옆으로 쭉) &bar=0(단추 숨김)
 import * as THREE from 'three';
-import { createMiner } from '../src/miner/miner';
-import { triCount, B, segTris } from '../src/miner/parts/kit';
+import { createMiner, type Outfit } from '../src/miner/miner';
+import { triCount, B, segTris, HAIR } from '../src/miner/parts/kit';
 import { RULES } from '../shared/rules';
 
 const q = new URLSearchParams(location.search);
@@ -31,7 +32,7 @@ const skel = (miner.root.children.find((c) => (c as THREE.SkinnedMesh).isSkinned
 const others: ReturnType<typeof createMiner>[] = [];
 if (q.get('crowd')) {
   const hats = [0x7ec8f0, 0xf29bb0, 0x9ad27c, 0xffffff, 0xff9f6b];
-  hats.forEach((h, i) => { const m = createMiner(h); m.root.position.set((i - 2) * 0.32, 0, -0.9 - (i % 2) * 0.25); m.root.rotation.y = (i - 2) * 0.3; scene.add(m.root); others.push(m); });
+  hats.forEach((h, i) => { const m = createMiner(h); m.setHairColor(i); m.root.position.set((i - 2) * 0.32, 0, -0.9 - (i % 2) * 0.25); m.root.rotation.y = (i - 2) * 0.3; scene.add(m.root); others.push(m); });
 }
 
 const top = document.getElementById('top')!;
@@ -73,9 +74,28 @@ nightBtn.classList.toggle('on', !!night);
 mk('↻ 돌려보기', () => { if (view === 'multi') view = 'front'; orbit += Math.PI / 4; });
 const views: (View | 'multi')[] = ['multi', 'front', 'side', 'back', 'game'];
 mk('시점', () => { view = views[(views.indexOf(view) + 1) % views.length]; orbit = 0; });
+
+// 옷 갈아입기 · 머리색
 let hits = 0;
-info.textContent = `삼각형 ${triCount(miner.root)}개`;
-if (q.get('parts')) info.textContent += ' | ' + Object.entries(segTris).map(([n, c]) => `${n}:${c}`).join(' ');
+const HAIR_NAMES = ['검정', '갈색', '금발', '은발', '분홍'];
+const hq = Number.parseInt(q.get('hair') ?? '', 10);
+let hairNo = Number.isFinite(hq) ? ((hq % HAIR.length) + HAIR.length) % HAIR.length : -1; // -1 = 기본 머리색
+function showInfo() {
+  const hairName = hairNo < 0 ? '기본' : HAIR_NAMES[hairNo];
+  info.textContent = `${miner.outfit() === 'butler' ? '집사' : '광부'} 옷 · 머리 ${hairName} · 삼각형 ${triCount(miner.root)}개` + (hits ? ` · 친 횟수 ${hits}` : '');
+  if (q.get('parts')) info.textContent += ' | ' + Object.entries(segTris).map(([n, c]) => `${n}:${c}`).join(' ');
+}
+const outfitBtns = new Map<Outfit, HTMLButtonElement>();
+function setOutfit(o: Outfit) {
+  miner.setOutfit(o); others.forEach((m) => m.setOutfit(o));
+  for (const [k, b] of outfitBtns) b.classList.toggle('on', k === o);
+  showInfo();
+}
+outfitBtns.set('miner', mk('광부 옷', () => setOutfit('miner')));
+outfitBtns.set('butler', mk('집사 옷', () => setOutfit('butler')));
+mk('머리색', () => { hairNo = (hairNo + 1) % HAIR.length; miner.setHairColor(hairNo); showInfo(); });
+if (hairNo >= 0) miner.setHairColor(hairNo);
+setOutfit(q.get('outfit') === 'butler' ? 'butler' : 'miner');
 
 let last = performance.now(), mineCd = 0;
 // ?swingk=0.42 : 곡괭이질을 그 순간(0~1)에 멈춰 보기 / ?hopk=0.5 : 깡충 순간
@@ -90,7 +110,7 @@ if (freezeK || hopK) {
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   miner.setWalk(act === 'walk' ? 1 : act === 'run' ? RULES.miner.runMultiplier : 0);
-  if (act === 'mine' && !frozen) { mineCd -= dt; if (mineCd <= 0) { mineCd = 1 / RULES.mining.maxHitsPerSec + 0.15; miner.swing(() => { hits++; info.textContent = `삼각형 ${triCount(miner.root)}개 · 친 횟수 ${hits}`; }); } }
+  if (act === 'mine' && !frozen) { mineCd -= dt; if (mineCd <= 0) { mineCd = 1 / RULES.mining.maxHitsPerSec + 0.15; miner.swing(() => { hits++; showInfo(); }); } }
   miner.setNight(night); scene.background = DAY.clone().lerp(NIGHT, night * 0.9);
   hemi.intensity = 1 - night * 0.75; sun.intensity = 2 - night * 1.7;
   if (!frozen) miner.update(dt);
