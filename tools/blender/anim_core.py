@@ -5,6 +5,7 @@ import math
 import bpy
 from mathutils import Vector, Matrix, Quaternion
 from rig_def import HALF
+import rig_def as _RD
 
 FPS = 30
 LEGS = {  # 다리: (거들, IK 1, IK 2, 끝 뼈(발/앞발), 발가락, 무릎 방향(몸 기준))
@@ -207,7 +208,11 @@ def get(c, k, d=(0.0, 0.0, 0.0)):
 def pose_frame(rig, clip, f):
     c = channels_at(clip, f)
     rig.reset()
-    rig.set_hips(get(c, 'hips_loc'), get(c, 'hips'), clip.get('pivot'))
+    hl = get(c, 'hips_loc')
+    k = getattr(_RD, 'HIPS_DROP', 1.0)  # 왕냥: 배가 두꺼워 덜 내려앉음
+    if hl is not None and k != 1.0 and hl[2] < 0:
+        hl = (hl[0], hl[1], hl[2] * k)
+    rig.set_hips(hl, get(c, 'hips'), clip.get('pivot'))
     for n in FK:
         if n in c:
             rig.set_fk(n, *get(c, n))
@@ -289,10 +294,10 @@ def tail_wrap(rig, w, spec):
     cen.z = 0
     root = rig.world('tail1').translation
     d = Vector((root.x - cen.x, root.y - cen.y))
-    rad = max(0.2, d.length * spec.get('shrink', 1.0))
+    rad = max(0.2, d.length * spec.get('shrink', 1.0) * getattr(_RD, 'TAILWRAP_R', 1.0))  # 왕냥: 굵은 꼬리라 몸에서 더 멀리
     th = math.atan2(d.y, d.x)
     dr = spec.get('dir', 1)
-    z0 = spec.get('z', 0.05)
+    z0 = spec.get('z', 0.05) + getattr(_RD, 'TAILWRAP_Z', 0.0)
     for i in range(1, 6):
         b = f'tail{i}'
         fk = rig.q[b].copy()

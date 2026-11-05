@@ -3,7 +3,8 @@
 import math
 from mathutils import Vector
 
-EYES = {'L': (0.098, 1.014), 'R': (-0.106, 1.020)}  # 이동 전 좌표 (x, z), 앞 렌더에서 잰 값
+import rig_def as _R
+EYES = _R.EYES  # 이동 전 좌표 (x, z), 앞 렌더에서 잰 값
 R_OPEN = 0.046   # 눈 구멍 세로 반지름(테두리 포함)
 R_OPEN_X = 0.058 # 가로 반지름(아몬드 모양)
 R_LID = 1.7     # 눈꺼풀로 쓰는 범위(구멍 반지름 배수)
@@ -29,7 +30,7 @@ def build(mesh, normals, off, adj=None, mapping=None, smooth_iters=12):
     info = {}
     for side, (ex, ez) in EYES.items():
         near = [i for i, p in enumerate(P) if (p.x - ex) ** 2 + (p.z - ez) ** 2 < (R_OPEN * 0.8) ** 2
-                and p.y < -0.80 and normals[i].y < -0.3]
+                and p.y < _R.EYE_YMAX and normals[i].y < -0.3]
         if len(near) < 10:
             print('BLINK: eye not found', side); continue
         front = min(P[i].y for i in near)

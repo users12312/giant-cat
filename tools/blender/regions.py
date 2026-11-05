@@ -127,7 +127,7 @@ def head_fix(W, verts, off):
         ears[e] = (h, (t - h).normalized(), (t - h).length)
     for i, d in enumerate(W):
         q = verts[i] - off
-        if q.z < 0.75 or q.y > -0.45:
+        if q.z < R.HEAD_ZMIN or q.y > R.HEAD_YMAX:
             for e in ('ear_L', 'ear_R', 'jaw'):
                 if e in d: _set(d, e, 0.0)
             continue
@@ -140,8 +140,8 @@ def head_fix(W, verts, off):
             if w > 0 or e in d:
                 _set(d, e, w, exclude=(other,) if w > 0.5 else ())
         m = R.mid_x(q.y)
-        jw = (1 - _ss(q.z, 0.895, 0.918)) * _ss(-q.y, 0.73, 0.78) * (1 - _ss(abs(q.x - m), 0.09, 0.14)) * (1 - _ss(q.z, 0.0, 0.0) if False else 1)
-        if q.z < 0.80: jw *= _ss(q.z, 0.76, 0.80)  # 목·가슴 쪽으로 번지지 않게
+        jw = (1 - _ss(q.z, *R.JAW_Z)) * _ss(-q.y, *R.JAW_Y) * (1 - _ss(abs(q.x - m), 0.09, 0.14)) * (1 - _ss(q.z, 0.0, 0.0) if False else 1)
+        if q.z < R.JAW_ZMIN[1]: jw *= _ss(q.z, *R.JAW_ZMIN)  # 목·가슴 쪽으로 번지지 않게
         if jw > 0 or 'jaw' in d:
             _set(d, 'jaw', jw)
 
@@ -153,6 +153,6 @@ def hip_mask(verts, off):
         ok = False
         for s in 'LR':
             H = Vector(R.HIND[s][0])
-            if (q - H).length < 0.40 and q.z > 0.40: ok = True
+            if (q - H).length < 0.40 and q.z > getattr(R, 'HIP_ZMIN', 0.40): ok = True
         out.append(ok)
     return out

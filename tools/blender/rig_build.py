@@ -84,27 +84,32 @@ mod.object = arm
 # --- 재질: 색(2048) + 요철(원본의 노멀맵, 1024) ---
 base = bpy.data.images.get('texture_0')
 bpy.ops.import_scene.gltf(filepath=ORIG)
-nrm_src = next(m for m in bpy.data.materials if m.name.startswith('Material_0')).node_tree.nodes
-nimg = next(n.image for n in nrm_src if n.type == 'TEX_IMAGE' and n.image.colorspace_settings.name == 'Non-Color'
-            and any(l.to_node.type == 'NORMAL_MAP' for l in n.outputs[0].links))
+nimg = None  # 원본에 노멀맵이 없으면(왕냥 리깅본만 있을 때) 요철 없이
+for m in bpy.data.materials:
+    if m.name.startswith('Material_0') and m.node_tree:
+        nimg = next((n.image for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and n.image.colorspace_settings.name == 'Non-Color'
+                     and any(l.to_node.type == 'NORMAL_MAP' for l in n.outputs[0].links)), None) or nimg
 for o in list(bpy.data.objects):
     if o.type == 'MESH' and o.name.startswith('Mesh_0'):
         bpy.data.objects.remove(o)
-nimg.scale(1024, 1024)
-nimg.filepath_raw = os.path.join(WORK, 'cat_normal.png'); nimg.file_format = 'PNG'; nimg.save()
+print('NORMAL MAP', bool(nimg))
+if nimg:
+    nimg.scale(1024, 1024)
+    nimg.filepath_raw = os.path.join(WORK, 'cat_normal.png'); nimg.file_format = 'PNG'; nimg.save()
 base.filepath_raw = os.path.join(WORK, 'cat_color.png'); base.file_format = 'PNG'; base.save()
 mat = bpy.data.materials.new('cat')
 nt = mat.node_tree
 bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
 tc = nt.nodes.new('ShaderNodeTexImage'); tc.image = base
-tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = nimg; nimg.colorspace_settings.name = 'Non-Color'
-nm = nt.nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = 1.0
 nt.links.new(tc.outputs['Color'], bsdf.inputs['Base Color'])
 rnd = nt.nodes.new('ShaderNodeMath'); rnd.operation = 'ROUND'  # 수염: 알파 잘라내기(MASK)
 nt.links.new(tc.outputs['Alpha'], rnd.inputs[0])
 nt.links.new(rnd.outputs[0], bsdf.inputs['Alpha'])
-nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
-nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
+if nimg:
+    tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = nimg; nimg.colorspace_settings.name = 'Non-Color'
+    nm = nt.nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = 1.0
+    nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
+    nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
 bsdf.inputs['Roughness'].default_value = 0.8
 bsdf.inputs['Metallic'].default_value = 0.0
 mesh.data.materials.clear()

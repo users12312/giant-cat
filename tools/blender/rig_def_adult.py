@@ -56,3 +56,13 @@ def mid_x(y, off=0.0):
             t = (y - y0) / (y1 - y0)
             return x0 + (x1 - x0) * t + off
     return (pts[0][1] if y < pts[0][0] else pts[-1][1]) + off
+
+# 모델마다 다른 값(regions·blink·shapes 가 씀)
+JAW_Z = (0.895, 0.918)   # 이 높이 아래가 아래턱
+JAW_Y = (0.73, 0.78)     # -y 가 이 값보다 앞이면 턱
+JAW_ZMIN = (0.76, 0.80)  # 목·가슴 쪽으로 번지지 않게
+HEAD_ZMIN, HEAD_YMAX = 0.75, -0.45  # 귀·턱 가중치를 줄 머리 범위
+EYES = {'L': (0.098, 1.014), 'R': (-0.106, 1.020)}  # (x, z)
+EYE_YMAX = -0.80
+BREATH = ((-0.20, 0.66), (0.36, 0.30, 0.26))  # 가슴 타원 (y, z), 반지름
+SHAPES = ('breath', 'chubby', 'fluffy', 'thin')

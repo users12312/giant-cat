@@ -29,8 +29,8 @@ def build(mesh, normals, off, main=None):
         return R.mid_x(q.y)
 
     def breath(q, n, i):
-        c = (mid(q), -0.20, 0.66)
-        f = ell(q, c, (0.36, 0.30, 0.26))
+        c = (mid(q),) + R.BREATH[0]
+        f = ell(q, c, R.BREATH[1])
         up = max(0.0, n.z)
         return n * (0.020 * f * (1 - 0.7 * up))
 
@@ -57,7 +57,5 @@ def build(mesh, normals, off, main=None):
         f = ell(q, (m, -0.02, 0.66), (0.40, 0.55, 0.32))
         return n * (-0.035 * f)
 
-    key('breath', breath)
-    key('chubby', chubby)
-    key('fluffy', fluffy)
-    key('thin', thin)
+    for nm in R.SHAPES:
+        key(nm, {'breath': breath, 'chubby': chubby, 'fluffy': fluffy, 'thin': thin}[nm])

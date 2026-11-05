@@ -10,7 +10,7 @@ arm = bpy.data.objects['CatRig']; mesh = bpy.data.objects['cat']
 rig = A.Rig(arm)
 names = argv[1].split(',')
 views = argv[3].split(',') if len(argv) > 3 else ['side', 'q34']
-out = os.path.abspath('shots/anim'); os.makedirs(out, exist_ok=True)
+out = os.path.abspath(os.environ.get('OUT', 'shots/anim')); os.makedirs(out, exist_ok=True)
 lib.setup_render((480, 360))
 # 카메라 중심 고정 (쉼 자세 기준)
 center = lib.Vector((0, 0, float(os.environ.get('CZ', '0.62'))))
