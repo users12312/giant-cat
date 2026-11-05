@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UI Lab - Name Tags & Guide Arrow</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: system-ui, 'Malgun Gothic', sans-serif;
+      overflow: hidden;
+      background: #87ceeb;
+    }
+    #app {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+    .controls {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      background: rgba(255, 255, 255, 0.9);
+      padding: 16px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      z-index: 100;
+      max-width: 300px;
+    }
+    .controls h2 {
+      font-size: 16px;
+      margin-bottom: 12px;
+      color: #333;
+    }
+    .controls button {
+      display: block;
+      width: 100%;
+      margin-bottom: 8px;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #ff8c42;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+    .controls button:hover {
+      background: #ff7028;
+    }
+    .controls button.active {
+      background: #5c4033;
+    }
+    .controls button:last-child {
+      margin-bottom: 0;
+    }
+    .info {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      background: rgba(255, 255, 255, 0.9);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #666;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      z-index: 100;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div class="controls">
+    <h2>가이드 목표</h2>
+    <button data-target="none">목표 없음</button>
+    <button data-target="mine">광산</button>
+    <button data-target="pickaxe">곡괭이 상점</button>
+    <button data-target="treat">간식 가게</button>
+  </div>
+  <div class="info">
+    마우스로 카메라 회전 | 40명의 집사 | 랭킹 1위, 2위, 3위 포함
+  </div>
+  <script type="module" src="./uiLab.ts"></script>
+</body>
+</html>
