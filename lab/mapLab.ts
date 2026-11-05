@@ -25,7 +25,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfe3f2);
 scene.fog = new THREE.Fog(0xbfe3f2, 110, 260);
-const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 400);
+const camera = new THREE.PerspectiveCamera(q.get('cam') === 'top' ? 45 : 60, 1, 0.5, 400);
 scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a9a6a, 1.5));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -52,6 +52,7 @@ me.root.scale.setScalar(MS);
 const pos = MAP.spawn.clone();
 if (q.get('at')) { const [ax, az] = q.get('at')!.split(',').map(Number); pos.set(ax, 0, az); }
 scene.add(me.root);
+me.root.rotation.y = Math.PI; // 처음엔 냥님 쪽(북쪽)을 봄
 const st = { coins: 0, snacks: 0, fur: 0, pick: 1 };
 
 // ── 날아가는 먹이·털
@@ -87,21 +88,33 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 const joy = createJoystick(document.getElementById('ui')!);
 let joyV = { x: 0, y: 0 }, joyId = -1;
 const pinch = new Map<number, { x: number; y: number }>();
-let zoom = Number(q.get('zoom') ?? 46), pinchD = 0;
+// 카메라: 기본은 캐릭터 뒤 가까이(산사처럼). ?cam=top 이면 예전 위에서 내려다보기.
+const TOP = q.get('cam') === 'top';
+let zoom = Number(q.get('zoom') ?? (TOP ? 46 : 7)), pinchD = 0;
+const ZMIN = TOP ? 12 : 3.5, ZMAX = TOP ? 120 : 40;
+let yaw = 0; // 카메라가 바라보는 방향(0 = 북쪽, 냥님 쪽)
+// 폰: 왼쪽 절반 = 조이스틱, 오른쪽 절반 = 끌어서 시점 돌리기(두 손가락 = 확대). PC: 마우스 끌기 = 시점, 휠 = 확대, Q/E = 돌리기
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' && e.clientX < innerWidth / 2 && joyId < 0) { joyId = e.pointerId; joy.show(e.clientX, e.clientY); return; }
   pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pinch.size === 2) { joy.hide(); joyId = -1; joyV = { x: 0, y: 0 }; const [a, b] = [...pinch.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); return; }
-  if (e.pointerType !== 'mouse') { joyId = e.pointerId; joy.show(e.clientX, e.clientY); }
+  if (pinch.size === 2) { const [a, b] = [...pinch.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (!pinch.has(e.pointerId)) return;
+  if (e.pointerId === joyId) { joyV = joy.move(e.clientX, e.clientY); return; }
+  const prev = pinch.get(e.pointerId);
+  if (!prev) return;
+  if (pinch.size === 2) {
+    pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const [a, b] = [...pinch.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+    zoom = THREE.MathUtils.clamp(zoom * (pinchD / d), ZMIN, ZMAX); pinchD = d; return;
+  }
+  if (e.pointerType === 'mouse' && e.buttons === 0) return;
+  yaw -= (e.clientX - prev.x) * 0.006;
   pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pinch.size === 2) { const [a, b] = [...pinch.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); zoom = THREE.MathUtils.clamp(zoom * (pinchD / d), 12, 120); pinchD = d; }
-  else if (e.pointerId === joyId) joyV = joy.move(e.clientX, e.clientY);
 });
 const up = (e: PointerEvent) => { pinch.delete(e.pointerId); if (e.pointerId === joyId) { joyId = -1; joyV = { x: 0, y: 0 }; joy.hide(); } };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-addEventListener('wheel', (e) => { zoom = THREE.MathUtils.clamp(zoom * (1 + e.deltaY * 0.001), 12, 120); }, { passive: true });
+addEventListener('wheel', (e) => { zoom = THREE.MathUtils.clamp(zoom * (1 + e.deltaY * 0.001), ZMIN, ZMAX); }, { passive: true });
 const btn = document.getElementById('act') as HTMLButtonElement;
 btn.addEventListener('pointerdown', (e) => { e.stopPropagation(); act(); });
 
@@ -151,8 +164,11 @@ renderer.setAnimationLoop(() => {
   const ml = Math.hypot(mx, mz);
   if (ml > 0.01) {
     const k = Math.min(ml, 1) / ml;
-    pos.x += mx * k * SPEED * dt; pos.z += mz * k * SPEED * dt;
-    me.root.rotation.y = Math.atan2(mx, mz);
+    // 카메라 방향 기준으로 돌려서 움직인다(위로 밀면 화면 안쪽으로)
+    const cy = TOP ? 0 : yaw, c = Math.cos(cy), sn = Math.sin(cy);
+    const wx = mx * c + mz * sn, wz = -mx * sn + mz * c;
+    pos.x += wx * k * SPEED * dt; pos.z += wz * k * SPEED * dt;
+    me.root.rotation.y = Math.atan2(wx, wz);
   }
   me.setWalk(ml > 0.01 ? 1.5 * Math.min(ml, 1) : 0);
   const inMine = pos.z > MAP.mine.z1 && pos.z < MAP.mine.z2;
@@ -212,10 +228,19 @@ renderer.setAnimationLoop(() => {
   npcs.update(dt, blockers);
 
   // 카메라: 고정 각도로 나를 따라감
+  if (keys.has('KeyQ')) yaw += dt * 1.8;
+  if (keys.has('KeyE')) yaw -= dt * 1.8;
+  if (!TOP) {
+    const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const head = me.root.position.clone().setY(me.root.position.y + MINER_H * 0.9);
+    camera.position.copy(head).addScaledVector(fwd, -zoom).setY(head.y + 0.9 + zoom * 0.32);
+    camera.lookAt(head.clone().addScaledVector(fwd, 4).setY(head.y + 0.6));
+  } else {
   const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, -MAP.halfW + 4, MAP.halfW - 4), 0, pos.z - 3);
   camera.position.copy(look).addScaledVector(camOff, zoom);
   camera.lookAt(look);
-  sun.position.copy(look).add(new THREE.Vector3(18, 40, 22)); sun.target.position.copy(look);
+  }
+  sun.position.copy(pos).add(new THREE.Vector3(18, 40, 22)); sun.target.position.copy(pos);
 
   toastT -= dt; if (toastT <= 0) toastEl.style.opacity = '0';
   hud.innerHTML = `<b>광석</b> ${st.coins} · <b>츄르</b> ${st.snacks} · <b>털</b> ${st.fur} · <b>곡괭이</b> ${st.pick}단계<br>` +
