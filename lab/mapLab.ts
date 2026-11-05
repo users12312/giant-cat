@@ -25,6 +25,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfe3f2);
 scene.fog = new THREE.Fog(0xbfe3f2, 110, 260);
+if (q.has('clean')) { document.body.classList.add('clean'); scene.fog = null; } // 참고 도안용: 글자판 빼고 안개 없이
 const camera = new THREE.PerspectiveCamera(q.get('cam') === 'top' ? 45 : 60, 1, 0.5, 400);
 scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a9a6a, 1.5));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -92,7 +93,7 @@ const pinch = new Map<number, { x: number; y: number }>();
 // 카메라: 기본은 캐릭터 뒤 가까이(산사처럼). ?cam=top 이면 예전 위에서 내려다보기.
 const TOP = q.get('cam') === 'top';
 let zoom = Number(q.get('zoom') ?? (TOP ? 46 : 7)), pinchD = 0;
-const ZMIN = TOP ? 12 : 3.5, ZMAX = TOP ? 120 : 40;
+const ZMIN = TOP ? 12 : 3.5, ZMAX = TOP ? 400 : 40;
 let yaw = 0; // 카메라가 바라보는 방향(0 = 북쪽, 냥님 쪽)
 // 폰: 왼쪽 절반 = 조이스틱, 오른쪽 절반 = 끌어서 시점 돌리기(두 손가락 = 확대). PC: 마우스 끌기 = 시점, 휠 = 확대, Q/E = 돌리기
 canvas.addEventListener('pointerdown', (e) => {
