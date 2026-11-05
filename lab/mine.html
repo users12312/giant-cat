@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>광산 시험장</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; font-family: system-ui, "Malgun Gothic", sans-serif; touch-action: none; user-select: none; }
+    #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #ui { position: fixed; inset: 0; pointer-events: none; }
+    #hud { position: fixed; left: 10px; right: 10px; top: 10px; font-size: 13px; line-height: 1.5; color: #2a2f45; background: #fffaf0e6; padding: 6px 12px; border-radius: 14px; }
+    #help { position: fixed; left: 10px; bottom: 10px; font-size: 11px; color: #2a2f45aa; background: #fffaf0aa; border-radius: 8px; padding: 2px 6px; }
+    .joy { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: #ffffff55; border: 2px solid #ffffffaa; }
+    .joy.off { display: none; }
+    .joy-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; background: #fffc; transform: translate(-50%,-50%); }
+    .clean #hud, .clean #help { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="ui"></div>
+  <div id="hud"></div>
+  <div id="help">WASD 이동 · 마우스 끌기/Q·E 시점 · 휠 확대 | 폰: 왼쪽 엄지 이동 · 오른쪽 끌기 시점 · F 광석 숨기기 시험</div>
+  <script type="module" src="./mineLab.ts"></script>
+</body>
+</html>
