@@ -23,14 +23,14 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
     m.root.scale.setScalar(minerScale);
     const pos = new THREE.Vector3(rnd(-MAP.halfW + 2, MAP.halfW - 2), 0, rnd(-4 * 1.6, MAP.south - 3));
     scene.add(m.root);
-    const n: Npc = { m, pos, target: pos.clone(), step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(4, 6) };
+    const n: Npc = { m, pos, target: pos.clone(), step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(7, 10) };
     pick(n); npcs.push(n);
   }
 
   function pick(n: Npc) {
     if (n.step === 'toMine') n.target = jitter(ores[Math.floor(Math.random() * ores.length)].pos, 1.2).add(new THREE.Vector3(1.2, 0, 0));
     else if (n.step === 'toShop') n.target = jitter(shop.pos, 2);
-    else if (n.step === 'toCat') n.target = jitter(cat.pos, 4);
+    else if (n.step === 'toCat') n.target = jitter(cat.pos, cat.r * 0.8);
   }
 
   return {

@@ -13,7 +13,7 @@ const q = new URLSearchParams(location.search);
 const BOOST = Number(q.get('boost') ?? 1);
 const CAT_LEN = 1.9; // 1배 = 사람만 한 고양이(몸길이 m)
 const MINER_H = 1.4, MS = MINER_H / 0.35;
-const SPEED = 7.5;
+const SPEED = 11;
 
 // ── 화면
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -35,6 +35,7 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.asp
 addEventListener('resize', resize); resize();
 
 const { zones, blockers } = buildWorld(scene);
+const catZone = zones.find((z) => z.kind === 'cat')!;
 
 // ── 냥님
 const cat = await createCat({ url: '/models/cat-adult.glb', length: CAT_LEN });
@@ -181,6 +182,9 @@ renderer.setAnimationLoop(() => {
 
   // 가까운 곳
   near = null; let best = 1e9;
+  // 조공 자리: 냥님 얼굴 바로 앞. 커질수록 앞으로 나오고 넓어짐
+  catZone.pos.set(MAP.catPos.x, 0, MAP.catPos.z + CAT_LEN * shownSize * 0.5 + 1.2);
+  catZone.r = 2 + shownSize * 0.35;
   for (const z of zones) { const d = Math.hypot(pos.x - z.pos.x, pos.z - z.pos.z); if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; } }
   btn.textContent = near ? near.label : '·';
   btn.classList.toggle('on', !!near);
@@ -210,7 +214,7 @@ renderer.setAnimationLoop(() => {
   const target = currentSize(growth);
   shownSize += (target - shownSize) * Math.min(1, dt * 1.5);
   cat.setScale(shownSize);
-  cushion.scale.set(shownSize, 1, shownSize * 0.8);
+  cushion.scale.set(shownSize / K, 1, (shownSize / K) * 0.8); // 무리 배율(K)과 상관없이 냥님 크기에 맞춤
   cat.root.position.y = CAT_Y;
   eatTimer -= dt; idleTimer -= dt;
   const cur = cat.current();

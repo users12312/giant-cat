@@ -4,12 +4,12 @@
 import * as THREE from 'three';
 
 /** 맵 배율: 아래 숫자(기본 배치)를 통째로 키운다. 광부 키는 mapLab 의 MINER_H */
-export const K = 1.6;
+export const K = 2.2;
 const B = {
   halfW: 14, // 좌우 경계(±x)
   north: -34, // 위쪽 경계(z)
   south: 30, // 아래쪽 경계(z)
-  spawn: new THREE.Vector3(0, 0, 22),
+  spawn: new THREE.Vector3(0, 0, -10.5), // 냥님 바로 앞(단 위)에서 시작
   catPos: new THREE.Vector3(0, 1.2, -16), // 앞마당 단 위
   daisR: 9,
   daisH: 1.2,
@@ -126,7 +126,7 @@ export function buildWorld(scene: THREE.Scene) {
     add(new THREE.CylinderGeometry(0.12, 0.12, 6, 6), C.wood, x, 3, z);
     add(new THREE.BoxGeometry(1.6, 1.1, 0.06), a % 2 ? C.gold : C.red, x + 0.8, 5.3, z);
   }
-  zones.push({ kind: 'cat', pos: new THREE.Vector3(B.catPos.x, 0, B.catPos.z + B.daisR + 2.5), r: 4.5, label: '조공' });
+  zones.push({ kind: 'cat', pos: new THREE.Vector3(B.catPos.x, 0, B.catPos.z + B.daisR + 2.5), r: 4.5, label: '조공' }); // 위치·크기는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮김
   sign(world, '냥님 앞마당', 0, 1.6, B.catPos.z + B.daisR + 3.6, 0.8);
 
   // 마을 장식: 남쪽 집 몇 채
