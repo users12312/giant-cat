@@ -6,10 +6,11 @@
 // 카메라(후퇴)는 mapCamera.ts, 털은 mapFur.ts, 깃발 밀어내기는 mapFlags.ts, 감정 표현(😊 단추·숫자키 1~8)은 mapEmote.ts. 곡괭이 숫자는 shared/rules.ts pickaxe.
 // ?online=1 : 서버(src/net, 주소는 VITE_SERVER)와 연결. NPC 를 끄고 다른 사람을 광부로 보여 주며, 지갑·광석·털·냥님 크기는 서버 값이다(mapOnline.ts).
 //   &room=r3 (친구 방) · &newid=1 (저장된 신분증 버리고 새로 받기). 온라인에서는 npc·size·evolve·at·spot 설정은 무시된다. ?online 이 없으면 혼자 시험 모드.
+// 처음 30초 안내는 mapGuide.ts (guide=1 다시 보기 · guide=0 끄기), 🏆 명예의 전당은 mapHall.ts, 하루 무늬는 mapCoat.ts (day=2026-11-06 날짜 바꾸기 · coatKing=1 왕냥에도 입히기 시험).
 import * as THREE from 'three';
 import { Cat, CatAction } from '../src/cat/cat';
 import { createCatLod, CatLod } from '../src/cat/catLod';
-import { lookOfSize, allowedActions, isAllowed, MODEL_URL, LOD_URL, CatModel } from '../src/cat/stages';
+import { lookOfSize, allowedActions, isAllowed, MODEL_URL, LOD_URL, CatModel, KING_STAGE } from '../src/cat/stages';
 import { createEvolution } from './mapEvolve';
 import { createMiner } from '../src/miner/miner';
 import { createMinerLod } from '../src/miner/lod';
@@ -23,6 +24,9 @@ import { createFurSet } from './mapFur';
 import { updateFlags } from './mapFlags';
 import { createMapEmotes } from './mapEmote';
 import { createOnline, Online, LabStats } from './mapOnline';
+import { createMapGuide } from './mapGuide';
+import { createMapHall } from './mapHall';
+import { createDayCoat } from './mapCoat';
 import { fetchCat } from '../src/net/client';
 
 const q = new URLSearchParams(location.search);
@@ -67,11 +71,14 @@ const first = ONLINE ? await fetchCat() : null; // 온라인: 처음 모양을 �
 const startSize = first ? first.size : Number(q.get('size') ?? (evolveTest ? 11.5 : 1)) || 1;
 let growth = newGrowthState();
 if (first) growth = { mass: first.mass, stageIndex: first.stage };
-else if (startSize > 1) growth = applyFood(growth, GROWTH.M0 * (startSize ** 3 - 1)); // 시험용: 처음부터 이 크기
+else if (startSize > 1) growth = applyFood(growth, massFromSize(startSize) - GROWTH.M0); // 시험용: 처음부터 이 크기
 let shownSize = startSize;
 let curModel: CatModel = lookOfSize(shownSize, growth.stageIndex).model;
 const loadCat = (m: CatModel) => createCatLod({ lodUrl: LOD_URL[m], url: MODEL_URL[m], length: CAT_LEN });
+const dayCoat = createDayCoat(q.get('day'), q.get('coatKing') !== '0'); // 하루 무늬(mapCoat.ts). 온라인이면 서버 날짜를 따라감
+if (first) dayCoat.setServerDay(first.day);
 let cat: CatLod = await loadCat(curModel); // 가벼운 모델로 먼저 뜨고 고화질은 뒤에서(catLod.ts)
+dayCoat.add(cat, curModel === 'king');
 let kingCat: CatLod | null = null; // 뒤에서 불러온 왕냥 (청년냥으로 시작했을 때만)
 const evo = createEvolution(scene);
 let evolveT = evolveTest ? 3.5 : -1; // ?evolve=1: 이 초가 지나면 자동으로 먹이를 한 번 준다
@@ -125,7 +132,7 @@ if (ONLINE) {
     scene, zones, area, furs, me, pos, st, minerScale: MS, lod: minerLod,
     room: q.get('room') ?? undefined, newId: q.has('newid'),
     say: emotes.say, toast, throwSnack, catSize: () => shownSize,
-    onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감)
+    onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; dayCoat.setServerDay(v.day); }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감), 무늬는 서버 날짜
   });
 }
 
@@ -211,6 +218,8 @@ function toast(s: string) { toastEl.textContent = s; toastEl.style.opacity = '1'
 
 // ── 루프
 const hud = document.getElementById('hud')!;
+createMapHall(document.getElementById('ui')!, hud, { online: ONLINE, day: () => dayCoat.day }); // 🏆 명예의 전당(mapHall.ts)
+const guide = createMapGuide({ ui: document.getElementById('ui')!, zones, area, pos, st, mode: q.has('clean') ? '0' : q.get('guide') }); // 처음 30초 안내(mapGuide.ts)
 const camOff = new THREE.Vector3(0, Math.sin(0.73), Math.cos(0.73)); // 약 42도 내려다봄
 const clock = new THREE.Clock();
 const frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), catSphere = new THREE.Sphere();
@@ -267,7 +276,7 @@ renderer.setAnimationLoop(() => {
   // 시험용 ?evolve=1: 몇 초 뒤 마지막 단계(왕냥)까지 모자란 만큼 한 번에 먹임
   if (evolveT >= 0) {
     evolveT -= dt;
-    if (evolveT < 0) throwSnack(pos, true, massFromSize(GROWTH.stageSizes[GROWTH.stageSizes.length - 1]) - growth.mass + 1);
+    if (evolveT < 0) throwSnack(pos, true, massFromSize(GROWTH.stageSizes[KING_STAGE]) - growth.mass + 1);
   }
 
   // 날아가는 먹이 → 도착하면 성장
@@ -349,6 +358,8 @@ renderer.setAnimationLoop(() => {
   camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   catSphere.center.copy(MAP.catPos).setY(CAT_Y + CAT_LEN * shownSize * 0.3); catSphere.radius = CAT_LEN * shownSize * 1.1;
   cat.root.visible = frustum.intersectsSphere(catSphere) || evo.active;
+  guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
+  dayCoat.update(dt);
 
   toastT -= dt; if (toastT <= 0) toastEl.style.opacity = '0';
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
@@ -356,7 +367,7 @@ renderer.setAnimationLoop(() => {
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   hud.innerHTML = `<b>광석</b> ${st.coins} · <b>츄르</b> ${st.snacks} · <b>털</b> ${st.fur} · <b>곡괭이</b> ${st.pick}단계<br>` +
     `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}` +
-    (online ? `<br>${online.hud()}` : '') +
+    (online ? `<br>${online.hud()}` : '') + `<br>${dayCoat.label()}` +
     (q.has('stats') ? `<br>삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : ''); // ?stats=1: 지난 프레임 값
   renderer.render(scene, camera);
 });
@@ -364,6 +375,6 @@ renderer.setAnimationLoop(() => {
 // 청년냥으로 시작했으면 왕냥 모델은 첫 화면 뒤에 뒤에서 불러온다 (다 오기 전엔 진화를 미룸)
 if (curModel === 'adult') {
   loadCat('king')
-    .then((c) => { kingCat = c; })
+    .then((c) => { kingCat = c; dayCoat.add(c, true); })
     .catch((e) => console.warn('왕냥 모델 불러오기 실패', e));
 }

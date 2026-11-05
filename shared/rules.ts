@@ -102,6 +102,10 @@ export const RULES = {
   },
   // 떠 있는 글자판(lab/mapWorld.ts sign): 카메라가 이 거리 안이면 투명, 거기서 fadeM 만큼 멀어질 때까지 서서히 나타남
   sign: { hideM: 6, fadeM: 4 },
+  // 명예의 전당 화면 (src/ui/hall.ts, lab/mapHall.ts). 서버 /hall 은 최근 7일(server/src/index.ts)을 준다
+  hall: { topShow: 10, pastDays: 7, loadTimeoutMs: 4000 }, // 순위 몇 명까지 보일지 · 지난 기록 며칠 · 서버 기다리는 시간
+  // 처음 30초 안내 (lab/mapGuide.ts)
+  guide: { doneSec: 5 }, // 첫 조공 뒤 마무리 말풍선이 떠 있는 시간
   // 감정 표현 (src/ui/emote*.ts, lab/mapEmote.ts). 목록 8개는 src/ui/emotes.ts
   emote: {
     cooldownSec: EMOTE_COOLDOWN_SEC, // 감정을 또 띄우려면 기다리는 시간(어떤 감정이든 같이 적용)

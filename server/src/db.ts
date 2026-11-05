@@ -90,7 +90,7 @@ export async function recentDays(db: D1Database, days: number): Promise<Record<s
   const n = Math.min(30, Math.max(1, Math.floor(days)));
   const r = await db
     .prepare(
-      'SELECT day, pattern, name_ko, max_size, stage, fed_total, feeders, peak_players, top_nick_a, top_nick_b, top_fed FROM hall_of_fame ORDER BY day DESC LIMIT ?',
+      'SELECT day, pattern, name_ko, max_size, final_size, stage, fed_total, feeders, peak_players, top_nick_a, top_nick_b, top_fed FROM hall_of_fame ORDER BY day DESC LIMIT ?',
     )
     .bind(n)
     .all<Record<string, unknown>>();

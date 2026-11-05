@@ -41,6 +41,7 @@ vec3 applyCoatTransform(vec3 rgb) {
 /** 재질에 코트 셰이더를 적용(onBeforeCompile). 유니폼·함수는 main() 바깥(common 뒤)에 선언한다. */
 export function applyCoat(material: THREE.MeshStandardMaterial, design: CoatDesign): void {
   material.userData.coatDesign = design;
+  material.userData.coatApplied = true; // paintCoat 가 "이미 입혔나" 볼 때 쓴다
   material.onBeforeCompile = (shader) => {
     const d: CoatDesign = material.userData.coatDesign;
     shader.uniforms.uHueShift = { value: d.hueShiftDeg / 360 };
@@ -64,6 +65,25 @@ ${COAT_TRANSFORM}`)
   material.needsUpdate = true;
 
   // TODO: 무늬 오버레이는 나중에 텍스처로 구현(tabby, mackerel, calico 등)
+}
+
+/**
+ * 모델 하나(고양이)의 모든 재질에 코트를 입힌다. 처음엔 applyCoat, 이미 입혔으면 값만 바꾼다(재컴파일 없음).
+ * 같은 재질을 여러 메시가 같이 써도 한 번만 처리한다. 표준 재질(MeshStandardMaterial 계열)이 아니면 건너뛴다.
+ */
+export function paintCoat(root: THREE.Object3D, design: CoatDesign): void {
+  const seen = new Set<THREE.Material>();
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      if (seen.has(m)) continue;
+      seen.add(m);
+      const sm = m as THREE.MeshStandardMaterial;
+      if (!sm.isMeshStandardMaterial) continue;
+      if (sm.userData.coatApplied) updateCoat(sm, design); else applyCoat(sm, design);
+    }
+  });
 }
 
 /** 코트 디자인을 바꿔 유니폼 갱신(셰이더 재컴파일 없이). 첫 렌더 전이면 디자인만 저장해 둔다. */

@@ -1,3 +1,4 @@
+import { NICK_FRONT, NICK_BACK } from '../ui/nickWords';
 // 서버 연결(폰 쪽): 신분증(/id) 받아 두기 → /ws 접속 → 끊기면 다시 접속 → 'p'/'q' 로 살아 있음 확인 → 받은 메시지를 종류별 콜백으로.
 // 메시지 모양은 shared/protocol.ts. 서버 주소: VITE_SERVER(.env), 없으면 내 컴퓨터 wrangler dev 주소.
 // 화면·게임 로직은 모른다. 쓰는 쪽(lab/mapOnline.ts)이 콜백으로 받아서 화면을 고친다.
@@ -191,6 +192,7 @@ export function createNetClient(opts: { room?: string } = {}): NetClient {
   function wsQuery(tk: string): string {
     const q = new URLSearchParams({ v: String(PROTOCOL_VERSION), tk, c: String(color) });
     if (opts.room) q.set('room', opts.room);
+    q.set('nick', myNick()); // 정해진 단어 두 개 번호(자유 입력 없음)
     return q.toString();
   }
 
@@ -272,4 +274,15 @@ export function createNetClient(opts: { room?: string } = {}): NetClient {
       store.del(TOKEN_KEY);
     },
   };
+}
+
+/** 내 닉네임 번호 "앞-뒤". 처음 한 번 무작위로 정해 저장(저장 안 되면 매번 새로) */
+function myNick(): string {
+  try {
+    const v = localStorage.getItem('bigcat.nick');
+    if (v && /^\d+-\d+$/.test(v)) return v;
+  } catch { /* 저장소 막힘 */ }
+  const v = `${Math.floor(Math.random() * NICK_FRONT.length)}-${Math.floor(Math.random() * NICK_BACK.length)}`;
+  try { localStorage.setItem('bigcat.nick', v); } catch { /* 무시 */ }
+  return v;
 }

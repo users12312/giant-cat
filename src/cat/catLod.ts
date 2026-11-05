@@ -3,12 +3,16 @@
 // 겉모습은 createCat 의 Cat 과 같다(진화 연출·동작·시선·모양 키 그대로). 두 모델의 동작을 같이 돌려 바꿀 때 튀지 않게 한다.
 import * as THREE from 'three';
 import { createCat, Cat, CatAction } from './cat';
+import { paintCoat } from './coatShader';
+import type { CoatDesign } from '../../shared/coat';
 
 export interface CatLod extends Cat {
   /** 고화질 모델이 도착했는지 */
   readonly fullReady: boolean;
   /** 고화질을 보일지 (도착 전이면 무시되고 도착하면 적용) */
   setDetail(full: boolean): void;
+  /** 오늘의 털 디자인(색조·채도·명도)을 입힌다. 가벼운 모델·고화질 모델 둘 다(고화질이 나중에 와도 도착하면 입힘) */
+  setCoat(design: CoatDesign): void;
 }
 
 export async function createCatLod(opts: { lodUrl: string; url: string; length?: number }): Promise<CatLod> {
@@ -18,6 +22,7 @@ export async function createCatLod(opts: { lodUrl: string; url: string; length?:
   const root = new THREE.Group(); root.name = 'cat'; root.add(lite.root);
   const shapes = new Map<string, number>();
   let look: [THREE.Vector3 | null, boolean] = [null, false];
+  let coat: CoatDesign | null = null; // 입히라고 받은 털 디자인(고화질이 늦게 와도 그때 입힘)
   const liteMats: THREE.Material[] = [];
   lite.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) liteMats.push(...(Array.isArray(m.material) ? m.material : [m.material])); });
   const setCast = (c: Cat, on: boolean) => c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = on; });
@@ -35,6 +40,7 @@ export async function createCatLod(opts: { lodUrl: string; url: string; length?:
     for (const [k, v] of shapes) c.setShape(k, v);
     c.setLookTarget(look[0], look[1]);
     c.root.visible = false; root.add(c.root); full = c; apply();
+    if (coat) paintCoat(c.root, coat);
   }).catch((e) => console.warn('고화질 고양이 불러오기 실패', e));
 
   const both = (fn: (c: Cat) => void) => { fn(lite); if (full) fn(full); };
@@ -50,5 +56,6 @@ export async function createCatLod(opts: { lodUrl: string; url: string; length?:
     speedOf: (a) => lite.speedOf(a) * root.scale.x,
     update: (dt) => both((c) => c.update(dt)),
     setDetail(f) { if (f !== wantFull) { wantFull = f; apply(); } },
+    setCoat(d) { coat = d; paintCoat(lite.root, d); if (full) paintCoat(full.root, d); },
   };
 }
