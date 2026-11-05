@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Kit, rng } from '../shops/kit';
 import { pine } from './trees';
 
-const SKY = new THREE.Color(0xbfe3f2);
+const SKY = new THREE.Color(0xa9d0ee); // 먼 산은 푸른 안개빛으로
 
 /** 봉우리 하나: 링 4겹을 삐뚤게 쌓은 원뿔. 높이 따라 숲 초록 → 연초록 → 바위색. haze = 하늘색에 섞는 정도 */
 function peak(pos: number[], col: number[], cx: number, cz: number, r: number, h: number, rzK: number, seed: number, haze: number) {
@@ -21,7 +21,7 @@ function peak(pos: number[], col: number[], cx: number, cz: number, r: number, h
     const mid = new THREE.Vector3().add(a).add(b).add(d).multiplyScalar(1 / 3);
     if (n.dot(mid.clone().sub(cen).setY(0.5 * r)) < 0) [b, d] = [d, b]; // 바깥을 보게
     const t = mid.y / h, v = rand();
-    c.set(t > 0.78 ? 0xc3c8b0 : t > 0.5 ? (v > 0.5 ? 0x8fb27a : 0x84a972) : t > 0.22 ? (v > 0.5 ? 0x6fa062 : 0x62955b) : 0x558c58);
+    c.set(t > 0.78 ? 0xd2bd92 : t > 0.5 ? (v > 0.5 ? 0x93b85a : 0x86ad52) : t > 0.22 ? (v > 0.5 ? 0x5f9c4a : 0x528f44) : 0x417f3e);
     c.offsetHSL(0, 0, (v - 0.5) * 0.05).lerp(SKY, haze);
     for (const p of [a, b, d]) { pos.push(p.x, p.y, p.z); col.push(c.r, c.g, c.b); }
   };

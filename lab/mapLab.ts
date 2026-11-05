@@ -1,5 +1,5 @@
 // 맵 틀 시험장: 캐기 → 진상품 사기 → 냥님께 조공(뿌리기) → 털 줍기 → 곡괭이 강화.
-// PC: WASD/방향키 이동, F·스페이스 = 행동, 마우스 휠 = 확대·축소.  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추, 두 손가락 = 확대·축소.
+// PC: WASD/방향키 이동, F·스페이스·마우스 짧은 클릭 = 행동, 마우스 끌기 = 시점, 휠 = 확대·축소 (PC/폰 판단은 src/ui/device.ts, ?device=pc|touch 로 고정).  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추, 두 손가락 = 확대·축소.
 // 주소: /lab/map.html?npc=30&boost=20 (boost = 조공 효과 배율, 성장 확인용) · at=x,z (시작 자리) · spot=mine (광산 입구 앞에서 시작)
 //   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
 //   pick=1~10 (곡괭이 단계로 시작, 머리 색 확인용) · cam=top (예전 위에서 내려다보기) · zoom=거리 · yaw=시점
@@ -15,8 +15,9 @@ import { createEvolution } from './mapEvolve';
 import { createMiner } from '../src/miner/miner';
 import { createMinerLod } from '../src/miner/lod';
 import { createJoystick } from '../src/ui/joystick';
+import { initDevice } from '../src/ui/device';
 import { newGrowthState, applyFood, currentSize, massFromSize, GROWTH } from '../shared/growth';
-import { RULES, pickaxeSpec, pickaxeUpgradeCost, catBodyRadius } from '../shared/rules';
+import { RULES, pickaxeSpec, pickaxeUpgradeCost, catBodyRadius, viewFov } from '../shared/rules';
 import { buildWorld, fadeSigns, MAP, K, ORE_VALUE, oreHp, Zone } from './mapWorld';
 import { createNpcs, pushOut, groundY } from './mapNpc';
 import { createCameraRig, CAM_ZOOM0 } from './mapCamera';
@@ -31,8 +32,10 @@ import { fetchCat } from '../src/net/client';
 import { createGiant, catCenter, headZ } from './mapGiant'; // 거대 냥님: 자리·밥그릇·흔들림
 import { createGiantCam } from './mapGiantCam';
 import { createSky } from './mapSky';
+import { applyLook, SUN_OFFSET, SUN_BASE, HEMI_BASE } from './mapLook';
 
 const q = new URLSearchParams(location.search);
+initDevice(); // PC·폰 판단(body 에 pc/touch). ?device=pc|touch 로 고정 가능
 const ONLINE = q.get('online') === '1';
 const BOOST = Number(q.get('boost') ?? 1);
 const T = RULES.town; // 게임 숫자(값·가격·거리)는 shared/rules.ts town 에서 읽는다
@@ -44,13 +47,11 @@ const SPEED = T.moveSpeed;
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfe3f2);
-scene.fog = new THREE.Fog(0xbfe3f2, 110, 260);
-if (q.has('clean')) { document.body.classList.add('clean'); scene.fog = null; } // 참고 도안용: 글자판 빼고 안개 없이
+if (q.has('clean')) document.body.classList.add('clean'); // 참고 도안용: 글자판 빼고 안개 없이
 const camera = new THREE.PerspectiveCamera(q.get('cam') === 'top' ? 45 : 60, 1, 0.5, 400);
 const hemi = new THREE.HemisphereLight(0xfff6e8, 0x8a9a6a, 1.5);
 scene.add(hemi);
@@ -59,7 +60,16 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 150 });
 scene.add(sun, sun.target);
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+applyLook(renderer, scene, hemi, sun, q.has('clean')); // 황금빛 오후 분위기(톤매핑·빛·안개)
+// 가로로 넓은 화면일수록 세로 시야각을 줄여 냥님이 작아 보이지 않게(shared/rules.ts view). 거대 카메라(mapGiantCam)가 시야각을 바꾸면 그 값을 기준으로 삼는다
+let fovBase = camera.fov, fovSet = camera.fov;
+function applyView() {
+  if (Math.abs(camera.fov - fovSet) > 0.01) fovBase = camera.fov; // 남이 바꿨다 → 그 값이 새 기준
+  const f = q.get('cam') === 'top' ? fovBase : fovBase * viewFov(camera.aspect) / RULES.view.fovTall;
+  if (Math.abs(camera.fov - f) > 0.001) { camera.fov = f; camera.updateProjectionMatrix(); }
+  fovSet = camera.fov;
+}
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applyView(); }
 addEventListener('resize', resize); resize();
 
 const { zones, blockers, area, flags } = buildWorld(scene);
@@ -158,12 +168,16 @@ const camRig = createCameraRig();
 const ZMIN = TOP ? 12 : 3.5, ZMAX = TOP ? 400 : 40;
 let yaw = Number(q.get('yaw') ?? (SPOT_MINE ? Math.PI / 2 : 0)); // 카메라가 바라보는 방향(0 = 북쪽, 냥님 쪽. π/2 = 서쪽, 광산 쪽)
 // 폰: 왼쪽 절반 = 조이스틱, 오른쪽 절반 = 끌어서 시점 돌리기(두 손가락 = 확대). PC: 마우스 끌기 = 시점, 휠 = 확대, Q/E = 돌리기
+// PC: 마우스 왼쪽 버튼을 끌지 않고 짧게 누르면 행동(act). 6px 넘게 움직이거나 0.35초 넘게 누르면 시점 끌기로 본다
+let click: { id: number; x: number; y: number; t: number } | null = null;
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && e.button === 0) click = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
   if (e.pointerType !== 'mouse' && e.clientX < innerWidth / 2 && joyId < 0) { joyId = e.pointerId; joy.show(e.clientX, e.clientY); return; }
   pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch.size === 2) { const [a, b] = [...pinch.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (click && e.pointerId === click.id && Math.hypot(e.clientX - click.x, e.clientY - click.y) > 6) click = null;
   if (e.pointerId === joyId) { joyV = joy.move(e.clientX, e.clientY); return; }
   const prev = pinch.get(e.pointerId);
   if (!prev) return;
@@ -176,11 +190,17 @@ canvas.addEventListener('pointermove', (e) => {
   yaw -= (e.clientX - prev.x) * 0.006;
   pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
 });
-const up = (e: PointerEvent) => { pinch.delete(e.pointerId); if (e.pointerId === joyId) { joyId = -1; joyV = { x: 0, y: 0 }; joy.hide(); } };
+const up = (e: PointerEvent) => {
+  if (click && e.pointerId === click.id) { const ok = e.type === 'pointerup' && performance.now() - click.t < 350; click = null; if (ok) act(); }
+  pinch.delete(e.pointerId); if (e.pointerId === joyId) { joyId = -1; joyV = { x: 0, y: 0 }; joy.hide(); } };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 addEventListener('wheel', (e) => { zoom = THREE.MathUtils.clamp(zoom * (1 + e.deltaY * 0.001), ZMIN, ZMAX); }, { passive: true });
 const btn = document.getElementById('act') as HTMLButtonElement;
 btn.addEventListener('pointerdown', (e) => { e.stopPropagation(); act(); });
+// PC 키 안내 칩("F 캐기"): 지금 가능한 행동만 보이고, 눌러도 행동
+const chip = document.getElementById('keychip')!, chipText = document.getElementById('keychip-t')!;
+chip.addEventListener('pointerdown', (e) => { e.stopPropagation(); act(); });
+let chipLabel = '';
 
 // ── 행동
 let near: Zone | null = null;
@@ -274,6 +294,7 @@ renderer.setAnimationLoop(() => {
   for (const z of zones) { const d = Math.hypot(pos.x - z.pos.x, pos.z - z.pos.z); if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; } }
   btn.textContent = near ? near.label : '·';
   btn.classList.toggle('on', !!near);
+  { const lb = near ? near.label : ''; if (lb !== chipLabel) { chipLabel = lb; chipText.textContent = lb; chip.classList.toggle('on', lb !== ''); } }
   for (const z of zones) if (z.ore && z.ore.respawn > 0) { z.ore.respawn -= dt; if (z.ore.respawn <= 0) { z.ore.hp = oreHp(z.ore.type); area.mine.ores.setVisible(z.ore.index, true); } }
 
   // 털 줍기
@@ -359,15 +380,16 @@ renderer.setAnimationLoop(() => {
     gcam.fit(camera, scene.fog as THREE.Fog | null, shownSize);
     gcam.apply(dt, camera, { size: shownSize, head, yaw, zoomRatio: zoom / CAM_ZOOM0, catY: CAT_Y, inMine: area.open(pos.x, pos.z), tilt: sky.tilt });
     camera.position.add(giant.shake);
+    applyView(); // 거대 카메라가 바꾼 시야각에 화면 비율 보정을 다시 입힘
   } else {
   const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, -MAP.halfW + 4, MAP.halfW - 4), 0, pos.z - 3);
   camera.position.copy(look).addScaledVector(camOff, zoom);
   camera.lookAt(look);
   }
-  sun.position.copy(pos).add(new THREE.Vector3(18, 40, 22)); sun.target.position.copy(pos);
+  sun.position.copy(pos).add(SUN_OFFSET); sun.target.position.copy(pos);
   // 굴 안(입구에서 4m 이상 들어간 곳)에서는 해·하늘빛을 줄여 광부도 굴빛에 맞춘다
-  const dim = THREE.MathUtils.damp(hemi.intensity, area.deep(pos.x, pos.z) ? 0.45 : 1.5, 3, dt);
-  hemi.intensity = dim; sun.intensity = (dim / 1.5) * 2.2;
+  const dim = THREE.MathUtils.damp(hemi.intensity, area.deep(pos.x, pos.z) ? 0.45 : HEMI_BASE, 3, dt);
+  hemi.intensity = dim; sun.intensity = (dim / HEMI_BASE) * SUN_BASE;
   hemi.groundColor.copy(HEMI_G0).lerp(HEMI_G1, THREE.MathUtils.smoothstep(shownSize, 8, 45)); // 거대할 땐 아래 빛을 따뜻하게(올리브빛이 냥님 얼굴 밑에 끼는 것 방지)
 
   // 냥님이 화면 밖(그림자 판 밖도)이면 아예 그리지 않는다 (뼈 모델은 자동 판별이 꺼져 있음)

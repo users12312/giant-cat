@@ -4,28 +4,29 @@ import { Kit, M, box, cyl, ball } from '../shops/kit';
 import { pawAt, STONE, STONE_D, WOOD_D } from './props';
 
 
-/** 통통한 주황 줄무늬 고양이 석상(앉은 모습, 눈 감고 웃음): 몸·머리·귀·꼬리·빨간 목줄+방울 */
+/** 통통한 주황 줄무늬 고양이 석상(앉은 모습, 눈 감고 웃음): 둥근 몸·넓은 머리·귀·꼬리·빨간 목줄+방울·수염 */
 function catStatue(k: Kit, y: number, s = 1) {
-  const OR = 0xf2a650, OD = 0xd98234, CR = 0xfbe6c4, DK = 0x4a3428;
+  const OR = 0xf2a24a, OD = 0xd07a2c, CR = 0xfde8c6, DK = 0x4a3428;
   k.push(M([0, y, 0], s));
-  k.add(ball(1, 8, 6), (p) => (p.z > 0.45 && p.y < 0.5 ? CR : OR), M([0, 0.7, 0], [0.85, 0.82, 0.78])); // 뚱뚱한 몸(배는 크림)
-  for (const sx of [-1, 1]) k.add(ball(0.3, 5, 4), OR, M([sx * 0.5, 0.35, 0.3], [1, 1.2, 1])); // 허벅지
-  k.add(ball(0.62, 8, 6), OR, M([0, 1.7, 0.08], [1.12, 0.92, 1])); // 큰 둥근 머리
+  k.add(ball(1, 10, 7), (p) => (p.z > 0.4 && p.y < 0.55 ? CR : OR), M([0, 0.72, 0], [0.92, 0.86, 0.8])); // 뚱뚱한 몸(배는 크림)
+  for (const sx of [-1, 1]) k.add(ball(0.34, 6, 4), OR, M([sx * 0.62, 0.38, 0.25], [1, 1.1, 1.1])); // 허벅지
+  k.add(ball(0.75, 10, 8), OR, M([0, 1.78, 0.05], [1.18, 0.96, 1.02])); // 몸보다 넓은 큰 둥근 머리
   for (const sx of [-1, 1]) {
-    k.add(cyl(0, 0.24, 0.5, 4).rotateY(Math.PI / 4), OR, M([sx * 0.43, 2.28, 0.0], [1, 1, 0.7], [0, 0, -sx * 0.3]), 0);
-    k.add(cyl(0, 0.13, 0.32, 4).rotateY(Math.PI / 4), 0xf4b0a4, M([sx * 0.42, 2.24, 0.07], [1, 1, 0.6], [0, 0, -sx * 0.3]), 0);
-    k.add(new THREE.TorusGeometry(0.1, 0.028, 3, 6, Math.PI).rotateZ(Math.PI), DK, M([sx * 0.27, 1.76, 0.66]), 0); // 웃는 눈(^ ^)
-    k.add(ball(0.2, 5, 4), CR, M([sx * 0.2, 1.52, 0.55], [1.2, 0.8, 0.8]), 0.02); // 볼
-    k.add(ball(0.17, 5, 4), CR, M([sx * 0.3, 0.15, 0.58], [1, 0.8, 1.3]), 0); // 앞발
-    for (let i = 0; i < 2; i++) k.add(box(0.05, 0.22, 0.04), OD, M([sx * (0.8 + i * 0.1), 0.95 + i * 0.25, 0.3], 1, [0, 0, sx * 0.4]), 0); // 몸 줄무늬
+    k.add(cyl(0.02, 0.27, 0.46, 6), OR, M([sx * 0.62, 2.45, -0.02], [1, 1, 0.65], [0.1, 0, -sx * 0.4]), 0); // 귀
+    k.add(cyl(0.02, 0.15, 0.3, 6), 0xf4b0a4, M([sx * 0.6, 2.42, 0.05], [1, 1, 0.6], [0.1, 0, -sx * 0.4]), 0);
+    k.add(new THREE.TorusGeometry(0.14, 0.04, 4, 8, Math.PI).rotateZ(Math.PI), DK, M([sx * 0.34, 1.88, 0.8]), 0); // 웃는 눈(^ ^)
+    k.add(ball(0.24, 6, 4), CR, M([sx * 0.3, 1.58, 0.62], [1.25, 0.85, 0.8]), 0.02); // 볼
+    k.add(ball(0.2, 6, 4), CR, M([sx * 0.36, 0.18, 0.72], [1, 0.8, 1.35]), 0); // 앞발
+    for (let i = 0; i < 3; i++) k.add(box(0.5, 0.012, 0.012), DK, M([sx * 0.66, 1.64 - i * 0.07, 0.86], 1, [0, sx * 0.25, (i - 1) * 0.12 * sx]), 0); // 수염
+    for (let i = 0; i < 2; i++) k.add(box(0.06, 0.26, 0.05), OD, M([sx * (0.92 + i * 0.05), 0.98 + i * 0.28, 0.3], 1, [0, 0, sx * 0.4]), 0); // 몸 줄무늬
   }
-  for (let i = -1; i <= 1; i++) k.add(box(0.07, 0.22, 0.04), OD, M([i * 0.16, 2.05, 0.5 + (i ? 0 : 0.03)], 1, [-0.3, 0, i * 0.2]), 0); // 이마 줄무늬
-  k.add(ball(0.06, 4, 3), 0xe88a8a, M([0, 1.62, 0.7], [1.3, 0.9, 1]), 0); // 코
-  k.add(new THREE.TorusGeometry(0.06, 0.02, 3, 6, Math.PI).rotateZ(Math.PI), DK, M([-0.06, 1.55, 0.69]), 0); // 입
-  k.add(new THREE.TorusGeometry(0.06, 0.02, 3, 6, Math.PI).rotateZ(Math.PI), DK, M([0.06, 1.55, 0.69]), 0);
-  k.add(new THREE.TorusGeometry(0.5, 0.075, 4, 10).rotateX(Math.PI / 2), 0xd8472f, M([0, 1.2, 0.1], [1.1, 1, 1]), 0); // 빨간 목줄
-  k.add(ball(0.12, 5, 4), 0xf0c24a, M([0, 1.1, 0.6]), 0); // 방울
-  k.add(new THREE.TorusGeometry(0.62, 0.15, 4, 8, Math.PI * 1.3).rotateX(Math.PI / 2), OR, M([0.5, 0.2, -0.3], 1, [0, 0.5, 0]), 0); // 꼬리
+  k.add(ball(0.26, 6, 4), CR, M([0, 1.58, 0.72], [1.3, 0.8, 0.8]), 0.02); // 주둥이
+  for (let i = -1; i <= 1; i++) k.add(box(0.08, 0.24, 0.04), OD, M([i * 0.18, 2.3, 0.45 + (i ? 0 : 0.04)], 1, [-0.35, 0, i * 0.2]), 0); // 이마 줄무늬
+  k.add(ball(0.07, 4, 3), 0xe88a8a, M([0, 1.7, 0.92], [1.3, 0.9, 1]), 0); // 코
+  for (const sx of [-1, 1]) k.add(new THREE.TorusGeometry(0.07, 0.022, 3, 6, Math.PI).rotateZ(Math.PI), DK, M([sx * 0.07, 1.62, 0.9]), 0); // 입
+  k.add(new THREE.TorusGeometry(0.58, 0.09, 4, 12).rotateX(Math.PI / 2), 0xd8321f, M([0, 1.18, 0.1], [1.2, 1, 1.0]), 0); // 빨간 목줄
+  k.add(ball(0.15, 6, 4), 0xf8cc4a, M([0, 1.04, 0.74]), 0); // 방울
+  k.add(new THREE.TorusGeometry(0.62, 0.17, 4, 8, Math.PI * 1.3).rotateX(Math.PI / 2), OR, M([0.55, 0.2, -0.3], 1, [0, 0.5, 0]), 0); // 꼬리
   k.pop();
 }
 
@@ -38,9 +39,9 @@ export function fountain(k: Kit, g: Kit, x: number, z: number) {
   k.add(cyl(2.12, 2.2, 0.7, 12), STONE, M([0, 0.8, 0]));
   k.add(cyl(2.2, 2.2, 0.12, 12), 0xe2d0aa, M([0, 1.2, 0]), 0); // 수반 테두리 윗면
   k.add(cyl(1.78, 1.78, 0.04, 12), 0x6fc0dc, M([0, 1.14, 0]), 0);
-  k.add(cyl(0.7, 0.85, 1.2, 10), STONE, M([0, 1.7, 0]));
-  k.add(cyl(1.0, 0.8, 0.22, 10), STONE_D, M([0, 2.4, 0]), 0);
-  catStatue(k, 2.5, 1.0);
+  k.add(cyl(0.95, 1.1, 0.3, 10), STONE, M([0, 1.3, 0]));
+  k.add(cyl(1.2, 1.0, 0.2, 10), STONE_D, M([0, 1.55, 0]), 0);
+  catStatue(k, 1.62, 1.25);
   for (let i = 0; i < 4; i++) { // 계단(동서남북) + 모서리 돌기둥
     const t = i * Math.PI / 2;
     k.push(M([Math.sin(t) * 2.5, 0, Math.cos(t) * 2.5], 1, [0, t, 0]));

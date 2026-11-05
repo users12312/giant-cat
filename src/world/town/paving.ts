@@ -48,9 +48,9 @@ if (vH < 0.04) {
   float u = p.x / 1.1 + mod(row, 2.0) * 0.5, col = floor(u), fu = fract(u);
   float j = min(min(fu, 1.0 - fu) * 1.1, min(fv, 1.0 - fv) * 0.55);
   float h1 = hsh(vec2(col, row)), h2 = hsh(vec2(row, col) + 7.0);
-  vec3 stone = mix(vec3(0.87, 0.73, 0.52), vec3(0.95, 0.82, 0.60), h1) * (0.95 + 0.07 * h2);
+  vec3 stone = mix(vec3(0.72, 0.44, 0.19), vec3(0.88, 0.58, 0.29), h1) * (0.92 + 0.12 * h2);
   stone *= mix(0.9, 1.0, smoothstep(0.03, 0.14, j)); // 돌 가장자리 살짝 둥글게
-  vec3 joint = vec3(0.68, 0.51, 0.34);
+  vec3 joint = vec3(0.40, 0.22, 0.10);
   vec3 pave = mix(joint, stone, mix(smoothstep(0.025, 0.025 + px, j), 0.86, fade));
   // 길가 연석 띠: 조금 어둡게 + 안쪽 가는 선
   float cb = smoothstep(-0.34 - px, -0.34, d);
@@ -62,11 +62,11 @@ if (vH < 0.04) {
   if (r < rb + 0.2) {
     float a = atan(q.y, q.x) / 6.2831853 * 22.0, fa = fract(a);
     float jj = min(min(fa, 1.0 - fa) * r * 6.2831853 / 22.0, min(r - ra, rb - r));
-    vec3 rs = mix(vec3(0.93, 0.80, 0.60), vec3(0.97, 0.87, 0.68), hsh(vec2(floor(a), 3.0)));
+    vec3 rs = mix(vec3(0.82, 0.52, 0.24), vec3(0.93, 0.64, 0.34), hsh(vec2(floor(a), 3.0)));
     vec3 rc = mix(joint, rs, mix(smoothstep(0.025, 0.025 + px, jj), 0.9, fade));
     float inRing = smoothstep(ra - px, ra + px, r) * (1.0 - smoothstep(rb - px, rb + px, r));
     float band = smoothstep(rb - px, rb + px, r) * (1.0 - smoothstep(rb + 0.16 - px, rb + 0.16 + px, r));
-    pave = mix(pave, joint * 1.05, band);
+    pave = mix(pave, joint * 1.2, band);
     pave = mix(pave, rc, inRing);
     pave = mix(pave, stone, 1.0 - smoothstep(ra - px, ra + px, r)); // 분수 안쪽은 어차피 가려짐
   }

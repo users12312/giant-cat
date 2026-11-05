@@ -10,6 +10,8 @@ import { buildBackdrop } from './backdrop';
 import { bunkhouse, toolShed, bakeryStall, watchtower } from './houses2';
 import { railStub, pickRack, orePile, mineLamp } from './mining';
 import { fountain, plazaCurb, planter, noticeBoard } from './plaza';
+import { bakeLook } from './look';
+import { wallSeg, flowerBox, flowerBarrel, flowerBush } from './dense';
 
 export interface TownOpt { K: number; halfW: number; north: number; south: number }
 export interface TownBlocker { x: number; z: number; r: number }
@@ -21,7 +23,7 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   const b = (x: number, z: number) => [x * K, z * K] as const; // 기본 배치 좌표(B) → m
 
   // ── 길: 큰길·광산길·가게길·광장 + 집 앞 샛길
-  const segs: Seg[] = ([[0, 64 / K, 0, -12.5 / K, 5.6], [0, 14, -9, 8, 3.4], [-9, 8, -13, 8, 3.4], [0, 10, 9, 6, 3.4], [-9, 8, 9, 6, 3.4], [0, 19.5, -6.2, 17.2, 2.4]] as const)
+  const segs: Seg[] = ([[0, 64 / K, 0, -12.5 / K, 4.6], [0, 14, -9, 8, 3.4], [-9, 8, -13, 8, 3.4], [0, 10, 9, 6, 3.4], [-9, 8, 9, 6, 3.4], [0, 19.5, -6.2, 17.2, 2.4]] as const)
     .map(([a, c, d, e, w]) => ({ x1: a * K, z1: c * K, x2: d * K, z2: e * K, w }));
   const plazas: Plaza[] = [{ x: 0, z: 5 * K, rx: 7.9, rz: 7.9 }];
 
@@ -61,6 +63,26 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   }
   noticeBoard(s, 6.9, 26, 0); blockers.push({ x: 6.9, z: 26, r: 1.3 });
 
+  s.tag = '꾸밈';
+  // ── 빽빽하게: 큰길 양옆 낮은 돌담+꽃 상자(집 샛길·우물 자리는 비움), 광장 둘레 꽃 덤불·꽃 통, 집 앞 꽃 통
+  const gaps = [57, 52.5, 48, 46, 34.5, 29.5];
+  for (let z = 62, i = 0; z > 22; z -= 3.4, i++) {
+    if (gaps.some((q) => Math.abs(z - q) < 1.9)) continue;
+    for (const sx of [-1, 1]) {
+      wallSeg(s, sx * 3.7, z, Math.PI / 2, 3.3);
+      if ((i + (sx > 0 ? 1 : 0)) % 2 === 0) flowerBox(s, sx * 3.7, 0.62, z, Math.PI / 2, i);
+      else if (i % 4 === 1) flowerBush(s, rand, sx * 4.8, z, 0.8);
+    }
+  }
+  for (let i = 0; i < 7; i++) { // 광장 바깥 둘레 꽃 덤불
+    const t = Math.PI * (0.62 + i * 0.095) + (i > 4 ? 0.3 : 0), r = 9.4;
+    flowerBush(s, rand, PZ.x + Math.sin(t) * r, PZ.z + Math.cos(t) * r * 0.95, 0.85);
+    flowerBush(s, rand, PZ.x - Math.sin(t) * r, PZ.z + Math.cos(t) * r * 0.95, 0.85);
+  }
+  for (const h of [H.a, H.c, H.d]) { const sg = h.x < 0 ? 1 : -1; flowerBarrel(s, h.x + sg * 3.9, h.z - 1.9, 1); flowerBarrel(s, h.x + sg * 3.9, h.z + 1.9, 3); }
+  for (const [x, z, y] of [[-9.6, 2.2, 0], [9.6, 2.2, 0], [-7.6, 9.8, 0.4], [7.6, 9.8, 0.4]] as const) flowerBarrel(s, x, z, Math.round(x + z));
+  bench(s, -5.2, 12, 0); bench(s, 5.2, 12, 0);
+
   s.tag = '울타리';
   // ── 울타리: 동쪽(남쪽 끝에서 광장 높이까지), 남쪽(대문 자리 비움)
   const fx = halfW + 0.5 * K, fz = south + 0.5 * K, gate = 6.2;
@@ -90,11 +112,11 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   well(s, 11, 46); blockers.push({ x: 11, z: 46, r: 1.4 });
   bench(s, -9, -14, Math.PI); bench(s, 9, -14, Math.PI); bench(s, -12, 8, Math.PI / 2); bench(s, 12, 8, -Math.PI / 2);
   signpost(s, 5.2, 31, 0.15);
-  for (const [x, z, k] of [[-28, 52, 1], [-27, 5, 1.2], [29, 20, 1.1], [30, -20, 1.3], [-28, -40, 1.4], [29, -52, 1.2], [26, 62, 1]] as const) rocks(s, rand, x, z, k);
+  for (const [x, z, k] of [[-28, 52, 1], [-27, 5, 1.2], [30, -20, 1.3], [-28, -40, 1.4]] as const) rocks(s, rand, x, z, k);
 
   s.tag = '나무';
   // ── 나무·덤불: 울타리 바깥은 숲, 안쪽은 덤불 줄 + 집 곁 나무 몇 그루
-  for (let z = south + 4; z > north; z -= 10) {
+  for (let z = south + 4; z > north; z -= 13) {
     const sk = 1 + rand() * 0.5;
     if (rand() < 0.5) pine(s, rand, fx + 3 + rand() * 3, z + rand() * 3, sk * 1.5, true); else roundTree(s, rand, fx + 3 + rand() * 3, z + rand() * 3, sk * 1.25);
     if (rand() < 0.15) pine(s, rand, fx + 9 + rand() * 4, z + rand() * 3, sk * 1.7, true);
@@ -103,18 +125,19 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
     if (rand() < 0.5) roundTree(s, rand, x + rand() * 3, south + 20 + rand() * 6, 1.3 + rand() * 0.5);
     else pine(s, rand, x + rand() * 3, south + 18 + rand() * 6, 1.8 + rand() * 0.5, true);
   }
-  for (let x = -halfW - 5; x < halfW + 30; x += 9) pine(s, rand, x + rand() * 2, north - 4 - rand() * 4, 1.8 + rand() * 0.8, true); // 북쪽 숲
-  for (let x = -halfW + 6; x < halfW - 4; x += 7) { // 북쪽 안쪽 가장자리
+  for (let x = -halfW - 5; x < halfW + 30; x += 12) pine(s, rand, x + rand() * 2, north - 4 - rand() * 4, 1.8 + rand() * 0.8, true); // 북쪽 숲
+  for (let x = -halfW + 6; x < halfW - 4; x += 10) { // 북쪽 안쪽 가장자리
     if (Math.abs(x) < 8) continue;
     pine(s, rand, x + rand() * 3, north + 1.5 + rand() * 3, 1.3 + rand() * 0.5, true);
   }
-  for (const [x, z] of [[-24, 62], [26, -30], [-27, -22], [27, -46], [-26, 28]] as const) { roundTree(s, rand, x, z, 1.1, 7); blockers.push({ x, z, r: 0.9 }); }
-  for (let z = south - 1.5; z > -3 * K; z -= 9) bush(s, rand, halfW - 0.2 - rand() * 0.6, z + rand(), 0.9 + rand() * 0.4); // 동쪽 울타리 안쪽 덤불
-  for (let x = -halfW + 2; x < halfW; x += 9) if (Math.abs(x) > gate + 1) bush(s, rand, x + rand(), south - 0.4 - rand() * 0.5, 0.9 + rand() * 0.4);
+  for (const [x, z] of [[-24, 62], [26, -30], [-27, -22], [-26, 28]] as const) { roundTree(s, rand, x, z, 1.1, 7); blockers.push({ x, z, r: 0.9 }); }
+  for (let z = south - 1.5; z > -3 * K; z -= 13) bush(s, rand, halfW - 0.2 - rand() * 0.6, z + rand(), 0.9 + rand() * 0.4); // 동쪽 울타리 안쪽 덤불
+  for (let x = -halfW + 2; x < halfW; x += 13) if (Math.abs(x) > gate + 1) bush(s, rand, x + rand(), south - 0.4 - rand() * 0.5, 0.9 + rand() * 0.4);
   for (const h of [H.a, H.c, H.d]) for (let i = 0; i < 2; i++) bush(s, rand, h.x + (rand() - 0.5) * 9, h.z + (h.z > 20 * K ? 3.6 : -3.6) + rand(), 0.8 + rand() * 0.4);
 
   // ── 합쳐서 메시로
-  const body = new THREE.Mesh(s.build(), solidMat()); body.receiveShadow = true; body.name = 'town-body';
+  const bodyGeo = s.build(); bakeLook(bodyGeo); // 가짜 그늘·채도 굽기
+  const body = new THREE.Mesh(bodyGeo, solidMat()); body.receiveShadow = true; body.name = 'town-body';
   const glow = new THREE.Mesh(g.build(), glowMat()); glow.name = 'town-glow';
   const paws: [number, number, number][] = [];
   for (let z = -1.5, i = 0; z > -12; z -= 2.1, i++) paws.push([i % 2 ? 0.7 : -0.7, z, 0]); // 제단 앞길에만 가지런한 발자국 줄
