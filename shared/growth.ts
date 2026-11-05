@@ -26,6 +26,10 @@ export const GROWTH = {
     exponent: 0.75,
   },
   stageSizes: [1, 1.5, 3, 6, 12] as const,
+  // 청년냥 모델의 모양 키 값 (src/cat/stages.ts 가 크기에 따라 섞는다)
+  shape: {
+    babyThin: 0.6, // 1배(아기)일 때 thin 키 값. 청년 크기(stageSizes[1])에서 0
+  },
 } as const;
 
 export interface CatGrowthState {
@@ -74,7 +78,8 @@ export function burnPerHour(mass: number): number {
  */
 export function stageOfSize(size: number): number {
   for (let i = GROWTH.stageSizes.length - 1; i >= 0; i--) {
-    if (size >= GROWTH.stageSizes[i]) {
+    // 세제곱근 계산 오차(12 → 11.999999999999998)로 단계를 놓치지 않게 아주 작은 여유를 둔다
+    if (size + 1e-9 >= GROWTH.stageSizes[i]) {
       return i;
     }
   }

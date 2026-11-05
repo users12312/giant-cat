@@ -1,11 +1,14 @@
 // 맵 틀 시험장: 캐기 → 진상품 사기 → 냥님께 조공(뿌리기) → 털 줍기 → 곡괭이 강화.
 // PC: WASD/방향키 이동, F·스페이스 = 행동, 마우스 휠 = 확대·축소.  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추, 두 손가락 = 확대·축소.
 // 주소: /lab/map.html?npc=30&boost=20 (boost = 조공 효과 배율, 성장 확인용) · at=x,z (시작 자리) · spot=mine (광산 입구 앞에서 시작)
+//   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
 import * as THREE from 'three';
-import { createCat, CatAction } from '../src/cat/cat';
+import { createCat, Cat, CatAction } from '../src/cat/cat';
+import { lookOfSize, allowedActions, isAllowed, MODEL_URL, CatModel } from '../src/cat/stages';
+import { createEvolution } from './mapEvolve';
 import { createMiner } from '../src/miner/miner';
 import { createJoystick } from '../src/ui/joystick';
-import { newGrowthState, applyFood, currentSize, GROWTH } from '../shared/growth';
+import { newGrowthState, applyFood, currentSize, massFromSize, GROWTH } from '../shared/growth';
 import { buildWorld, MAP, K, ORE_VALUE, oreHp, Zone } from './mapWorld';
 import { createNpcs, pushOut, groundY } from './mapNpc';
 
@@ -39,15 +42,21 @@ addEventListener('resize', resize); resize();
 const { zones, blockers, area } = buildWorld(scene);
 const catZone = zones.find((z) => z.kind === 'cat')!;
 
-// ── 냥님
-const cat = await createCat({ url: '/models/cat-adult.glb', length: CAT_LEN });
+// ── 냥님 (청년냥·왕냥 두 모델). 처음엔 지금 단계 모델만 불러오고, 왕냥은 첫 화면이 뜬 뒤 뒤에서 불러온다
+const evolveTest = q.get('evolve') === '1';
+const startSize = Number(q.get('size') ?? (evolveTest ? 11.5 : 1)) || 1;
+let growth = newGrowthState();
+if (startSize > 1) growth = applyFood(growth, GROWTH.M0 * (startSize ** 3 - 1)); // 시험용: 처음부터 이 크기
+let shownSize = startSize;
+let curModel: CatModel = lookOfSize(shownSize, growth.stageIndex).model;
+let cat: Cat = await createCat({ url: MODEL_URL[curModel], length: CAT_LEN });
+let kingCat: Cat | null = null; // 뒤에서 불러온 왕냥 (청년냥으로 시작했을 때만)
+const evo = createEvolution(scene);
+let evolveT = evolveTest ? 3.5 : -1; // ?evolve=1: 이 초가 지나면 자동으로 먹이를 한 번 준다
 const CAT_Y = 1.7 * K; // 방석 윗면
 cat.root.position.copy(MAP.catPos).setY(CAT_Y);
 scene.add(cat.root);
-let growth = newGrowthState();
-if (q.get('size')) growth = applyFood(growth, GROWTH.M0 * (Number(q.get('size')) ** 3 - 1)); // 시험용: 처음부터 이 크기
 const cushion = scene.getObjectByName('cushion')!;
-let shownSize = Number(q.get('size') ?? 1);
 let eatTimer = 0, idleTimer = 6;
 
 // ── 나
@@ -64,13 +73,14 @@ const st = { coins: 0, snacks: 0, fur: 0, pick: 1 };
 // ── 날아가는 먹이·털
 const snackGeo = new THREE.CapsuleGeometry(0.12, 0.35, 4, 8);
 const snackMat = new THREE.MeshStandardMaterial({ color: 0xff9a3c, roughness: 0.5 });
-interface Fly { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; mine: boolean }
+interface Fly { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; mine: boolean; food?: number }
 const flies: Fly[] = [];
 function mouth() { const L = CAT_LEN * shownSize; return new THREE.Vector3(MAP.catPos.x, CAT_Y + L * 0.42, MAP.catPos.z + L * 0.42); }
-function throwSnack(from: THREE.Vector3, mine: boolean) {
+/** food 를 주면 그 양만큼 먹임(시험용). 없으면 츄르 1개 몫 */
+function throwSnack(from: THREE.Vector3, mine: boolean, food?: number) {
   const m = new THREE.Mesh(snackGeo, snackMat); scene.add(m);
   const to = mouth().add(new THREE.Vector3((Math.random() - 0.5) * 0.6 * shownSize, 0, (Math.random() - 0.5) * 0.4 * shownSize));
-  flies.push({ m, from: from.clone().setY(from.y + 1.4), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine });
+  flies.push({ m, from: from.clone().setY(from.y + 1.4), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine, food });
 }
 const furGeo = new THREE.SphereGeometry(0.28, 8, 6);
 const furMat = new THREE.MeshStandardMaterial({ color: 0xffd9a8, roughness: 1, emissive: 0x553311 });
@@ -204,6 +214,12 @@ renderer.setAnimationLoop(() => {
     if (Math.hypot(f.position.x - pos.x, f.position.z - pos.z) < 1.3) { scene.remove(f); furs.splice(i, 1); st.fur++; toast('냥님 털 +1'); }
   }
 
+  // 시험용 ?evolve=1: 몇 초 뒤 마지막 단계(왕냥)까지 모자란 만큼 한 번에 먹임
+  if (evolveT >= 0) {
+    evolveT -= dt;
+    if (evolveT < 0) throwSnack(pos, true, massFromSize(GROWTH.stageSizes[GROWTH.stageSizes.length - 1]) - growth.mass + 1);
+  }
+
   // 날아가는 먹이 → 도착하면 성장
   for (let i = flies.length - 1; i >= 0; i--) {
     const f = flies[i]; f.t += dt / f.dur;
@@ -212,7 +228,7 @@ renderer.setAnimationLoop(() => {
     f.m.rotation.x += dt * 12;
     if (f.t >= 1) {
       scene.remove(f.m); flies.splice(i, 1);
-      growth = applyFood(growth, GROWTH.foodValue.churu * BOOST * (f.mine ? 1 : 0.3));
+      growth = applyFood(growth, f.food ?? GROWTH.foodValue.churu * BOOST * (f.mine ? 1 : 0.3));
       eatTimer = 1.5;
       if (Math.random() < 0.04) dropFur(1);
     }
@@ -221,7 +237,19 @@ renderer.setAnimationLoop(() => {
   // 냥님 행동
   const target = currentSize(growth);
   shownSize += (target - shownSize) * Math.min(1, dt * 1.5);
-  cat.setScale(shownSize);
+  // 왕냥 단계가 되면(한번 올라간 단계는 안 내려감) 진화 연출로 모델 교체. 왕냥 모델이 아직 안 왔으면 올 때까지 기다림
+  const want = lookOfSize(shownSize, growth.stageIndex);
+  if (kingCat && !evo.active && curModel === 'adult' && want.model === 'king') {
+    const L = CAT_LEN * shownSize;
+    toast('냥님이 왕냥으로 자랐다!');
+    evo.start(cat, kingCat, new THREE.Vector3(MAP.catPos.x, CAT_Y + L * 0.3, MAP.catPos.z), L * 0.6, (now) => {
+      cat = now; curModel = 'king'; // 지금 동작·크기·따라보기는 그대로 이어짐(따라보기는 아래에서 매 프레임 지정)
+      if (!isAllowed('king', cat.current())) cat.play('idle', 0);
+    });
+  }
+  const mul = evo.update(dt); // 연출 중 크기 배율(아니면 1)
+  if (curModel === 'adult') { cat.setShape('thin', want.thin); cat.setShape('chubby', want.chubby); cat.setShape('fluffy', want.fluffy); }
+  cat.setScale(shownSize * Math.max(mul, 0.001));
   cushion.scale.set(shownSize / K, 1, (shownSize / K) * 0.8); // 무리 배율(K)과 상관없이 냥님 크기에 맞춤
   cat.root.position.y = CAT_Y;
   eatTimer -= dt; idleTimer -= dt;
@@ -229,7 +257,7 @@ renderer.setAnimationLoop(() => {
   if (eatTimer > 0) { if (cur !== 'eat') cat.play('eat'); }
   else if (cur === 'eat') cat.play('idle');
   else if (idleTimer <= 0) {
-    const pool: CatAction[] = ['groom', 'shake_off', 'yawn', 'paw_tap', 'stretch', 'idle_sit', 'kneading'];
+    const pool: CatAction[] = allowedActions(curModel, ['groom', 'shake_off', 'yawn', 'paw_tap', 'stretch', 'idle_sit', 'kneading']); // 왕냥은 금지 동작 뺌
     const a = pool[Math.floor(Math.random() * pool.length)];
     if (cat.available.includes(a)) cat.play(a);
     if (a === 'shake_off') setTimeout(() => dropFur(3 + Math.floor(Math.random() * 3)), 600);
@@ -263,3 +291,10 @@ renderer.setAnimationLoop(() => {
     `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}`;
   renderer.render(scene, camera);
 });
+
+// 청년냥으로 시작했으면 왕냥 모델은 첫 화면 뒤에 뒤에서 불러온다 (다 오기 전엔 진화를 미룸)
+if (curModel === 'adult') {
+  createCat({ url: MODEL_URL.king, length: CAT_LEN })
+    .then((c) => { kingCat = c; })
+    .catch((e) => console.warn('왕냥 모델 불러오기 실패', e));
+}
