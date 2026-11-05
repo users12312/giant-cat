@@ -1,8 +1,9 @@
-// 땅 무늬: 풀 색 얼룩 + 가장자리가 부드러운 흙길·광장(꼭짓점 색) + 발바닥 자국, 풀포기·꽃(인스턴싱)
+// 땅 무늬: 잔잔한 풀 색(꼭짓점 색) + 길·광장은 셰이더로 또렷하게(paving.ts) + 제단 앞 발바닥 줄, 풀포기·꽃(인스턴싱)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Kit, M, rng } from '../shops/kit';
 import { pawAt } from './props';
+import { applyPathShader, type PlazaDisc } from './paving';
 
 export interface Seg { x1: number; z1: number; x2: number; z2: number; w: number }
 export interface Plaza { x: number; z: number; rx: number; rz: number }
@@ -29,22 +30,20 @@ function noise(x: number, z: number) {
   return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
 }
 
-export interface GroundOpt { x0: number; x1: number; z0: number; z1: number; field: (x: number, z: number) => number; paws: [number, number, number][]; base: number }
+export interface GroundOpt { x0: number; x1: number; z0: number; z1: number; field: (x: number, z: number) => number; paws: [number, number, number][]; base: number; segs: Seg[]; disc: PlazaDisc }
 
 /** 걷는 땅 덮개 한 장(그리기 1번). base = 아래 땅 색(가장자리가 여기로 이어짐) */
 export function buildGround(o: GroundOpt) {
   const cell = 3.4, nx = Math.ceil((o.x1 - o.x0) / cell), nz = Math.ceil((o.z1 - o.z0) / cell);
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
-  const GD = new THREE.Color(0x86b85a), GM = new THREE.Color(0x9cc46a), GL = new THREE.Color(0xb2d070);
-  const D1 = new THREE.Color(0xe2c48c), D2 = new THREE.Color(0xd4ac70), EDGE = new THREE.Color(0xc2a468), BASE = new THREE.Color(o.base);
+  const GD = new THREE.Color(0x8cbc5e), GM = new THREE.Color(0x9cc46a), GL = new THREE.Color(0xa8cc6e);
+  const BASE = new THREE.Color(o.base);
   const c = new THREE.Color(), t2 = new THREE.Color();
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = o.x0 + i * cell, z = o.z0 + j * cell;
     const n = noise(x * 0.06, z * 0.06) * 0.65 + noise(x * 0.2, z * 0.2) * 0.35;
     c.copy(n < 0.5 ? t2.copy(GD).lerp(GM, n * 2) : t2.copy(GM).lerp(GL, (n - 0.5) * 2));
-    const p = 1 - sm(-0.4, 2.0, o.field(x, z));
-    c.lerp(EDGE, sm(0.05, 0.5, p) * 0.9).lerp(t2.copy(D1).lerp(D2, noise(x * 0.35, z * 0.35)), sm(0.5, 0.9, p));
-    c.offsetHSL(0, 0, (hash(i, j) - 0.5) * 0.035);
+    c.offsetHSL(0, 0, (hash(i, j) - 0.5) * 0.015);
     const edge = Math.min(i, j, nx - i, nz - j) * cell;
     c.lerp(BASE, 1 - sm(0, 6, edge)); // 테두리는 아래 땅 색으로 이어 붙임
     pos.push(x, 0.03, z); col.push(c.r, c.g, c.b);
@@ -60,15 +59,17 @@ export function buildGround(o: GroundOpt) {
   g.setIndex(idx);
   // 발바닥 자국(바닥에 납작)
   const k = new Kit(rng(5), 0);
-  for (const [x, z, yaw] of o.paws) pawAt(k, 0xb59458, M([x, 0.05, z], 1, [0, yaw, 0]).multiply(M([0, 0, 0], 1, [-Math.PI / 2, 0, 0])), 0.5);
+  for (const [x, z, yaw] of o.paws) pawAt(k, 0x9a7f58, M([x, 0.06, z], 1, [0, yaw, 0]).multiply(M([0, 0, 0], 1, [-Math.PI / 2, 0, 0])), 0.5);
   const merged = mergeGeometries([g.toNonIndexed(), k.build()], false)!;
-  const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const gm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  applyPathShader(gm, o.segs, o.disc);
+  const mesh = new THREE.Mesh(merged, gm);
   mesh.receiveShadow = true; mesh.name = 'town-ground';
   return { mesh, tris: merged.attributes.position.count / 3 };
 }
 
 /** 풀포기 + 꽃 무리(인스턴싱 2번 그리기). ok(x,z) = 놓아도 되는 자리인지 */
-export function buildGrass(a: { x0: number; x1: number; z0: number; z1: number; ok: (x: number, z: number) => boolean; tufts: number; flowerPatches: number }) {
+export function buildGrass(a: { x0: number; x1: number; z0: number; z1: number; ok: (x: number, z: number) => boolean; bedOk: (x: number, z: number) => boolean; tufts: number; flowerPatches: number }) {
   const rand = rng(21), group = new THREE.Group(); group.name = 'town-grass';
   const tk = new Kit(rand, 0);
   for (let i = 0; i < 3; i++) {
@@ -94,12 +95,12 @@ export function buildGrass(a: { x0: number; x1: number; z0: number; z1: number; 
   let f = 0;
   for (let p = 0; p < a.flowerPatches; p++) {
     let cx = 0, cz = 0, ok = false;
-    for (let t = 0; t < 30 && !ok; t++) { cx = a.x0 + rand() * (a.x1 - a.x0); cz = a.z0 + rand() * (a.z1 - a.z0); ok = a.ok(cx, cz); }
+    for (let t = 0; t < 30 && !ok; t++) { cx = a.x0 + rand() * (a.x1 - a.x0); cz = a.z0 + rand() * (a.z1 - a.z0); ok = a.bedOk(cx, cz); }
     if (!ok) continue;
     const col = cols[p % cols.length];
     for (let i = 0; i < per; i++) {
-      const x = cx + (rand() - 0.5) * 4.4, z = cz + (rand() - 0.5) * 4.4;
-      if (!a.ok(x, z)) continue;
+      const x = cx + (rand() - 0.5) * 2.6, z = cz + (rand() - 0.5) * 1.2;
+      if (!a.bedOk(x, z)) continue;
       const s = 0.8 + rand() * 0.6;
       fl.setMatrixAt(f, m.compose(new THREE.Vector3(x, 0.03, z), q.identity(), new THREE.Vector3(s, s, s)));
       fl.setColorAt(f, cc.set(rand() < 0.2 ? 0xffffff : col)); f++;
