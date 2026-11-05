@@ -2,6 +2,7 @@
 // 이 파일은 그리기만 한다. 값은 load() 가 가져다 준다(lab/mapHall.ts: 온라인이면 서버, 혼자 모드면 예시 값).
 // 폰 세로 390×844 에 맞춤: 카드가 넘치면 안에서만 스크롤, 닫기는 ✕ · 아래 큰 단추 · 바깥 누르기 · Esc 4가지.
 import { RULES } from '../../shared/rules';
+import { isPc, onDeviceChange } from './device';
 
 export interface HallToday {
   /** 오늘 냥님 이름(무늬 이름) */
@@ -208,10 +209,16 @@ export function createHall(ui: HTMLElement, anchor: HTMLElement, load: () => Pro
     e.stopImmediatePropagation();
   }, true);
 
-  /** 🏆 단추를 글자판 바로 아래에 놓는다 */
-  function place() { btn.style.top = `${Math.round(anchor.getBoundingClientRect().bottom + 8)}px`; }
+  /** 🏆 단추를 글자판 바로 아래에 놓는다. PC 는 글자판이 작은 상자라서 그 오른쪽 옆 */
+  function place() {
+    const r = anchor.getBoundingClientRect();
+    if (isPc()) { btn.style.left = `${Math.round(r.right + 8)}px`; btn.style.top = `${Math.round(r.top)}px`; return; }
+    btn.style.left = ''; // 폰: 원래 왼쪽 자리(CSS)
+    btn.style.top = `${Math.round(r.bottom + 8)}px`;
+  }
   new ResizeObserver(place).observe(anchor);
   addEventListener('resize', place);
+  onDeviceChange(place);
   place();
 
   ui.append(btn, dim);

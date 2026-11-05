@@ -55,6 +55,13 @@ export const RULES = {
     fadeM: 24, // 앞마당 가장자리에서 이만큼 멀어지면 원래 거리
     smooth: 2.2, // 따라가는 빠르기(1/초)
   },
+  // 화면 가로세로비에 따른 세로 시야각(도) (lab/mapLab.ts, viewFov). 가로로 넓을수록 줄여 PC 에서 냥님이 작아 보이지 않게
+  view: {
+    fovTall: 60, // 세로 화면(가로/세로 ≤ aspectTall)
+    fovWide: 50, // 가로 화면(≥ aspectWide). 16:9 에서 이 값
+    aspectTall: 1,
+    aspectWide: 16 / 9,
+  },
   // 털 (맵 시험장)
   fur: {
     maxCount: 40, // 바닥에 동시에 있는 털 덩어리 상한(넘으면 오래된 것부터 사라짐)
@@ -159,6 +166,14 @@ export function pickaxeUpgradeCost(level: number): { fur: number; ore: number } 
   const lv = clampLv(level);
   if (lv >= RULES.pickaxe.maxLevel) return null;
   return { fur: RULES.pickaxe.upgradeFur[lv - 1], ore: RULES.pickaxe.upgradeOre[lv - 1] };
+}
+
+/** 화면 가로세로비(가로/세로)에 맞는 세로 시야각(도). aspectTall 이하면 fovTall, aspectWide 이상이면 fovWide, 사이는 직선으로 */
+export function viewFov(aspect: number): number {
+  const v = RULES.view;
+  if (!Number.isFinite(aspect)) return v.fovTall;
+  const t = Math.min(1, Math.max(0, (aspect - v.aspectTall) / (v.aspectWide - v.aspectTall)));
+  return v.fovTall + (v.fovWide - v.fovTall) * t;
 }
 
 /** 냥님 몸 막힘 원 반지름(m). 크기 size 배일 때 */

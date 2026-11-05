@@ -2,6 +2,7 @@
 // PC 는 숫자키 1~8 로 바로 고른다(펼치지 않아도 됨). 단추는 모두 52px 이상(엄지용).
 // onPick 이 true 를 돌려주면(받아들임) 닫고, false(연타 막힘)면 그대로 둔다. 연타 막기·말풍선은 부르는 쪽 몫.
 import { EMOTE_LIST, EMOTE_TOGGLE_ICON, EmoteId } from './emotes';
+import { onDeviceChange } from './device';
 
 const TOGGLE = 54; // 😊 단추 지름(px)
 const GAP = 14; // 행동 단추와 😊 단추 사이(px)
@@ -27,6 +28,14 @@ const CSS = `
 @media (hover:hover) and (pointer:fine){.emo-key{display:block}}
 .emo-root.cool .emo-btn{filter:grayscale(1) opacity(.6)}
 .clean .emo-root{display:none}
+body.pc .emo-root{left:50%!important;top:auto!important;bottom:12px;width:auto;height:auto;transform:translateX(-50%);display:flex;gap:2px;
+  padding:4px 6px;border-radius:18px;background:#fffaf0b3;box-shadow:0 2px 0 #0002;pointer-events:auto}
+body.pc .emo-toggle{display:none}
+body.pc .emo-root .emo-item{position:relative;left:auto;top:auto;width:38px;height:42px;border-radius:12px;font-size:21px;background:transparent;box-shadow:none;
+  transform:none;opacity:1;pointer-events:auto;transition:background .15s,transform .1s}
+body.pc .emo-root .emo-item:hover{background:#ffe08a;transform:translateY(-2px)}
+body.pc .emo-item small{display:none}
+body.pc .emo-key{display:block;position:static;width:auto;height:auto;margin-top:1px;background:none;color:#2a2f45a0;font:700 10px/1 system-ui,sans-serif}
 `;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] {
@@ -66,6 +75,7 @@ export function createEmotePicker(ui: HTMLElement, anchor: HTMLElement, onPick: 
     const b = el('button', 'emo-btn emo-item');
     b.type = 'button';
     b.setAttribute('aria-label', e.name);
+    b.title = `${i + 1} ${e.name}`; // PC: 마우스를 올리면 이름
     b.style.setProperty('--x', `${Math.round(ring.r * Math.cos(a))}px`);
     b.style.setProperty('--y', `${Math.round(-ring.r * Math.sin(a))}px`);
     b.style.setProperty('--i', String(i));
@@ -85,6 +95,7 @@ export function createEmotePicker(ui: HTMLElement, anchor: HTMLElement, onPick: 
   }
   place();
   addEventListener('resize', place);
+  onDeviceChange(() => { setOpen(false); place(); }); // PC↔폰 바뀌면 행동 단추 자리를 다시 읽는다
 
   toggle.addEventListener('click', () => { toggle.blur(); setOpen(!open); });
   // 바깥(화면)을 누르면 닫힘

@@ -7,6 +7,7 @@ import { RULES } from '../shared/rules';
 import type { Zone } from './mapWorld';
 import type { MineArea } from './mapMine';
 import type { LabStats } from './mapOnline';
+import { isPc } from '../src/ui/device';
 
 const KEY = 'bigcat.guideDone'; // 옛 v0 안내(bigcat.tutorialDone)와 따로 둔다
 const STYLE_ID = 'gd-style';
@@ -24,6 +25,9 @@ const CSS = `
 .gd-hint{margin-top:2px;font-size:12px;line-height:1.35;color:#2a2f45b0}
 .gd-bubble.done{background:#fff1c9}
 .gd-bubble.done::after{border-left-color:#fff1c9}
+body.pc .gd-bubble{right:auto;width:340px;bottom:14px}
+body.pc .gd-bubble::after{display:none}
+@media (max-width:1100px){body.pc .gd-bubble{bottom:72px}}
 .clean .gd-bubble{display:none}
 @keyframes gd-pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
 `;
@@ -120,6 +124,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
     update(dt, camera) {
       if (finished) return;
       const st = c.st;
+      const pc = isPc(); // PC 면 키·클릭, 폰이면 단추로 안내
       // 지갑 값으로 단계를 정한다. 앞 단계를 이미 했으면(광석이 충분하거나 츄르가 있으면) 건너뛴다. 뒤로는 안 간다
       if (idx === 0 && (st.coins >= price || st.snacks > 0)) idx = 1;
       if (idx === 1 && st.snacks > 0) idx = 2;
@@ -152,15 +157,15 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
           tMine.label = '광산';
           tMine.pos.set(gate.x, 3, gate.z);
         }
-        say('1/3', `광산에서 광석을 캐요 (${Math.min(st.coins, price)}/${price})`, "가까이 가면 오른쪽 아래 '캐기' 단추가 켜져요");
+        say('1/3', `광산에서 광석을 캐요 (${Math.min(st.coins, price)}/${price})`, pc ? '가까이 가서 F 키(또는 클릭)로 캐요' : "가까이 가면 오른쪽 아래 '캐기' 단추가 켜져요");
         arrow.setActive('mine');
       } else if (idx === 1) {
         tShop.pos.set(shop.pos.x, 4, shop.pos.z);
-        say('2/3', '진상품 가게에서 츄르를 사요', "가게 앞에서 '진상품' 단추를 눌러요");
+        say('2/3', '진상품 가게에서 츄르를 사요', pc ? '가게 앞에서 F 키(또는 클릭)로 사요' : "가게 앞에서 '진상품' 단추를 눌러요");
         arrow.setActive('shop');
       } else {
         tCat.pos.set(cat.pos.x, 1.5, cat.pos.z); // 조공 자리는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮긴다
-        say('3/3', '냥님 얼굴 앞에서 츄르를 바쳐요', "'조공' 단추를 눌러요");
+        say('3/3', '냥님 얼굴 앞에서 츄르를 바쳐요', pc ? 'F 키(또는 클릭)로 바쳐요' : "'조공' 단추를 눌러요");
         arrow.setActive('cat');
       }
       arrow.update(camera, c.pos);
