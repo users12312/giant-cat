@@ -1,9 +1,9 @@
-// 감정 말풍선: 광부 머리 위에 이모지가 통통 튀며 나타나 RULES.emote.showSec 뒤에 사라진다.
+// 감정 말풍선: 광부 머리 위에 감정 그림(public/emotes, 없으면 이모지)이 통통 튀며 나타나 RULES.emote.showSec 뒤에 사라진다.
 // 풍선 하나 = 스프라이트 1개 = 그리기 1번. 감정 그림 8장은 한 번만 만들어 모든 풍선이 나눠 쓴다.
 // 한 사람(owner)에게 풍선은 하나만: 새 감정이 오면 그 자리에서 바뀐다.
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
-import { EMOTE_LIST, EmoteId } from './emotes';
+import { EMOTE_LIST, EmoteDef, EmoteId, loadEmoteImg } from './emotes';
 
 const TEX = 256; // 풍선 그림 한 변(px)
 const TIP_V = 0.08; // 꼬리 끝의 세로 위치(0 = 그림 아래 끝). 이 점이 머리 위에 닿는다
@@ -15,20 +15,37 @@ const OTHER_MAX = 4.5; // 남의 풍선 최대 크기(m): 멀리서 화면을 �
 const SIZE_PER_DIST = 0.15; // 화면에서 일정한 크기가 되도록 거리에 비례
 const HIDE_DIST = 90; // 남의 풍선은 이보다 멀면 안 그림
 
-/** 풍선 그림 한 장: 둥근 풍선 + 아래 꼬리 + 가운데 이모지 */
-function drawBubble(icon: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = TEX;
+const ICON_PX = 136; // 가운데 감정 그림 한 변(px). 풍선 안쪽 지름 200 안에 들어가게
+
+/** 풍선 그림 한 장 그리기: 둥근 풍선 + 아래 꼬리 + 가운데 감정(img 가 있으면 그림, 없으면 이모지). icon 이 null 이면 빈 풍선 */
+function paintBubble(c: HTMLCanvasElement, icon: string | null, img: HTMLImageElement | null) {
   const g = c.getContext('2d')!;
+  g.clearRect(0, 0, TEX, TEX);
   g.shadowColor = 'rgba(42,47,69,0.3)'; g.shadowBlur = 10; g.shadowOffsetY = 4;
   g.fillStyle = '#fffaf0';
   g.beginPath(); g.arc(128, 112, 100, 0, Math.PI * 2); g.fill();
   g.beginPath(); g.moveTo(100, 196); g.lineTo(128, 238); g.lineTo(156, 196); g.closePath(); g.fill(); // 꼬리(따로 채워 겹침 구멍 방지)
   g.shadowColor = 'transparent';
-  g.font = `104px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(icon, 128, 118);
+  if (img) {
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 128 - ICON_PX / 2, 112 - ICON_PX / 2, ICON_PX, ICON_PX);
+  } else if (icon) {
+    g.font = `104px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(icon, 128, 118);
+  }
+}
+
+/**
+ * 풍선 텍스처 한 장. 그림 아이콘을 받는 동안은 빈 풍선, 받으면 그림으로, 못 받으면 이모지로 다시 그린다
+ * (그림 파일은 작아서 첫 감정을 누르기 전에 대개 끝난다).
+ */
+function drawBubble(def: EmoteDef): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = TEX;
+  paintBubble(c, null, null);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  void loadEmoteImg(def).then((img) => { paintBubble(c, def.icon, img); tex.needsUpdate = true; });
   return tex;
 }
 
@@ -47,7 +64,7 @@ export interface EmoteBubbles {
 /** headH = 발바닥에서 머리 꼭대기까지 높이(m) */
 export function createEmoteBubbles(scene: THREE.Scene, headH: number): EmoteBubbles {
   const textures = new Map<EmoteId, THREE.CanvasTexture>();
-  for (const e of EMOTE_LIST) textures.set(e.id, drawBubble(e.icon));
+  for (const e of EMOTE_LIST) textures.set(e.id, drawBubble(e));
   const active: Bubble[] = [];
   const free: Bubble[] = [];
   const byOwner = new Map<THREE.Object3D, Bubble>();

@@ -1,5 +1,5 @@
 // 마을 꾸미기(냥님·상점·광산 빼고): 땅 무늬·길, 오두막, 울타리, 소품, 나무, 먼 산.
-// 좌표는 모두 세상 m. 그리기 호출 약 9번(땅 1, 풀 2, 몸체 1, 불빛 1, 먼 산 1).
+// 좌표는 모두 세상 m. 그리기 호출 약 9번(땅 1, 풀 2, 몸체 1, 불빛 1, 먼 산 1). 먼 풍경 그림 띠(backdrop2d)가 뜨면 3D 먼 산 1번이 빠지고 그림 5번이 들어감.
 import * as THREE from 'three';
 import { Kit, rng, solidMat, glowMat } from '../shops/kit';
 import { buildGround, buildGrass, makePathField, type Seg, type Plaza } from './ground';
@@ -7,6 +7,7 @@ import { cottage, roundCottage } from './houses';
 import { fenceRun, lampPost, crate, cart, well, rocks, bench, logs, signpost, gatePillar } from './props';
 import { roundTree, pine, bush } from './trees';
 import { buildBackdrop } from './backdrop';
+import { createBackdrop2d } from './backdrop2d';
 import { bunkhouse, toolShed, bakeryStall, watchtower } from './houses2';
 import { railStub, pickRack, orePile, mineLamp } from './mining';
 import { fountain, plazaCurb, planter, noticeBoard } from './plaza';
@@ -148,7 +149,11 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
     ok: (x, z) => field(x, z) > 1.2 && !(Math.hypot(x, z + 16 * K) < 10 * K && z < -8 * K),
   });
   const back = buildBackdrop();
-  scene.add(ground.mesh, grass.group, body, glow, back.mesh);
+  // 3D 먼 산은 묶음 안에 둔다: mapLab 이 마을 묶음의 visible 을 매 프레임 다시 쓰므로, 숨길 때는 안쪽 mesh 를 숨긴다
+  const back3d = new THREE.Group(); back3d.name = 'town-backdrop3d'; back3d.add(back.mesh);
+  scene.add(ground.mesh, grass.group, body, glow, back3d);
+  // 먼 풍경 2D 그림 띠(public/backdrop): 첫 화면 뒤에 받고, 다 받으면 3D 먼 산을 숨김. ?bd=3d 면 3D 그대로
+  createBackdrop2d(scene, () => { back.mesh.visible = false; });
   const tri = (m: THREE.Mesh) => m.geometry.attributes.position.count / 3;
   const stats = { ground: ground.tris, grass: Math.round(grass.tris), body: tri(body), glow: tri(glow), backdrop: Math.round(back.tris) };
   const tris = Object.values(stats).reduce((a, c) => a + c, 0);
