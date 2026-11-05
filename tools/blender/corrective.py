@@ -95,7 +95,7 @@ if __name__ == '__main__':
     for kb in list(mesh.data.shape_keys.key_blocks):
         if kb.name.endswith('_fix'):
             mesh.shape_key_remove(kb)
-    for f in FIXES:
+    for f in FIXES + list(getattr(R, 'EXTRA_FIXES', [])):
         build(arm, mesh, *f)
     for a in list(bpy.data.actions):
         bpy.data.actions.remove(a)

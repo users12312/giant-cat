@@ -32,7 +32,7 @@ for nm in names:
             if mesh.data.shape_keys:
                 for kb in mesh.data.shape_keys.key_blocks:
                     if kb.name.endswith('_fix'):
-                        kb.value = float(os.environ.get('FIX', '1')) * clip.get('fix', {}).get(kb.name, 0)
+                        kb.value = float(os.environ.get('FIX', '1')) * (1.0 if kb.name == nm + '_fix' else clip.get('fix', {}).get(kb.name, 0))
             paths += lib.render_views([mesh], os.path.join(out, f'{nm}_{f}'), (v,), center=center, dist=float(os.environ.get('DIST', '2.9')))
     lib.montage(paths, os.path.join(out, f'{nm}.png'), cols=len(fr))
     print('WROTE', os.path.join(out, f'{nm}.png'))

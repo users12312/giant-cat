@@ -154,7 +154,7 @@ export async function createCat(opts: CatOptions = {}): Promise<Cat> {
   const EYE_REST: Partial<Record<CatAction, number>> = { sleep: 1, lie_side_belly: 1, loaf: 0.3, groom_lie: 0.55, kneading: 0.5, idle_sit: 0.1, yawn: 0.9 };
   let eyeOverride: number | null = null;
   // 보정 모양 키: 해당 자세 동작이 섞인 비율만큼 켬(식빵·앉기 때 배-허벅지 구김 펴기)
-  const FIX: Record<string, CatAction[]> = { loaf_fix: ['loaf', 'groom_lie'], sit_fix: ['idle_sit', 'groom'] };
+  const FIX: Record<string, CatAction[]> = { loaf_fix: ['loaf', 'groom_lie'], sit_fix: ['idle_sit', 'groom'], sleep_fix: ['sleep'] }; // sleep_fix 는 왕냥만 있음
   const fixMeshes = Object.keys(FIX).map((k) => [k, morphMeshes.map((m) => [m, m.morphTargetDictionary![k]] as const).filter(([, i]) => i !== undefined)] as const);
   let eye = 0, blinkT = 0, blinkLen = 0, nextBlink = 2 + Math.random() * 3;
 

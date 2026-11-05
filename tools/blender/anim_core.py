@@ -213,9 +213,11 @@ def pose_frame(rig, clip, f):
     if hl is not None and k != 1.0 and hl[2] < 0:
         hl = (hl[0], hl[1], hl[2] * k)
     rig.set_hips(hl, get(c, 'hips'), clip.get('pivot'))
+    fks = getattr(_RD, 'FK_SCALE', {}).get(clip['name'], {})  # 모델별 동작 세기(왕냥: 통통해서 덜 굽힘)
     for n in FK:
         if n in c:
-            rig.set_fk(n, *get(c, n))
+            v = get(c, n); m = fks.get(n, 1.0)
+            rig.set_fk(n, *(x * m for x in v))
     # 꼬리 뒤따름: tailN += tail1 의 지연값 (고리 동작에선 물결)
     lag = clip.get('tail_lag')
     if lag:
@@ -233,7 +235,7 @@ def pose_frame(rig, clip, f):
         toe = get(c, key + '_toe', (0.0,))[0]
         spl = get(c, key + '_splay', (0.0,))[0]
         miss[key] = rig.leg(key, tgt, foot, toe, sp.get(key, 'world'), spl)
-    w = get(c, 'tailwrap', (0.0,))[0]
+    w = get(c, 'tailwrap', (0.0,))[0] * fks.get('tailwrap', 1.0)
     if w > 1e-3:
         tail_wrap(rig, w, clip.get('wrap', {}))
     for half, full in HALF.items():

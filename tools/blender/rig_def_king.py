@@ -64,3 +64,8 @@ SHAPES = ('breath',)
 TAILWRAP_R, TAILWRAP_Z = 1.18, 0.10  # 꼬리 감기: 굵은 꼬리가 몸·바닥에 파묻히지 않게
 HIP_ZMIN = 0.32  # 엉덩이 주변 매끈하게(배가 낮음)
 HIPS_DROP = 0.9  # 엎드리기·자기에서 엉덩이 내려가는 양(배가 두꺼워 덜)
+# 동작별 굽힘 배율(왕냥은 통통해서 같은 각도로 굽히면 옆구리가 구겨짐)
+FK_SCALE = {
+    'sleep': {'hips': 0.8, 'spine1': 0.72, 'spine2': 0.72, 'chest': 0.72, 'neck': 0.85},
+}
+EXTRA_FIXES = [('sleep_fix', 'sleep', 0, 140)]  # 자기 자세 옆구리 구김 펴기
