@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>고양이 시험장</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #f3eee4; font-family: system-ui, "Malgun Gothic", sans-serif; touch-action: none; }
+    #wrap { position: fixed; inset: 0; display: grid; grid-template-rows: 1fr auto auto; }
+    #top { position: relative; min-height: 0; overflow: hidden; }
+    #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    #ref { width: 100%; max-height: 32vh; background: #222; object-fit: contain; display: none; }
+    #bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #fffaf0; border-top: 1px solid #e5dccb; }
+    #bar button, #bar select { font-size: 14px; padding: 8px 10px; border-radius: 12px; border: 0; background: #ffd54a; color: #2a2f45; }
+    #bar button.on { background: #2a2f45; color: #fff; }
+    #info { position: absolute; left: 8px; top: 8px; font-size: 12px; color: #2a2f45; background: #fffaf0cc; padding: 4px 8px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <div id="top"><canvas id="c"></canvas><div id="info"></div></div>
+    <video id="ref" muted loop playsinline></video>
+    <div id="bar"></div>
+  </div>
+  <script type="module" src="./catLab.ts"></script>
+</body>
+</html>

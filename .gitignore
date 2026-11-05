@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.*
+.dev.vars
+_원본모델/
+참고영상/
+shots/
+*.log

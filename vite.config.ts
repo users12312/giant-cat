@@ -1,0 +1,6 @@
+import { defineConfig } from 'vite';
+import { resolve } from 'node:path';
+export default defineConfig({
+  server: { port: 5180, host: true },
+  build: { rollupOptions: { input: { main: resolve(__dirname, 'index.html'), catlab: resolve(__dirname, 'lab/cat.html') } } },
+});
