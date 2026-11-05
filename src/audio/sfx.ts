@@ -68,6 +68,7 @@ export function createSfx(): Sfx {
   }
 
   function unlock() {
+    loadSamples();
     const c = getCtx();
     if (c.state === 'suspended') {
       c.resume();
@@ -101,6 +102,38 @@ export function createSfx(): Sfx {
       const old = activeNodes.shift();
       if (old) old.disconnect();
     }
+  }
+
+  // ── 실제 녹음 소리(public/sounds/*.mp3, CC0). 파일이 없으면 코드 합성 소리로 대신한다.
+  const SAMPLE_NAMES = ['meow1', 'meow2', 'meow3', 'purr', 'eat1', 'eat2'];
+  const samples = new Map<string, AudioBuffer | null>();
+  function loadSamples() {
+    for (const n of SAMPLE_NAMES) {
+      if (samples.has(n)) continue;
+      samples.set(n, null);
+      fetch(`/sounds/${n}.mp3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((b) => (b ? getCtx().decodeAudioData(b) : null))
+        .then((buf) => { if (buf) samples.set(n, buf); })
+        .catch(() => {});
+    }
+  }
+  /** prefix 로 시작하는 녹음 중 하나를 재생. 없으면 null */
+  function playSample(prefix: string, volume: number, loop = false): AudioBufferSourceNode | null {
+    const list = SAMPLE_NAMES.filter((n) => n.startsWith(prefix)).map((n) => samples.get(n)).filter((b): b is AudioBuffer => !!b);
+    if (!list.length) return null;
+    const c = getCtx();
+    limitVoices();
+    const src = c.createBufferSource();
+    src.buffer = list[Math.floor(Math.random() * list.length)];
+    src.loop = loop;
+    src.playbackRate.value = rnd(0.94, 1.06);
+    const g = c.createGain(); g.gain.value = volume;
+    src.connect(g); g.connect(masterGain!);
+    src.start();
+    activeNodes.push(src);
+    src.onended = () => { const i = activeNodes.indexOf(src); if (i >= 0) activeNodes.splice(i, 1); };
+    return src;
   }
 
   function rnd(min: number, max: number) {
@@ -199,38 +232,20 @@ export function createSfx(): Sfx {
     setTimeout(() => playTone(1600, 0.08, 'sine', 0.15 * volume), 40);
   }
 
-  function throwTreat(volume = 1) {
-    unlock();
-    const c = getCtx();
-    limitVoices();
-    const osc = c.createOscillator();
-    const gain = c.createGain();
-    osc.type = 'sine';
-    osc.connect(gain);
-    gain.connect(masterGain!);
-    const now = c.currentTime;
-    const dur = 0.15;
-    osc.frequency.setValueAtTime(600, now);
-    osc.frequency.exponentialRampToValueAtTime(200, now + dur);
-    gain.gain.setValueAtTime(0.15 * volume, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    osc.start(now);
-    osc.stop(now + dur);
-    activeNodes.push(osc);
-    setTimeout(() => {
-      const idx = activeNodes.indexOf(osc);
-      if (idx >= 0) activeNodes.splice(idx, 1);
-    }, dur * 1000 + 100);
-  }
+  /** 던지기 소리는 뺐다(사용자 결정). 부르는 쪽 코드를 위해 함수만 남겨 둔다 */
+  function throwTreat(_volume = 1) {}
 
   function catEat(volume = 1) {
     unlock();
-    playTone(250, 0.08, 'sine', 0.2 * volume);
-    setTimeout(() => playTone(230, 0.08, 'sine', 0.2 * volume), 120);
+    if (playSample('eat', 0.6 * volume)) return;
+    // 녹음이 없을 때: 바삭바삭 씹는 소리(짧은 잡음 세 번)
+    for (let k = 0; k < 3; k++) setTimeout(() => playNoise(0.05, 1800 + rnd(-300, 300), 1.5, 0.35 * volume), k * 110 + rnd(0, 30));
   }
 
   function purr(seconds: number, volume = 1): () => void {
     unlock();
+    const rec = playSample('purr', 0.7 * volume, true);
+    if (rec) { const t = setTimeout(() => { try { rec.stop(); } catch { /* 이미 멈춤 */ } }, seconds * 1000); return () => { clearTimeout(t); try { rec.stop(); } catch { /* 이미 멈춤 */ } }; }
     limitVoices();
     const c = getCtx();
     const bufferSize = c.sampleRate * seconds;
@@ -274,6 +289,7 @@ export function createSfx(): Sfx {
 
   function meow(volume = 1) {
     unlock();
+    if (playSample('meow', 0.8 * volume)) return;
     const c = getCtx();
     limitVoices();
     const osc = c.createOscillator();
