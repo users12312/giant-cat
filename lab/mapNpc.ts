@@ -21,7 +21,7 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
   for (let i = 0; i < count; i++) {
     const m = createMiner(HATS[i % HATS.length]);
     m.root.scale.setScalar(minerScale);
-    const pos = new THREE.Vector3(rnd(-MAP.halfW + 2, MAP.halfW - 2), 0, rnd(-4, MAP.south - 3));
+    const pos = new THREE.Vector3(rnd(-MAP.halfW + 2, MAP.halfW - 2), 0, rnd(-4 * 1.6, MAP.south - 3));
     scene.add(m.root);
     const n: Npc = { m, pos, target: pos.clone(), step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(4, 6) };
     pick(n); npcs.push(n);
@@ -73,5 +73,5 @@ export function pushOut(p: THREE.Vector3, blockers: Blocker[], r: number) {
 
 /** 앞마당 단 위는 높이 1.2 */
 export function groundY(p: THREE.Vector3) {
-  return Math.hypot(p.x - MAP.catPos.x, p.z - MAP.catPos.z) < MAP.daisR ? 1.2 : 0;
+  return Math.hypot(p.x - MAP.catPos.x, p.z - MAP.catPos.z) < MAP.daisR ? MAP.daisH : 0;
 }

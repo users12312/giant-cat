@@ -6,14 +6,14 @@ import { createCat, CatAction } from '../src/cat/cat';
 import { createMiner } from '../src/miner/miner';
 import { createJoystick } from '../src/ui/joystick';
 import { newGrowthState, applyFood, currentSize, GROWTH } from '../shared/growth';
-import { buildWorld, MAP, ORE_VALUE, Zone } from './mapWorld';
+import { buildWorld, MAP, K, ORE_VALUE, Zone } from './mapWorld';
 import { createNpcs, pushOut, groundY } from './mapNpc';
 
 const q = new URLSearchParams(location.search);
 const BOOST = Number(q.get('boost') ?? 1);
 const CAT_LEN = 1.9; // 1배 = 사람만 한 고양이(몸길이 m)
-const MINER_H = 1.7, MS = MINER_H / 0.35;
-const SPEED = 6.5;
+const MINER_H = 1.4, MS = MINER_H / 0.35;
+const SPEED = 7.5;
 
 // ── 화면
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -24,8 +24,8 @@ renderer.shadowMap.enabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfe3f2);
-scene.fog = new THREE.Fog(0xbfe3f2, 70, 150);
-const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 300);
+scene.fog = new THREE.Fog(0xbfe3f2, 110, 260);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 400);
 scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a9a6a, 1.5));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -38,7 +38,8 @@ const { zones, blockers } = buildWorld(scene);
 
 // ── 냥님
 const cat = await createCat({ url: '/models/cat-adult.glb', length: CAT_LEN });
-cat.root.position.copy(MAP.catPos).setY(1.7);
+const CAT_Y = 1.7 * K; // 방석 윗면
+cat.root.position.copy(MAP.catPos).setY(CAT_Y);
 scene.add(cat.root);
 let growth = newGrowthState();
 const cushion = scene.getObjectByName('cushion')!;
@@ -58,7 +59,7 @@ const snackGeo = new THREE.CapsuleGeometry(0.12, 0.35, 4, 8);
 const snackMat = new THREE.MeshStandardMaterial({ color: 0xff9a3c, roughness: 0.5 });
 interface Fly { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; mine: boolean }
 const flies: Fly[] = [];
-function mouth() { const L = CAT_LEN * shownSize; return new THREE.Vector3(MAP.catPos.x, 1.7 + L * 0.42, MAP.catPos.z + L * 0.42); }
+function mouth() { const L = CAT_LEN * shownSize; return new THREE.Vector3(MAP.catPos.x, CAT_Y + L * 0.42, MAP.catPos.z + L * 0.42); }
 function throwSnack(from: THREE.Vector3, mine: boolean) {
   const m = new THREE.Mesh(snackGeo, snackMat); scene.add(m);
   const to = mouth().add(new THREE.Vector3((Math.random() - 0.5) * 0.6 * shownSize, 0, (Math.random() - 0.5) * 0.4 * shownSize));
@@ -154,8 +155,8 @@ renderer.setAnimationLoop(() => {
     me.root.rotation.y = Math.atan2(mx, mz);
   }
   me.setWalk(ml > 0.01 ? 1.5 * Math.min(ml, 1) : 0);
-  const inMine = pos.z > 4.6 && pos.z < 11.4;
-  pos.x = THREE.MathUtils.clamp(pos.x, inMine ? -16.6 : -MAP.halfW + 0.5, MAP.halfW - 0.5);
+  const inMine = pos.z > MAP.mine.z1 && pos.z < MAP.mine.z2;
+  pos.x = THREE.MathUtils.clamp(pos.x, inMine ? MAP.mine.x : -MAP.halfW + 0.5, MAP.halfW - 0.5);
   pos.z = THREE.MathUtils.clamp(pos.z, MAP.north + 1, MAP.south - 0.5);
   pushOut(pos, blockers, 0.5);
   pushOut(pos, [{ x: MAP.catPos.x, z: MAP.catPos.z, r: CAT_LEN * shownSize * 0.38 + 0.6 }], 0.5);
@@ -194,7 +195,7 @@ renderer.setAnimationLoop(() => {
   shownSize += (target - shownSize) * Math.min(1, dt * 1.5);
   cat.setScale(shownSize);
   cushion.scale.set(shownSize, 1, shownSize * 0.8);
-  cat.root.position.y = 1.7;
+  cat.root.position.y = CAT_Y;
   eatTimer -= dt; idleTimer -= dt;
   const cur = cat.current();
   if (eatTimer > 0) { if (cur !== 'eat') cat.play('eat'); }
