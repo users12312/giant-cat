@@ -227,6 +227,9 @@ def pose_frame(rig, clip, f):
             base = get(c, f'tail{i}')
             k = g ** (i - 1)
             rig.set_fk(f'tail{i}', base[0] + v[0] * k, base[1] + v[1] * k, base[2] + v[2] * k)
+    ha = clip.get('head_aim')  # (코끝 목표점, 귀 기울기) — 머리를 세계 점으로 겨눔(왕냥 자기)
+    if ha:
+        head_aim(rig, Vector(ha[0]), ha[1] if len(ha) > 1 else 0.0)
     miss = {}
     sp = clip.get('space', {})
     for key in ('HL', 'HR', 'FL', 'FR'):
@@ -316,3 +319,15 @@ def tail_wrap(rig, w, spec):
         rig.aim(b, tgt)
         rig.q[b] = fk.slerp(rig.q[b], w)
         rig.dirty(b)
+
+
+def head_aim(rig, tgt, roll=0.0):
+    """머리 끝을 tgt 로 겨누고, 귀가 위로 오게 비틀림을 맞춤(roll 도 만큼 더 기울임)"""
+    import math
+    rig.aim('head', tgt)
+    w = rig.world('head')
+    d = (w.to_3x3() @ Vector((0, 1, 0))).normalized()
+    left = Vector((0, 0, 1)).cross(d)
+    if left.length < 1e-4: return
+    left = Quaternion(d, math.radians(roll)) @ left.normalized()
+    rig.fix_twist('head', left)

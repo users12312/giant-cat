@@ -23,7 +23,7 @@ export const KING_STAGE = 4;
 export const SKY_STAGE = GROWTH.stageSizes.length - 1;
 
 /** 왕냥에서 쓰지 않을 동작 (아직 품질 미달) */
-export const KING_BANNED: readonly CatAction[] = ['sleep', 'lie_side_belly', 'groom_lie'];
+export const KING_BANNED: readonly CatAction[] = ['lie_side_belly', 'groom_lie'];
 
 export interface StageLook {
   model: CatModel;
