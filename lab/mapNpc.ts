@@ -1,16 +1,25 @@
-// 맵 시험용 NPC 광부: 광산 → 진상품 가게 → 냥님 앞 → (반복). 사람이 몰린 느낌·성능 확인용.
+// 맵 시험용 NPC 광부: 광산(굴 길목을 따라) → 진상품 가게 → 냥님 앞 → (반복). 사람이 몰린 느낌·성능 확인용.
+// 광산 갈 때는 직선으로 가면 벽을 뚫으므로: 입구 바깥 앞 → 입구 → 갱도 끝 → 광석 옆. 돌아올 때는 거꾸로.
 import * as THREE from 'three';
 import { createMiner, Miner } from '../src/miner/miner';
+import { MINE } from '../src/world/mine/index';
 import { MAP, Zone, Blocker } from './mapWorld';
+import type { MineArea } from './mapMine';
 
 type Step = 'toMine' | 'mine' | 'toShop' | 'shop' | 'toCat' | 'throw';
-interface Npc { m: Miner; pos: THREE.Vector3; target: THREE.Vector3; step: Step; wait: number; speed: number }
+interface Npc {
+  m: Miner; pos: THREE.Vector3; target: THREE.Vector3;
+  route: THREE.Vector3[]; // 목표 가기 전에 차례로 거칠 길목 점(세계)
+  step: Step; wait: number; speed: number;
+  ore: number; face: number; inMine: boolean; // 캐는 광석 번호·그쪽 보는 방향·굴 안에 있나
+}
 
 const HATS = [0xf0b030, 0x7fc4ff, 0xff8fa3, 0x9be08a, 0xffa85c, 0xc9a2ff];
+const _d = new THREE.Vector3();
 
 export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], minerScale: number,
-  onThrow: (from: THREE.Vector3) => void) {
-  const ores = zones.filter((z) => z.kind === 'ore');
+  onThrow: (from: THREE.Vector3) => void, area: MineArea) {
+  const mine = area.mine;
   const shop = zones.find((z) => z.kind === 'snack')!;
   const cat = zones.find((z) => z.kind === 'cat')!;
   const npcs: Npc[] = [];
@@ -18,18 +27,40 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
   const jitter = (p: THREE.Vector3, r: number) => p.clone().add(new THREE.Vector3(rnd(-r, r), 0, rnd(-r, r)));
   const steps: Step[] = ['toMine', 'mine', 'toShop', 'shop', 'toCat', 'throw'];
 
+  /** 광산 로컬 점 → 세계 점 */
+  const wp = (lx: number, lz: number) => { const w = area.toWorld(lx, lz); return new THREE.Vector3(w.x, 0, w.z); };
+  const front = () => wp(rnd(0, 1.5), 6); // 입구 바깥 앞(레일 쪽 광차를 피해 오른쪽)
+  const door = () => wp(0, 0); // 입구
+  const tunnelEnd = () => wp(0, -36); // 갱도 끝(큰 동굴 어귀)
+
+  /** 광석 하나를 골라 목표(광석 옆 1.3m, 동굴 가운데 쪽)와 바라볼 방향을 정한다 */
+  function chooseOre(n: Npc) {
+    n.ore = Math.floor(Math.random() * mine.oreSpots.length);
+    const p = mine.oreSpots[n.ore].pos;
+    const dx = -p.x, dz = MINE.CZ - p.z, len = Math.hypot(dx, dz) || 1;
+    n.target = wp(p.x + (dx / len) * 1.3, p.z + (dz / len) * 1.3);
+    const o = wp(p.x, p.z);
+    n.face = Math.atan2(o.x - n.target.x, o.z - n.target.z);
+  }
+
   for (let i = 0; i < count; i++) {
     const m = createMiner(HATS[i % HATS.length]);
     m.root.scale.setScalar(minerScale);
     const pos = new THREE.Vector3(rnd(-MAP.halfW + 2, MAP.halfW - 2), 0, rnd(-4 * 1.6, MAP.south - 3));
     scene.add(m.root);
-    const n: Npc = { m, pos, target: pos.clone(), step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(7, 10) };
-    pick(n); npcs.push(n);
+    const n: Npc = { m, pos, target: pos.clone(), route: [], step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false };
+    if (n.step === 'mine') { chooseOre(n); n.pos.copy(n.target); n.inMine = true; n.m.root.rotation.y = n.face; } // 처음부터 굴 안에서 캐는 중
+    else pick(n);
+    npcs.push(n);
   }
 
   function pick(n: Npc) {
-    if (n.step === 'toMine') n.target = jitter(ores[Math.floor(Math.random() * ores.length)].pos, 1.2).add(new THREE.Vector3(1.2, 0, 0));
-    else if (n.step === 'toShop') n.target = jitter(shop.pos, 2);
+    n.route = [];
+    if (n.step === 'toMine') { chooseOre(n); n.route = [front(), door(), tunnelEnd()]; }
+    else if (n.step === 'toShop') {
+      n.target = jitter(shop.pos, 2);
+      if (n.inMine) { n.route = [tunnelEnd(), door(), front()]; n.inMine = false; } // 굴에서 나오는 길
+    }
     else if (n.step === 'toCat') n.target = jitter(cat.pos, cat.r * 0.8);
   }
 
@@ -38,16 +69,25 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
       for (const n of npcs) {
         const moving = n.step === 'toMine' || n.step === 'toShop' || n.step === 'toCat';
         if (moving) {
-          const d = n.target.clone().sub(n.pos); d.y = 0;
-          const dist = d.length();
-          if (dist < 0.4) { n.step = steps[(steps.indexOf(n.step) + 1) % 6]; n.wait = n.step === 'mine' ? rnd(2, 4) : rnd(0.6, 1.5); }
-          else {
-            d.multiplyScalar(Math.min(dist, n.speed * dt) / dist);
-            n.pos.add(d);
-            n.m.root.rotation.y = Math.atan2(d.x, d.z);
+          const last = n.route.length === 0;
+          const goal = last ? n.target : n.route[0];
+          _d.copy(goal).sub(n.pos); _d.y = 0;
+          const dist = _d.length();
+          const arrived = dist < (last ? 0.4 : 0.8);
+          if (arrived) {
+            if (!last) n.route.shift();
+            else {
+              n.step = steps[(steps.indexOf(n.step) + 1) % 6]; n.wait = n.step === 'mine' ? rnd(2, 4) : rnd(0.6, 1.5);
+              if (n.step === 'mine') { n.inMine = true; n.m.root.rotation.y = n.face; }
+            }
+          } else {
+            _d.multiplyScalar(Math.min(dist, n.speed * dt) / dist);
+            n.pos.add(_d);
+            n.m.root.rotation.y = Math.atan2(_d.x, _d.z);
             pushOut(n.pos, blockers, 0.5);
+            area.constrain(n.pos, 0.5); // 굴 벽·산·입구 소품(광산 로컬)
           }
-          n.m.setWalk(dist < 0.4 ? 0 : 1.4);
+          n.m.setWalk(arrived && last ? 0 : 1.4);
         } else {
           n.m.setWalk(0);
           n.wait -= dt;
@@ -56,7 +96,7 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
           if (n.wait <= 0) { n.step = steps[(steps.indexOf(n.step) + 1) % 6]; pick(n); }
         }
         n.m.root.position.copy(n.pos);
-        n.m.root.position.y = groundY(n.pos);
+        n.m.root.position.y = groundY(n.pos, area);
         n.m.update(dt);
       }
     },
@@ -71,7 +111,9 @@ export function pushOut(p: THREE.Vector3, blockers: Blocker[], r: number) {
   }
 }
 
-/** 앞마당 단 위는 높이 1.2 */
-export function groundY(p: THREE.Vector3) {
+/** 맵 바닥 높이: 굴 안이면 굴 바닥(내리막), 아니면 앞마당 단 위 1.2, 그 밖 0 */
+export function groundY(p: THREE.Vector3, area: MineArea) {
+  const g = area.groundY(p.x, p.z);
+  if (g !== null) return g;
   return Math.hypot(p.x - MAP.catPos.x, p.z - MAP.catPos.z) < MAP.daisR ? MAP.daisH : 0;
 }
