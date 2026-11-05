@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { createMiner, Miner } from '../src/miner/miner';
 import { MINE } from '../src/world/mine/index';
+import { RULES } from '../shared/rules';
+import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
 import { MAP, Zone, Blocker } from './mapWorld';
 import type { MineArea } from './mapMine';
 
@@ -18,7 +20,8 @@ const HATS = [0xf0b030, 0x7fc4ff, 0xff8fa3, 0x9be08a, 0xffa85c, 0xc9a2ff];
 const _d = new THREE.Vector3();
 
 export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], minerScale: number,
-  onThrow: (from: THREE.Vector3) => void, area: MineArea) {
+  onThrow: (from: THREE.Vector3) => void, area: MineArea,
+  onEmote?: (owner: THREE.Object3D, id: EmoteId) => void) { // 있으면 NPC 가 가끔 무작위 감정을 띄움
   const mine = area.mine;
   const shop = zones.find((z) => z.kind === 'snack')!;
   const cat = zones.find((z) => z.kind === 'cat')!;
@@ -98,6 +101,8 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
         n.m.root.position.copy(n.pos);
         n.m.root.position.y = groundY(n.pos, area);
         n.m.update(dt);
+        // 감정: 매 프레임 dt/평균초 확률 → 한 명이 평균 npcAvgSec 초에 한 번
+        if (onEmote && Math.random() < dt / RULES.emote.npcAvgSec) onEmote(n.m.root, EMOTE_LIST[Math.floor(Math.random() * EMOTE_LIST.length)].id);
       }
     },
   };

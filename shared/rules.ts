@@ -1,4 +1,6 @@
 // 게임 숫자는 전부 여기 한 곳에만 둔다. (계획.md 6장)
+const EMOTE_COOLDOWN_SEC = 1.5; // 감정 표현 사이 최소 간격. 폰 단추 막기(emote)와 서버 검사(net.emoteSec)가 같은 값을 쓴다
+
 export const RULES = {
   planet: {
     radius: 30, // 행성 반지름(게임 단위)
@@ -83,6 +85,12 @@ export const RULES = {
     },
     walletMax: { ore: 1_000_000, churu: 999, fur: 9_999 }, // 넘치지 않게 막는 상한
   },
+  // 감정 표현 (src/ui/emote*.ts, lab/mapEmote.ts). 목록 8개는 src/ui/emotes.ts
+  emote: {
+    cooldownSec: EMOTE_COOLDOWN_SEC, // 감정을 또 띄우려면 기다리는 시간(어떤 감정이든 같이 적용)
+    showSec: 2.5, // 말풍선이 머리 위에 떠 있는 시간
+    npcAvgSec: 20, // 시험 NPC 한 명이 평균 이 초마다 한 번 무작위 감정을 띄움
+  },
   net: {
     moveHz: 5, // 폰이 위치를 보내는 최대 횟수(초당, 움직일 때만)
     posHz: 5, // 방이 위치를 묶어서 뿌리는 횟수(초당)
@@ -95,7 +103,7 @@ export const RULES = {
     lagSec: 0.4, // 이동 검사에 더해 주는 지연 여유(초)
     reachSlack: 1.5, // 거리 검사 여유(m). 폰 화면과 서버 위치가 조금 다를 수 있어서
     cooldownSlack: 0.8, // 휘두르기 간격 검사 여유(0.8 = 20% 빨라도 봐줌)
-    emoteSec: 1.5, // 감정 표현 사이 최소 간격
+    emoteSec: EMOTE_COOLDOWN_SEC, // 감정 표현 사이 최소 간격(위 상수. 폰 쪽 값은 emote.cooldownSec)
     maxRooms: 40, // 방 개수 상한(= 비용 상한). 40방 × 50명 = 2,000명
     friendSlots: 5, // 방마다 친구 링크용으로 비워 두는 자리
     holdSec: 10, // 방 배정 뒤 실제 접속까지 자리를 잡아 두는 시간

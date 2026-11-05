@@ -1,0 +1,107 @@
+// 폰 ↔ 서버가 주고받는 메시지 모양. 폰(src/net)과 서버(server/src)가 같이 쓴다.
+// 글자(JSON) 한 줄 = 메시지 하나. 't' 가 종류.
+// 원칙: 폰은 "무엇을 하려고 했다"만 보낸다. 돌·츄르·털 개수, 성공 여부는 서버가 정해서 알려 준다.
+
+/** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
+export const PROTOCOL_VERSION = 1;
+
+/** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
+export const CLOSE = {
+  version: 4000, // 버전이 다름 → 새로고침
+  full: 4001, // 방이 꽉 참 → 다시 배정받기
+  duplicate: 4002, // 같은 아이디로 다른 곳에서 들어옴
+  flood: 4003, // 메시지를 너무 많이 보냄
+  auth: 4004, // 신분증(토큰)이 틀림
+} as const;
+
+/** 정해진 감정 표현만(자유 채팅 없음) */
+export const EMOTES = ['heart', 'thumbs', 'wow', 'laugh', 'sleepy', 'clap', 'paw', 'star'] as const; // 순서 = src/ui/emotes.ts EMOTE_LIST
+export type Emote = typeof EMOTES[number];
+
+/** 0 서 있기 · 1 걷기 · 2 달리기 · 3 캐기 · 4 조공 */
+export type Anim = 0 | 1 | 2 | 3 | 4;
+export const ANIM_MAX = 4;
+
+/** 개인 지갑(매일 초기화 안 됨) */
+export interface Wallet {
+  ore: number; // 광석 값
+  churu: number; // 들고 있는 츄르
+  fur: number; // 주운 고양이 털
+  pick: number; // 곡괭이 단계(1부터)
+}
+
+/** 닉네임 = [앞말 번호, 뒷말 번호]. 단어 목록은 폰에 있다(예: "졸린" + "감자") */
+export type Nick = [number, number];
+
+/** 같은 방 광부 한 명 */
+export interface MinerInfo {
+  n: number; // 방 안 번호(짧게 보내려고)
+  nick: Nick;
+  color: number; // 안전모 색 번호
+  x: number; z: number; yaw: number; a: Anim;
+}
+
+/** 위치 한 줄: [번호, x×10, z×10, 방향(0~255), 동작]. 정수로 줄여서 보낸다 */
+export type PosRow = [n: number, x10: number, z10: number, yaw8: number, a: Anim];
+
+/** 광석 상태. back = 다시 생기는 시각(서버 ms, 0 이면 지금 있음) */
+export interface OreView { i: number; hp: number; back: number }
+
+/** 바닥에 떨어진 털 */
+export interface FurView { id: number; x: number; z: number }
+
+/** 오늘의 집사 한 줄 */
+export interface TopEntry { nick: Nick; fed: number }
+
+/** 전국에 하나뿐인 고양이 상태(고양이 서버가 계산) */
+export interface CatView {
+  day: string; // 게임 날짜 'YYYY-MM-DD'(한국 시각 04:00 에 바뀜). 무늬는 shared/coat.ts coatForDay(day)
+  mass: number; // 몸무게 M
+  size: number; // 몸집 배율 S = (M/M0)^(1/3), 단계 하한 적용
+  stage: number; // 지금 단계 번호(GROWTH.stageSizes)
+  burnPerHour: number; // 시간당 소화량(대사량)
+  toNext: number | null; // 다음 단계까지 남은 먹이(마지막 단계면 null)
+  fedToday: number; // 오늘 전국에서 바친 츄르 수
+  feeders: number; // 오늘 조공한 사람 수
+  players: number; // 지금 접속한 사람 수(전국)
+  top: TopEntry[]; // 오늘의 집사 순위
+  nextResetAt: number; // 다음 초기화 시각(ms)
+  serverTime: number; // 서버 시각(ms) — 폰이 시계 차이를 맞출 때
+}
+
+// ───────── 폰 → 서버
+export type ClientMsg =
+  | { t: 'move'; x: number; z: number; yaw: number; a: Anim } // 움직일 때만, 초당 최대 5번
+  | { t: 'hit'; i: number } // i번 광석을 한 번 침
+  | { t: 'buy'; n: number } // 츄르 n개 사기(0 = 살 수 있는 만큼)
+  | { t: 'tribute'; n: number } // 츄르 n개 바치기
+  | { t: 'pick'; id: number } // 털 줍기
+  | { t: 'upgrade' } // 곡괭이 올리기
+  | { t: 'emote'; e: number }; // 감정 표현(EMOTES 번호)
+// 살아 있나 확인은 JSON 이 아니라 글자 'p' 를 보내면 'q' 가 온다(서버가 깨지 않고 자동 답장).
+
+// ───────── 서버 → 폰
+export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait';
+
+export type ServerMsg =
+  | {
+      t: 'welcome'; v: number; me: number; room: string;
+      wallet: Wallet; todayFed: number;
+      miners: MinerInfo[]; ores: OreView[]; furs: FurView[];
+      cat: CatView | null;
+    }
+  | { t: 'join'; m: MinerInfo }
+  | { t: 'leave'; n: number }
+  | { t: 'pos'; p: PosRow[] } // 초당 5번, 바뀐 사람만, 같은 구역(마을/광산) 사람만
+  | { t: 'fix'; x: number; z: number } // 서버가 인정 못 한 이동 → 이 자리로 돌아가기
+  | { t: 'wallet'; w: Wallet; todayFed: number } // 내 지갑이 바뀜
+  | { t: 'hp'; i: number; hp: number } // 내가 친 광석의 남은 체력(나에게만)
+  | { t: 'ore'; i: number; hp: number; back: number } // 광석이 깨짐/다시 생김(방 전체)
+  | { t: 'mined'; i: number; got: number } // 내가 깨서 받은 값(나에게만)
+  | { t: 'fed'; n: number; count: number } // 같은 방 누가 츄르를 바침(날아가는 연출용)
+  | { t: 'cat'; c: CatView } // 3초마다 최신 고양이
+  | { t: 'fur'; f: FurView[] } // 털이 떨어짐
+  | { t: 'furGone'; id: number; by: number } // 누가 주움(by = 방 안 번호)
+  | { t: 'emote'; n: number; e: number }
+  | { t: 'reset'; day: string } // 새벽 초기화: 새 고양이
+  | { t: 'no'; why: NoReason; what: ClientMsg['t'] }; // 안 됨(이유)

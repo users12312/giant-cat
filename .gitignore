@@ -3,6 +3,7 @@ dist/
 .env
 .env.*
 .dev.vars
+.wrangler/
 _원본모델/
 참고영상/
 shots/

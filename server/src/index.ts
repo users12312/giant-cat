@@ -1,0 +1,107 @@
+// 입구(Worker). 폰이 처음 만나는 곳.
+//   POST /id   → 익명 신분증 발급(처음 온 폰)
+//   GET  /ws   → 신분증 확인 → 고양이 서버에 방 배정 요청 → 그 방 서버로 웹소켓 넘기기
+//                꽉 차면 503 {watch:true} → 폰은 "구경 모드"(GET /cat 를 몇 초마다)
+//   GET  /cat  → 지금 고양이 상태(2초 보관본. 구경 모드·첫 화면용)
+//   GET  /hall → 명예의 전당 최근 7일(60초 보관본)
+// 페이지·모델 파일은 여기서 주지 않는다(Cloudflare 정적 파일로 따로, 무료).
+import type { Env } from './env';
+import { catStub, roomStub } from './env';
+import { issueToken, verifyToken } from './auth';
+import { recentDays } from './db';
+import { PROTOCOL_VERSION } from '../../shared/protocol';
+
+export { RoomDO } from './room';
+export { CatDO } from './cat';
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(req.url);
+    const origin = req.headers.get('Origin');
+    if (!originOk(origin, env)) return new Response('허락되지 않은 주소', { status: 403 });
+    const cors = corsHeaders(origin, env);
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+
+    try {
+      if (url.pathname === '/id' && req.method === 'POST') {
+        // TODO(공개 전): Cloudflare Turnstile 확인을 여기 붙인다(신분증 무한 발급 막기)
+        return json(await issueToken(env.ID_SECRET), 200, cors);
+      }
+      if (url.pathname === '/ws' && req.method === 'GET') return connect(req, url, env);
+      if (url.pathname === '/cat' && req.method === 'GET') {
+        return cached(req, ctx, 2, cors, async () => json(await catStub(env).look(), 200));
+      }
+      if (url.pathname === '/hall' && req.method === 'GET') {
+        return cached(req, ctx, 60, cors, async () => json(await recentDays(env.DB, 7), 200));
+      }
+      return new Response('없는 주소', { status: 404, headers: cors });
+    } catch (e) {
+      console.error('입구 오류', e); // 비밀값은 찍지 않는다
+      return new Response('서버 오류', { status: 500, headers: cors });
+    }
+  },
+} satisfies ExportedHandler<Env>;
+
+/** 웹소켓 접속: /ws?v=1&tk=신분증&nick=12-7&c=3&room=r2(친구 방, 없어도 됨) */
+async function connect(req: Request, url: URL, env: Env): Promise<Response> {
+  if (req.headers.get('Upgrade') !== 'websocket') return new Response('웹소켓으로 접속하세요', { status: 426 });
+  if (Number(url.searchParams.get('v')) !== PROTOCOL_VERSION) return json({ reload: true }, 409);
+  const pid = await verifyToken(url.searchParams.get('tk'), env.ID_SECRET);
+  if (!pid) return json({ newId: true }, 401); // 폰은 /id 로 새 신분증을 받고 다시 접속
+
+  const room = await catStub(env).assign(url.searchParams.get('room'));
+  if (!room) return json({ watch: true }, 503); // 방 개수 상한 → 구경 모드
+
+  // 폰이 보낸 X-Player 같은 머리글은 덮어쓴다(방 서버는 이 값만 믿는다)
+  const headers = new Headers(req.headers);
+  headers.set('X-Player', pid);
+  headers.set('X-Room', String(room));
+  return roomStub(env, String(room)).fetch(new Request(req, { headers }));
+}
+
+/** 허락된 페이지에서 온 요청인가. 설정이 비어 있으면(내 컴퓨터 시험) 다 받는다 */
+function originOk(origin: string | null, env: Env): boolean {
+  const list = allowed(env);
+  if (list.length === 0 || !origin) return true; // Origin 이 없는 요청(봇 시험 도구 등)은 신분증 검사로 막는다
+  return list.includes(origin);
+}
+
+function allowed(env: Env): string[] {
+  return (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function corsHeaders(origin: string | null, env: Env): Record<string, string> {
+  const list = allowed(env);
+  const allow = origin && (list.length === 0 || list.includes(origin)) ? origin : '';
+  return allow
+    ? { 'Access-Control-Allow-Origin': allow, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', Vary: 'Origin' }
+    : {};
+}
+
+function json(body: unknown, status: number, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers },
+  });
+}
+
+/**
+ * 짧게 보관(캐시)해서 같은 내용을 여러 사람에게 줄 때 고양이 서버를 덜 부른다.
+ * 주의: workers.dev 주소에서는 캐시가 동작하지 않는다(내 도메인에 연결해야 함) → 확인 필요.
+ */
+async function cached(
+  req: Request, ctx: ExecutionContext, sec: number, cors: Record<string, string>, make: () => Promise<Response>,
+): Promise<Response> {
+  const key = new Request(new URL(req.url).origin + new URL(req.url).pathname, { method: 'GET' });
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  const res = hit ?? (await make());
+  if (!hit && res.ok) {
+    const toStore = new Response(res.clone().body, res);
+    toStore.headers.set('Cache-Control', `public, max-age=${sec}`);
+    ctx.waitUntil(cache.put(key, toStore));
+  }
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
+  return out;
+}

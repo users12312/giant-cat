@@ -3,7 +3,7 @@
 // 주소: /lab/map.html?npc=30&boost=20 (boost = 조공 효과 배율, 성장 확인용) · at=x,z (시작 자리) · spot=mine (광산 입구 앞에서 시작)
 //   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
 //   pick=1~10 (곡괭이 단계로 시작, 머리 색 확인용) · cam=top (예전 위에서 내려다보기) · zoom=거리 · yaw=시점
-// 카메라(후퇴)는 mapCamera.ts, 털은 mapFur.ts, 깃발 밀어내기는 mapFlags.ts. 곡괭이 숫자는 shared/rules.ts pickaxe.
+// 카메라(후퇴)는 mapCamera.ts, 털은 mapFur.ts, 깃발 밀어내기는 mapFlags.ts, 감정 표현(😊 단추·숫자키 1~8)은 mapEmote.ts. 곡괭이 숫자는 shared/rules.ts pickaxe.
 import * as THREE from 'three';
 import { createCat, Cat, CatAction } from '../src/cat/cat';
 import { lookOfSize, allowedActions, isAllowed, MODEL_URL, CatModel } from '../src/cat/stages';
@@ -17,6 +17,7 @@ import { createNpcs, pushOut, groundY } from './mapNpc';
 import { createCameraRig, CAM_ZOOM0 } from './mapCamera';
 import { createFurSet } from './mapFur';
 import { updateFlags } from './mapFlags';
+import { createMapEmotes } from './mapEmote';
 
 const q = new URLSearchParams(location.search);
 const BOOST = Number(q.get('boost') ?? 1);
@@ -93,8 +94,11 @@ function throwSnack(from: THREE.Vector3, mine: boolean, food?: number) {
 /** 털 n 개 떨어뜨림 (덩어리 크기는 냥님 크기에 따라) */
 const dropFur = (n: number) => furs.drop(n, CAT_LEN * shownSize, shownSize);
 
+// ── 감정 표현 (😊 단추·숫자키 1~8·말풍선: mapEmote.ts)
+const emotes = createMapEmotes(scene, document.getElementById('ui')!, document.getElementById('act')!, me.root, MINER_H);
+
 // ── NPC
-const npcs = createNpcs(scene, Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area);
+const npcs = createNpcs(scene, Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say);
 
 // ── 입력
 const keys = new Set<string>();
@@ -291,6 +295,7 @@ renderer.setAnimationLoop(() => {
   hemi.intensity = dim; sun.intensity = (dim / 1.5) * 2.2;
 
   toastT -= dt; if (toastT <= 0) toastEl.style.opacity = '0';
+  emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   hud.innerHTML = `<b>광석</b> ${st.coins} · <b>츄르</b> ${st.snacks} · <b>털</b> ${st.fur} · <b>곡괭이</b> ${st.pick}단계<br>` +
     `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}`;
   renderer.render(scene, camera);
