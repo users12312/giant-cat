@@ -41,7 +41,7 @@ export function createTutorial(scene: THREE.Scene, camera: THREE.PerspectiveCame
         return;
       }
       const target = targetOf(st as 0 | 1 | 2);
-      hud.setHint(st === 0 ? '<b>바위</b>를 톡톡! 돌 모으기' : st === 1 ? (shopOpen ? '<b>+1</b>을 눌러 밥 만들기' : '<b>교환소</b>를 톡!') : '<b>고양이</b>를 톡! 밥 던지기');
+      hud.setHint(st === 0 ? '<b>바위</b>를 톡톡! 돌 모으기' : st === 1 ? (shopOpen ? '<b>+1</b>을 눌러 밥 만들기' : '<b>교환소</b>를 톡!') : '<b>고양이 앞</b>으로 가서 <b>밥 주기</b>!');
       if (!target || (st === 1 && shopOpen) || (st === 2 && false)) { arrow.visible = false; hud.setEdge(null); return; }
 
       // 3D 화살표 (거리에 맞춰 크기 조절)

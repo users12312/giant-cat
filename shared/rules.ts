@@ -6,9 +6,13 @@ export const RULES = {
   miner: {
     height: 0.35, // 개미만 한 광부 키
     walkSpeed: 2.2, // 초당 이동 거리
+    runMultiplier: 1.6, // Shift 달리기 배율
+    bodyRadius: 0.15, // 부딪힘 계산용 몸 반지름
+    reach: 2.2, // 바위·교환소에서 이 거리 안이면 캐기·교환 버튼이 뜬다
   },
   cat: {
-    baseLength: 9, // 처음 고양이 몸길이
+    baseLength: 0.6, // 처음 고양이 몸길이(사람만 한 크기, 광부 키의 1.7배). 자라면 catScale 배율
+    feedReach: 0.9, // 고양이 몸(발자국) 가장자리에서 이 거리(+몸길이 0.5배) 안이어야 밥을 줄 수 있다
   },
   mining: {
     stonesPerHit: 1,

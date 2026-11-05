@@ -15,7 +15,7 @@ export function createFoodThrower(scene: THREE.Scene, cat: Cat, fx: Fx, camera: 
   /** 고양이 입 근처(머리뼈 위치, 없으면 몸 위쪽) */
   function mouth(out: THREE.Vector3) {
     if (head) { head.updateWorldMatrix(true, false); return head.getWorldPosition(out); }
-    return out.copy(cat.root.position).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(cat.root.quaternion), 2.5 * cat.root.scale.y);
+    return out.copy(cat.root.position).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(cat.root.quaternion), 0.9 * cat.root.scale.y);
   }
 
   const kibbleGeo = new THREE.IcosahedronGeometry(0.5, 0);
@@ -27,7 +27,7 @@ export function createFoodThrower(scene: THREE.Scene, cat: Cat, fx: Fx, camera: 
       scene.add(mesh);
       const to = mouth(new THREE.Vector3());
       const d = from.distanceTo(to);
-      flights.push({ mesh, from: from.clone(), t: 0, dur: 0.75 + d * 0.012, h: 2.5 + d * 0.22, churu, onLand });
+      flights.push({ mesh, from: from.clone(), t: 0, dur: 0.5 + d * 0.15, h: 0.25 + d * 0.3, churu, onLand });
     },
     update(dt: number) {
       for (let i = flights.length - 1; i >= 0; i--) {
@@ -46,7 +46,7 @@ export function createFoodThrower(scene: THREE.Scene, cat: Cat, fx: Fx, camera: 
           scene.remove(f.mesh); (f.mesh.material as THREE.Material).dispose();
           eatLeft = EAT_SECONDS;
           cat.play('eat');
-          const s = Math.max(0.2, camD * 0.02);
+          const s = Math.max(0.08, camD * 0.012);
           fx.burst('heart', to, up, 5, 0xff8fb1, s * 1.4, 2, 0.9);
           fx.burst('spark', to, up, 8, 0xffe27a, s, 2.4, 0.6);
           f.onLand();

@@ -1,14 +1,26 @@
 // 머리(+목)가 목표(내 광부·손가락)를 부드럽게 따라봄. 각도 제한이 있어 뒤는 안 봄.
 import * as THREE from 'three';
 
-export interface LookAt { setTarget(p: THREE.Vector3 | null): void; update(dt: number): void }
+export interface LookAt {
+  /** engaged=true 면 계속 쳐다봄(쓰다듬기·밥 줄 때). 아니면 잠깐 보고 딴청 */
+  setTarget(p: THREE.Vector3 | null, engaged?: boolean): void;
+  /** 매 프레임 동작(mixer) 갱신 전에 호출: 지난 프레임에 우리가 더한 회전을 되돌림 */
+  begin(): void;
+  update(dt: number): void;
+}
 
 const MAX_YAW = THREE.MathUtils.degToRad(55);
 const MAX_PITCH = THREE.MathUtils.degToRad(30);
 
 export function createLookAt(head: THREE.Bone, neck: THREE.Bone | null): LookAt {
   let target: THREE.Vector3 | null = null;
+  let engaged = false;
   let weight = 0; // 0 = 동작 그대로, 1 = 완전히 봄
+  // 시선 주기: 잠깐 보고(2~4초) 딴청(3~7초)
+  let glancing = false;
+  let timer = 1 + Math.random() * 2;
+  const headBase = head.quaternion.clone();
+  const neckBase = neck ? neck.quaternion.clone() : null;
   const yawPitch = new THREE.Vector2();
   const want = new THREE.Vector2();
   const headPos = new THREE.Vector3();
@@ -24,9 +36,23 @@ export function createLookAt(head: THREE.Bone, neck: THREE.Bone | null): LookAt 
   const baseInv = baseQ.clone().invert();
 
   return {
-    setTarget(p) { target = p ? p.clone() : null; },
+    setTarget(p, eng = false) {
+      if (p) { if (!target) { glancing = true; timer = 2 + Math.random() * 2; } target = target ? target.copy(p) : p.clone(); }
+      else target = null;
+      engaged = eng;
+    },
+    begin() {
+      head.quaternion.copy(headBase);
+      if (neck && neckBase) neck.quaternion.copy(neckBase);
+    },
     update(dt) {
-      weight += ((target ? 1 : 0) - weight) * Math.min(1, dt * 3);
+      timer -= dt;
+      if (timer <= 0) { glancing = !glancing; timer = glancing ? 2 + Math.random() * 2 : 3 + Math.random() * 4; }
+      const wantLook = !!target && (engaged || glancing);
+      weight += ((wantLook ? 1 : 0) - weight) * Math.min(1, dt * 2.5);
+      // 이번 프레임 동작이 만든 자세를 기준으로 저장
+      headBase.copy(head.quaternion);
+      if (neck && neckBase) neckBase.copy(neck.quaternion);
       if (weight < 0.01) return;
       if (target) {
         head.getWorldPosition(headPos);

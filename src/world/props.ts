@@ -45,7 +45,7 @@ export function buildTrees(scene: THREE.Scene, blobs: BlobSpot[], keepOut: THREE
       crowns.push(place.clone().multiply(T(0, 1.45, 0, 0.9, 0.82, 0.9)));
       ccol.push([C.leaf1, C.leaf2, C.leaf3][Math.floor(rd() * 3)]);
     }
-    blobs.push({ dir, r: (pine ? 0.9 : 1.1) * s });
+    blobs.push({ dir, r: (pine ? 0.9 : 1.1) * s, solid: 0.22 * s });
   }
   scene.add(
     inst(new THREE.CylinderGeometry(0.09, 0.15, 0.8, 6), C.wood, trunks),

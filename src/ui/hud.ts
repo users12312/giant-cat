@@ -10,6 +10,7 @@ export interface HudHandlers {
   onCatView(): void;
   onBuy(kind: 'food' | 'churu'): void;
   onShopClose(): void;
+  onAction(down: boolean): void; // 캐기·교환 큰 버튼(꾹 누르면 계속)
 }
 const EMOTES = [['hi', '안녕!'], ['love', '좋아'], ['sleepy', '졸려'], ['cheer', '최고!']] as const;
 
@@ -37,7 +38,7 @@ export function createHud(root: HTMLElement, hd: HudHandlers) {
   const emotes = h('div', 'emotes');
   const bottom = h('div', 'hud-bottom');
   const emoteBtn = btn('', ICONS.heart, '감정', () => emotes.classList.toggle('open'));
-  const feedBtn = btn('main', ICONS.bowl, '밥 주기', () => { emotes.classList.remove('open'); hd.onFeed(); });
+  const feedBtn = btn('feed', ICONS.bowl, '밥 주기', () => { emotes.classList.remove('open'); hd.onFeed(); });
   const viewBtn = btn('', ICONS.cat, '고양이 보기', () => { emotes.classList.remove('open'); hd.onCatView(); });
   bottom.append(emoteBtn, feedBtn, viewBtn);
 
@@ -61,9 +62,22 @@ export function createHud(root: HTMLElement, hd: HudHandlers) {
   }
   sheet.querySelector('.x')!.addEventListener('click', () => hd.onShopClose());
   const toastEl = h('div', 'toast');
-  root.append(bottom, emotes, sheet, toastEl);
+  // 상황 행동 큰 버튼(바위 근처 '캐기', 교환소 근처 '교환') — 터치 기기에서만 보인다
+  const act = h('button', 'act off', '<span></span>');
+  const stopAct = () => { if (act.classList.contains('down')) { act.classList.remove('down'); hd.onAction(false); } };
+  act.addEventListener('pointerdown', (e) => { e.preventDefault(); act.setPointerCapture(e.pointerId); act.classList.add('down'); hd.onAction(true); });
+  act.addEventListener('pointerup', stopAct); act.addEventListener('pointercancel', stopAct);
+  act.addEventListener('contextmenu', (e) => e.preventDefault());
+  const help = h('div', 'deskhelp off', 'WASD 이동 · 드래그 시점 · F 캐기/교환/밥');
+  root.append(bottom, emotes, sheet, toastEl, act, help);
+  // 터치 기기: 큰 버튼·조이스틱 보이기 / 컴퓨터: 키 안내를 8초만
+  const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  root.classList.toggle('touch', touch);
+  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') root.classList.add('touch'); }, { capture: true });
+  if (!touch) { help.classList.remove('off'); setTimeout(() => help.classList.add('off'), 8000); }
 
-  let toastT = 0;
+  let toastT = 0, hasFood = false, inReach = false;
+  const paintFeed = () => { feedBtn.classList.toggle('ready', hasFood && inReach); feedBtn.classList.toggle('dim', !(hasFood && inReach)); };
   const setNum = (p: HTMLElement, v: number) => {
     const s = p.querySelector('span')!;
     if (s.textContent !== String(v)) { s.textContent = String(v); p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump'); }
@@ -74,7 +88,7 @@ export function createHud(root: HTMLElement, hd: HudHandlers) {
       pFeeds.textContent = `밥 ${s.feeds}번`;
       own.food.textContent = `가진 것 ${s.food}`; own.churu.textContent = `가진 것 ${s.churu}`;
       buyBtn.food.disabled = s.stones < RULES.exchange.food; buyBtn.churu.disabled = s.stones < RULES.exchange.churu;
-      feedBtn.classList.toggle('dim', s.food + s.churu === 0);
+      hasFood = s.food + s.churu > 0; paintFeed();
     },
     openShop() { sheet.classList.add('open'); emotes.classList.remove('open'); },
     closeShop() { sheet.classList.remove('open'); },
@@ -92,6 +106,13 @@ export function createHud(root: HTMLElement, hd: HudHandlers) {
     },
     toast(text: string) { toastEl.textContent = text; toastEl.classList.add('show'); clearTimeout(toastT); toastT = window.setTimeout(() => toastEl.classList.remove('show'), 1800); },
     setCatViewActive(on: boolean) { viewBtn.classList.toggle('on', on); },
+    /** 큰 버튼 글자(null 이면 숨김) */
+    setAction(label: string | null) {
+      if (label) { (act.firstElementChild as HTMLElement).textContent = label; act.classList.remove('off'); }
+      else { act.classList.add('off'); stopAct(); }
+    },
+    /** 고양이 바로 앞이면 true → 밥 주기 단추가 노랗게 통통 */
+    setFeedReach(v: boolean) { inReach = v; paintFeed(); },
     closeEmotes() { emotes.classList.remove('open'); },
   };
 }

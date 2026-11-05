@@ -39,8 +39,19 @@ await page.touchscreen.tap(195, 500);
 await page.waitForTimeout(5000); await shot('4-shop');
 await page.tap('.card button'); await page.waitForTimeout(400); await shot('5-bought');
 await page.tap('.sheet .x'); await page.waitForTimeout(600);
-await page.tap('.btn.main'); await page.waitForTimeout(500); await shot('6-throw');
-await page.waitForTimeout(1500); await shot('7-eat');
+// 멀리서 밥 주기 → 던지지 않고 고양이 쪽으로 걸어가야 함
+const st = () => page.evaluate(() => window.__bigcat.game.state.get());
+const before = await st();
+await page.tap('.btn.feed'); await page.waitForTimeout(600); await shot('6-far-feed-walks');
+const far = await st();
+console.log('멀리서 눌렀을 때 밥 준 횟수', far.feeds, '(0 이어야 함), 남은 밥', far.food, '/ 츄르', far.churu);
+if (far.feeds !== before.feeds || far.food + far.churu !== before.food + before.churu) { console.log('FAIL: 멀리서 밥이 나갔음'); process.exitCode = 1; }
+// 고양이 앞까지 순간이동해 두면 도착 즉시 자동으로 준다
+await page.evaluate(() => { const b = window.__bigcat, me = b.game.me; me.dir.set(0.12, 1, 0.12).normalize(); });
+await page.waitForTimeout(3500); await shot('7-eat');
+const near = await st();
+console.log('가까이서 밥 준 횟수', near.feeds);
+if (near.feeds !== before.feeds + 1) { console.log('FAIL: 가까이 가도 밥을 안 줌'); process.exitCode = 1; }
 await page.tap('.hud-bottom .btn:last-child'); await page.waitForTimeout(2500); await shot('8-catview');
 console.log(await page.evaluate(() => JSON.stringify(window.__bigcat.game.state.get())));
 await browser.close();

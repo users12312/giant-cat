@@ -26,7 +26,7 @@ export interface Cat {
   available: CatAction[];
   play(action: CatAction, fade?: number): void;
   current(): CatAction;
-  setLookTarget(p: THREE.Vector3 | null): void;
+  setLookTarget(p: THREE.Vector3 | null, engaged?: boolean): void;
   setScale(s: number): void;
   update(dt: number): void;
 }
@@ -98,10 +98,12 @@ export async function createCat(opts: CatOptions = {}): Promise<Cat> {
     available: [...actions.keys()],
     play,
     current: () => cur,
-    setLookTarget: (p) => look?.setTarget(p),
+    setLookTarget: (p, engaged = false) => look?.setTarget(p, engaged),
     setScale: (s) => root.scale.setScalar(s),
     update(dt) {
       t += dt;
+      look?.begin();
+      tail?.begin();
       mixer.update(dt);
       // 숨: 몸통 뼈를 아주 살짝 부풀림 (잘 땐 느리고 깊게)
       if (body) {

@@ -6,6 +6,7 @@ import { GlowPoints, NightLights } from './nightLights';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Pickable } from './index';
 
+const ROCK_S = 0.65; // 광부(0.35)에 비해 너무 커서 65%로
 const RX = 3.9, RZ = 1.5, CZ = 3.0;
 const ell = (u: number, dx = 0, dz = 0) => new THREE.Vector3((RX + dx) * Math.cos(u), 0, CZ + (RZ + dz) * Math.sin(u));
 
@@ -60,10 +61,10 @@ export function createMine(scene: THREE.Scene, frame: THREE.Group, lights: Night
   const rockCol = [0xc9ad97, 0xc2a690, 0xcdb29b, 0xc4a892, 0xc9ad97];
   rockPos.forEach(([x, z], i) => {
     const mesh = new THREE.Mesh(
-      rough(new THREE.IcosahedronGeometry(0.95, 1), 0.16, 40 + i * 3, [1.05, 0.8, 1]),
+      rough(new THREE.IcosahedronGeometry(0.95 * ROCK_S, 1), 0.16, 40 + i * 3, [1.05, 0.8, 1]),
       new THREE.MeshStandardMaterial({ color: rockCol[i], roughness: 0.85, metalness: 0 }),
     );
-    mesh.position.set(x, 0.58 + drop(x, z), z);
+    mesh.position.set(x, 0.58 * ROCK_S + drop(x, z), z);
     mesh.rotation.y = i * 1.3;
     mesh.userData.base = mesh.position.clone();
     mesh.userData.hit = 0;
@@ -72,9 +73,10 @@ export function createMine(scene: THREE.Scene, frame: THREE.Group, lights: Night
     if (gemRocks.has(i)) {
       const gb = new Builder();
       const crystals: [number, number, number, number, number][] = [[0.2, 0.55, 0.05, 0.35, 0.3], [-0.3, 0.45, 0.2, 0.28, -0.4], [0.05, 0.5, -0.3, 0.3, 0.1]];
-      for (const [gx, gy, gz, h, tilt] of crystals) {
-        gb.add(new THREE.ConeGeometry(0.1, h * 1.6, 5), i % 2 ? C.pinkSoft : C.pink, mat([gx, gy + h * 0.5, gz], 1, [tilt, 0, tilt * 0.7]));
-        gb.add(new THREE.ConeGeometry(0.1, 0.12, 5).rotateX(Math.PI), C.pink, mat([gx, gy - 0.02, gz], 1, [tilt, 0, tilt * 0.7]));
+      for (const [gx0, gy0, gz0, h0, tilt] of crystals) {
+        const [gx, gy, gz, h] = [gx0 * ROCK_S, gy0 * ROCK_S, gz0 * ROCK_S, h0 * ROCK_S];
+        gb.add(new THREE.ConeGeometry(0.1 * ROCK_S, h * 1.6, 5), i % 2 ? C.pinkSoft : C.pink, mat([gx, gy + h * 0.5, gz], 1, [tilt, 0, tilt * 0.7]));
+        gb.add(new THREE.ConeGeometry(0.1 * ROCK_S, 0.12 * ROCK_S, 5).rotateX(Math.PI), C.pink, mat([gx, gy - 0.02, gz], 1, [tilt, 0, tilt * 0.7]));
         sparkle.add(new THREE.Vector3(gx, gy + h * 1.1, gz).applyMatrix4(mesh.matrixWorld), 0.9, 0xff9fc4, Math.random() * 6);
       }
       mesh.add(gb.mesh(gemMat));
@@ -97,8 +99,16 @@ export function createMine(scene: THREE.Scene, frame: THREE.Group, lights: Night
   frame.add(cart);
   let u = 0;
 
+  // 부딪힘 원: 바위 5개 + 절벽 아래쪽 덩어리·발치 돌 (월드 좌표)
+  frame.updateMatrixWorld(true);
+  const wp = (x: number, z: number) => new THREE.Vector3(x, 0.3, z).applyMatrix4(frame.matrixWorld);
+  const colliders = [
+    ...rockPos.map(([x, z]) => ({ center: wp(x, z), radius: 0.6 * ROCK_S / 0.65 * 0.95 })),
+    ...cliff.slice(0, 5).map(([x, , z, r]) => ({ center: wp(x, z), radius: r * 0.82 })),
+    ...[[-7.4, -1.2, 1.3], [7.4, -1.0, 1.2], [-6.2, 0.2, 0.8], [6.3, 0.3, 0.8]].map(([x, z, r]) => ({ center: wp(x, z), radius: r * 0.85 })),
+  ];
   return {
-    pickables, rocks,
+    pickables, rocks, colliders,
     hit(i: number) { if (rocks[i]) rocks[i].userData.hit = 1; },
     update(dt: number, time: number, night: number) {
       u += (0.85 * dt) / Math.hypot(RX * Math.sin(u), RZ * Math.cos(u));

@@ -2,12 +2,13 @@
 // 몸이 돌면 꼬리가 휘청하고, 가만있을 땐 끝이 살랑거림.
 import * as THREE from 'three';
 
-export interface TailSpring { update(dt: number): void; setMood(m: 'calm' | 'happy' | 'annoyed'): void }
+export interface TailSpring { begin(): void; update(dt: number): void; setMood(m: 'calm' | 'happy' | 'annoyed'): void }
 
 export function createTailSpring(chain: THREE.Bone[]): TailSpring {
   // 뿌리부터 끝 순서로 정렬(부모 깊이)
   const depth = (b: THREE.Object3D) => { let d = 0; let p = b.parent; while (p) { d++; p = p.parent; } return d; };
   const bones = [...chain].sort((a, b) => depth(a) - depth(b));
+  const base = bones.map((b) => b.quaternion.clone());
   const state = bones.map(() => ({ q: new THREE.Quaternion(), v: new THREE.Vector3(), init: false }));
   const prevWorld = bones.map(() => new THREE.Quaternion());
   let t = 0;
@@ -19,8 +20,10 @@ export function createTailSpring(chain: THREE.Bone[]): TailSpring {
 
   return {
     setMood(m) { mood = m; },
+    begin() { bones.forEach((b, i) => b.quaternion.copy(base[i])); },
     update(dt) {
       if (dt <= 0) return;
+      bones.forEach((b, i) => base[i].copy(b.quaternion)); // 동작이 만든 자세 저장
       t += dt;
       const stiff = mood === 'annoyed' ? 90 : 38; // 스프링 세기
       const damp = mood === 'annoyed' ? 9 : 7; // 흔들림 줄이기

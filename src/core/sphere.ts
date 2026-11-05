@@ -58,3 +58,17 @@ export const PLACES = {
   shop: dirFromLatLon(52, 40), // 교환소
   spawn: dirFromLatLon(55, -25), // 처음 나타나는 곳(광산 옆)
 };
+
+/** 방향(dir)에서 접선 방향(tangent, 단위)으로 dist 만큼 대원을 따라 이동 */
+export function moveAlong(dir: THREE.Vector3, tangent: THREE.Vector3, dist: number, out = dir) {
+  const a = dist / R, c = Math.cos(a), s = Math.sin(a);
+  return out.set(dir.x * c + tangent.x * s, dir.y * c + tangent.y * s, dir.z * c + tangent.z * s).normalize();
+}
+
+/** v 를 표면(법선 n)에 붙여 단위 길이로. 거의 0 이면 false */
+export function flatten(v: THREE.Vector3, n: THREE.Vector3) {
+  v.addScaledVector(n, -v.dot(n));
+  if (v.lengthSq() < 1e-10) return false;
+  v.normalize();
+  return true;
+}

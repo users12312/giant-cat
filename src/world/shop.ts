@@ -56,5 +56,9 @@ export function createShop(scene: THREE.Scene, frame: THREE.Group, lights: Night
   lights.bulb(wp(1.45, 1.95, 2.0), 0.1, 1.6);
   lights.bulb(wp(-1.45, 1.95, 2.0), 0.1, 1.6);
   const pickable: Pickable = { object: group, kind: 'shop', id: 'shop' };
-  return { pickable };
+  // 부딪힘 원(월드 좌표) + 카운터 앞 '교환 자리'
+  const colliders = ([[-1.0, 0.2, 1.4], [0, 0.2, 1.4], [1.0, 0.2, 1.4], [-2.55, 1.7, 0.3], [2.35, 0.6, 0.5]] as const)
+    .map(([x, z, r]) => ({ center: wp(x, 0, z), radius: r }));
+  const counter = wp(-0.5, 0, 2.4);
+  return { pickable, colliders, counter };
 }

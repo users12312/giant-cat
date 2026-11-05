@@ -3,12 +3,14 @@
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 const [path = '/', name = 'shot', videoSec = '0', waitMs = '2500'] = process.argv.slice(2);
+const [VW, VH] = (process.env.VP || '390x844').split('x').map(Number);
+const desktop = process.env.DESKTOP === '1';
 const base = process.env.BASE || 'http://localhost:5180';
 mkdirSync('shots', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({
-  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
-  ...(Number(videoSec) > 0 ? { recordVideo: { dir: 'shots/video', size: { width: 390, height: 844 } } } : {}),
+  viewport: { width: VW, height: VH }, deviceScaleFactor: desktop ? 1 : 2, isMobile: !desktop, hasTouch: !desktop,
+  ...(Number(videoSec) > 0 ? { recordVideo: { dir: 'shots/video', size: { width: VW, height: VH } } } : {}),
 });
 const page = await ctx.newPage();
 const logs = [];

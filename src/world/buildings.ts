@@ -7,7 +7,8 @@ import { NightLights } from './nightLights';
 import { groundR, MOUNTAIN, paths } from './terrain';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-export interface BlobSpot { dir: THREE.Vector3; r: number }
+/** solid = 광부가 못 지나가는 몸통 반지름(없으면 지나감) */
+export interface BlobSpot { dir: THREE.Vector3; r: number; solid?: number }
 export const HOUSES: [number, number][] = [[30, -52], [27, 28], [16, -24], [12, 52], [-2, -78], [-18, 14], [14, 112], [-38, -48], [34, 128], [-30, 70]];
 
 export function buildHouses(b: Builder, lights: NightLights, blobs: BlobSpot[]) {
@@ -31,7 +32,7 @@ export function buildHouses(b: Builder, lights: NightLights, blobs: BlobSpot[]) 
     const gp = new THREE.Vector3(0.45, 0.65, 0.9).applyMatrix4(place);
     lights.window(wm, 0.34, 0.3, 1.6 * s, gp);
     b.add(new RoundedBoxGeometry(0.42, 0.38, 0.04, 1, 0.01), C.wood, mat([0.45, 0.65, 0.69]));
-    blobs.push({ dir, r: 1.5 * s });
+    blobs.push({ dir, r: 1.5 * s, solid: 0.95 * s });
   });
   b.base.identity();
 }
@@ -101,7 +102,7 @@ export function buildBenches(b: Builder, blobs: BlobSpot[]) {
     b.add(new RoundedBoxGeometry(1.0, 0.09, 0.34, 1, 0.03), C.wood, mat([0, 0.38, 0]));
     b.add(new RoundedBoxGeometry(1.0, 0.3, 0.07, 1, 0.03), C.wood, mat([0, 0.62, -0.15], 1, [-0.12, 0, 0]));
     for (const x of [-0.4, 0.4]) b.add(new RoundedBoxGeometry(0.07, 0.38, 0.28, 1, 0.02), C.rockDark, mat([x, 0.19, 0]));
-    blobs.push({ dir, r: 0.7 });
+    blobs.push({ dir, r: 0.7, solid: 0.38 });
   });
   b.base.identity();
 }
