@@ -2,6 +2,7 @@
 // 광산 갈 때는 직선으로 가면 벽을 뚫으므로: 입구 바깥 앞 → 입구 → 갱도 끝 → 광석 옆. 돌아올 때는 거꾸로.
 import * as THREE from 'three';
 import { createMiner, Miner } from '../src/miner/miner';
+import type { MinerLod } from '../src/miner/lod';
 import { MINE } from '../src/world/mine/index';
 import { RULES } from '../shared/rules';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
@@ -21,7 +22,8 @@ const _d = new THREE.Vector3();
 
 export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], minerScale: number,
   onThrow: (from: THREE.Vector3) => void, area: MineArea,
-  onEmote?: (owner: THREE.Object3D, id: EmoteId) => void) { // 있으면 NPC 가 가끔 무작위 감정을 띄움
+  onEmote?: (owner: THREE.Object3D, id: EmoteId) => void, // 있으면 NPC 가 가끔 무작위 감정을 띄움
+  lod?: MinerLod) { // 있으면 거리별 단계(멀수록 단순 광부)로 그린다
   const mine = area.mine;
   const shop = zones.find((z) => z.kind === 'snack')!;
   const cat = zones.find((z) => z.kind === 'cat')!;
@@ -51,6 +53,7 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
     m.root.scale.setScalar(minerScale);
     const pos = new THREE.Vector3(rnd(-MAP.halfW + 2, MAP.halfW - 2), 0, rnd(-4 * 1.6, MAP.south - 3));
     scene.add(m.root);
+    lod?.track(m, HATS[i % HATS.length]);
     const n: Npc = { m, pos, target: pos.clone(), route: [], step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false };
     if (n.step === 'mine') { chooseOre(n); n.pos.copy(n.target); n.inMine = true; n.m.root.rotation.y = n.face; } // 처음부터 굴 안에서 캐는 중
     else pick(n);
@@ -68,7 +71,7 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
   }
 
   return {
-    /** hide: 굴 안쪽을 안 그릴 때 굴 속 광부도 숨김 · far: 이 거리(카메라 기준)보다 먼 광부는 안 그림(0 = 끔) */
+    /** hide: 굴 안쪽을 안 그릴 때 굴 속 광부도 숨김 · far: lod 가 없을 때만, 이 거리보다 먼 광부는 안 그림(0 = 끔) */
     update(dt: number, blockers: Blocker[], hide?: { cave: boolean; far: number; cam: THREE.Vector3 }) {
       for (const n of npcs) {
         const moving = n.step === 'toMine' || n.step === 'toShop' || n.step === 'toCat';
@@ -104,7 +107,7 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
         n.m.update(dt);
         if (hide) { // 안 보이는 광부는 그리지 않는다(굴 속 광부는 굴 안쪽을 끄면 같이 끔)
           const l = area.toLocal(n.pos.x, n.pos.z);
-          n.m.root.visible = !(hide.cave && area.mine.inside(l.x, l.z)) && !(hide.far > 0 && hide.cam.distanceToSquared(n.pos) > hide.far * hide.far);
+          n.m.root.visible = !(hide.cave && area.mine.inside(l.x, l.z)) && !(!lod && hide.far > 0 && hide.cam.distanceToSquared(n.pos) > hide.far * hide.far);
         }
         // 감정: 매 프레임 dt/평균초 확률 → 한 명이 평균 npcAvgSec 초에 한 번
         if (onEmote && Math.random() < dt / RULES.emote.npcAvgSec) onEmote(n.m.root, EMOTE_LIST[Math.floor(Math.random() * EMOTE_LIST.length)].id);

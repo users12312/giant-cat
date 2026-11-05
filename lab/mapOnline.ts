@@ -4,6 +4,7 @@
 // 연결(신분증·재접속·살아 있음 확인)은 src/net/client.ts. 메시지 모양은 shared/protocol.ts.
 import * as THREE from 'three';
 import { createMiner, Miner } from '../src/miner/miner';
+import type { MinerLod } from '../src/miner/lod';
 import { createNetClient } from '../src/net/client';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
 import { RULES, pickaxeSpec } from '../shared/rules';
@@ -27,6 +28,8 @@ export interface OnlineCtx {
   area: MineArea;
   furs: FurSet;
   me: Miner;
+  /** 남의 광부를 거리별로 단순하게 그리는 관리자 */
+  lod: MinerLod;
   /** 내 자리. 서버가 되돌리거나(fix) 처음 자리를 알려 주면 이 객체를 직접 고친다 */
   pos: THREE.Vector3;
   st: LabStats;
@@ -91,6 +94,7 @@ export function createOnline(c: OnlineCtx): Online {
   function removeOther(n: number) {
     const o = others.get(n);
     if (!o) return;
+    c.lod.untrack(o.m);
     c.scene.remove(o.m.root);
     others.delete(n);
   }
@@ -104,6 +108,7 @@ export function createOnline(c: OnlineCtx): Online {
     m.root.rotation.y = i.yaw; // join·welcome 의 yaw 는 라디안, pos 묶음의 yaw 만 0~255
     m.root.visible = i.zone === myZone;
     c.scene.add(m.root);
+    c.lod.track(m, hatOf(i.color));
     others.set(i.n, { m, tx: i.x, tz: i.z, tyaw: i.yaw, a: i.a, cd: 0, zone: i.zone });
   }
 

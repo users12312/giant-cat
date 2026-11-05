@@ -12,6 +12,7 @@ import { createCatLod, CatLod } from '../src/cat/catLod';
 import { lookOfSize, allowedActions, isAllowed, MODEL_URL, LOD_URL, CatModel } from '../src/cat/stages';
 import { createEvolution } from './mapEvolve';
 import { createMiner } from '../src/miner/miner';
+import { createMinerLod } from '../src/miner/lod';
 import { createJoystick } from '../src/ui/joystick';
 import { newGrowthState, applyFood, currentSize, massFromSize, GROWTH } from '../shared/growth';
 import { RULES, pickaxeSpec, pickaxeUpgradeCost, catBodyRadius } from '../shared/rules';
@@ -54,7 +55,7 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.asp
 addEventListener('resize', resize); resize();
 
 const { zones, blockers, area, flags } = buildWorld(scene);
-if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camera } }); // 시험: 삼각형 분해 측정용
+if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camera, get lod() { return minerLod; } } }); // 시험: 삼각형 분해 측정용
 // 마을 장면(굴 깊이 들어가면 끔) · 굴 안쪽 모양(굴에서 멀면 끔): 안 보이는 것은 그리지 않아 삼각형을 아낀다
 const townObjs = scene.children.filter((c) => !(c as THREE.Light).isLight && c !== sun.target && c !== area.mine.group);
 const mineInner = area.mine.group.getObjectByName('mine-inner')!;
@@ -114,13 +115,14 @@ let online: Online | null = null;
 const emotes = createMapEmotes(scene, document.getElementById('ui')!, document.getElementById('act')!, me.root, MINER_H,
   ONLINE ? (id) => online?.emote(id) : undefined);
 
+const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부는 거리별로 단순하게(그림자는 모두 한꺼번에)
 // ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
-const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say);
+const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say, minerLod);
 
 // ── 온라인 연결 (?online=1)
 if (ONLINE) {
   online = createOnline({
-    scene, zones, area, furs, me, pos, st, minerScale: MS,
+    scene, zones, area, furs, me, pos, st, minerScale: MS, lod: minerLod,
     room: q.get('room') ?? undefined, newId: q.has('newid'),
     say: emotes.say, toast, throwSnack, catSize: () => shownSize,
     onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감)
@@ -350,6 +352,7 @@ renderer.setAnimationLoop(() => {
 
   toastT -= dt; if (toastT <= 0) toastEl.style.opacity = '0';
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
+  minerLod.update(camera.position); // 카메라 자리가 정해진 뒤에 광부 단계 나누기
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   hud.innerHTML = `<b>광석</b> ${st.coins} · <b>츄르</b> ${st.snacks} · <b>털</b> ${st.fur} · <b>곡괭이</b> ${st.pick}단계<br>` +
     `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}` +

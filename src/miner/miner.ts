@@ -31,6 +31,12 @@ export interface Miner {
   update(dt: number): void;
   /** 꾸미기 자리: head(모자 위, 고양이 귀 머리띠 등) / back(가방 위) — 여기에 물건을 add 하면 같이 움직인다 */
   slots: { head: THREE.Group; back: THREE.Group };
+  /** 멀리서 그릴 때(lod.ts) 몸·그림자를 끄고 켠다. root 는 그대로(말풍선 자리·위치용) */
+  showFull(v: boolean): void;
+  /** 바닥 그림자를 광부 안에서 그릴지(lod.ts 가 대신 한꺼번에 그릴 땐 끈다) */
+  ownShadow(v: boolean): void;
+  /** 멀리서 그리는 단순 광부가 따라 하는 지금 동작(다리·팔·곡괭이 각도, 몸 통통) */
+  lodPose: { leg: number; a0: number; a1: number; gx: number; gy: number; z0: number; z1: number; y: number };
 }
 
 const S = RULES.miner.height / 0.35;
@@ -67,6 +73,8 @@ export function createMiner(hatColor = 0xf0b030): Miner {
     if (parent[i] < 0) b.position.copy(P[i]);
     else { b.position.copy(P[i]).sub(P[parent[i]]); bones[parent[i]].add(b); }
   });
+  const lodPose = { leg: 0, a0: 0, a1: -0.3, gx: 2.65, gy: Math.PI / 2, z0: 0.14, z1: -0.16, y: 0 };
+  let full = true, night = 0;
   let hat = hatColor, hair = -1, pickTier = 0, wear: Outfit = 'miner';
   const body = new THREE.SkinnedMesh(G.miner, hatMaterial(hat, hair, pickTier));
   body.add(bones[B.body]);
@@ -109,6 +117,9 @@ export function createMiner(hatColor = 0xf0b030): Miner {
   return {
     root,
     slots: { head: headSlot, back },
+    lodPose,
+    showFull(v) { full = v; body.visible = v; glow.visible = v && night > 0.02; },
+    ownShadow(v) { shadow.visible = v; },
     setHatColor: (c) => { hat = c; body.material = hatMaterial(hat, hair, pickTier); },
     setPickTier: (tier) => { pickTier = tier; body.material = hatMaterial(hat, hair, pickTier); },
     setOutfit(o) {
@@ -133,7 +144,7 @@ export function createMiner(hatColor = 0xf0b030): Miner {
     setNight(n) {
       kit.lamp.value.setRGB(0.6 + n * 2, 0.5 + n * 1.7, 0.25 + n * 1);
       kit.amb.value = 0.22 * (1 - n * 0.6); // 랜턴은 밤에 더 밝게, 몸 스스로 밝기는 줄인다
-      M.glow.opacity = n; glow.visible = n > 0.02;
+      M.glow.opacity = n; night = n; glow.visible = full && n > 0.02;
     },
     update(dt) {
       dt = min(dt, 0.1);
@@ -217,6 +228,8 @@ export function createMiner(hatColor = 0xf0b030): Miner {
       if (blinkIn <= 0) { blinkT = 0; blinkIn = random() < 0.2 ? 0.22 : 2 + random() * 3.5; }
       if (blinkT < 1) blinkT = min(1, blinkT + dt / 0.13);
       eyes.scale.y = blinkT < 1 ? max(0.12, abs(blinkT * 2 - 1)) : 1;
+      lodPose.leg = legs[0].rotation.x; lodPose.a0 = arms[0].rotation.x; lodPose.a1 = arms[1].rotation.x;
+      lodPose.gx = grip.rotation.x; lodPose.gy = grip.rotation.y; lodPose.z0 = arms[0].rotation.z; lodPose.z1 = arms[1].rotation.z; lodPose.y = y;
     },
   };
 }
