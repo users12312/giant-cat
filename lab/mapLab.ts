@@ -7,8 +7,9 @@
 // ?online=1 : 서버(src/net, 주소는 VITE_SERVER)와 연결. NPC 를 끄고 다른 사람을 광부로 보여 주며, 지갑·광석·털·냥님 크기는 서버 값이다(mapOnline.ts).
 //   &room=r3 (친구 방) · &newid=1 (저장된 신분증 버리고 새로 받기). 온라인에서는 npc·size·evolve·at·spot 설정은 무시된다. ?online 이 없으면 혼자 시험 모드.
 import * as THREE from 'three';
-import { createCat, Cat, CatAction } from '../src/cat/cat';
-import { lookOfSize, allowedActions, isAllowed, MODEL_URL, CatModel } from '../src/cat/stages';
+import { Cat, CatAction } from '../src/cat/cat';
+import { createCatLod, CatLod } from '../src/cat/catLod';
+import { lookOfSize, allowedActions, isAllowed, MODEL_URL, LOD_URL, CatModel } from '../src/cat/stages';
 import { createEvolution } from './mapEvolve';
 import { createMiner } from '../src/miner/miner';
 import { createJoystick } from '../src/ui/joystick';
@@ -53,6 +54,10 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.asp
 addEventListener('resize', resize); resize();
 
 const { zones, blockers, area, flags } = buildWorld(scene);
+if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camera } }); // 시험: 삼각형 분해 측정용
+// 마을 장면(굴 깊이 들어가면 끔) · 굴 안쪽 모양(굴에서 멀면 끔): 안 보이는 것은 그리지 않아 삼각형을 아낀다
+const townObjs = scene.children.filter((c) => !(c as THREE.Light).isLight && c !== sun.target && c !== area.mine.group);
+const mineInner = area.mine.group.getObjectByName('mine-inner')!;
 const catZone = zones.find((z) => z.kind === 'cat')!;
 
 // ── 냥님 (청년냥·왕냥 두 모델). 처음엔 지금 단계 모델만 불러오고, 왕냥은 첫 화면이 뜬 뒤 뒤에서 불러온다
@@ -64,15 +69,16 @@ if (first) growth = { mass: first.mass, stageIndex: first.stage };
 else if (startSize > 1) growth = applyFood(growth, GROWTH.M0 * (startSize ** 3 - 1)); // 시험용: 처음부터 이 크기
 let shownSize = startSize;
 let curModel: CatModel = lookOfSize(shownSize, growth.stageIndex).model;
-let cat: Cat = await createCat({ url: MODEL_URL[curModel], length: CAT_LEN });
-let kingCat: Cat | null = null; // 뒤에서 불러온 왕냥 (청년냥으로 시작했을 때만)
+const loadCat = (m: CatModel) => createCatLod({ lodUrl: LOD_URL[m], url: MODEL_URL[m], length: CAT_LEN });
+let cat: CatLod = await loadCat(curModel); // 가벼운 모델로 먼저 뜨고 고화질은 뒤에서(catLod.ts)
+let kingCat: CatLod | null = null; // 뒤에서 불러온 왕냥 (청년냥으로 시작했을 때만)
 const evo = createEvolution(scene);
 let evolveT = evolveTest ? 3.5 : -1; // ?evolve=1: 이 초가 지나면 자동으로 먹이를 한 번 준다
 const CAT_Y = 1.7 * K; // 방석 윗면
 cat.root.position.copy(MAP.catPos).setY(CAT_Y);
 scene.add(cat.root);
 const cushion = scene.getObjectByName('cushion')!;
-let eatTimer = 0, idleTimer = 6;
+let hideCave = false, eatTimer = 0, idleTimer = 6, fullOn = false;
 
 // ── 나
 const me = createMiner(0xf0b030);
@@ -205,6 +211,7 @@ function toast(s: string) { toastEl.textContent = s; toastEl.style.opacity = '1'
 const hud = document.getElementById('hud')!;
 const camOff = new THREE.Vector3(0, Math.sin(0.73), Math.cos(0.73)); // 약 42도 내려다봄
 const clock = new THREE.Clock();
+const frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), catSphere = new THREE.Sphere();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   // 이동
@@ -233,6 +240,12 @@ renderer.setAnimationLoop(() => {
   me.root.position.copy(pos).setY(groundY(pos, area));
   me.update(dt); swingCd -= dt;
   online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
+
+  // 굴 그리기 정리: 입구에서 멀면 굴 안쪽을 끄고, 굴 깊이(입구에서 12m↑) 들어가면 마을을 끈다(위에서 보기는 전부 켬)
+  { const l = area.toLocal(pos.x, pos.z), inCave = area.mine.inside(l.x, l.z) && l.z < -12;
+    mineInner.visible = TOP || ONLINE || (Math.abs(l.x) < 30 && l.z < 16);
+    for (const o of townObjs) o.visible = TOP || !inCave;
+    hideCave = !mineInner.visible; }
 
   // 가까운 곳
   near = null; let best = 1e9;
@@ -281,7 +294,7 @@ renderer.setAnimationLoop(() => {
     const L = CAT_LEN * shownSize;
     toast('냥님이 왕냥으로 자랐다!');
     evo.start(cat, kingCat, new THREE.Vector3(MAP.catPos.x, CAT_Y + L * 0.3, MAP.catPos.z), L * 0.6, (now) => {
-      cat = now; curModel = 'king'; // 지금 동작·크기·따라보기는 그대로 이어짐(따라보기는 아래에서 매 프레임 지정)
+      cat = now as CatLod; curModel = 'king'; // 지금 동작·크기·따라보기는 그대로 이어짐(따라보기는 아래에서 매 프레임 지정)
       if (!isAllowed('king', cat.current())) cat.play('idle', 0);
     });
   }
@@ -304,8 +317,11 @@ renderer.setAnimationLoop(() => {
     idleTimer = 5 + Math.random() * 6;
   }
   cat.setLookTarget(me.root.position.clone().setY(me.root.position.y + MINER_H), Math.hypot(pos.x - MAP.catPos.x, pos.z - MAP.catPos.z) < 12 + shownSize * 2);
+  // 고화질 고양이는 화면에서 클 때만(카메라 거리 대비 몸길이, 켜고 끄는 선을 달리해 깜빡임 방지)
+  const catFrac = CAT_LEN * shownSize / Math.max(1, camera.position.distanceTo(cat.root.position));
+  cat.setDetail(catFrac > (fullOn ? 0.1 : 0.14) ? (fullOn = true) : (fullOn = false));
   cat.update(dt);
-  npcs.update(dt, blockers);
+  npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : 75, cam: camera.position });
 
   // 카메라: 고정 각도로 나를 따라감
   if (keys.has('KeyQ')) yaw += dt * 1.8;
@@ -327,18 +343,24 @@ renderer.setAnimationLoop(() => {
   const dim = THREE.MathUtils.damp(hemi.intensity, area.deep(pos.x, pos.z) ? 0.45 : 1.5, 3, dt);
   hemi.intensity = dim; sun.intensity = (dim / 1.5) * 2.2;
 
+  // 냥님이 화면 밖(그림자 판 밖도)이면 아예 그리지 않는다 (뼈 모델은 자동 판별이 꺼져 있음)
+  camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  catSphere.center.copy(MAP.catPos).setY(CAT_Y + CAT_LEN * shownSize * 0.3); catSphere.radius = CAT_LEN * shownSize * 1.1;
+  cat.root.visible = frustum.intersectsSphere(catSphere) || evo.active;
+
   toastT -= dt; if (toastT <= 0) toastEl.style.opacity = '0';
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   hud.innerHTML = `<b>광석</b> ${st.coins} · <b>츄르</b> ${st.snacks} · <b>털</b> ${st.fur} · <b>곡괭이</b> ${st.pick}단계<br>` +
     `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}` +
-    (online ? `<br>${online.hud()}` : '');
+    (online ? `<br>${online.hud()}` : '') +
+    (q.has('stats') ? `<br>삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : ''); // ?stats=1: 지난 프레임 값
   renderer.render(scene, camera);
 });
 
 // 청년냥으로 시작했으면 왕냥 모델은 첫 화면 뒤에 뒤에서 불러온다 (다 오기 전엔 진화를 미룸)
 if (curModel === 'adult') {
-  createCat({ url: MODEL_URL.king, length: CAT_LEN })
+  loadCat('king')
     .then((c) => { kingCat = c; })
     .catch((e) => console.warn('왕냥 모델 불러오기 실패', e));
 }

@@ -68,7 +68,8 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
   }
 
   return {
-    update(dt: number, blockers: Blocker[]) {
+    /** hide: 굴 안쪽을 안 그릴 때 굴 속 광부도 숨김 · far: 이 거리(카메라 기준)보다 먼 광부는 안 그림(0 = 끔) */
+    update(dt: number, blockers: Blocker[], hide?: { cave: boolean; far: number; cam: THREE.Vector3 }) {
       for (const n of npcs) {
         const moving = n.step === 'toMine' || n.step === 'toShop' || n.step === 'toCat';
         if (moving) {
@@ -101,6 +102,10 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
         n.m.root.position.copy(n.pos);
         n.m.root.position.y = groundY(n.pos, area);
         n.m.update(dt);
+        if (hide) { // 안 보이는 광부는 그리지 않는다(굴 속 광부는 굴 안쪽을 끄면 같이 끔)
+          const l = area.toLocal(n.pos.x, n.pos.z);
+          n.m.root.visible = !(hide.cave && area.mine.inside(l.x, l.z)) && !(hide.far > 0 && hide.cam.distanceToSquared(n.pos) > hide.far * hide.far);
+        }
         // 감정: 매 프레임 dt/평균초 확률 → 한 명이 평균 npcAvgSec 초에 한 번
         if (onEmote && Math.random() < dt / RULES.emote.npcAvgSec) onEmote(n.m.root, EMOTE_LIST[Math.floor(Math.random() * EMOTE_LIST.length)].id);
       }

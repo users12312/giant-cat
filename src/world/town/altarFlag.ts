@@ -53,7 +53,7 @@ export function createFlagMeshes(objs: THREE.Group[]) {
     const mine = objs.filter((_, i) => i % 2 === vi);
     const geo = flagGeo(...v);
     const mesh = new THREE.InstancedMesh(geo, mat, mine.length);
-    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'altarFlags' + vi;
+    mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'altarFlags' + vi;
     const last = new Float32Array(mine.length * 2).fill(NaN), m4 = new THREE.Matrix4();
     const sync = () => {
       let dirty = false;

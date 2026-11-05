@@ -11,6 +11,12 @@ export const MODEL_URL: Record<CatModel, string> = {
   king: '/models/cat-king.glb',
 };
 
+/** 가벼운 모델(약 1.5만 삼각형): 먼저 뜨는 용도·고화질 고양이의 그림자 */
+export const LOD_URL: Record<CatModel, string> = {
+  adult: '/models/cat-adult-lod1.glb',
+  king: '/models/cat-king-lod1.glb',
+};
+
 /** 왕냥 단계 인덱스 (stageSizes 의 마지막) */
 export const KING_STAGE = GROWTH.stageSizes.length - 1;
 

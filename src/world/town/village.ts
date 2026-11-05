@@ -107,7 +107,7 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   for (const h of [H.a, H.c, H.d]) for (let i = 0; i < 3; i++) bush(s, rand, h.x + (rand() - 0.5) * 9, h.z + (h.z > 20 * K ? 3.6 : -3.6) + rand(), 0.8 + rand() * 0.4);
 
   // ── 합쳐서 메시로
-  const body = new THREE.Mesh(s.build(), solidMat()); body.castShadow = true; body.receiveShadow = true; body.name = 'town-body';
+  const body = new THREE.Mesh(s.build(), solidMat()); body.receiveShadow = true; body.name = 'town-body';
   const glow = new THREE.Mesh(g.build(), glowMat()); glow.name = 'town-glow';
   const paws: [number, number, number][] = [];
   for (let z = 58, i = 0; z > -14; z -= 3.3, i++) paws.push([(i % 2 ? 1 : -1) * 0.9 + Math.sin(z * 0.2) * 0.3, z, (i % 2 ? 0.1 : -0.1)]);

@@ -11,8 +11,9 @@ export interface Altar { root: THREE.Group; cushion: THREE.Group; flagObjs: THRE
 export interface AltarOpts { x: number; z: number; daisR: number; daisH: number; flagAngs: number[]; flagR: number }
 
 const tris = (g: THREE.BufferGeometry) => g.attributes.position.count / 3;
+// 그림자는 고양이만 드리운다(받기만 함)
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, name: string, shadow = true) => {
-  const o = new THREE.Mesh(g, m); o.name = name; o.castShadow = shadow; o.receiveShadow = true; return o;
+  const o = new THREE.Mesh(g, m); o.name = name; o.castShadow = false; o.receiveShadow = true; return o;
 };
 
 /** 방석: 8갈래 호박 모양 + 가운데 단추 + 둘레 금테 */
@@ -46,7 +47,7 @@ function tasselMesh(cushion: THREE.Object3D) {
   k.add(new THREE.ConeGeometry(0.15, 0.04, 6, 1, true).rotateX(Math.PI), AC.gold, M([0, -0.07, 0]), 0);
   const geo = k.build();
   const im = new THREE.InstancedMesh(geo, solidMat(), 4);
-  im.name = 'cushionTassels'; im.castShadow = true; im.frustumCulled = false;
+  im.name = 'cushionTassels'; im.frustumCulled = false;
   let lx = -1, lz = -1, ly = -1; const m4 = new THREE.Matrix4();
   const sync = () => {
     const sx = cushion.scale.x, sz = cushion.scale.z;

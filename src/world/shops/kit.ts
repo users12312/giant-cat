@@ -81,7 +81,7 @@ export const solidMat = () => new THREE.MeshStandardMaterial({ vertexColors: tru
 export function finish(solid: Kit, glow: Kit, counter: THREE.Vector3, blockers: ShopBuild['blockers']): ShopBuild {
   const group = new THREE.Group();
   const body = new THREE.Mesh(solid.build(), solidMat());
-  body.castShadow = true; body.receiveShadow = true; body.name = 'shopBody';
+  body.receiveShadow = true; body.name = 'shopBody';
   group.add(body);
   let tris = body.geometry.attributes.position.count / 3, draws = 1;
   if (glow.count) {
