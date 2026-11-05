@@ -1,10 +1,10 @@
-// 꼬마 광부: 머리·얼굴·몸통·두 팔·두 다리가 있는 둥근 장난감 비율 사람(약 1450 삼각형).
-// 모양은 parts/kit.ts 에서 모든 광부가 함께 쓰고, 여기서는 관절을 엮고 코드로 움직인다.
+// 꼬마 광부: 큰 머리(키의 약 42%)·노란 안전모·멜빵바지의 장난감 비율 사람(약 2500 삼각형, 그리기 1번 + 그림자 1번).
+// 모양은 parts/(kit·head·body) 에서 모든 광부가 함께 쓰고(뼈 있는 도형 하나), 여기서는 뼈(관절)를 코드로 움직인다.
 // 동작: 걷기/달리기(팔다리 엇갈림·몸통 비틀기·머리 까딱), 착지 찌그러짐, 숨쉬기·눈 깜빡임·두리번,
 //       곡괭이질(뒤로 젖히기 → 내려치기 → 튕김), 기쁨 깡충.
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
-import { getKit, hatMaterial, J } from './parts/kit';
+import { getKit, hatMaterial, J, B, bindPos } from './parts/kit';
 
 export interface Miner {
   root: THREE.Group; // 표면에 세워지는 그룹: 위쪽 = 표면 바깥, 앞쪽 = +z, 발바닥 y=0
@@ -32,45 +32,45 @@ const CH = 9;
 const REST = [-0.3, 2.65, 0, 0, 0, 0, 0, 0, Math.PI / 2];
 // 키프레임(k, 자세). k=0 은 휘두르기 시작할 때의 현재 자세
 const KEYS: [number, number[]][] = [
-  [0.42, [-2.85, 0.45, -2.55, -0.55, -0.16, 0.18, -0.12, 0.06, 0]], // 뒤로 크게 젖히기(예비 동작)
-  [0.6, [-0.62, 0.05, -0.7, -0.6, 0.34, -0.12, -0.05, -0.14, 0]], // 내려치기(이 순간 onImpact)
-  [0.72, [-0.95, 0.2, -0.95, -0.5, 0.22, -0.06, -0.05, -0.05, 0]], // 튕김
+  [0.42, [-2.85, 0.45, -2.35, 0.25, -0.16, 0.18, 0.5, 0.06, 0]], // 뒤로 크게 젖히기(예비 동작, 큰 머리를 피해 팔을 살짝 벌림)
+  [0.6, [-0.85, -0.35, -0.8, -0.6, 0.34, -0.12, -0.05, -0.14, 0]], // 내려치기(이 순간 onImpact)
+  [0.72, [-1.1, -0.15, -1.0, -0.5, 0.22, -0.06, -0.05, -0.05, 0]], // 튕김
   [1, REST],
 ];
 const HIT_K = 0.6, SWING_SEC = 0.27;
 
-export function createMiner(hatColor = 0xffd54a): Miner {
+export function createMiner(hatColor = 0xf0b030): Miner {
   const kit = getKit(), G = kit.geo, M = kit.mat;
-  const mesh = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D) => { const o = new THREE.Mesh(g, m); parent.add(o); return o; };
   const grp = (parent: THREE.Object3D, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
   const root = new THREE.Group();
   root.scale.setScalar(S);
-  const shadow = mesh(G.shadow, M.shadow, root);
+  const shadow = new THREE.Mesh(G.shadow, M.shadow); root.add(shadow);
   shadow.position.y = 0.004; shadow.scale.set(0.105, 1, 0.09); shadow.renderOrder = -1;
-  const bodyG = grp(root); // 찌그러짐·통통 튀기(발바닥 기준)
 
-  // 다리(엉덩이 관절)
-  const legs = [-1, 1].map((sx) => { const p = grp(bodyG, sx * J.legX, J.hipY, 0); mesh(G.leg, M.body, p); return p; });
-  // 몸통(엉덩이 높이가 축)
-  const torso = grp(bodyG, 0, J.hipY, 0);
-  const chest = grp(torso); // 숨쉬기 늘임
-  mesh(G.torso, M.body, chest);
-  const back = grp(chest, 0, 0.13, -0.07);
-  // 팔(어깨 관절). 0 = 왼팔(-x), 1 = 오른팔(+x, 곡괭이)
-  const arms = [-1, 1].map((sx) => { const p = grp(chest, sx * J.shoulder.x, J.shoulder.y, J.shoulder.z); mesh(G.arm, M.body, p); return p; });
-  const grip = grp(arms[1], 0, J.hand, 0.004);
-  mesh(G.pick, M.body, grip);
-  // 머리
-  const head = grp(chest, J.neck.x, J.neck.y, J.neck.z);
-  mesh(G.head, M.body, head);
-  const eyes = mesh(G.eyes, M.body, head); eyes.position.y = J.eyeY;
-  const hatM = mesh(G.hat, hatMaterial(hatColor), head);
-  const lens = mesh(G.lens, M.lamp, head); lens.position.copy(J.lamp); lens.rotation.x = -0.35;
+  // 뼈(관절): 온몸이 도형 하나라서 그리기 1번. 뼈 위치는 kit 의 묶을 때 자세와 같다
+  const P = bindPos();
+  const bones = P.map(() => new THREE.Bone());
+  const parent = [-1, B.body, B.body, B.body, B.torso, B.chest, B.chest, B.arm1, B.chest, B.head];
+  bones.forEach((b, i) => {
+    if (parent[i] < 0) b.position.copy(P[i]);
+    else { b.position.copy(P[i]).sub(P[parent[i]]); bones[parent[i]].add(b); }
+  });
+  const body = new THREE.SkinnedMesh(G.miner, hatMaterial(hatColor));
+  body.add(bones[B.body]);
+  root.add(body);
+  body.bind(new THREE.Skeleton(bones));
+  body.boundingSphere = G.miner.boundingSphere!.clone();
+  const bodyG = bones[B.body]; // 찌그러짐·통통 튀기(발바닥 기준)
+  const legs = [bones[B.leg0], bones[B.leg1]];
+  const torso = bones[B.torso], chest = bones[B.chest]; // chest = 숨쉬기 늘임
+  const arms = [bones[B.arm0], bones[B.arm1]]; // 0 = 빈손(+x), 1 = 곡괭이 든 오른손(-x)
+  const grip = bones[B.grip], head = bones[B.head], eyes = bones[B.eyes];
+  const back = grp(chest, 0, 0.07, -0.035);
   const glow = new THREE.Sprite(M.glow);
   glow.position.copy(J.lamp).add(new THREE.Vector3(0, 0, 0.02)); glow.scale.setScalar(0.34); glow.visible = false;
   head.add(glow);
-  const headSlot = grp(head, 0, 0.09, 0);
+  const headSlot = grp(head, 0, J.headTop, 0);
 
   // 상태
   let t = random() * 10, phase = 0, walk = 0, walkTarget = 0, landing = 0, hopT = 1, prevCos = 1;
@@ -91,7 +91,7 @@ export function createMiner(hatColor = 0xffd54a): Miner {
   return {
     root,
     slots: { head: headSlot, back },
-    setHatColor: (c) => { hatM.material = hatMaterial(c); },
+    setHatColor: (c) => { body.material = hatMaterial(c); },
     setWalk: (v) => { walkTarget = max(0, v); },
     swing(onImpact) {
       // 이전 곡괭이질 중간이면 지금 자세에서 이어서 시작(튀지 않게)
@@ -100,7 +100,8 @@ export function createMiner(hatColor = 0xffd54a): Miner {
     },
     hop() { hopT = 0; },
     setNight(n) {
-      M.lamp.color.setRGB(1 + n * 1.5, 0.92 + n * 1.25, 0.62 + n * 0.6); // 밤엔 더 밝게(톤매핑 위로)
+      kit.lamp.value.setRGB(0.6 + n * 2, 0.5 + n * 1.7, 0.25 + n * 1);
+      kit.amb.value = 0.22 * (1 - n * 0.6); // 랜턴은 밤에 더 밝게, 몸 스스로 밝기는 줄인다
       M.glow.opacity = n; glow.visible = n > 0.02;
     },
     update(dt) {
@@ -145,7 +146,7 @@ export function createMiner(hatColor = 0xffd54a): Miner {
       // ── 몸통: 앞으로 숙임 + 걸음 비틀기 + 숨쉬기 ──
       lean += ((0.1 * w + 0.16 * run) - lean) * (1 - exp(-6 * dt));
       torso.rotation.x = lean + pose[4];
-      torso.rotation.y = s * 0.16 * w + pose[5];
+      torso.rotation.y = s * 0.16 * w - pose[5];
       torso.rotation.z = c * 0.05 * w;
       chest.scale.set(1 - breathe * 0.012, 1 + breathe * 0.022, 1 - breathe * 0.012);
 
@@ -154,9 +155,9 @@ export function createMiner(hatColor = 0xffd54a): Miner {
       const sw = swinging ? 1 : 0;
       const hopArms = hopT < 1 ? sin(hopT * Math.PI) : 0;
       arms[0].rotation.x = (1 - sw) * (-s * armA) + pose[2] - hopArms * 1.4;
-      arms[0].rotation.z = -(0.14 + hopArms * 0.5) - pose[3];
+      arms[0].rotation.z = 0.14 + hopArms * 0.5 + pose[3];
       arms[1].rotation.x = pose[0] + (1 - sw) * s * armA * 0.45 + breathe * 0.03;
-      arms[1].rotation.z = 0.16 + pose[6];
+      arms[1].rotation.z = -(0.16 + pose[6]);
       grip.rotation.x = pose[1]; grip.rotation.y = pose[8];
 
       // ── 머리: 걸음 반대로 비틀어 앞을 보고, 가만히 있으면 두리번 ──

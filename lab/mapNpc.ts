@@ -6,7 +6,7 @@ import { MAP, Zone, Blocker } from './mapWorld';
 type Step = 'toMine' | 'mine' | 'toShop' | 'shop' | 'toCat' | 'throw';
 interface Npc { m: Miner; pos: THREE.Vector3; target: THREE.Vector3; step: Step; wait: number; speed: number }
 
-const HATS = [0xffd54a, 0x7fc4ff, 0xff8fa3, 0x9be08a, 0xffa85c, 0xc9a2ff];
+const HATS = [0xf0b030, 0x7fc4ff, 0xff8fa3, 0x9be08a, 0xffa85c, 0xc9a2ff];
 
 export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], minerScale: number,
   onThrow: (from: THREE.Vector3) => void) {

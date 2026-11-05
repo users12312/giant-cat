@@ -44,12 +44,13 @@ const CAT_Y = 1.7 * K; // 방석 윗면
 cat.root.position.copy(MAP.catPos).setY(CAT_Y);
 scene.add(cat.root);
 let growth = newGrowthState();
+if (q.get('size')) growth = applyFood(growth, GROWTH.M0 * (Number(q.get('size')) ** 3 - 1)); // 시험용: 처음부터 이 크기
 const cushion = scene.getObjectByName('cushion')!;
-let shownSize = 1;
+let shownSize = Number(q.get('size') ?? 1);
 let eatTimer = 0, idleTimer = 6;
 
 // ── 나
-const me = createMiner(0xffd54a);
+const me = createMiner(0xf0b030);
 me.root.scale.setScalar(MS);
 const pos = MAP.spawn.clone();
 if (q.get('at')) { const [ax, az] = q.get('at')!.split(',').map(Number); pos.set(ax, 0, az); }

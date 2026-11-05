@@ -1,8 +1,9 @@
 // 광부 시험장: 대기·걷기·달리기·곡괭이질·깡충·밤 랜턴을 폰 세로 화면에서 확인.
 // 주소 예: /lab/miner.html?act=walk&view=multi(앞·옆·뒤·게임 4칸) | view=front|side|back|3q|game &night=1 &crowd=1
+// 참고그림 비교: &ref=1(회색 배경·몸 전체 크게) &tpose=1(팔을 옆으로 쭉) &bar=0(단추 숨김)
 import * as THREE from 'three';
 import { createMiner } from '../src/miner/miner';
-import { getKit, triCount } from '../src/miner/parts/kit';
+import { triCount, B, segTris } from '../src/miner/parts/kit';
 import { RULES } from '../shared/rules';
 
 const q = new URLSearchParams(location.search);
@@ -21,8 +22,12 @@ scene.add(ground);
 const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 1), new THREE.MeshStandardMaterial({ color: 0x9d8b7e, roughness: 1, flatShading: true }));
 rock.position.set(0, 0.06, 0.32); rock.scale.set(1, 0.7, 1); rock.visible = false; scene.add(rock);
 
-const miner = createMiner(0xffd54a);
+const miner = createMiner(0xf0b030);
 scene.add(miner.root);
+const REF = !!q.get('ref'), TPOSE = !!q.get('tpose');
+if (REF) { ground.visible = false; DAY.set(0xdcdcdc); }
+if (q.get('bar') === '0') document.getElementById('bar')!.style.display = 'none';
+const skel = (miner.root.children.find((c) => (c as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh).skeleton;
 const others: ReturnType<typeof createMiner>[] = [];
 if (q.get('crowd')) {
   const hats = [0x7ec8f0, 0xf29bb0, 0x9ad27c, 0xffffff, 0xff9f6b];
@@ -46,8 +51,8 @@ function place(v: View) {
     // 게임 따라가기 카메라와 비슷하게: 뒤 2.8, 위 1.1
     cam.fov = 50; cam.position.set(target.x, 1.1, target.z - 2.8); cam.lookAt(target.x, 0.25, target.z);
   } else {
-    const a = ANG[v] + orbit, d = 1.15;
-    cam.fov = 30; cam.position.set(target.x + Math.sin(a) * d, 0.32, target.z + Math.cos(a) * d); cam.lookAt(target.x, 0.17, target.z);
+    const a = ANG[v] + orbit, d = REF ? 1.25 : 1.15;
+    cam.fov = REF ? 19 : 30; cam.position.set(target.x + Math.sin(a) * d, REF ? 0.2 : 0.32, target.z + Math.cos(a) * d); cam.lookAt(target.x, REF ? 0.178 : 0.17, target.z);
   }
 }
 
@@ -70,7 +75,7 @@ const views: (View | 'multi')[] = ['multi', 'front', 'side', 'back', 'game'];
 mk('시점', () => { view = views[(views.indexOf(view) + 1) % views.length]; orbit = 0; });
 let hits = 0;
 info.textContent = `삼각형 ${triCount(miner.root)}개`;
-if (q.get('parts')) { const k = getKit(); info.textContent += ' | ' + Object.entries(k.geo).map(([n, g]) => `${n}:${g.index ? g.index.count / 3 : g.attributes.position.count / 3}`).join(' '); }
+if (q.get('parts')) info.textContent += ' | ' + Object.entries(segTris).map(([n, c]) => `${n}:${c}`).join(' ');
 
 let last = performance.now(), mineCd = 0;
 // ?swingk=0.42 : 곡괭이질을 그 순간(0~1)에 멈춰 보기 / ?hopk=0.5 : 깡충 순간
@@ -89,6 +94,7 @@ function frame(now: number) {
   miner.setNight(night); scene.background = DAY.clone().lerp(NIGHT, night * 0.9);
   hemi.intensity = 1 - night * 0.75; sun.intensity = 2 - night * 1.7;
   if (!frozen) miner.update(dt);
+  if (TPOSE) { const b = skel.bones; b[B.arm0].rotation.set(0, 0, Math.PI / 2); b[B.arm1].rotation.set(0, 0, -Math.PI / 2); b[B.grip].visible = false; b[B.grip].scale.setScalar(0.001); }
   others.forEach((m, i) => { m.setWalk(i % 2 ? 1 : 0); if (i === 2 && Math.random() < 0.02) m.swing(); m.update(dt); });
 
   renderer.setScissorTest(view === 'multi');
