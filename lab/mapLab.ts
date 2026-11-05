@@ -2,6 +2,8 @@
 // PC: WASD/방향키 이동, F·스페이스 = 행동, 마우스 휠 = 확대·축소.  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추, 두 손가락 = 확대·축소.
 // 주소: /lab/map.html?npc=30&boost=20 (boost = 조공 효과 배율, 성장 확인용) · at=x,z (시작 자리) · spot=mine (광산 입구 앞에서 시작)
 //   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
+//   pick=1~10 (곡괭이 단계로 시작, 머리 색 확인용) · cam=top (예전 위에서 내려다보기) · zoom=거리 · yaw=시점
+// 카메라(후퇴)는 mapCamera.ts, 털은 mapFur.ts, 깃발 밀어내기는 mapFlags.ts. 곡괭이 숫자는 shared/rules.ts pickaxe.
 import * as THREE from 'three';
 import { createCat, Cat, CatAction } from '../src/cat/cat';
 import { lookOfSize, allowedActions, isAllowed, MODEL_URL, CatModel } from '../src/cat/stages';
@@ -9,8 +11,12 @@ import { createEvolution } from './mapEvolve';
 import { createMiner } from '../src/miner/miner';
 import { createJoystick } from '../src/ui/joystick';
 import { newGrowthState, applyFood, currentSize, massFromSize, GROWTH } from '../shared/growth';
+import { RULES, pickaxeSpec, pickaxeUpgradeCost } from '../shared/rules';
 import { buildWorld, MAP, K, ORE_VALUE, oreHp, Zone } from './mapWorld';
 import { createNpcs, pushOut, groundY } from './mapNpc';
+import { createCameraRig, CAM_ZOOM0 } from './mapCamera';
+import { createFurSet } from './mapFur';
+import { updateFlags } from './mapFlags';
 
 const q = new URLSearchParams(location.search);
 const BOOST = Number(q.get('boost') ?? 1);
@@ -39,7 +45,7 @@ scene.add(sun, sun.target);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
-const { zones, blockers, area } = buildWorld(scene);
+const { zones, blockers, area, flags } = buildWorld(scene);
 const catZone = zones.find((z) => z.kind === 'cat')!;
 
 // ── 냥님 (청년냥·왕냥 두 모델). 처음엔 지금 단계 모델만 불러오고, 왕냥은 첫 화면이 뜬 뒤 뒤에서 불러온다
@@ -68,7 +74,9 @@ if (q.get('at')) { const [ax, az] = q.get('at')!.split(',').map(Number); pos.set
 else if (SPOT_MINE) { const w = area.toWorld(0, 5); pos.set(w.x, 0, w.z); }
 scene.add(me.root);
 me.root.rotation.y = SPOT_MINE ? -Math.PI / 2 : Math.PI; // 처음엔 냥님 쪽(북쪽)을 봄. 광산 시작이면 서쪽(입구)
-const st = { coins: 0, snacks: 0, fur: 0, pick: 1 };
+const st = { coins: 0, snacks: 0, fur: 0, pick: THREE.MathUtils.clamp(Math.floor(Number(q.get('pick') ?? 1)) || 1, 1, RULES.pickaxe.maxLevel) };
+me.setPickTier(pickaxeSpec(st.pick).headTier);
+const furs = createFurSet(scene, area);
 
 // ── 날아가는 먹이·털
 const snackGeo = new THREE.CapsuleGeometry(0.12, 0.35, 4, 8);
@@ -82,17 +90,8 @@ function throwSnack(from: THREE.Vector3, mine: boolean, food?: number) {
   const to = mouth().add(new THREE.Vector3((Math.random() - 0.5) * 0.6 * shownSize, 0, (Math.random() - 0.5) * 0.4 * shownSize));
   flies.push({ m, from: from.clone().setY(from.y + 1.4), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine, food });
 }
-const furGeo = new THREE.SphereGeometry(0.28, 8, 6);
-const furMat = new THREE.MeshStandardMaterial({ color: 0xffd9a8, roughness: 1, emissive: 0x553311 });
-const furs: THREE.Mesh[] = [];
-function dropFur(n: number) {
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * (CAT_LEN * shownSize * 0.6 + 2);
-    const f = new THREE.Mesh(furGeo, furMat);
-    f.position.set(MAP.catPos.x + Math.cos(a) * r, 0, MAP.catPos.z + Math.abs(Math.sin(a)) * r * 0.9 + 2);
-    f.position.y = groundY(f.position, area) + 0.3; scene.add(f); furs.push(f);
-  }
-}
+/** 털 n 개 떨어뜨림 (덩어리 크기는 냥님 크기에 따라) */
+const dropFur = (n: number) => furs.drop(n, CAT_LEN * shownSize, shownSize);
 
 // ── NPC
 const npcs = createNpcs(scene, Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area);
@@ -106,7 +105,8 @@ let joyV = { x: 0, y: 0 }, joyId = -1;
 const pinch = new Map<number, { x: number; y: number }>();
 // 카메라: 기본은 캐릭터 뒤 가까이(산사처럼). ?cam=top 이면 예전 위에서 내려다보기.
 const TOP = q.get('cam') === 'top';
-let zoom = Number(q.get('zoom') ?? (TOP ? 46 : 7)), pinchD = 0;
+let zoom = Number(q.get('zoom') ?? (TOP ? 46 : CAM_ZOOM0)), pinchD = 0; // 사용자가 바꾼 확대 값. 냥님 곁에서는 mapCamera 의 후퇴 배율이 여기에 곱해진다
+const camRig = createCameraRig();
 const ZMIN = TOP ? 12 : 3.5, ZMAX = TOP ? 400 : 40;
 let yaw = Number(q.get('yaw') ?? (SPOT_MINE ? Math.PI / 2 : 0)); // 카메라가 바라보는 방향(0 = 북쪽, 냥님 쪽. π/2 = 서쪽, 광산 쪽)
 // 폰: 왼쪽 절반 = 조이스틱, 오른쪽 절반 = 끌어서 시점 돌리기(두 손가락 = 확대). PC: 마우스 끌기 = 시점, 휠 = 확대, Q/E = 돌리기
@@ -140,13 +140,14 @@ let swingCd = 0;
 function act() {
   if (!near) return;
   if (near.kind === 'ore' && near.ore && near.ore.respawn <= 0 && swingCd <= 0) {
-    swingCd = 0.32 / Math.sqrt(st.pick);
+    const { power, swingSec } = pickaxeSpec(st.pick); // 단계별 캐기 힘·치는 간격 (shared/rules.ts)
+    swingCd = swingSec;
     const ore = near.ore, ores = area.mine.ores;
     me.swing(() => {
-      ore.hp -= st.pick;
+      ore.hp -= power;
       ores.setScale(ore.index, 0.85);
       setTimeout(() => { if (ore.respawn <= 0) ores.setScale(ore.index, 1); }, 80); // 다 캐서 숨은 광석은 다시 키우지 않는다
-      if (ore.hp <= 0) { st.coins += ORE_VALUE[ore.type] * st.pick; ore.respawn = 2.5; ores.setVisible(ore.index, false); toast(`+${ORE_VALUE[ore.type] * st.pick} 광석`); }
+      if (ore.hp <= 0) { st.coins += ORE_VALUE[ore.type] * power; ore.respawn = 2.5; ores.setVisible(ore.index, false); toast(`+${ORE_VALUE[ore.type] * power} 광석`); }
     });
   } else if (near.kind === 'snack') {
     const n = Math.floor(st.coins / 5);
@@ -157,9 +158,12 @@ function act() {
     for (let i = 0; i < n; i++) setTimeout(() => throwSnack(pos, true), i * 70);
     me.hop();
   } else if (near.kind === 'pickaxe') {
-    const needFur = 3 * st.pick, needCoin = 20 * st.pick;
-    if (st.fur >= needFur && st.coins >= needCoin) { st.fur -= needFur; st.coins -= needCoin; st.pick++; me.hop(); toast(`곡괭이 ${st.pick}단계!`); }
-    else toast(`필요: 냥님 털 ${needFur} · 광석 ${needCoin}`);
+    const cost = pickaxeUpgradeCost(st.pick); // 다음 단계에 필요한 털·광석 (최대 단계면 null)
+    if (!cost) { toast(`곡괭이가 최고 단계(${RULES.pickaxe.maxLevel}단계)예요`); return; }
+    if (st.fur >= cost.fur && st.coins >= cost.ore) {
+      st.fur -= cost.fur; st.coins -= cost.ore; st.pick++;
+      me.setPickTier(pickaxeSpec(st.pick).headTier); me.hop(); toast(`곡괭이 ${st.pick}단계!`);
+    } else toast(`필요: 냥님 털 ${cost.fur} · 광석 ${cost.ore}`);
   }
 }
 const toastEl = document.getElementById('toast')!;
@@ -209,10 +213,8 @@ renderer.setAnimationLoop(() => {
   for (const z of zones) if (z.ore && z.ore.respawn > 0) { z.ore.respawn -= dt; if (z.ore.respawn <= 0) { z.ore.hp = oreHp(z.ore.type); area.mine.ores.setVisible(z.ore.index, true); } }
 
   // 털 줍기
-  for (let i = furs.length - 1; i >= 0; i--) {
-    const f = furs[i]; f.rotation.y += dt * 2; f.position.y = groundY(f.position, area) + 0.3 + Math.sin(performance.now() / 300 + i) * 0.08;
-    if (Math.hypot(f.position.x - pos.x, f.position.z - pos.z) < 1.3) { scene.remove(f); furs.splice(i, 1); st.fur++; toast('냥님 털 +1'); }
-  }
+  const gotFur = furs.update(dt, pos);
+  if (gotFur > 0) { st.fur += gotFur; toast(`냥님 털 +${gotFur}`); }
 
   // 시험용 ?evolve=1: 몇 초 뒤 마지막 단계(왕냥)까지 모자란 만큼 한 번에 먹임
   if (evolveT >= 0) {
@@ -237,6 +239,7 @@ renderer.setAnimationLoop(() => {
   // 냥님 행동
   const target = currentSize(growth);
   shownSize += (target - shownSize) * Math.min(1, dt * 1.5);
+  updateFlags(flags, CAT_LEN * shownSize); // 냥님이 단보다 커지면 깃발만 바깥으로 물러남
   // 왕냥 단계가 되면(한번 올라간 단계는 안 내려감) 진화 연출로 모델 교체. 왕냥 모델이 아직 안 왔으면 올 때까지 기다림
   const want = lookOfSize(shownSize, growth.stageIndex);
   if (kingCat && !evo.active && curModel === 'adult' && want.model === 'king') {
@@ -271,11 +274,12 @@ renderer.setAnimationLoop(() => {
   if (keys.has('KeyQ')) yaw += dt * 1.8;
   if (keys.has('KeyE')) yaw -= dt * 1.8;
   if (!TOP) {
-    const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     const head = me.root.position.clone().setY(me.root.position.y + MINER_H * 0.9);
-    camera.position.copy(head).addScaledVector(fwd, -zoom).setY(head.y + 0.9 + zoom * 0.32);
-    area.fitCamera(head, camera.position); // 굴 안에서는 벽·천장 밖으로 안 나가게
-    camera.lookAt(head.clone().addScaledVector(fwd, 4).setY(head.y + 0.6));
+    camRig.update(dt, camera, {
+      head, yaw, zoom, catLen: CAT_LEN * shownSize, catY: CAT_Y,
+      inMine: area.open(pos.x, pos.z), // 광산 안·문턱에서는 후퇴 안 함
+      fit: (h, c) => area.fitCamera(h, c), // 굴 안에서는 벽·천장 밖으로 안 나가게
+    });
   } else {
   const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, -MAP.halfW + 4, MAP.halfW - 4), 0, pos.z - 3);
   camera.position.copy(look).addScaledVector(camOff, zoom);

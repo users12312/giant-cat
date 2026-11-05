@@ -32,6 +32,9 @@ export const MC = {
   metalDark: 0x45474f,
 } as const;
 
+/** 곡괭이 머리 색 등급: 돌 · 구리 · 금 · 다이아 (어느 단계가 어느 등급인지는 shared/rules.ts pickaxe.headTier) */
+export const PICK_HEAD = [0x6d717d, 0xc2764a, 0xe8b84a, 0x7fe6f2] as const;
+
 /** 머리색(사람마다 고른다, 0~4): 검정·갈색·금발·은발·분홍 */
 export const HAIR = [0x2b2420, 0x6b3f26, 0xd9b26a, 0xc9c9cf, 0xf2a2b8] as const;
 /** 집사 나비넥타이 색(머리색 번호에 맞춘다): 빨강·갈색·주황·남색·분홍 */

@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export type V3 = [number, number, number];
 /** 칠하는 종류: 보통(꼭짓점 색 그대로) / 모자(사람마다 다른 모자 색을 곱함) / 랜턴 유리(스스로 빛남)
  *  / 머리카락(사람마다 다른 머리색을 곱함) / 나비넥타이(머리색에 맞춘 색을 곱함) */
-export const K_BODY = 0, K_HAT = 1, K_LAMP = 2, K_HAIR = 3, K_TIE = 4;
+export const K_BODY = 0, K_HAT = 1, K_LAMP = 2, K_HAIR = 3, K_TIE = 4, K_PICK = 5; // K_PICK = 곡괭이 머리(등급 색을 곱함)
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _c = new THREE.Color();
 

@@ -37,6 +37,8 @@ export interface Zone { kind: ZoneKind; pos: THREE.Vector3; r: number; label: st
 export interface OreNode { index: number; type: OreType; hp: number; respawn: number }
 export const oreHp = (t: OreType) => (t === 'stone' ? 2 : 3);
 export const ORE_VALUE: Record<OreType, number> = { stone: 1, copper: 3, gold: 10, diamond: 40 };
+/** 앞마당 뒤쪽 깃발: obj = 배율(K) 그룹 안의 묶음, ang = 냥님 자리 기준 각도(라디안) */
+export interface Flag { obj: THREE.Group; ang: number }
 /** 원 모양 막힘(건물·바위) */
 export interface Blocker { x: number; z: number; r: number }
 
@@ -98,11 +100,19 @@ export function buildWorld(scene: THREE.Scene) {
   for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(4, 0.3, 0.8), 0xbfb296, 0, 0.15 + i * 0.3, B.catPos.z + B.daisR + 1.6 - i * 0.6); // 계단
   const cushion = add(new THREE.CylinderGeometry(1.6, 1.7, 0.5, 32), C.cushion, B.catPos.x, 1.45, B.catPos.z);
   cushion.scale.z = 0.8; cushion.name = 'cushion';
+  // 깃발: 하나씩 묶음(Group)으로 만든다. 냥님이 커지면 mapFlags.ts 가 바깥으로 밀어낸다(처음 자리는 단 둘레)
+  const flags: Flag[] = [];
   for (let a = 0; a < 8; a++) {
     const ang = Math.PI * 0.15 + (a / 7) * Math.PI * 0.7; // 뒤쪽 반원에 깃발
-    const x = B.catPos.x + Math.cos(ang) * (B.daisR + 1.5), z = B.catPos.z - Math.sin(ang) * (B.daisR + 1.5);
-    add(new THREE.CylinderGeometry(0.12, 0.12, 6, 6), C.wood, x, 3, z);
-    add(new THREE.BoxGeometry(1.6, 1.1, 0.06), a % 2 ? C.gold : C.red, x + 0.8, 5.3, z);
+    const g = new THREE.Group();
+    g.position.set(B.catPos.x + Math.cos(ang) * (B.daisR + 1.5), 0, B.catPos.z - Math.sin(ang) * (B.daisR + 1.5));
+    for (const [geo, color, x, y] of [
+      [new THREE.CylinderGeometry(0.12, 0.12, 6, 6), C.wood, 0, 3],
+      [new THREE.BoxGeometry(1.6, 1.1, 0.06), a % 2 ? C.gold : C.red, 0.8, 5.3],
+    ] as const) {
+      const m = new THREE.Mesh(geo, mat(color)); m.position.set(x, y, 0); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    }
+    world.add(g); flags.push({ obj: g, ang });
   }
   zones.push({ kind: 'cat', pos: new THREE.Vector3(B.catPos.x, 0, B.catPos.z + B.daisR + 2.5), r: 4.5, label: '조공' }); // 위치·크기는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮김
   sign(world, '냥님 앞마당', 0, 1.6, B.catPos.z + B.daisR + 3.6, 0.8);
@@ -126,7 +136,7 @@ export function buildWorld(scene: THREE.Scene) {
   // 상점(코드로 만든 모델, 단위 m): 배율이 이미 들어간 실제 좌표에 둔다
   placeShop(scene, createPickaxeShop(), PICK.x * K, PICK.z * K, PICK.rot, 'pickaxe', '곡괭이', 4.4, zones, blockers);
   placeShop(scene, createSnackShop(), SNACK.x * K, SNACK.z * K, SNACK.rot, 'snack', '진상품', 4.8, zones, blockers);
-  return { zones, blockers, area };
+  return { zones, blockers, area, flags };
 }
 
 /** 상점을 놓고 계산대 앞 자리(행동 구역)와 막힘 원을 세상 좌표로 옮겨 넣는다 */

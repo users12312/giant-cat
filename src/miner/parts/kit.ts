@@ -7,8 +7,13 @@ import { merge, seg } from './shape';
 import { buildHead, buildEyes, LAMP_LENS } from './head';
 import { buildTorso, buildLeg, buildArm, buildPick } from './body';
 import { buildButlerTorso, buildTails, buildButlerArm, buildButlerLeg, buildButlerHead, LANTERN } from './butler';
-import { MC, HAIR, TIE } from './colors';
-export { MC, HAIR, TIE };
+import { MC, HAIR, TIE, PICK_HEAD } from './colors';
+export { MC, HAIR, TIE, PICK_HEAD };
+
+/** 곡괭이 머리 등급 번호를 0~(PICK_HEAD 길이-1)로 맞춘다 */
+export function pickTier(i: number) {
+  return Math.min(PICK_HEAD.length - 1, Math.max(0, Math.floor(i) || 0));
+}
 
 /** 뼈대 위치(광부 키 0.35 기준, 발바닥 y=0, 앞 +z). 머리(모자 포함)가 키의 약 42% */
 export const J = {
@@ -122,27 +127,29 @@ export function hairIndex(i: number) {
 }
 
 /** 광부 몸 재질은 모자 색 × 머리색마다 하나(같은 사람끼리 공유, 셰이더 프로그램은 모두 하나).
- *  hair = 머리색 번호(0~4, 집사 나비넥타이 색도 같이 정해진다). -1 이면 기본 머리색 */
-export function hatMaterial(color: number, hair = -1) {
-  const k = getKit(), h = hair < 0 ? -1 : hairIndex(hair), key = `${color}/${h}`;
+ *  hair = 머리색 번호(0~4, 집사 나비넥타이 색도 같이 정해진다). -1 이면 기본 머리색
+ *  pick = 곡괭이 머리 등급 번호(PICK_HEAD 0~3). 범위 밖이면 0(돌) */
+export function hatMaterial(color: number, hair = -1, pick = 0) {
+  const k = getKit(), h = hair < 0 ? -1 : hairIndex(hair), pk = pickTier(pick), key = `${color}/${h}/${pk}`;
   let m = k.hats.get(key);
   if (m) return m;
   const uHat = { value: new THREE.Color(color) };
+  const uPick = { value: new THREE.Color(PICK_HEAD[pk]) };
   const uHair = { value: new THREE.Color(h < 0 ? MC.hair : HAIR[h]) };
   const uTie = { value: new THREE.Color(h < 0 ? TIE[1] : TIE[h]) };
   m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uHat = uHat; sh.uniforms.uHair = uHair; sh.uniforms.uTie = uTie;
+    sh.uniforms.uHat = uHat; sh.uniforms.uHair = uHair; sh.uniforms.uTie = uTie; sh.uniforms.uPick = uPick;
     sh.uniforms.uLamp = k.lamp; sh.uniforms.uAmb = k.amb;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;')
       .replace('#include <color_vertex>', '#include <color_vertex>\nvKind = aKind;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uHat;\nuniform vec3 uHair;\nuniform vec3 uTie;\nuniform vec3 uLamp;\nuniform float uAmb;\nvarying float vKind;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vKind > 0.5 && vKind < 1.5) diffuseColor.rgb *= uHat;\nelse if (vKind > 2.5 && vKind < 3.5) diffuseColor.rgb *= uHair;\nelse if (vKind > 3.5) diffuseColor.rgb *= uTie;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uHat;\nuniform vec3 uHair;\nuniform vec3 uTie;\nuniform vec3 uPick;\nuniform vec3 uLamp;\nuniform float uAmb;\nvarying float vKind;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vKind > 0.5 && vKind < 1.5) diffuseColor.rgb *= uHat;\nelse if (vKind > 2.5 && vKind < 3.5) diffuseColor.rgb *= uHair;\nelse if (vKind > 3.5 && vKind < 4.5) diffuseColor.rgb *= uTie;\nelse if (vKind > 4.5) diffuseColor.rgb *= uPick;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uAmb;\nif (vKind > 1.5 && vKind < 2.5) totalEmissiveRadiance += uLamp;');
   };
-  m.customProgramCacheKey = () => 'miner-v3';
+  m.customProgramCacheKey = () => 'miner-v4';
   k.hats.set(key, m);
   return m;
 }

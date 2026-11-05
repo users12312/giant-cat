@@ -1,7 +1,7 @@
 // 광부 몸: 베이지 셔츠 + 파란 멜빵바지(가슴판·주머니·멜빵·금단추·허리띠) + 엉덩이 천가방, 팔·다리(접은 소매·접은 바짓단·덧댄 천·갈색 부츠), 곡괭이.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { part, strip, V3 } from './shape';
+import { part, strip, V3, K_PICK } from './shape';
 import { MC } from './colors';
 
 const Sph = (r: number, w: number, h: number) => new THREE.SphereGeometry(r, w, h);
@@ -92,7 +92,7 @@ export function buildPick() {
   const head = new THREE.TorusGeometry(R, 0.0078, 4, 8, half * 2).rotateZ(-Math.PI / 2 - half).translate(0, R, 0).rotateY(Math.PI / 2);
   const gs = [
     part(Cyl(0.0068, 0.0078, 0.165, 6), MC.wood, [0, -0.045, 0]),
-    part(head, MC.metal, [0, hy, 0], [0, 0, 0], [1.25, 1, 1]),
+    part(head, MC.white, [0, hy, 0], [0, 0, 0], [1.25, 1, 1], K_PICK), // 흰색 × 등급 색(기본은 쇠색)
     part(new THREE.BoxGeometry(0.02, 0.022, 0.022), MC.metalDark, [0, hy + 0.004, 0]),
   ];
   for (const s of [-1, 1]) {
@@ -100,7 +100,7 @@ export function buildPick() {
     const tip = new THREE.Vector3(0, R + R * Math.sin(a), R * Math.cos(a) * -1);
     const tan = new THREE.Vector3(0, Math.cos(a) * s, Math.sin(a) * s).normalize();
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
-    gs.push(part(new THREE.ConeGeometry(0.0078, 0.022, 4), MC.metal, [0, hy + tip.y + tan.y * 0.01, tip.z + tan.z * 0.01], q, [1.25, 1, 1]));
+    gs.push(part(new THREE.ConeGeometry(0.0078, 0.022, 4), MC.white, [0, hy + tip.y + tan.y * 0.01, tip.z + tan.z * 0.01], q, [1.25, 1, 1], K_PICK));
   }
   return gs;
 }

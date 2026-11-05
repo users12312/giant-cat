@@ -21,11 +21,105 @@ export const RULES = {
     gemChance: 0.05,
     gemValue: 10,
   },
+  // 곡괭이 (계획-v2 7장). 배열 번호 = 단계 - 1. 최대 10단계
+  pickaxe: {
+    maxLevel: 10,
+    // 다음 단계로 올리는 값: upgradeFur[i]·upgradeOre[i] = (i+1)단계 → (i+2)단계 (9칸)
+    upgradeFur: [3, 6, 9, 12, 15, 18, 21, 24, 27],
+    upgradeOre: [20, 40, 60, 80, 100, 120, 140, 160, 180],
+    // 캐기 힘: 한 번 칠 때 깎는 양이자 광석 값에 곱하는 배수
+    power: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    // 치는 간격(초). 0.17 미만이면 광부 내려치기 순간(0.162초) 전에 다시 휘둘러 안 캐진다
+    swingSec: [0.32, 0.3, 0.28, 0.26, 0.25, 0.24, 0.23, 0.22, 0.21, 0.2],
+    // 곡괭이 머리 색 등급: 0 돌 · 1 구리 · 2 금 · 3 다이아 (src/miner/parts/colors.ts PICK_HEAD 번호)
+    headTier: [0, 0, 1, 1, 1, 2, 2, 2, 3, 3],
+  },
+  // 맵 시험장 카메라 후퇴 (lab/mapCamera.ts). 냥님이 커지면 거리·높이를 늘려 얼굴이 화면 위쪽 1/3에 들어오게
+  camera: {
+    refZoom: 7, // 기본 따라가기 거리(m). 사용자가 바꾼 확대 값은 이 위에 곱한다
+    faceTopNdc: 0.9, // 냥님 머리 꼭대기가 화면 위에서 이 높이(-1~1)보다 아래로 오게
+    maxPull: 14, // 후퇴 배율 상한
+    fadeM: 24, // 앞마당 가장자리에서 이만큼 멀어지면 원래 거리
+    smooth: 2.2, // 따라가는 빠르기(1/초)
+  },
+  // 털 (맵 시험장)
+  fur: {
+    maxCount: 40, // 바닥에 동시에 있는 털 덩어리 상한(넘으면 오래된 것부터 사라짐)
+    baseRadius: 0.28, // 냥님 1배일 때 털 덩어리 반지름(m)
+    sizeGrow: 0.5, // 크기 배율이 1 커질 때마다 늘어나는 정도(0.5 = 절반만 따라 커짐)
+    maxRadius: 2.2, // 털 덩어리 반지름 상한(m)
+  },
   exchange: { food: 3, churu: 30, rareChuru: 150 },
   weight: { food: 1, churu: 12, rareChuru: 60 },
   digestPerHour: 0.01,
   room: { capacity: 50 },
+
+  // ── 여기부터 v2(평평한 마을 + 광산 내부) 숫자. 2026-11-06 추가. 위의 행성용 항목은 v0 예시용으로 그대로 둔다.
+  // 지금 값은 lab/mapLab.ts·lab/mapWorld.ts 의 혼자 하는 흐름에서 옮겨 왔다(서버가 같은 숫자로 검사하도록).
+  town: {
+    catLength: 1.9, // 1배 고양이 몸길이(m). 크기 S 배면 1.9×S
+    moveSpeed: 11, // 광부 최고 이동 속도(m/초)
+    ore: {
+      value: { stone: 1, copper: 3, gold: 10, diamond: 40 }, // 광석 하나 깨면 받는 값(× 곡괭이 단계)
+      hp: { stone: 2, copper: 3, gold: 3, diamond: 3 }, // 몇 번 쳐야 깨지나(한 번에 곡괭이 단계만큼 깎임)
+      respawnSec: 2.5, // 깨진 뒤 다시 생기는 시간(방마다 따로)
+      reach: 1.6, // 광석에서 이 거리 안이어야 캐짐(m)
+    },
+    swingSec: 0.32, // 곡괭이 1단계 휘두르기 간격(초). 단계 p 면 0.32/√p
+    churuPrice: 5, // 츄르 1개 = 광석 값 5
+    tributeMax: 12, // 한 번에 바치는 최대 츄르
+    tributeSec: 0.8, // 조공 사이 최소 간격(초)
+    // 조공 자리(얼굴 앞): 고양이 자리에서 남쪽으로 (몸길이×크기×0.5 + ahead), 반지름 base + 크기×perSize
+    tributeZone: { ahead: 1.2, base: 2, perSize: 0.35 },
+    feedMul: 1, // 츄르 1개가 고양이 몸무게에 주는 배율(성장 속도 조정용. 몸무게 값은 shared/growth.ts)
+    pickaxe: { furPerLevel: 3, orePerLevel: 20, maxLevel: 6 }, // 단계 p→p+1 에 털 3p·광석 20p
+    fur: {
+      chancePerChuru: 0.04, // 츄르 1개 먹을 때 털이 떨어질 확률
+      shedPerMin: 1, // 조공과 상관없이 1분에 평균 몇 번 털을 털어 내나(한 번에 3~5개)
+      pickReach: 1.3, // 털에서 이 거리 안이면 주움(m)
+      maxOnGround: 15, // 방 하나 바닥에 동시에 있을 수 있는 털
+      lifeSec: 180, // 안 주우면 사라지는 시간
+      maxPicksPerMin: 30, // 한 사람이 1분에 주울 수 있는 털
+    },
+    walletMax: { ore: 1_000_000, churu: 999, fur: 9_999 }, // 넘치지 않게 막는 상한
+  },
+  net: {
+    moveHz: 5, // 폰이 위치를 보내는 최대 횟수(초당, 움직일 때만)
+    posHz: 5, // 방이 위치를 묶어서 뿌리는 횟수(초당)
+    catSyncSec: 3, // 방 → 고양이 서버 합계 보내는 간격
+    saveSec: 300, // 지갑을 D1 에 저장하는 간격(나갈 때도 저장)
+    msgPerSec: 20, // 한 사람이 보낼 수 있는 메시지(초당, 평균)
+    msgBurst: 40, // 잠깐 몰아서 보낼 수 있는 양
+    strikeMax: 60, // 한도 넘은 메시지가 이만큼 쌓이면 연결을 끊음
+    speedSlack: 1.3, // 이동 속도 검사 여유(배)
+    lagSec: 0.4, // 이동 검사에 더해 주는 지연 여유(초)
+    reachSlack: 1.5, // 거리 검사 여유(m). 폰 화면과 서버 위치가 조금 다를 수 있어서
+    cooldownSlack: 0.8, // 휘두르기 간격 검사 여유(0.8 = 20% 빨라도 봐줌)
+    emoteSec: 1.5, // 감정 표현 사이 최소 간격
+    maxRooms: 40, // 방 개수 상한(= 비용 상한). 40방 × 50명 = 2,000명
+    friendSlots: 5, // 방마다 친구 링크용으로 비워 두는 자리
+    holdSec: 10, // 방 배정 뒤 실제 접속까지 자리를 잡아 두는 시간
+    topN: 20, // 오늘의 집사 순위에 보여 주는 사람 수
+    nickWords: 100, // 닉네임 단어 목록 길이 상한(앞말·뒷말 각각)
+    colors: 12, // 안전모 색 개수
+  },
 } as const;
+
+const clampLv = (level: number) => Math.min(RULES.pickaxe.maxLevel, Math.max(1, Math.floor(level) || 1));
+
+/** 곡괭이 단계별 능력 (범위 밖 단계는 1~최대로 맞춤) */
+export function pickaxeSpec(level: number) {
+  const i = clampLv(level) - 1;
+  const p = RULES.pickaxe;
+  return { level: i + 1, power: p.power[i], swingSec: p.swingSec[i], headTier: p.headTier[i] };
+}
+
+/** 다음 단계로 올리는 데 필요한 털·광석. 최대 단계면 null */
+export function pickaxeUpgradeCost(level: number): { fur: number; ore: number } | null {
+  const lv = clampLv(level);
+  if (lv >= RULES.pickaxe.maxLevel) return null;
+  return { fur: RULES.pickaxe.upgradeFur[lv - 1], ore: RULES.pickaxe.upgradeOre[lv - 1] };
+}
 
 /** 몸집 배율: 2^log10(1 + 몸무게/1000) → 1만 2배, 10만 4배, 100만 8배, 1000만 16배 */
 export function catScale(weight: number): number {

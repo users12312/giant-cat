@@ -12,6 +12,8 @@ export type Outfit = 'miner' | 'butler';
 export interface Miner {
   root: THREE.Group; // 표면에 세워지는 그룹: 위쪽 = 표면 바깥, 앞쪽 = +z, 발바닥 y=0
   setHatColor(c: number): void;
+  /** 곡괭이 머리 색 등급 0~3 (돌·구리·금·다이아, parts/colors.ts PICK_HEAD). 범위 밖은 맞춰서 */
+  setPickTier(tier: number): void;
   /** 옷 갈아입기: 'miner' 광부 옷(곡괭이 보임) / 'butler' 집사 옷(곡괭이 숨김) */
   setOutfit(o: Outfit): void;
   /** 지금 입은 옷 */
@@ -65,8 +67,8 @@ export function createMiner(hatColor = 0xf0b030): Miner {
     if (parent[i] < 0) b.position.copy(P[i]);
     else { b.position.copy(P[i]).sub(P[parent[i]]); bones[parent[i]].add(b); }
   });
-  let hat = hatColor, hair = -1, wear: Outfit = 'miner';
-  const body = new THREE.SkinnedMesh(G.miner, hatMaterial(hat, hair));
+  let hat = hatColor, hair = -1, pickTier = 0, wear: Outfit = 'miner';
+  const body = new THREE.SkinnedMesh(G.miner, hatMaterial(hat, hair, pickTier));
   body.add(bones[B.body]);
   root.add(body);
   body.bind(new THREE.Skeleton(bones));
@@ -107,7 +109,8 @@ export function createMiner(hatColor = 0xf0b030): Miner {
   return {
     root,
     slots: { head: headSlot, back },
-    setHatColor: (c) => { hat = c; body.material = hatMaterial(hat, hair); },
+    setHatColor: (c) => { hat = c; body.material = hatMaterial(hat, hair, pickTier); },
+    setPickTier: (tier) => { pickTier = tier; body.material = hatMaterial(hat, hair, pickTier); },
     setOutfit(o) {
       wear = o === 'butler' ? 'butler' : 'miner';
       body.geometry = wear === 'butler' ? G.butler : G.miner;
@@ -118,7 +121,7 @@ export function createMiner(hatColor = 0xf0b030): Miner {
     setHairColor(index) {
       const h = hairIndex(index);
       if (h < 0) return;
-      hair = h; body.material = hatMaterial(hat, hair);
+      hair = h; body.material = hatMaterial(hat, hair, pickTier);
     },
     setWalk: (v) => { walkTarget = max(0, v); },
     swing(onImpact) {
