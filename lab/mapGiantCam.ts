@@ -48,7 +48,7 @@ export function createGiantCam(): GiantCam {
       const L = CAT_LEN * size;
       const far = Math.max(400, Math.min(2400, L * 7)), near = size > 30 ? 1.5 : 0.5;
       if (far !== lastFar || cam.near !== near) { lastFar = far; cam.far = far; cam.near = near; cam.updateProjectionMatrix(); }
-      if (fog) { fog.near = 110 + 1.6 * Math.max(0, L - 20); fog.far = 260 + 4.5 * Math.max(0, L - 20); }
+      if (fog) { fog.near = 170 + 1.6 * Math.max(0, L - 20); fog.far = 430 + 4.5 * Math.max(0, L - 20); } // 광산 산·능선(카메라에서 100m 안쪽)은 안개를 거의 안 받게
     },
   };
 }

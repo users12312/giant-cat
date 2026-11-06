@@ -29,7 +29,7 @@ export function applyLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, hem
   renderer.toneMapping = THREE.NeutralToneMapping;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; // 진짜 그림자는 고양이만(밤에도 그대로)
   // 먼 곳 안개(clean=참고 도안 모드는 안개 없음). 색·거리는 시간대가 바꾼다
-  const fog = clean ? null : new THREE.Fog(0xdfe6d0, 90, 250);
+  const fog = clean ? null : new THREE.Fog(0xdfe6d0, 170, 430);
   scene.fog = fog;
   if (!(scene.background instanceof THREE.Color)) scene.background = new THREE.Color(0xbfe3f2);
   const bg = scene.background as THREE.Color;

@@ -36,14 +36,17 @@ export interface GroundOpt { x0: number; x1: number; z0: number; z1: number; fie
 export function buildGround(o: GroundOpt) {
   const cell = 5.6, nx = Math.ceil((o.x1 - o.x0) / cell), nz = Math.ceil((o.z1 - o.z0) / cell);
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
-  const GD = new THREE.Color(0x8cbc5e), GM = new THREE.Color(0x9cc46a), GL = new THREE.Color(0xa8cc6e);
+  const GD = new THREE.Color(0x76ab52), GM = new THREE.Color(0x9cc46a), GL = new THREE.Color(0xb6d874), PATCH = new THREE.Color(0x5f9a48), SUN = new THREE.Color(0xc8dc7e);
   const BASE = new THREE.Color(o.base);
   const c = new THREE.Color(), t2 = new THREE.Color();
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = o.x0 + i * cell, z = o.z0 + j * cell;
     const n = noise(x * 0.06, z * 0.06) * 0.65 + noise(x * 0.2, z * 0.2) * 0.35;
     c.copy(n < 0.5 ? t2.copy(GD).lerp(GM, n * 2) : t2.copy(GM).lerp(GL, (n - 0.5) * 2));
-    c.offsetHSL(0, 0, (hash(i, j) - 0.5) * 0.015);
+    // 아주 큰 얼룩: 짙은 풀밭 / 볕 드는 연두 풀밭이 군데군데(평평한 한 색으로 안 보이게)
+    const big = noise(x * 0.025 + 40, z * 0.025 + 7);
+    if (big > 0.62) c.lerp(PATCH, sm(0.62, 0.8, big) * 0.7); else if (big < 0.32) c.lerp(SUN, sm(0.32, 0.12, big) * 0.6);
+    c.offsetHSL(0, 0, (hash(i, j) - 0.5) * 0.025);
     const edge = Math.min(i, j, nx - i, nz - j) * cell;
     c.lerp(BASE, 1 - sm(0, 6, edge)); // 테두리는 아래 땅 색으로 이어 붙임
     pos.push(x, 0.03, z); col.push(c.r, c.g, c.b);

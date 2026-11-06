@@ -7,6 +7,7 @@ import { cottage, roundCottage } from './houses';
 import { fenceRun, lampPost, crate, cart, well, rocks, bench, logs, signpost, gatePillar } from './props';
 import { roundTree, pine, bush } from './trees';
 import { buildBackdrop } from './backdrop';
+import { buildForest } from './forest';
 import { createBackdrop2d } from './backdrop2d';
 import { bunkhouse, toolShed, bakeryStall, watchtower } from './houses2';
 import { railStub, pickRack, orePile, mineLamp } from './mining';
@@ -117,16 +118,7 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
 
   s.tag = '나무';
   // ── 나무·덤불: 울타리 바깥은 숲, 안쪽은 덤불 줄 + 집 곁 나무 몇 그루
-  for (let z = south + 4; z > north; z -= 13) {
-    const sk = 1 + rand() * 0.5;
-    if (rand() < 0.5) pine(s, rand, fx + 3 + rand() * 3, z + rand() * 3, sk * 1.5, true); else roundTree(s, rand, fx + 3 + rand() * 3, z + rand() * 3, sk * 1.25);
-    if (rand() < 0.15) pine(s, rand, fx + 9 + rand() * 4, z + rand() * 3, sk * 1.7, true);
-  }
-  for (let x = -halfW + 4; x < halfW + 14; x += 14) { // 남쪽 바깥은 멀리 두어 카메라를 가리지 않게
-    if (rand() < 0.5) roundTree(s, rand, x + rand() * 3, south + 20 + rand() * 6, 1.3 + rand() * 0.5);
-    else pine(s, rand, x + rand() * 3, south + 18 + rand() * 6, 1.8 + rand() * 0.5, true);
-  }
-  for (let x = -halfW - 5; x < halfW + 30; x += 12) pine(s, rand, x + rand() * 2, north - 4 - rand() * 4, 1.8 + rand() * 0.8, true); // 북쪽 숲
+  // 울타리 바깥 숲은 forest.ts 의 숲 띠(3종 인스턴싱)가 맡는다
   for (let x = -halfW + 6; x < halfW - 4; x += 10) { // 북쪽 안쪽 가장자리
     if (Math.abs(x) < 8) continue;
     pine(s, rand, x + rand() * 3, north + 1.5 + rand() * 3, 1.3 + rand() * 0.5, true);
@@ -148,6 +140,7 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
     bedOk: (x, z) => field(x, z) > 0.9 && field(x, z) < 1.9 && Math.hypot(x, z - PZ.z) > 9.5,
     ok: (x, z) => field(x, z) > 1.2 && !(Math.hypot(x, z + 16 * K) < 10 * K && z < -8 * K),
   });
+  const forest = buildForest(scene, { halfW, north, south, gate, x0: -halfW - 3, x1: halfW + 16, z0: north - 6, z1: south + 18 });
   const back = buildBackdrop();
   // 3D 먼 산은 묶음 안에 둔다: mapLab 이 마을 묶음의 visible 을 매 프레임 다시 쓰므로, 숨길 때는 안쪽 mesh 를 숨긴다
   const back3d = new THREE.Group(); back3d.name = 'town-backdrop3d'; back3d.add(back.mesh);
@@ -155,8 +148,8 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   // 먼 풍경 2D 그림 띠(public/backdrop): 첫 화면 뒤에 받고, 다 받으면 3D 먼 산을 숨김. ?bd=3d 면 3D 그대로
   createBackdrop2d(scene, () => { back.mesh.visible = false; });
   const tri = (m: THREE.Mesh) => m.geometry.attributes.position.count / 3;
-  const stats = { ground: ground.tris, grass: Math.round(grass.tris), body: tri(body), glow: tri(glow), backdrop: Math.round(back.tris) };
+  const stats = { ground: ground.tris, grass: Math.round(grass.tris), body: tri(body), glow: tri(glow), backdrop: Math.round(back.tris), forest: forest.tris };
   const tris = Object.values(stats).reduce((a, c) => a + c, 0);
-  if (typeof location !== 'undefined') console.info('[town] tris', tris, JSON.stringify(s.stats), JSON.stringify(stats), 'draws 9');
-  return { blockers, tris, draws: 9, stats };
+  if (typeof location !== 'undefined') console.info('[town] tris', tris, JSON.stringify(s.stats), JSON.stringify(stats), 'draws 14');
+  return { blockers, tris, draws: 9 + forest.draws, stats };
 }
