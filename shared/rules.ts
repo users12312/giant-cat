@@ -152,6 +152,36 @@ export const RULES = {
     floatQuietSec: 1.5, // 처음 이 초 동안은 값이 바뀌어도 '+3' 을 띄우지 않음(처음 값 받아 올 때)
   },
   // 옷 갈아입기 (lab/mapOutfit.ts, src/miner/puff.ts, 서버 room.ts). 조공은 집사 정장을 입어야만 된다. 옷장 자리는 shared/mapPoints.ts wardrobe
+  // AI 플레이어: 방 서버 안에서 도는 '사람 같은 광부'(shared/aiBrain.ts + server/src/roomBots.ts). 강화학습 대신 성격 + 습관 규칙.
+  // 폰에는 진짜 사람과 똑같이 보인다(label 'none'). 명예의 전당·오늘의 집사·'전국 N명'에서는 서버가 뺀다.
+  ai: {
+    enabled: true,
+    perRoom: 5, // 방마다 AI 수(동시에 접속해 있는 수는 session 규칙으로 3~5명 사이를 오감)
+    label: 'none' as 'none' | 'mark', // 'mark' 면 이름 옆 작은 표시(폰 쪽 구현은 나중에)
+    feedsShare: 0.5, // AI 가 바친 츄르 중 냥님 성장에 반영하는 몫(사람의 50%)
+    activeSec: 60, // 진짜 사람의 움직임이 이 초 넘게 없으면 AI 는 모두 나가고 멈춘다(서버 시간 절약)
+    tickHz: 5, // AI 를 움직이는 횟수(초당)
+    walk: [6.5, 8.5], // 걷기 속도 범위(m/초, 사람 최고 11 보다 느긋하게)
+    runShare: 0.85, // 달릴 때는 사람 달리기 최고 속도의 이 비율
+    reactSec: [0.3, 1.5], // 새 일을 시작하기 전 멈칫하는 시간(반응 지연)
+    pauseChance: 0.05, // 걷다가 초당 이 확률로 멈칫(두리번)
+    pauseSec: [0.4, 1.4],
+    sessionMin: [15, 60], // 한 번 접속해 있는 시간(분)
+    awaySec: [90, 480], // 나가 있는 시간(초)
+    mineMistake: 0.12, // 광석 하나를 덜 캐고 떠날 확률
+    keepOres: 10, // 살아 있는 광석이 이 개수 이하면 AI 는 캐지 않음(진짜 사람 몫)
+    buyAt: [8, 40], // 광석이 이만큼 모이면 츄르 사러 감(범위 안 무작위)
+    tributeAt: [2, 8], // 츄르가 이만큼 모이면 바치러 감
+    followChance: 0.25, // 구경꾼이 가까운 진짜 사람 곁으로 가 보는 확률
+    // 성격 5종. w = 다음에 할 일 가중치. 닉네임은 정해진 단어 번호(앞말, 뒷말)
+    types: [
+      { id: 'worker', nick: [4, 3], color: 1, runShare: 0.3, rest: [2, 6], emote: [60, 160], klutz: 0.03, w: { mine: 8, wander: 1, rest: 1, watch: 1 } }, // 부지런한 광부
+      { id: 'watcher', nick: [11, 15], color: 4, runShare: 0.15, rest: [6, 20], emote: [40, 100], klutz: 0.05, w: { mine: 2, wander: 4, rest: 3, watch: 3 } }, // 구경꾼
+      { id: 'talker', nick: [19, 8], color: 7, runShare: 0.4, rest: [3, 10], emote: [10, 30], klutz: 0.05, w: { mine: 3, wander: 3, rest: 2, watch: 2 } }, // 수다쟁이(감정 많이)
+      { id: 'klutz', nick: [16, 1], color: 9, runShare: 0.5, rest: [2, 8], emote: [50, 120], klutz: 0.28, w: { mine: 4, wander: 4, rest: 1, watch: 1 } }, // 덜렁이(가끔 길 헤맴)
+      { id: 'fan', nick: [8, 5], color: 10, runShare: 0.25, rest: [4, 12], emote: [20, 60], klutz: 0.04, w: { mine: 3, wander: 1, rest: 1, watch: 6 } }, // 냥님 덕후(앞마당에 오래)
+    ] as const,
+  },
   // 마을 남쪽 철길을 지나는 꼬마 기차(lasttrain.kr). 위치는 시계로만 계산(shared/train.ts) → 서버·폰 메시지 0개
   train: {
     periodSec: 180, // 몇 초마다 한 번 지나가나(시각 0 기준, 모두 같은 시간표)

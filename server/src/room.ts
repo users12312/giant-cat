@@ -7,6 +7,8 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env';
 import { catStub } from './env';
 import type { FeederRow, RoomReport } from './cat';
+import { BotCrowd } from './roomBots';
+import { info, furView, toSave } from './roomMap';
 import { loadPlayer, savePlayers, type PlayerSave } from './db';
 import { RULES, pickaxeSpec, pickaxeUpgradeCost } from '../../shared/rules';
 import { MAP_POINTS, zoneOf } from '../../shared/mapPoints';
@@ -53,6 +55,8 @@ export class RoomDO extends DurableObject<Env> {
   private unsaved: PlayerSave[] = []; // 나갈 때 저장에 실패한 지갑(다음 알람에 다시)
   private dirtyPos = new Set<WebSocket>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private botChuru = 0; // AI 가 바친 츄르 중 아직 정수가 안 된 몫
+  private bots: BotCrowd;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -63,6 +67,16 @@ export class RoomDO extends DurableObject<Env> {
     }
     // 'p' → 'q' 는 서버를 깨우지 않고 자동 답장(살아 있나 확인용)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'q'));
+    // AI 플레이어(roomBots.ts): 방 안에서만 돌고 메시지를 받지 않는다. 잠에서 깬 거라면 폰에 남은 옛 AI 를 먼저 지운다
+    this.bots = new BotCrowd({
+      broadcast: (m) => this.broadcast(m), ores: this.ores, cat: () => this.cat,
+      addChuru: (n) => { this.botChuru += n; this.pendingChuru += Math.floor(this.botChuru); this.botChuru -= Math.floor(this.botChuru); },
+      usedNumbers: () => new Set([...this.players.values()].map((a) => a.n)),
+      usedColors: () => new Set([...this.players.values()].map((a) => a.color)),
+      humans: () => [...this.players.values()].map((a) => ({ x: a.x, z: a.z })),
+      schedulePos: () => this.schedulePos(),
+    });
+    if (this.players.size > 0) this.bots.clearGhosts();
   }
 
   // ───────── 접속(입구 Worker 가 X-Player·X-Room 을 붙여서 넘겨준다. 폰이 직접 이 서버에 올 수는 없다)
@@ -116,11 +130,12 @@ export class RoomDO extends DurableObject<Env> {
     this.send(server, {
       t: 'welcome', v: PROTOCOL_VERSION, me: a.n, room,
       wallet: a.w, todayFed: a.fed,
-      miners: [...this.players.values()].map(info),
+      miners: [...this.players.values()].map(info).concat(this.bots.infos()),
       ores: this.oreViews(now), furs: [...this.furs.values()].map(furView),
       cat: this.cat,
     });
     this.broadcast({ t: 'join', m: info(a) }, server);
+    this.bots.touch(now);
     await this.ensureAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -137,6 +152,7 @@ export class RoomDO extends DurableObject<Env> {
     if (typeof msg !== 'string') return; // 글자만 받는다
     const m = parseClientMsg(msg);
     if (!m) return;
+    this.bots.touch(now); // 진짜 사람이 움직이는 동안만 AI 가 돈다
     switch (m.t) {
       case 'move': this.onMove(ws, a, m, now); break;
       case 'hit': this.onHit(ws, a, m.i, now); break;
@@ -188,6 +204,10 @@ export class RoomDO extends DurableObject<Env> {
     if (zone !== a.zone) { a.zone = zone; this.onZoneChange(ws, a); }
     if (a.zone === 'mine' && a.outfit !== 'miner') this.setOutfit(a, 'miner'); // 광산에 들어가면 광부복
     this.dirtyPos.add(ws);
+    this.schedulePos();
+  }
+
+  private schedulePos() {
     if (!this.flushTimer) this.flushTimer = setTimeout(() => this.flushPos(), 1000 / N.posHz);
   }
 
@@ -289,12 +309,14 @@ export class RoomDO extends DurableObject<Env> {
   // ───────── 위치 중계: 바뀐 사람만 모아서, 같은 구역(마을/광산) 사람에게만
   private flushPos() {
     this.flushTimer = null;
-    if (this.dirtyPos.size === 0) return;
+    const botRows = this.bots.takeRows();
+    if (this.dirtyPos.size === 0 && botRows.length === 0) return;
     const rows: Record<ZoneId, PosRow[]> = { village: [], mine: [] };
     for (const ws of this.dirtyPos) {
       const a = this.players.get(ws);
       if (a) rows[a.zone].push([a.n, q10(a.x), q10(a.z), yaw8(a.yaw), a.a]);
     }
+    for (const r of botRows) rows[r.zone].push(r.row);
     this.dirtyPos.clear();
     // 구역을 막 넘은 사람은 새 구역 목록에 들어간다. 옛 구역 사람에게는 onZoneChange 의 'zone' 메시지가 이미 갔다
     const text = {
@@ -403,6 +425,7 @@ export class RoomDO extends DurableObject<Env> {
   /** 사람 빼기. save 면 바로 D1 에 저장(나갈 때) */
   private drop(ws: WebSocket, a: Att, save: boolean) {
     if (!this.players.delete(ws)) return;
+    if (this.players.size === 0) this.bots.stop(); // 사람이 다 나가면 AI 도 나가고 멈춤
     this.dirtyPos.delete(ws);
     if (a.fedDirty) this.leftFeeders.push([a.id, a.nick[0], a.nick[1], a.fed]);
     this.broadcast({ t: 'leave', n: a.n });
@@ -474,17 +497,4 @@ export class RoomDO extends DurableObject<Env> {
     const s = JSON.stringify(m);
     for (const ws of this.players.keys()) if (ws !== except) this.sendText(ws, s);
   }
-}
-
-function info(a: Att): MinerInfo {
-  return { n: a.n, nick: a.nick, color: a.color, zone: a.zone, outfit: a.outfit ?? 'miner', x: a.x, z: a.z, yaw: a.yaw, a: a.a };
-}
-
-function furView(f: Fur): FurView {
-  return { id: f.id, x: f.x, z: f.z };
-}
-
-function toSave(a: Att): PlayerSave {
-  const w: Wallet = { ...a.w };
-  return { id: a.id, nick: a.nick, color: a.color, w, day: a.day, fed: a.fed, total: a.total };
 }
