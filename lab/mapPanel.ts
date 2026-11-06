@@ -12,6 +12,7 @@ import { ORE_VALUE, oreHp, type OreType, type Zone } from './mapWorld';
 import type { MineArea } from './mapMine';
 import type { LabStats, Online } from './mapOnline';
 import { tributeCount, type MapShop } from './mapShop';
+import { SUIT_TEXT, type MapOutfit } from './mapOutfit';
 
 const T = RULES.town;
 const ORE_NAME: Record<OreType, string> = { stone: '돌', copper: '구리', gold: '금', diamond: '다이아' };
@@ -24,6 +25,8 @@ export interface PanelCtx {
   hud: HTMLElement;
   st: LabStats;
   shop: MapShop;
+  /** 옷(집사 옷장 카드 · 조공 카드의 정장 확인) */
+  outfit: MapOutfit;
   area: MineArea;
   online(): Online | null;
   toast(s: string): void;
@@ -58,6 +61,8 @@ export function createMapPanel(c: PanelCtx): MapPanel {
     if (what === 'buy') c.shop.buy(n);
     else if (what === 'trib') c.shop.tribute(n);
     else if (what === 'up') c.shop.upgrade();
+    else if (what === 'wear') c.outfit.change(num === 'butler' ? 'butler' : 'miner');
+    else if (what === 'suit') c.outfit.needSuit(); // 정장 없을 때 조공 카드: 옷장 화살표
   }, (why) => c.toast(why));
   const v3 = new THREE.Vector3();
 
@@ -112,8 +117,30 @@ export function createMapPanel(c: PanelCtx): MapPanel {
     };
   }
 
+  /** 집사 옷장: F = 정장 입기, Z = 광부복 */
+  function wardrobeView(): PanelView {
+    const suit = c.outfit.wear() === 'butler';
+    return {
+      kind: 'wardrobe', title: '집사 옷장', icon: GC_ICONS.bowtie,
+      rows: [{ icon: GC_ICONS.bowtie, label: '지금 옷', value: suit ? '집사 정장' : '광부복' }],
+      note: suit ? '이제 냥님께 조공할 수 있어요' : '정장을 입어야 냥님께 조공할 수 있어요',
+      buttons: [
+        { id: 'wear:miner', label: '광부복', key: SIDE_KEYS[0], off: !suit, why: '입고 있어요' },
+        { id: 'wear:butler', label: '정장 입기', key: 'F', primary: true, off: suit, why: '입고 있어요' },
+      ],
+    };
+  }
+
   function catView(eating: boolean, todayFed: number): PanelView {
     const s = c.st.snacks;
+    if (c.outfit.wear() !== 'butler') { // 정장이 아니면 조공 대신 옷장 안내
+      return {
+        kind: 'catNoSuit', title: '냥님께 조공', icon: GC_ICONS.bowl,
+        rows: [{ icon: GC_ICONS.churu, label: '가진 츄르', value: `${s}개` }],
+        note: `${SUIT_TEXT} · 집사 옷장에서 갈아입어요`,
+        buttons: [{ id: 'suit', label: '옷장 안내', key: 'F', primary: true, sub: '정장이 필요해요' }],
+      };
+    }
     const buttons: PanelButton[] = RULES.ui.tributeSteps.map((n, i) => {
       const k = Math.min(n, T.tributeMax);
       return { id: `trib:${k}`, label: `${k}개`, key: SIDE_KEYS[i], off: s < k, why: s <= 0 ? '츄르가 없어요' : more('츄르', k - s) };
@@ -150,7 +177,8 @@ export function createMapPanel(c: PanelCtx): MapPanel {
       const on = c.online(), ov = on ? on.view() : null;
       const todayFed = ov ? ov.todayFed : c.shop.fed;
       const k = f.near?.kind;
-      panel.show(k === 'snack' ? snackView() : k === 'pickaxe' ? pickView() : k === 'cat' ? catView(f.eating, todayFed) : null);
+      panel.show(k === 'snack' ? snackView() : k === 'pickaxe' ? pickView() : k === 'cat' ? catView(f.eating, todayFed)
+        : k === 'wardrobe' ? wardrobeView() : null);
       if (k === 'ore' && f.near) oreTag(f.near, f.camera); else tag.set(null);
       bar.update({
         ore: c.st.coins, churu: c.st.snacks, fur: c.st.fur, pick: c.st.pick,

@@ -1,5 +1,6 @@
-// 처음 30초 안내: ① 광산에서 광석 캐기 → ② 진상품 가게에서 츄르 사기 → ③ 냥님 얼굴 앞에서 조공 → 끝.
-// 말풍선(왼쪽 아래) + 가야 할 곳을 가리키는 화살표(src/ui/guideArrow.ts). 각 단계는 실제로 해야 넘어간다(지갑 값을 본다).
+// 처음 30초 안내: ① 광산에서 광석 캐기 → ② 진상품 가게에서 츄르 사기 → ③ 집사 옷장에서 정장 입기 → ④ 냥님 얼굴 앞에서 조공 → 끝.
+// 말풍선(왼쪽 아래) + 가야 할 곳을 가리키는 화살표(src/ui/guideArrow.ts). 각 단계는 실제로 해야 넘어간다(지갑 값·입은 옷을 본다).
+// ④ 에서 정장을 벗으면(광산에 들어가는 등) ③ 으로 돌아간다(조공은 정장만 되므로).
 // 처음 온 사람(브라우저에 기억)에게만 보인다. ?guide=1 이면 항상 다시, ?guide=0 이면 안 보임. 건너뛰기 단추 있음.
 import * as THREE from 'three';
 import { createGuide, type GuideTarget } from '../src/ui/guideArrow';
@@ -7,6 +8,7 @@ import { RULES } from '../shared/rules';
 import type { Zone } from './mapWorld';
 import type { MineArea } from './mapMine';
 import type { LabStats } from './mapOnline';
+import type { Outfit } from '../src/miner/miner';
 import { isPc } from '../src/ui/device';
 import '../src/ui/theme';
 
@@ -42,6 +44,8 @@ const remember = () => { try { localStorage.setItem(KEY, '1'); } catch { /* 기�
 export interface MapGuide {
   /** 매 프레임, 카메라 자리·행렬이 정해진 뒤에 부른다 */
   update(dt: number, camera: THREE.Camera): void;
+  /** 화살표가 지금 가리키는 곳('mine'·'shop'·'wardrobe'·'cat', 없으면 null) */
+  readonly target: string | null;
 }
 
 export interface GuideCtx {
@@ -52,6 +56,8 @@ export interface GuideCtx {
   /** 내 자리(mapLab 이 매 프레임 고치는 그 객체) */
   pos: THREE.Vector3;
   st: LabStats;
+  /** 지금 입은 옷(mapOutfit) */
+  wear(): Outfit;
   /** ?guide 값: '1' 항상 · '0' 끔 · 그 밖(없음) 처음 온 사람만 */
   mode: string | null;
 }
@@ -61,7 +67,8 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   if (c.mode === '0' || (c.mode !== '1' && seen())) return null;
   const shop = c.zones.find((z) => z.kind === 'snack');
   const cat = c.zones.find((z) => z.kind === 'cat');
-  if (!shop || !cat) return null;
+  const ward = c.zones.find((z) => z.kind === 'wardrobe');
+  if (!shop || !cat || !ward) return null;
   const ores = c.zones.filter((z) => z.kind === 'ore' && z.ore);
 
   if (!document.getElementById(STYLE_ID)) {
@@ -77,7 +84,10 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   const tMine: GuideTarget = { id: 'mine', label: '광산', pos: new THREE.Vector3() };
   const tShop: GuideTarget = { id: 'shop', label: '진상품 가게', pos: new THREE.Vector3() };
   const tCat: GuideTarget = { id: 'cat', label: '냥님 앞', pos: new THREE.Vector3() };
-  arrow.setTargets([tMine, tShop, tCat]);
+  const tWard: GuideTarget = { id: 'wardrobe', label: '집사 옷장', pos: new THREE.Vector3(ward.pos.x, 3, ward.pos.z) };
+  arrow.setTargets([tMine, tShop, tWard, tCat]);
+  let target: string | null = null;
+  const point = (id: string | null) => { target = id; arrow.setActive(id); };
   const gate = c.area.toWorld(0, 5); // 광산 입구 바로 앞
 
   // 말풍선
@@ -103,7 +113,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   function sayRun(s: string) { if (s !== runText) { runText = s; runEl.textContent = s; } }
   c.ui.appendChild(bubble);
 
-  let idx = 0; // 0 광석 캐기 · 1 츄르 사기 · 2 조공 · 3 끝(마무리 말풍선)
+  let idx = 0; // 0 광석 캐기 · 1 츄르 사기 · 2 정장 입기 · 3 조공 · 4 끝(마무리 말풍선)
   let prevSnacks = c.st.snacks;
   let doneT = 0;
   let finished = false;
@@ -122,7 +132,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
     if (finished) return;
     finished = true;
     remember();
-    arrow.setActive(null);
+    point(null);
     arrow.dispose();
     bubble.remove();
   }
@@ -136,12 +146,15 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
       // 지갑 값으로 단계를 정한다. 앞 단계를 이미 했으면(광석이 충분하거나 츄르가 있으면) 건너뛴다. 뒤로는 안 간다
       if (idx === 0 && (st.coins >= price || st.snacks > 0)) idx = 1;
       if (idx === 1 && st.snacks > 0) idx = 2;
-      if (idx === 2 && st.snacks < prevSnacks) { idx = 3; doneT = RULES.guide.doneSec; bubble.classList.add('done'); } // 츄르가 줄었다 = 조공함
+      const suit = c.wear() === 'butler';
+      if (idx === 2 && suit) idx = 3;
+      else if (idx === 3 && !suit) idx = 2; // 정장을 벗었으면 다시 옷장으로(조공은 정장만)
+      if (idx === 3 && st.snacks < prevSnacks) { idx = 4; doneT = RULES.guide.doneSec; bubble.classList.add('done'); } // 츄르가 줄었다 = 조공함
       prevSnacks = st.snacks;
-      sayRun(idx === 3 ? '' : pc ? 'Shift 를 누르고 있으면 달려요' : "오른쪽 '달리기' 단추로 달려요");
+      sayRun(idx === 4 ? '' : pc ? 'Shift 를 누르고 있으면 달려요' : "오른쪽 '달리기' 단추로 달려요");
 
-      if (idx === 3) {
-        arrow.setActive(null);
+      if (idx === 4) {
+        point(null);
         arrow.update(camera, c.pos);
         say('끝!', '냥님이 맛있게 먹었어요!', '내일 새벽 4시에 새 냥님이 와요');
         doneT -= dt;
@@ -166,18 +179,22 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
           tMine.label = '광산';
           tMine.pos.set(gate.x, 3, gate.z);
         }
-        say('1/3', `광산에서 광석을 캐요 (${Math.min(st.coins, price)}/${price})`, pc ? '가까이 가서 F 키(또는 클릭)로 캐요' : "가까이 가면 오른쪽 아래 '캐기' 단추가 켜져요");
-        arrow.setActive('mine');
+        say('1/4', `광산에서 광석을 캐요 (${Math.min(st.coins, price)}/${price})`, pc ? '가까이 가서 F 키(또는 클릭)로 캐요' : "가까이 가면 오른쪽 아래 '캐기' 단추가 켜져요");
+        point('mine');
       } else if (idx === 1) {
         tShop.pos.set(shop.pos.x, 4, shop.pos.z);
-        say('2/3', '진상품 가게에서 츄르를 사요', pc ? '가게 앞 카드에서 F 키(전부 사기)나 단추를 눌러요' : '가게 앞에 서면 아래 카드에서 골라 사요');
-        arrow.setActive('shop');
+        say('2/4', '진상품 가게에서 츄르를 사요', pc ? '가게 앞 카드에서 F 키(전부 사기)나 단추를 눌러요' : '가게 앞에 서면 아래 카드에서 골라 사요');
+        point('shop');
+      } else if (idx === 2) {
+        say('3/4', '집사 옷장에서 정장을 입어요', pc ? '냥님께는 정장을 입고 가요. 옷장 앞에서 F 키를 눌러요' : "냥님께는 정장을 입고 가요. 아래 카드에서 '정장 입기'를 눌러요");
+        point('wardrobe');
       } else {
         tCat.pos.set(cat.pos.x, 1.5, cat.pos.z); // 조공 자리는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮긴다
-        say('3/3', '냥님 얼굴 앞에서 츄르를 바쳐요', pc ? 'F 키(전부 바치기)나 카드 단추를 눌러요' : "아래 카드에서 '전부'를 눌러요");
-        arrow.setActive('cat');
+        say('4/4', '냥님 얼굴 앞에서 츄르를 바쳐요', pc ? 'F 키(전부 바치기)나 카드 단추를 눌러요' : "아래 카드에서 '전부'를 눌러요");
+        point('cat');
       }
       arrow.update(camera, c.pos);
     },
+    get target() { return target; },
   };
 }

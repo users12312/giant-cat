@@ -3,7 +3,7 @@
 // 원칙: 폰은 "무엇을 하려고 했다"만 보낸다. 돌·츄르·털 개수, 성공 여부는 서버가 정해서 알려 준다.
 
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
-export const PROTOCOL_VERSION = 2; // 2: MinerInfo.zone · 'zone' 메시지 추가
+export const PROTOCOL_VERSION = 3; // 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {
@@ -36,12 +36,17 @@ export type Nick = [number, number];
 /** 한 방 안의 구역: 마을 · 광산. 위치(pos)는 같은 구역 사람에게만 간다 */
 export type ZoneId = 'village' | 'mine';
 
+/** 옷: 광부복 · 집사 정장(조공은 정장만). src/miner/miner.ts 의 Outfit 과 같은 글자 */
+export const OUTFITS = ['miner', 'butler'] as const;
+export type OutfitId = typeof OUTFITS[number];
+
 /** 같은 방 광부 한 명 */
 export interface MinerInfo {
   n: number; // 방 안 번호(짧게 보내려고)
   nick: Nick;
   color: number; // 안전모 색 번호(서버가 방 안에서 겹치지 않게 정해 줌. 내 것도 이 값을 따른다)
   zone: ZoneId; // 지금 있는 구역
+  outfit: OutfitId; // 지금 입은 옷
   x: number; z: number; yaw: number; a: Anim;
 }
 
@@ -81,11 +86,12 @@ export type ClientMsg =
   | { t: 'tribute'; n: number } // 츄르 n개 바치기
   | { t: 'pick'; id: number } // 털 줍기
   | { t: 'upgrade' } // 곡괭이 올리기
-  | { t: 'emote'; e: number }; // 감정 표현(EMOTES 번호)
+  | { t: 'emote'; e: number } // 감정 표현(EMOTES 번호)
+  | { t: 'outfit'; o: OutfitId }; // 옷 바꾸기(정장은 옷장 앞에서만. 광산에 들어가면 서버가 광부복으로 바꿈)
 // 살아 있나 확인은 JSON 이 아니라 글자 'p' 를 보내면 'q' 가 온다(서버가 깨지 않고 자동 답장).
 
 // ───────── 서버 → 폰
-export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait';
+export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit'; // suit = 정장이 아니라 조공 못 함
 
 export type ServerMsg =
   | {
@@ -108,5 +114,6 @@ export type ServerMsg =
   | { t: 'fur'; f: FurView[] } // 털이 떨어짐
   | { t: 'furGone'; id: number; by: number } // 누가 주움(by = 방 안 번호)
   | { t: 'emote'; n: number; e: number }
+  | { t: 'outfit'; n: number; o: OutfitId } // n 번의 옷이 바뀜(방 전체, 본인 포함. 거절됐을 때는 본인에게만 지금 옷)
   | { t: 'reset'; day: string } // 새벽 초기화: 새 고양이
   | { t: 'no'; why: NoReason; what: ClientMsg['t'] }; // 안 됨(이유)

@@ -62,6 +62,8 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
 
   function pick(n: Npc) {
     n.route = [];
+    // 옷: 냥님께 갈 때는 집사 정장, 광산 갈 때는 광부복(사람과 같은 규칙. 시험용이라 옷장은 안 들름)
+    n.m.setOutfit(n.step === 'toCat' || n.step === 'throw' ? 'butler' : 'miner');
     if (n.step === 'toMine') { chooseOre(n); n.route = [front(), door(), tunnelEnd()]; }
     else if (n.step === 'toShop') {
       n.target = jitter(shop.pos, 2);

@@ -36,6 +36,8 @@ export interface Sfx {
   upgrade(volume?: number): void;
   growth(level: number, volume?: number): void;
   uiTap(volume?: number): void;
+  /** 옷 갈아입기 '뿅'(바람 소리 + 위로 올라가는 짧은 음) */
+  poof(volume?: number): void;
 }
 
 export function createSfx(): Sfx {
@@ -361,6 +363,24 @@ export function createSfx(): Sfx {
     playTone(1000, 0.03, 'sine', 0.1 * volume);
   }
 
+  function poof(volume = 1) {
+    unlock();
+    playNoise(0.22, 900, 0.8, 0.18 * volume);
+    limitVoices();
+    const c = getCtx();
+    const osc = c.createOscillator(), gain = c.createGain();
+    osc.type = 'sine';
+    osc.connect(gain); gain.connect(masterGain!);
+    const now = c.currentTime;
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.12);
+    gain.gain.setValueAtTime(0.2 * volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.start(now); osc.stop(now + 0.18);
+    activeNodes.push(osc);
+    setTimeout(() => { const i = activeNodes.indexOf(osc); if (i >= 0) activeNodes.splice(i, 1); }, 300);
+  }
+
   return {
     unlock,
     setMasterVolume,
@@ -378,7 +398,8 @@ export function createSfx(): Sfx {
     furPickup,
     upgrade,
     growth,
-    uiTap
+    uiTap,
+    poof
   };
 }
 

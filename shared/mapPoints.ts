@@ -54,6 +54,11 @@ export const MAP_POINTS = {
   snackShop: { x: 20.9, z: 11, r: 8 } as Spot,
   /** 곡괭이 상점. 위와 같음 */
   pickaxeShop: { x: -18.7, z: 37.4, r: 8 } as Spot,
+  /**
+   * 집사 옷장(앞마당 계단 앞 동쪽 옆). 정장은 여기서만 입는다. lab/mapWorld.ts 가 이 값으로 옷장을 놓는다(손으로 옮겨 적지 않음).
+   * x·z = 옷장 가운데, rot = 앞(+z)이 보는 방향(라디안, 서쪽 길 쪽), r = 서버가 보는 넉넉한 반지름(가운데 기준)
+   */
+  wardrobe: { x: 11, z: -9.5, r: 5.5, rot: -Math.PI / 2 + 0.5 } as Spot & { rot: number }, // 앞이 남서쪽(길·카메라 쪽)
   /** 광석 종류(번호 = 폰이 보내는 hit 의 i) */
   ores: ORE_LIST,
   /** 광석 세계 좌표 [x, z] (ores 와 같은 순서). null 이면 서버는 "광산 안에 있나"만 본다 */

@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { createSnackShop } from '../src/world/shops/snackShop';
 import { createPickaxeShop } from '../src/world/shops/pickaxeShop';
+import { createWardrobe } from '../src/world/shops/wardrobe';
+import { MAP_POINTS } from '../shared/mapPoints';
 import { createAltar } from '../src/world/town/altar';
 import { buildTown } from '../src/world/town/village';
 import type { ShopBuild } from '../src/world/shops/kit';
@@ -34,7 +36,7 @@ export const MAP = {
   mine: { x: -B.halfW * K, z: B.mine.z * K }, // 광산 입구의 세계 자리
 };
 
-export type ZoneKind = 'ore' | 'pickaxe' | 'snack' | 'cat';
+export type ZoneKind = 'ore' | 'pickaxe' | 'snack' | 'cat' | 'wardrobe';
 export interface Zone { kind: ZoneKind; pos: THREE.Vector3; r: number; label: string; ore?: OreNode }
 /** 광석 하나: index = mine.oreSpots / mine.ores 의 번호 */
 export interface OreNode { index: number; type: OreType; hp: number; respawn: number }
@@ -109,6 +111,10 @@ export function buildWorld(scene: THREE.Scene) {
   // 상점(코드로 만든 모델, 단위 m): 배율이 이미 들어간 실제 좌표에 둔다
   placeShop(scene, createPickaxeShop(), PICK.x * K, PICK.z * K, PICK.rot, 'pickaxe', '곡괭이', 4.4, zones, blockers);
   placeShop(scene, createSnackShop(), SNACK.x * K, SNACK.z * K, SNACK.rot, 'snack', '진상품', 4.8, zones, blockers);
+  // 집사 옷장(앞마당 계단 앞 동쪽 옆): 자리는 서버와 같이 쓰는 shared/mapPoints.ts wardrobe(이미 m)
+  const WD = MAP_POINTS.wardrobe;
+  placeShop(scene, createWardrobe(), WD.x, WD.z, WD.rot, 'wardrobe', '옷장', RULES.outfit.reach, zones, blockers);
+  sign(scene, '집사 옷장', WD.x, 4.4, WD.z, 0.8);
   return { zones, blockers, area, flags };
 }
 

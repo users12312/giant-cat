@@ -29,6 +29,8 @@ export const GC_ICONS = {
   bowl: wrap(`<path d="M4 15h24c0 7-5 12-12 12S4 22 4 15z" fill="${OR}" ${line}/><ellipse cx="16" cy="22" rx="3" ry="2.4" fill="${CR}"/><circle cx="11.5" cy="18.5" r="1.3" fill="${CR}"/><circle cx="14.5" cy="17.4" r="1.3" fill="${CR}"/><circle cx="17.5" cy="17.4" r="1.3" fill="${CR}"/><circle cx="20.5" cy="18.5" r="1.3" fill="${CR}"/>`),
   /** 명예의 전당: 우승컵 */
   trophy: wrap(`<path d="M10 5h12v6a6 6 0 0 1-12 0z" fill="${GO}" ${line}/><path d="M10 7H6c0 4 2 6 4.5 6M22 7h4c0 4-2 6-4.5 6" fill="none" ${line}/><path d="M16 17v5M11 27h10l-1-5h-8z" fill="${GO}" ${line}/>`),
+  /** 집사 옷장: 나비넥타이 */
+  bowtie: wrap(`<path d="M4 9l10 5v4L4 23z" fill="${OR}" ${line}/><path d="M28 9l-10 5v4l10 5z" fill="${OR}" ${line}/><rect x="13" y="12.5" width="6" height="7" rx="2" fill="${GO}" ${line}/>`),
   /** 감정 단추: 웃는 얼굴 */
   smile: wrap(`<circle cx="16" cy="16" r="11" fill="${GO}" ${line}/><circle cx="12" cy="14" r="1.7" fill="${W}"/><circle cx="20" cy="14" r="1.7" fill="${W}"/><path d="M11 19q5 5 10 0" fill="none" ${line}/>`),
 };

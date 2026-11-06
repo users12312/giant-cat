@@ -8,7 +8,7 @@ import type { MinerLod } from '../src/miner/lod';
 import { createNetClient } from '../src/net/client';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
 import { RULES, pickaxeSpec } from '../shared/rules';
-import { EMOTES, type Anim, type CatView, type ClientMsg, type MinerInfo, type NoReason, type Wallet, type ZoneId } from '../shared/protocol';
+import { EMOTES, type Anim, type CatView, type ClientMsg, type MinerInfo, type NoReason, type OutfitId, type Wallet, type ZoneId } from '../shared/protocol';
 import type { Zone, OreNode } from './mapWorld';
 import type { MineArea } from './mapMine';
 import type { FurSet } from './mapFur';
@@ -44,6 +44,8 @@ export interface OnlineCtx {
   catSize(): number;
   /** 서버가 새 고양이 상태를 줄 때 */
   onCat(v: CatView): void;
+  /** 옷(mapOutfit): 서버가 정한 내 옷 · 남의 옷이 바뀜 */
+  outfit: { fromServer(o: OutfitId): void; other(m: Miner, o: OutfitId): void };
 }
 
 export interface Online {
@@ -55,6 +57,8 @@ export interface Online {
   tribute(n: number): void;
   upgrade(): void;
   emote(id: EmoteId): void;
+  /** 옷을 바꿨다고 알림(정장은 옷장 앞에서만 서버가 받아 줌) */
+  outfit(o: OutfitId): void;
   /** 털 줍기를 서버에 물어본다(mapFur.update 의 ask) */
   askPick(id: number): void;
   noteSwing(): void;
@@ -76,8 +80,10 @@ interface Other { m: Miner; tx: number; tz: number; tyaw: number; a: Anim; cd: n
 
 const NO_TEXT: Record<NoReason, string> = {
   far: '너무 멀어요', poor: '광석이 모자라요', gone: '이미 없어요', max: '최대예요', wait: '잠깐만요',
+  suit: '정장을 입어야 조공할 수 있어요',
 };
 function noText(why: NoReason, what: ClientMsg['t']): string {
+  if (why === 'far' && what === 'outfit') return '정장은 집사 옷장 앞에서 입어요';
   if (why === 'poor' && what === 'tribute') return '츄르가 모자라요';
   if (why === 'poor' && what === 'upgrade') return '털이나 광석이 모자라요';
   return NO_TEXT[why];
@@ -115,6 +121,7 @@ export function createOnline(c: OnlineCtx): Online {
     m.root.scale.setScalar(c.minerScale);
     m.root.position.set(i.x, 0, i.z);
     m.root.rotation.y = i.yaw; // join·welcome 의 yaw 는 라디안, pos 묶음의 yaw 만 0~255
+    m.setOutfit(i.outfit === 'butler' ? 'butler' : 'miner'); // 처음 보일 때는 연기 없이
     m.root.visible = i.zone === myZone;
     c.scene.add(m.root);
     c.lod.track(m, hatOf(i.color));
@@ -169,7 +176,7 @@ export function createOnline(c: OnlineCtx): Online {
     clearOthers();
     const mine = m.miners.find((i) => i.n === myN);
     myZone = mine?.zone ?? 'village'; // 남을 놓기 전에 내 구역부터
-    if (mine) c.me.setHatColor(hatOf(mine.color)); // 내 안전모 색 = 서버가 정해 준 색
+    if (mine) { c.me.setHatColor(hatOf(mine.color)); c.outfit.fromServer(mine.outfit); } // 안전모 색·옷 = 서버가 아는 값
     for (const i of m.miners) {
       if (i.n === myN) { c.pos.x = i.x; c.pos.z = i.z; } // 서버가 아는 내 자리에서 시작(다시 접속했을 때 어긋나지 않게)
       else addOther(i);
@@ -221,6 +228,11 @@ export function createOnline(c: OnlineCtx): Online {
     if (m.n === myN) return; // 내 풍선은 누를 때 이미 띄웠다
     const o = others.get(m.n), def = EMOTE_LIST[m.e];
     if (o && def && o.m.root.visible) c.say(o.m.root, def.id);
+  });
+  net.on('outfit', (m) => {
+    if (m.n === myN) { c.outfit.fromServer(m.o); return; } // 광산이라 서버가 바꿈 · 거절돼서 되돌림(같은 옷이면 그대로)
+    const o = others.get(m.n);
+    if (o) c.outfit.other(o.m, m.o);
   });
   net.on('reset', () => { c.toast('새 날이에요! 새 냥님이 왔어요'); c.furs.clear(); });
   net.on('no', (m) => {
@@ -290,6 +302,7 @@ export function createOnline(c: OnlineCtx): Online {
       const e = EMOTES.indexOf(id);
       if (e >= 0) net.send({ t: 'emote', e });
     },
+    outfit: (o) => { net.send({ t: 'outfit', o }); },
     askPick: (id) => { net.send({ t: 'pick', id }); },
     noteSwing: () => { swingT = ACT_SEC; },
     noteTribute: () => { tribT = ACT_SEC; },

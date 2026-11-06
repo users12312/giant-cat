@@ -2,7 +2,7 @@
 // 폰에서 온 값은 믿지 않는다. 여기서 통과한 것만 방이 처리한다.
 import { RULES, catBodyRadius } from '../../shared/rules';
 import { MAP_POINTS, inBox, zoneOf } from '../../shared/mapPoints';
-import { ANIM_MAX, EMOTES, type Anim, type ClientMsg, type Nick } from '../../shared/protocol';
+import { ANIM_MAX, EMOTES, OUTFITS, type Anim, type ClientMsg, type Nick, type OutfitId } from '../../shared/protocol';
 
 const T = RULES.town;
 const N = RULES.net;
@@ -45,6 +45,10 @@ export function parseClientMsg(text: string): ClientMsg | null {
     case 'emote': {
       const e = m.e;
       return isInt(e, 0, EMOTES.length - 1) ? { t: 'emote', e } : null;
+    }
+    case 'outfit': {
+      const o = m.o;
+      return (OUTFITS as readonly unknown[]).includes(o) ? { t: 'outfit', o: o as OutfitId } : null;
     }
     default:
       return null;
@@ -115,6 +119,11 @@ export function catFace(size: number): { x: number; z: number; r: number } {
     z: c.z + T.catLength * size * 0.5 + T.tributeZone.ahead,
     r: T.tributeZone.base + size * T.tributeZone.perSize,
   };
+}
+
+/** 집사 옷장 앞인가(정장은 여기서만 입는다). 마을 안이어야 함 */
+export function nearWardrobe(x: number, z: number): boolean {
+  return zoneOf(x, z) === 'village' && nearSpot(x, z, MAP_POINTS.wardrobe);
 }
 
 /** 얼굴 앞에서만 조공 */

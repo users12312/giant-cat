@@ -151,6 +151,13 @@ export const RULES = {
     oreTagLift: 2, // 광석 머리 위 고리를 바닥에서 이만큼 위에(m)
     floatQuietSec: 1.5, // 처음 이 초 동안은 값이 바뀌어도 '+3' 을 띄우지 않음(처음 값 받아 올 때)
   },
+  // 옷 갈아입기 (lab/mapOutfit.ts, src/miner/puff.ts, 서버 room.ts). 조공은 집사 정장을 입어야만 된다. 옷장 자리는 shared/mapPoints.ts wardrobe
+  outfit: {
+    puffSec: 0.5, // 뿅 연기 길이(초)
+    swapAt: 0.15, // 연기가 퍼진 뒤 이 초에 옷이 바뀜(연기에 가려서)
+    reach: 3, // 옷장 앞(계산대 자리)에서 이 거리 안이면 옷장 카드가 뜸(m). 서버는 mapPoints.wardrobe.r 로 넉넉히 봄
+    hintSec: 15, // 정장 없이 조공 자리에 가면 옷장 쪽 화살표를 이만큼 보여 줌(정장을 입으면 바로 꺼짐)
+  },
   // 처음 30초 안내 (lab/mapGuide.ts)
   guide: { doneSec: 5 }, // 첫 조공 뒤 마무리 말풍선이 떠 있는 시간
   // 감정 표현 (src/ui/emote*.ts, lab/mapEmote.ts). 목록 8개는 src/ui/emotes.ts

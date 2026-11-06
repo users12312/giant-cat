@@ -7,6 +7,7 @@
 // ?online=1 : 서버(src/net, 주소는 VITE_SERVER)와 연결. NPC 를 끄고 다른 사람을 광부로 보여 주며, 지갑·광석·털·냥님 크기는 서버 값이다(mapOnline.ts).
 //   &room=r3 (친구 방) · &newid=1 (저장된 신분증 버리고 새로 받기). 온라인에서는 npc·size·evolve·at·spot 설정은 무시된다. ?online 이 없으면 혼자 시험 모드.
 // 처음 30초 안내는 mapGuide.ts (guide=1 다시 보기 · guide=0 끄기), 🏆 명예의 전당은 mapHall.ts, 하루 무늬는 mapCoat.ts (day=2026-11-06 날짜 바꾸기 · coatKing=1 왕냥에도 입히기 시험).
+// 옷(집사 옷장에서 정장 입기 · 광산에선 광부복 · 조공은 정장만)은 mapOutfit.ts.
 import * as THREE from 'three';
 import { Cat, CatAction } from '../src/cat/cat';
 import { createCatLod, CatLod } from '../src/cat/catLod';
@@ -29,6 +30,7 @@ import { updateFlags } from './mapFlags';
 import { createMapEmotes } from './mapEmote';
 import { createOnline, Online, LabStats } from './mapOnline';
 import { createMapGuide } from './mapGuide';
+import { createMapOutfit } from './mapOutfit';
 import { createMapRun } from './mapRun';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
@@ -143,8 +145,11 @@ if (q.get("furtest")) dropFur(Number(q.get("furtest"))); // 시험: 시작할 �
 let online: Online | null = null;
 const emotes = createMapEmotes(scene, document.getElementById('ui')!, document.getElementById('act')!, me.root, MINER_H,
   ONLINE ? (id) => online?.emote(id) : undefined);
+// 옷(mapOutfit.ts): 집사 옷장에서 정장 입기, 광산에 가면 광부복. 조공은 정장만
+const outfit = createMapOutfit({ scene, ui: document.getElementById('ui')!, me, minerH: MINER_H, pos, area, zones, online: () => online, toast,
+  guideTarget: () => guide?.target ?? null });
 // 사기·조공·곡괭이(mapShop.ts): 기본 행동과 행동 카드 단추가 같이 쓴다. 온라인이면 서버에 보내기만
-const shop = createMapShop({ st, me, pos, online: () => online, toast, throwSnack });
+const shop = createMapShop({ st, me, pos, online: () => online, toast, throwSnack, suit: () => outfit.wear() === 'butler', needSuit: () => outfit.needSuit() });
 
 const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부는 거리별로 단순하게(그림자는 모두 한꺼번에)
 // ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
@@ -155,7 +160,7 @@ if (ONLINE) {
   online = createOnline({
     scene, zones, area, furs, me, pos, st, minerScale: MS, lod: minerLod,
     room: q.get('room') ?? undefined, newId: q.has('newid'),
-    say: emotes.say, toast, throwSnack, catSize: () => shownSize,
+    say: emotes.say, toast, throwSnack, catSize: () => shownSize, outfit,
     onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; dayCoat.setServerDay(v.day); }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감), 무늬는 서버 날짜
   });
 }
@@ -229,14 +234,15 @@ function act() {
   } else if (near.kind === 'snack') shop.buy(0); // 기본 = [전부] 사기
   else if (near.kind === 'cat') shop.tribute(0); // 기본 = [전부] 바치기(한 번에 town.tributeMax 개까지)
   else if (near.kind === 'pickaxe') shop.upgrade();
+  else if (near.kind === 'wardrobe') outfit.wearSuit(); // 기본 = [정장 입기]
 }
 
 // ── 루프
 const hud = document.getElementById('hud')!;
 // 정보 상자·행동 카드·광석 고리(mapPanel.ts). 명예의 전당 단추가 정보 상자를 따라 놓이므로 그보다 먼저
-const panel = createMapPanel({ ui: document.getElementById('ui')!, hud, st, shop, area, online: () => online, toast });
+const panel = createMapPanel({ ui: document.getElementById('ui')!, hud, st, shop, outfit, area, online: () => online, toast });
 createMapHall(document.getElementById('ui')!, hud, { online: ONLINE, day: () => dayCoat.day }); // 🏆 명예의 전당(mapHall.ts)
-const guide = createMapGuide({ ui: document.getElementById('ui')!, zones, area, pos, st, mode: q.has('clean') ? '0' : q.get('guide') }); // 처음 30초 안내(mapGuide.ts)
+const guide = createMapGuide({ ui: document.getElementById('ui')!, zones, area, pos, st, wear: () => outfit.wear(), mode: q.has('clean') ? '0' : q.get('guide') }); // 처음 30초 안내(mapGuide.ts)
 const camOff = new THREE.Vector3(0, Math.sin(0.73), Math.cos(0.73)); // 약 42도 내려다봄
 const clock = new THREE.Clock();
 const frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), catSphere = new THREE.Sphere();
@@ -390,6 +396,7 @@ renderer.setAnimationLoop(() => {
   if (sky.maybeBreak(growth.stageIndex, shownSize)) eatTimer = 0; // 하늘 뚫기 연출(글씨는 mapSky 가 큼직하게)
   if (!TOP) sky.update(dt, camera, shownSize, CAT_LEN * shownSize, headZ(shownSize), catCenter.x, CAT_Y);
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
+  outfit.update(dt, near, camera); // 연기·옷 바꾸기·광산 자동 광부복·옷장 화살표
   dayCoat.update(dt);
 
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)

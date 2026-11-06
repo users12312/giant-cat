@@ -14,10 +14,10 @@ import { gameDayKst } from '../../shared/coat';
 import {
   CLOSE, PROTOCOL_VERSION,
   type Anim, type CatView, type ClientMsg, type FurView, type MinerInfo, type Nick, type NoReason,
-  type OreView, type PosRow, type ServerMsg, type Wallet, type ZoneId,
+  type OreView, type OutfitId, type PosRow, type ServerMsg, type Wallet, type ZoneId,
 } from '../../shared/protocol';
 import {
-  parseClientMsg, parseNick, parseColor, takeToken, tooManyStrikes, moveOk, nearOre, nearSpot, nearCatFace,
+  parseClientMsg, parseNick, parseColor, takeToken, tooManyStrikes, moveOk, nearOre, nearSpot, nearCatFace, nearWardrobe,
   furSpot, dist, q10, yaw8, type Bucket,
 } from './roomCheck';
 
@@ -29,6 +29,7 @@ interface Att extends PlayerSave, Bucket {
   n: number; // 방 안 번호
   x: number; z: number; yaw: number; a: Anim;
   zone: ZoneId;
+  outfit: OutfitId; // 입은 옷(조공은 정장만). 저장 안 함: 새로 들어오면 광부복
   mt: number; // 마지막으로 인정한 이동 시각
   hitAt: number; tribAt: number; emoteAt: number;
   furMin: number; furCnt: number; // 털 줍기 1분 창(시작 시각, 개수)
@@ -100,7 +101,7 @@ export class RoomDO extends DurableObject<Env> {
       tok: N.msgBurst, tokAt: now, strikes: 0,
       n,
       x: carry ? carry.x : sp.x, z: carry ? carry.z : sp.z, yaw: 0, a: 0,
-      zone: carry ? carry.zone : 'village', mt: now,
+      zone: carry ? carry.zone : 'village', outfit: carry?.outfit ?? 'miner', mt: now,
       hitAt: 0, tribAt: 0, emoteAt: 0, furMin: now, furCnt: 0,
       saveAt: now,
       dirty: (carry?.dirty ?? false) || isNew || nick[0] !== base.nick[0] || nick[1] !== base.nick[1] || color !== base.color,
@@ -143,6 +144,7 @@ export class RoomDO extends DurableObject<Env> {
       case 'tribute': this.onTribute(ws, a, m.n, now); break;
       case 'pick': this.onPick(ws, a, m.id, now); break;
       case 'upgrade': this.onUpgrade(ws, a); break;
+      case 'outfit': this.onOutfit(ws, a, m.o); break;
       case 'emote':
         if (now - a.emoteAt < N.emoteSec * 1000) return;
         a.emoteAt = now;
@@ -184,6 +186,7 @@ export class RoomDO extends DurableObject<Env> {
     a.x = m.x; a.z = m.z; a.yaw = m.yaw; a.a = m.a; a.mt = now;
     const zone = zoneOf(m.x, m.z) ?? a.zone;
     if (zone !== a.zone) { a.zone = zone; this.onZoneChange(ws, a); }
+    if (a.zone === 'mine' && a.outfit !== 'miner') this.setOutfit(a, 'miner'); // 광산에 들어가면 광부복
     this.dirtyPos.add(ws);
     if (!this.flushTimer) this.flushTimer = setTimeout(() => this.flushPos(), 1000 / N.posHz);
   }
@@ -227,6 +230,7 @@ export class RoomDO extends DurableObject<Env> {
     // 고양이 크기를 아직 모르면(방이 막 깨어남, 3초 안) 잠깐 기다리게 한다
     if (!this.cat || now - a.tribAt < T.tributeSec * 1000) return this.no(ws, 'wait', 'tribute');
     if (!nearCatFace(a.x, a.z, this.cat.size)) return this.no(ws, 'far', 'tribute'); // 얼굴 앞에서만
+    if (a.outfit !== 'butler') return this.no(ws, 'suit', 'tribute'); // 집사 정장만
     const n = Math.min(want, a.w.churu);
     if (n <= 0) return this.no(ws, 'poor', 'tribute');
     a.tribAt = now;
@@ -268,6 +272,18 @@ export class RoomDO extends DurableObject<Env> {
     a.w.pick = pickaxeSpec(a.w.pick).level + 1;
     a.dirty = true;
     this.sendWallet(ws, a);
+  }
+
+  /** 옷 바꾸기: 광부복은 어디서나, 정장은 마을의 옷장 앞에서만. 안 되면 본인에게 지금 옷을 다시 알려 줌 */
+  private onOutfit(ws: WebSocket, a: Att, o: OutfitId) {
+    if (o === a.outfit) return;
+    if (o === 'butler' && !nearWardrobe(a.x, a.z)) { this.no(ws, 'far', 'outfit'); this.send(ws, { t: 'outfit', n: a.n, o: a.outfit }); return; }
+    this.setOutfit(a, o);
+  }
+
+  private setOutfit(a: Att, o: OutfitId) {
+    a.outfit = o;
+    this.broadcast({ t: 'outfit', n: a.n, o });
   }
 
   // ───────── 위치 중계: 바뀐 사람만 모아서, 같은 구역(마을/광산) 사람에게만
@@ -461,7 +477,7 @@ export class RoomDO extends DurableObject<Env> {
 }
 
 function info(a: Att): MinerInfo {
-  return { n: a.n, nick: a.nick, color: a.color, zone: a.zone, x: a.x, z: a.z, yaw: a.yaw, a: a.a };
+  return { n: a.n, nick: a.nick, color: a.color, zone: a.zone, outfit: a.outfit ?? 'miner', x: a.x, z: a.z, yaw: a.yaw, a: a.a };
 }
 
 function furView(f: Fur): FurView {

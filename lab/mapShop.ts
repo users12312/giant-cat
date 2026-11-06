@@ -19,6 +19,10 @@ export interface ShopCtx {
   online(): Online | null;
   toast(s: string): void;
   throwSnack(from: THREE.Vector3, mine: boolean): void;
+  /** 집사 정장을 입었나(조공은 정장만, mapOutfit) */
+  suit(): boolean;
+  /** 정장 없이 조공하려 함: 알림 + 옷장 화살표 */
+  needSuit(): void;
 }
 export interface MapShop {
   /** 츄르 n 개 사기(0 = 살 수 있는 만큼) */
@@ -43,6 +47,7 @@ export function createMapShop(c: ShopCtx): MapShop {
       else c.toast(room <= 0 ? '츄르가 가득 찼어요' : `광석이 모자라요 (츄르 1개 = 광석 ${T.churuPrice})`);
     },
     tribute(want) {
+      if (!c.suit()) { c.needSuit(); return; } // 정장이어야 조공(온라인은 서버도 확인)
       const n = tributeCount(st.snacks, want);
       if (n <= 0) { c.toast('바칠 츄르가 없어요'); return; }
       const on = c.online();
