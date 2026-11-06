@@ -84,11 +84,12 @@ export const dist = (ax: number, az: number, bx: number, bz: number) => Math.hyp
 /**
  * 이동 확인: 걸을 수 있는 곳이고, 지난 위치에서 너무 멀리 가지 않았나.
  * 오래 서 있다 움직여도 한 번에 5초 치 이상은 못 간다(순간 이동 막기).
+ * 속도 한도는 달리기 속도(moveSpeed × runMul) 기준. 걷다 달리기를 켜는 순간도 있어서 동작 값(a)과 상관없이 같은 한도.
  */
 export function moveOk(px: number, pz: number, lastAt: number, x: number, z: number, now: number): boolean {
   if (!zoneOf(x, z)) return false;
   const sec = Math.min(5, Math.max(0, (now - lastAt) / 1000) + N.lagSec);
-  return dist(px, pz, x, z) <= T.moveSpeed * N.speedSlack * sec + 0.5;
+  return dist(px, pz, x, z) <= T.moveSpeed * T.runMul * N.speedSlack * sec + 0.5;
 }
 
 /**

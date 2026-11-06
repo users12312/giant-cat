@@ -1,5 +1,5 @@
 // 맵 틀 시험장: 캐기 → 진상품 사기 → 냥님께 조공(뿌리기) → 털 줍기 → 곡괭이 강화.
-// PC: WASD/방향키 이동, F·스페이스·마우스 짧은 클릭 = 행동, 마우스 끌기 = 시점, 휠 = 확대·축소 (PC/폰 판단은 src/ui/device.ts, ?device=pc|touch 로 고정).  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추, 두 손가락 = 확대·축소.
+// PC: WASD/방향키 이동(Shift 달리기, 폰은 '달리기' 단추 — mapRun.ts), F·스페이스·마우스 짧은 클릭 = 행동, 마우스 끌기 = 시점, 휠 = 확대·축소 (PC/폰 판단은 src/ui/device.ts, ?device=pc|touch 로 고정).  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추, 두 손가락 = 확대·축소.
 // 주소: /lab/map.html?npc=30&boost=20 (boost = 조공 효과 배율, 성장 확인용) · at=x,z (시작 자리) · spot=mine (광산 입구 앞에서 시작)
 //   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
 //   pick=1~10 (곡괭이 단계로 시작, 머리 색 확인용) · cam=top (예전 위에서 내려다보기) · zoom=거리 · yaw=시점
@@ -29,6 +29,7 @@ import { updateFlags } from './mapFlags';
 import { createMapEmotes } from './mapEmote';
 import { createOnline, Online, LabStats } from './mapOnline';
 import { createMapGuide } from './mapGuide';
+import { createMapRun } from './mapRun';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
 import { fetchCat } from '../src/net/client';
@@ -44,8 +45,7 @@ const ONLINE = q.get('online') === '1';
 const BOOST = Number(q.get('boost') ?? 1);
 const T = RULES.town; // 게임 숫자(값·가격·거리)는 shared/rules.ts town 에서 읽는다
 const CAT_LEN = T.catLength; // 1배 = 사람만 한 고양이(몸길이 m)
-const MINER_H = 1.4, MS = MINER_H / 0.35;
-const SPEED = T.moveSpeed;
+const MINER_H = 1.4, MS = MINER_H / 0.35; // 이동 속도는 루프에서 T.moveSpeed(달리면 × T.runMul)
 
 // ── 화면
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -165,6 +165,7 @@ const keys = new Set<string>();
 addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'KeyF' || e.code === 'Space') { e.preventDefault(); act(); } });
 addEventListener('keyup', (e) => keys.delete(e.code));
 const joy = createJoystick(document.getElementById('ui')!);
+const runIn = createMapRun(document.getElementById('ui')!); // 달리기: PC Shift · 폰 '달리기' 단추(mapRun.ts)
 let joyV = { x: 0, y: 0 }, joyId = -1;
 const pinch = new Map<number, { x: number; y: number }>();
 // 카메라: 기본은 캐릭터 뒤 가까이(산사처럼). ?cam=top 이면 예전 위에서 내려다보기.
@@ -247,7 +248,8 @@ renderer.setAnimationLoop(() => {
   if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
   if (keys.has('KeyW') || keys.has('ArrowUp')) mz -= 1;
   if (keys.has('KeyS') || keys.has('ArrowDown')) mz += 1;
-  const ml = Math.hypot(mx, mz);
+  const ml = Math.hypot(mx, mz), run = runIn.running();
+  const SPEED = T.moveSpeed * (run ? T.runMul : 1);
   if (ml > 0.01) {
     const k = Math.min(ml, 1) / ml;
     // 카메라 방향 기준으로 돌려서 움직인다(위로 밀면 화면 안쪽으로)
@@ -256,7 +258,7 @@ renderer.setAnimationLoop(() => {
     pos.x += wx * k * SPEED * dt; pos.z += wz * k * SPEED * dt;
     me.root.rotation.y = Math.atan2(wx, wz);
   }
-  me.setWalk(ml > 0.01 ? 1.5 * Math.min(ml, 1) : 0);
+  me.setWalk(ml > 0.01 ? (run ? T.minerAnim.run : T.minerAnim.walk) * Math.min(ml, 1) : 0);
   // 굴 안·입구 문턱에서는 서쪽 경계선을 넘어도 된다. 굴 벽·산·입구 소품은 광산 로컬에서 막는다
   const open = area.open(pos.x, pos.z);
   pos.x = THREE.MathUtils.clamp(pos.x, open ? -Infinity : -MAP.halfW + 0.5, MAP.halfW - 0.5);
@@ -266,7 +268,7 @@ renderer.setAnimationLoop(() => {
   pushOut(pos, [{ x: catCenter.x, z: catCenter.z, r: catBodyRadius(shownSize) }], 0.5); // 몸 막힘 원(서버 털 자리와 같은 식)
   me.root.position.copy(pos).setY(groundY(pos, area));
   me.update(dt); swingCd -= dt;
-  online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
+  online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y, run); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
 
   // 굴 그리기 정리: 입구에서 멀면 굴 안쪽을 끄고, 굴 깊이(입구에서 12m↑) 들어가면 마을을 끈다(위에서 보기는 전부 켬)
   { const l = area.toLocal(pos.x, pos.z), inCave = area.mine.inside(l.x, l.z) && l.z < -12;

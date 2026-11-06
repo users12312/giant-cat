@@ -80,7 +80,9 @@ export const RULES = {
   // 지금 값은 lab/mapLab.ts·lab/mapWorld.ts 의 혼자 하는 흐름에서 옮겨 왔다(서버가 같은 숫자로 검사하도록).
   town: {
     catLength: 1.9, // 1배 고양이 몸길이(m). 크기 S 배면 1.9×S
-    moveSpeed: 11, // 광부 최고 이동 속도(m/초)
+    moveSpeed: 11, // 광부 걷기 최고 속도(m/초)
+    runMul: 1.7, // 달리기 속도 = moveSpeed × runMul (PC Shift · 폰 달리기 단추). 서버 이동 검사도 이 속도까지 허용
+    minerAnim: { walk: 1.5, run: 2.2 }, // 광부 setWalk 값(src/miner/miner.ts): 걷기 · 달리기(1.6 넘으면 발을 더 빨리 놀림)
     ore: {
       value: { stone: 1, copper: 3, gold: 10, diamond: 40 }, // 광석 하나 깨면 받는 값(× 곡괭이 단계)
       hp: { stone: 2, copper: 3, gold: 3, diamond: 3 }, // 몇 번 쳐야 깨지나(한 번에 곡괭이 단계만큼 깎임)

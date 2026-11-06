@@ -25,6 +25,8 @@ const CSS = `
   font:400 14px var(--gc-font);cursor:pointer;touch-action:manipulation}
 .gd-text{margin-top:4px;font-size:17px;line-height:1.35}
 .gd-hint{margin-top:2px;font-family:var(--gc-font-small);font-size:13px;line-height:1.35;color:var(--gc-wood-soft)}
+.gd-run{margin-top:4px;font-family:var(--gc-font-small);font-size:12px;color:var(--gc-wood-soft)}
+.gd-run:empty{display:none}
 .gd-bubble.done{border-color:var(--gc-gold)}
 body.touch.ap-open .gd-bubble{bottom:calc(34px + var(--gc-ap-h, 150px) + 12px)}
 body.touch.ap-open .gd-bubble::after{display:none}
@@ -94,7 +96,11 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   textEl.className = 'gd-text';
   const hintEl = document.createElement('div');
   hintEl.className = 'gd-hint';
-  bubble.append(bar, textEl, hintEl);
+  const runEl = document.createElement('div'); // 달리기 한 줄(mapRun.ts): PC Shift · 폰 단추
+  runEl.className = 'gd-run';
+  bubble.append(bar, textEl, hintEl, runEl);
+  let runText = '';
+  function sayRun(s: string) { if (s !== runText) { runText = s; runEl.textContent = s; } }
   c.ui.appendChild(bubble);
 
   let idx = 0; // 0 광석 캐기 · 1 츄르 사기 · 2 조공 · 3 끝(마무리 말풍선)
@@ -132,6 +138,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
       if (idx === 1 && st.snacks > 0) idx = 2;
       if (idx === 2 && st.snacks < prevSnacks) { idx = 3; doneT = RULES.guide.doneSec; bubble.classList.add('done'); } // 츄르가 줄었다 = 조공함
       prevSnacks = st.snacks;
+      sayRun(idx === 3 ? '' : pc ? 'Shift 를 누르고 있으면 달려요' : "오른쪽 '달리기' 단추로 달려요");
 
       if (idx === 3) {
         arrow.setActive(null);

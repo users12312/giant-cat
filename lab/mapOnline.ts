@@ -47,8 +47,8 @@ export interface OnlineCtx {
 }
 
 export interface Online {
-  /** 매 프레임: 내 이동 보내기(초당 moveHz 번 이하) + 남의 광부 움직이기. move = 움직이는 세기 0~1 */
-  update(dt: number, move: number, yaw: number): void;
+  /** 매 프레임: 내 이동 보내기(초당 moveHz 번 이하) + 남의 광부 움직이기. move = 움직이는 세기 0~1, run = 달리는 중 */
+  update(dt: number, move: number, yaw: number, run: boolean): void;
   hit(i: number): void;
   /** 츄르 n 개 사기(0 = 살 수 있는 만큼). 몇 개 샀는지는 서버가 지갑으로 알려 준다 */
   buy(n: number): void;
@@ -236,17 +236,17 @@ export function createOnline(c: OnlineCtx): Online {
   });
 
   // ───────── 내 이동 보내기
-  function myAnim(move: number): Anim {
-    if (move > 0.01) return move > 0.5 ? 2 : 1;
+  function myAnim(move: number, run: boolean): Anim {
+    if (move > 0.01) return run ? 2 : 1; // 1 걷기 · 2 달리기
     if (swingT > 0) return 3;
     if (tribT > 0) return 4;
     return 0;
   }
-  function sendMove(move: number, yaw: number) {
+  function sendMove(move: number, yaw: number, run: boolean) {
     if (net.state !== 'online' || myN === 0) return;
     const now = performance.now();
     if (now - sent.at < 1000 / RULES.net.moveHz) return; // 초당 moveHz 번 이하
-    const a = myAnim(move);
+    const a = myAnim(move, run);
     const x = Math.round(c.pos.x * 10) / 10, z = Math.round(c.pos.z * 10) / 10;
     const moved = !(Math.hypot(x - sent.x, z - sent.z) <= 0.05); // 처음(NaN)도 움직인 걸로
     if (!moved && Math.abs(angleDiff(yaw, sent.yaw)) <= 0.1 && a === sent.a) return; // 바뀐 게 없으면 안 보냄
@@ -262,7 +262,7 @@ export function createOnline(c: OnlineCtx): Online {
       if (d > SNAP_M) { p.x = o.tx; p.z = o.tz; } else { p.x += dx * k; p.z += dz * k; }
       p.y = groundY(p, c.area);
       r.rotation.y += angleDiff(o.tyaw, r.rotation.y) * k;
-      o.m.setWalk(o.a === 1 || o.a === 2 || d > 0.15 ? (o.a === 2 ? 1.6 : 1.3) : 0);
+      o.m.setWalk(o.a === 1 || o.a === 2 || d > 0.15 ? (o.a === 2 ? T.minerAnim.run : T.minerAnim.walk) : 0); // 동작 2 = 달리기
       o.cd -= dt;
       if (o.cd <= 0 && o.a === 3) { o.m.swing(); o.cd = 0.5; }
       else if (o.cd <= 0 && o.a === 4) { o.m.hop(); o.cd = 0.8; }
@@ -277,9 +277,9 @@ export function createOnline(c: OnlineCtx): Online {
   net.connect();
 
   return {
-    update(dt, move, yaw) {
+    update(dt, move, yaw, run) {
       swingT = Math.max(0, swingT - dt); tribT = Math.max(0, tribT - dt);
-      sendMove(move, yaw);
+      sendMove(move, yaw, run);
       updateOthers(dt);
     },
     hit: (i) => { net.send({ t: 'hit', i }); },

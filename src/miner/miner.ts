@@ -20,7 +20,7 @@ export interface Miner {
   outfit(): Outfit;
   /** 머리색 0~4(검정·갈색·금발·은발·분홍). 집사 옷은 나비넥타이 색도 같이 바뀌고, 광부 옷은 모자 아래 머리만 바뀐다 */
   setHairColor(index: number): void;
-  /** 걷는 빠르기: 0 가만히, 1 걷기, 1 초과는 달리기(1.6 = Shift 달리기) */
+  /** 걷는 빠르기: 0 가만히, 1 걷기, 1 초과는 달리기(1.6 = 달리기 자세 다 됨, 그 위는 발만 더 빨리) */
   setWalk(v: number): void;
   /** 곡괭이 휘두르기. 내려치는 순간에 onImpact */
   swing(onImpact?: () => void): void;
@@ -151,7 +151,7 @@ export function createMiner(hatColor = 0xf0b030): Miner {
       t += dt;
       walk += (walkTarget - walk) * (1 - exp(-12 * dt));
       const w = min(1, walk), run = THREE.MathUtils.clamp((walk - 1) / 0.6, 0, 1);
-      phase += dt * (15 * w + 6 * run);
+      phase += dt * (15 * w + 6 * run + 15 * max(0, walk - 1.6)); // 1.6 넘으면(빠른 달리기) 발을 더 빨리
       const s = sin(phase), c = cos(phase);
       if (w > 0.3 && (c > 0) !== (prevCos > 0)) landing = max(landing, 0.6 + run * 0.4); // 발이 땅에 닿는 순간
       prevCos = c;
