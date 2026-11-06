@@ -90,7 +90,7 @@ export function buildForest(scene: THREE.Scene, o: ForestOpt) {
   const rows = [5, 13, 22]; // 울타리·가장자리에서 바깥으로 줄 간격(m)
   const step = 8.6;
   // side: 0 동쪽 위쪽 · 1 동쪽 아래쪽 · 2 북쪽 · 3 남쪽 — 면마다 따로 그려 화면 밖 면은 안 그림(절두체 컬링)
-  const keep = [1, 0.8, 0.5]; // 뒷줄일수록 성기게(삼각형 예산): 앞줄은 빽빽, 뒷줄은 앞줄 사이로 어둡게 보임
+  const keep = [0.8, 0.5, 0.3]; // 뒷줄일수록 성기게(삼각형 예산): 앞줄은 빽빽, 뒷줄은 앞줄 사이로 어둡게 보임
   const put = (x: number, z: number, row: number, side: number) => rand() < keep[row] && spots.push({ x, z, s: 1 + rand() * 0.45 + row * 0.18, yaw: rand() * 6.28, row, side });
   // 동쪽: 남쪽 끝에서 북쪽 끝까지
   for (let r = 0; r < 3; r++) for (let z = o.south + 34; z > o.north - 36; z -= step) put(fx + rows[r] + rand() * 3, z + rand() * step * 0.7, r, z < 10 ? 0 : 1);
