@@ -1,0 +1,164 @@
+// 화면 UI 연결: 정보 상자(src/ui/statusBar) · 행동 카드(src/ui/actionPanel) · 광석 머리 위 고리(src/ui/oreTag).
+// mapLab 은 createMapPanel 한 번 + 매 프레임 update 한 줄만 한다. 여기서는 지갑·냥님 값을 "보이는 글자"로 바꾸기만 하고,
+// 사고팔기 계산은 mapShop(혼자) / 서버(온라인)가 한다. 숫자는 shared/rules.ts(town·pickaxe·ui).
+import * as THREE from 'three';
+import { RULES, pickaxeSpec, pickaxeUpgradeCost } from '../shared/rules';
+import { GROWTH, type CatGrowthState } from '../shared/growth';
+import { createActionPanel, type PanelButton, type PanelView } from '../src/ui/actionPanel';
+import { createStatusBar } from '../src/ui/statusBar';
+import { createOreTag } from '../src/ui/oreTag';
+import { GC_ICONS } from '../src/ui/icons';
+import { ORE_VALUE, oreHp, type OreType, type Zone } from './mapWorld';
+import type { MineArea } from './mapMine';
+import type { LabStats, Online } from './mapOnline';
+import { tributeCount, type MapShop } from './mapShop';
+
+const T = RULES.town;
+const ORE_NAME: Record<OreType, string> = { stone: '돌', copper: '구리', gold: '금', diamond: '다이아' };
+const SIDE_KEYS = ['Z', 'X', 'C']; // 기본 단추(F) 말고 다른 단추의 PC 글쇠. 감정 숫자키 1~8 과 안 겹친다
+
+export interface PanelCtx {
+  /** 화면 덮개(#ui) */
+  ui: HTMLElement;
+  /** 정보 상자 자리(#hud) */
+  hud: HTMLElement;
+  st: LabStats;
+  shop: MapShop;
+  area: MineArea;
+  online(): Online | null;
+  toast(s: string): void;
+}
+export interface FrameInfo {
+  near: Zone | null;
+  camera: THREE.Camera;
+  /** 화면에 보이는 냥님 크기 */
+  size: number;
+  growth: CatGrowthState;
+  /** 냥님이 먹는 중(조공 카드에 '냠냠') */
+  eating: boolean;
+  /** ?stats=1 시험 글자(아니면 null) */
+  debug: string | null;
+}
+export interface MapPanel {
+  update(f: FrameInfo): void;
+  /** 행동 카드가 떠 있나(PC 'F 캐기' 칩은 카드가 없을 때만) */
+  readonly open: boolean;
+}
+
+/** "광석 3개 더" 같은 짧은 이유 */
+const more = (what: string, n: number) => `${what} ${n.toLocaleString('ko-KR')}개 더`;
+const perSec = (sec: number) => (1 / sec).toFixed(1);
+
+export function createMapPanel(c: PanelCtx): MapPanel {
+  const bar = createStatusBar(c.hud);
+  const tag = createOreTag(c.ui);
+  const panel = createActionPanel(c.ui, (id) => {
+    const [what, num] = id.split(':');
+    const n = Number(num) || 0;
+    if (what === 'buy') c.shop.buy(n);
+    else if (what === 'trib') c.shop.tribute(n);
+    else if (what === 'up') c.shop.upgrade();
+  }, (why) => c.toast(why));
+  const v3 = new THREE.Vector3();
+
+  function snackView(): PanelView {
+    const st = c.st, price = T.churuPrice;
+    const room = T.walletMax.churu - st.snacks;
+    const afford = Math.max(0, Math.min(Math.floor(st.coins / price), room));
+    const full = room <= 0;
+    const btn = (n: number, key: string): PanelButton => {
+      const off = full || st.coins < n * price;
+      return { id: `buy:${n}`, label: `${n}개`, key, sub: `광석 ${n * price}`, off, why: full ? '가득 찼어요' : more('광석', n * price - st.coins) };
+    };
+    const buttons = RULES.ui.buySteps.map((n, i) => btn(n, SIDE_KEYS[i]));
+    buttons.push({ id: 'buy:0', label: '전부', key: 'F', primary: true, sub: `${afford}개`, off: afford < 1, why: full ? '가득 찼어요' : more('광석', price - st.coins) });
+    return {
+      kind: 'snack', title: '진상품 가게', icon: GC_ICONS.churu,
+      rows: [
+        { icon: GC_ICONS.churu, label: '츄르 1개', value: `광석 ${price}`, half: true },
+        { icon: GC_ICONS.ore, label: '내 광석', value: st.coins.toLocaleString('ko-KR'), half: true },
+      ],
+      buttons,
+    };
+  }
+
+  function pickView(): PanelView {
+    const st = c.st, now = pickaxeSpec(st.pick), cost = pickaxeUpgradeCost(st.pick);
+    if (!cost) {
+      return {
+        kind: 'pickMax', title: '곡괭이 상점', icon: GC_ICONS.pickaxe,
+        rows: [
+          { icon: GC_ICONS.pickaxe, label: '지금', value: `${now.level}단계` },
+          { label: '캐기 힘', value: String(now.power), half: true },
+          { label: '빠르기', value: `1초에 ${perSec(now.swingSec)}번`, half: true },
+        ],
+        note: '더 올릴 수 없는 최고 단계예요',
+        buttons: [{ id: 'up', label: '최고 단계', key: 'F', primary: true, off: true, why: '더 못 올려요' }],
+      };
+    }
+    const nx = pickaxeSpec(st.pick + 1);
+    const needFur = Math.max(0, cost.fur - st.fur), needOre = Math.max(0, cost.ore - st.coins);
+    const why = [needFur > 0 ? more('털', needFur) : '', needOre > 0 ? more('광석', needOre) : ''].filter(Boolean).join(' · ');
+    return {
+      kind: 'pick', title: '곡괭이 상점', icon: GC_ICONS.pickaxe,
+      rows: [
+        { icon: GC_ICONS.pickaxe, label: '단계', value: `${now.level} → ${nx.level}단계` },
+        { icon: GC_ICONS.fur, label: '털', value: `${st.fur}/${cost.fur}`, bar: st.fur / cost.fur, warn: needFur > 0, half: true },
+        { icon: GC_ICONS.ore, label: '광석', value: `${st.coins}/${cost.ore}`, bar: st.coins / cost.ore, warn: needOre > 0, half: true },
+        { label: '캐기 힘', value: `${now.power} → ${nx.power}`, half: true },
+        { label: '1초에', value: `${perSec(now.swingSec)} → ${perSec(nx.swingSec)}번`, half: true },
+      ],
+      buttons: [{ id: 'up', label: '올리기', key: 'F', primary: true, off: why !== '', why }],
+    };
+  }
+
+  function catView(eating: boolean, todayFed: number): PanelView {
+    const s = c.st.snacks;
+    const buttons: PanelButton[] = RULES.ui.tributeSteps.map((n, i) => {
+      const k = Math.min(n, T.tributeMax);
+      return { id: `trib:${k}`, label: `${k}개`, key: SIDE_KEYS[i], off: s < k, why: s <= 0 ? '츄르가 없어요' : more('츄르', k - s) };
+    });
+    const all = tributeCount(s, 0);
+    buttons.push({ id: 'trib:0', label: '전부', key: 'F', primary: true, sub: `${all}개`, off: all < 1, why: '츄르가 없어요' });
+    return {
+      kind: 'cat', title: '냥님께 조공', icon: GC_ICONS.bowl,
+      rows: [
+        { icon: GC_ICONS.churu, label: '가진 츄르', value: `${s}개`, half: true },
+        { icon: GC_ICONS.bowl, label: '오늘 바친', value: `${todayFed}개`, half: true },
+      ],
+      note: eating ? '냠냠… 냥님이 맛있게 먹고 있어요' : s <= 0 ? '진상품 가게에서 츄르를 사 와요' : `한 번에 ${T.tributeMax}개까지 바칠 수 있어요`,
+      buttons,
+    };
+  }
+
+  /** 가까이 간 광석 머리 위: 남은 타격 고리 + 종류·값 */
+  function oreTag(z: Zone, camera: THREE.Camera) {
+    const o = z.ore;
+    if (!o || o.respawn > 0) { tag.set(null); return; }
+    const power = pickaxeSpec(c.st.pick).power;
+    v3.set(z.pos.x, (c.area.groundY(z.pos.x, z.pos.z) ?? 0) + RULES.ui.oreTagLift, z.pos.z).project(camera);
+    if (v3.z > 1 || v3.z < -1) { tag.set(null); return; } // 카메라 뒤
+    tag.set({
+      x: (v3.x * 0.5 + 0.5) * innerWidth, y: (-v3.y * 0.5 + 0.5) * innerHeight,
+      hits: Math.ceil(Math.max(0, o.hp) / power), maxHits: Math.ceil(oreHp(o.type) / power),
+      name: ORE_NAME[o.type], value: ORE_VALUE[o.type] * power,
+    });
+  }
+
+  return {
+    update(f) {
+      const on = c.online(), ov = on ? on.view() : null;
+      const todayFed = ov ? ov.todayFed : c.shop.fed;
+      const k = f.near?.kind;
+      panel.show(k === 'snack' ? snackView() : k === 'pickaxe' ? pickView() : k === 'cat' ? catView(f.eating, todayFed) : null);
+      if (k === 'ore' && f.near) oreTag(f.near, f.camera); else tag.set(null);
+      bar.update({
+        ore: c.st.coins, churu: c.st.snacks, fur: c.st.fur, pick: c.st.pick,
+        size: f.size, stage: f.growth.stageIndex, eaten: f.growth.mass - GROWTH.M0, todayFed,
+        net: ov ? { text: ov.text, bad: ov.bad } : null,
+        debug: f.debug,
+      });
+    },
+    get open() { return panel.open; },
+  };
+}

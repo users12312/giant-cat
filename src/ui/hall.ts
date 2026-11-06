@@ -1,8 +1,11 @@
 // 명예의 전당 화면: 왼쪽 위 작은 '🏆' 단추 → 카드(오늘 냥님 · 오늘의 집사 순위 · 지난 7일 기록).
 // 이 파일은 그리기만 한다. 값은 load() 가 가져다 준다(lab/mapHall.ts: 온라인이면 서버, 혼자 모드면 예시 값).
 // 폰 세로 390×844 에 맞춤: 카드가 넘치면 안에서만 스크롤, 닫기는 ✕ · 아래 큰 단추 · 바깥 누르기 · Esc 4가지.
+import './theme';
 import { RULES } from '../../shared/rules';
 import { isPc, onDeviceChange } from './device';
+import { GC_ICONS } from './icons';
+import { stageName } from '../cat/stages';
 
 export interface HallToday {
   /** 오늘 냥님 이름(무늬 이름) */
@@ -40,39 +43,42 @@ export interface HallUi {
   readonly isOpen: boolean;
 }
 
-/** 단계 번호 → 모습 이름 (src/cat/stages.ts: 0~1 아기→청년, 2~3 통통해짐, 4 왕냥) */
-const STAGE_NAMES = ['아기냥', '청년냥', '청년냥', '통통냥', '왕냥'];
-const MEDALS = ['🥇', '🥈', '🥉'];
-const EMOJI_FONT = 'system-ui,"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji","Malgun Gothic",sans-serif';
-
+/** 1~3등 동그라미 수 (그 아래는 숫자만) */
+const MEDALS = 3;
+// 색·글꼴·둥글기는 theme.css 변수(--gc-*). 1~3등은 금·주황·회색 동그라미 숫자(이모지 대신)
 const CSS = `
-.hall-btn{position:fixed;left:10px;top:120px;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:50%;background:#fffaf0;color:#2a2f45;
-  font:22px/1 ${EMOJI_FONT};box-shadow:0 3px 0 #0002;pointer-events:auto;cursor:pointer;z-index:6;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.hall-btn:active{background:#ffe08a}
+.hall-btn{position:fixed;left:10px;top:120px;width:44px;height:44px;margin:0;padding:6px;box-sizing:border-box;border:3px solid var(--gc-wood);border-radius:50%;background:var(--gc-cream);color:var(--gc-wood);
+  box-shadow:var(--gc-shadow);pointer-events:auto;cursor:pointer;z-index:6;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.hall-btn svg{display:block;pointer-events:none}
+.hall-btn:active{background:var(--gc-gold)}
 .hall-dim{position:fixed;inset:0;z-index:2000;display:none;align-items:center;justify-content:center;box-sizing:border-box;
-  padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));background:#2a2f45b3;pointer-events:auto;font-family:${EMOJI_FONT}}
+  padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));background:color-mix(in srgb,var(--gc-wood-dark) 65%,transparent);pointer-events:auto;font-family:var(--gc-font);font-weight:400}
+.hall-dim b{font-weight:400}
 .hall-dim.open{display:flex}
-.hall-card{display:flex;flex-direction:column;width:min(360px,100%);max-height:100%;background:#fffaf0;color:#2a2f45;border-radius:22px;box-shadow:0 8px 0 #0003;overflow:hidden}
+.hall-card{display:flex;flex-direction:column;width:min(360px,100%);max-height:100%;box-sizing:border-box;background:var(--gc-cream);color:var(--gc-wood);border:3px solid var(--gc-wood);border-radius:var(--gc-r-panel);box-shadow:var(--gc-panel-shadow);overflow:hidden}
 .hall-head{display:flex;align-items:center;gap:8px;padding:8px 8px 4px 16px}
-.hall-title{flex:1;margin:0;font-size:18px;font-weight:800}
-.hall-tag{font-size:12px;font-weight:800;background:#ffb02e;border-radius:10px;padding:3px 9px}
-.hall-x{flex:none;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:50%;background:#2a2f4514;color:#2a2f45;font-size:20px;line-height:1;cursor:pointer;touch-action:manipulation}
+.hall-ico{flex:none;width:28px;height:28px}
+.hall-title{flex:1;margin:0;font-size:19px;font-weight:400}
+.hall-tag{font-size:12px;background:var(--gc-gold);border-radius:var(--gc-r-chip);padding:3px 9px}
+.hall-x{flex:none;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--gc-wood) 10%,transparent);color:var(--gc-wood);font:400 20px/1 var(--gc-font);cursor:pointer;touch-action:manipulation}
 .hall-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding:0 16px 6px}
-.hall-h{margin:12px 0 6px;font-size:14px;font-weight:800;color:#8b6f47}
-.hall-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.hall-stat{background:#fff;border-radius:14px;padding:8px 2px;text-align:center}
+.hall-h{margin:12px 0 6px;font-size:15px;font-weight:400;color:var(--gc-orange-dark)}
+.hall-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.hall-stat{border:2px solid var(--gc-gold);border-radius:var(--gc-r-btn);padding:8px 2px;text-align:center}
 .hall-stat b{display:block;font-size:20px;line-height:1.25}
-.hall-stat small{font-size:11px;color:#2a2f45a0}
-.hall-sub{margin:6px 0 0;font-size:12px;color:#2a2f45b0;text-align:center}
-.hall-row{display:flex;align-items:center;gap:8px;min-height:30px;font-size:14px;border-bottom:1px solid #2a2f4510}
-.hall-rk{flex:none;width:30px;text-align:center;font-weight:800}
-.hall-dt{flex:none;width:46px;color:#2a2f45b0}
+.hall-stat small{font-size:12px;color:var(--gc-wood-soft)}
+.hall-sub{margin:6px 0 0;font-size:13px;color:var(--gc-wood-soft);text-align:center}
+.hall-row{display:flex;align-items:center;gap:8px;min-height:30px;font-size:15px;border-bottom:1px solid color-mix(in srgb,var(--gc-wood) 15%,transparent)}
+.hall-rk{flex:none;width:30px;text-align:center}
+.hall-rk.m{width:24px;height:24px;margin:0 3px;border-radius:50%;line-height:22px;box-sizing:border-box;border:2px solid var(--gc-wood);color:var(--gc-cream);font-size:13px}
+.hall-rk.m1{background:var(--gc-gold)}.hall-rk.m2{background:var(--gc-gray)}.hall-rk.m3{background:var(--gc-orange)}
+.hall-dt{flex:none;width:46px;color:var(--gc-wood-soft)}
 .hall-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hall-nm small{color:#2a2f45a0}
-.hall-ct{flex:none;font-weight:700}
-.hall-empty{margin:8px 0;font-size:13px;color:#2a2f45a0;text-align:center}
+.hall-nm small{font-size:13px;color:var(--gc-wood-soft)}
+.hall-ct{flex:none}
+.hall-empty{margin:8px 0;font-size:13px;color:var(--gc-wood-soft);text-align:center}
 .hall-foot{padding:8px 16px 14px}
-.hall-close{display:block;width:100%;height:48px;margin:0;border:0;border-radius:16px;background:#ffb02e;color:#2a2f45;font-size:17px;font-weight:800;box-shadow:0 3px 0 #0002;cursor:pointer;touch-action:manipulation}
+.hall-close{display:block;width:100%;height:48px;font-size:18px}
 .clean .hall-btn{display:none}
 `;
 
@@ -84,7 +90,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 }
 
 const fmtSize = (s: number) => `${s.toFixed(1)}배`;
-const stageName = (stage: number) => STAGE_NAMES[Math.min(Math.max(0, Math.floor(stage)), STAGE_NAMES.length - 1)];
 /** '2026-11-05' → '11/05' */
 const fmtDay = (d: string) => (d.length >= 10 ? d.slice(5, 10).replace('-', '/') : d);
 
@@ -100,7 +105,8 @@ export function createHall(ui: HTMLElement, anchor: HTMLElement, load: () => Pro
     document.head.appendChild(style);
   }
 
-  const btn = el('button', 'hall-btn', '🏆');
+  const btn = el('button', 'hall-btn');
+  btn.innerHTML = GC_ICONS.trophy;
   btn.type = 'button';
   btn.setAttribute('aria-label', '명예의 전당');
 
@@ -112,10 +118,12 @@ export function createHall(ui: HTMLElement, anchor: HTMLElement, load: () => Pro
   const x = el('button', 'hall-x', '✕');
   x.type = 'button';
   x.setAttribute('aria-label', '닫기');
-  head.append(el('h2', 'hall-title', '🏆 명예의 전당'), tag, x);
+  const ico = el('i', 'hall-ico');
+  ico.innerHTML = GC_ICONS.trophy;
+  head.append(ico, el('h2', 'hall-title', '명예의 전당'), tag, x);
   const body = el('div', 'hall-body');
   const foot = el('div', 'hall-foot');
-  const closeBtn = el('button', 'hall-close', '닫기');
+  const closeBtn = el('button', 'hall-close gc-btn', '닫기');
   closeBtn.type = 'button';
   foot.appendChild(closeBtn);
   card.append(head, body, foot);
@@ -145,12 +153,12 @@ export function createHall(ui: HTMLElement, anchor: HTMLElement, load: () => Pro
   }
 
   function renderRanks(list: HallRank[] | null) {
-    section(`오늘의 집사 TOP ${RULES.hall.topShow}`);
+    section(`오늘의 집사 ${RULES.hall.topShow}등까지`);
     if (!list) { empty('순위를 못 가져왔어요'); return; }
     if (list.length === 0) { empty('아직 아무도 안 먹였어요'); return; }
     list.slice(0, RULES.hall.topShow).forEach((r, i) => {
       const row = el('div', 'hall-row');
-      row.append(el('span', 'hall-rk', i < MEDALS.length ? MEDALS[i] : String(i + 1)), el('span', 'hall-nm', r.nick), el('span', 'hall-ct', `${r.fed}개`));
+      row.append(el('span', i < MEDALS ? `hall-rk m m${i + 1}` : 'hall-rk', String(i + 1)), el('span', 'hall-nm', r.nick), el('span', 'hall-ct', `${r.fed}개`));
       body.appendChild(row);
     });
   }
@@ -162,7 +170,7 @@ export function createHall(ui: HTMLElement, anchor: HTMLElement, load: () => Pro
     for (const d of list.slice(0, RULES.hall.pastDays)) {
       const row = el('div', 'hall-row');
       const nm = el('span', 'hall-nm');
-      if (d.top) { nm.append('👑 ', el('small', '', d.top)); }
+      if (d.top) { nm.append('1등 ', el('small', '', d.top)); }
       row.append(el('span', 'hall-dt', fmtDay(d.day)), el('span', 'hall-ct', fmtSize(d.size)), nm);
       body.appendChild(row);
     }

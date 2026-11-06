@@ -22,6 +22,13 @@ export const KING_STAGE = 4;
 /** 마지막 '하늘 뚫기' 단계 */
 export const SKY_STAGE = GROWTH.stageSizes.length - 1;
 
+/** 단계 번호(GROWTH.stageSizes 순서: 1·1.5·3·6·12·40·150배) → 화면에 보이는 이름. 3배·6배는 둘 다 통통냥 */
+export const STAGE_NAMES = ['아기냥', '청년냥', '통통냥', '통통냥', '왕냥', '거대냥', '하늘냥'] as const;
+/** 단계 번호 → 이름(범위 밖은 맞춰서) */
+export function stageName(stage: number): string {
+  return STAGE_NAMES[Math.min(Math.max(0, Math.floor(stage) || 0), STAGE_NAMES.length - 1)];
+}
+
 /** 왕냥에서 쓰지 않을 동작 (아직 품질 미달) */
 export const KING_BANNED: readonly CatAction[] = ['lie_side_belly', 'groom_lie'];
 

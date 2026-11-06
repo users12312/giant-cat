@@ -1,0 +1,101 @@
+/* 공통 테마 (docs/UI-디자인-방향.md 값 그대로). 새 UI 는 이 변수만 쓴다.
+   색 5개 + 회색 1개. 진한 색(그림자·단추 두께)은 이 색들을 섞어서 만든다(새 색을 늘리지 않음). */
+:root {
+  --gc-cream: #FFF4DE;   /* 판 */
+  --gc-wood: #8A5A33;    /* 테두리·글자 */
+  --gc-gold: #F2B544;    /* 강조·테두리 안쪽선·막대 채움 */
+  --gc-orange: #F08A3C;  /* 주 단추 */
+  --gc-red: #D9534A;     /* 경고·못 함 */
+  --gc-gray: #B9A894;    /* 꺼진 단추 */
+
+  --gc-wood-dark: color-mix(in srgb, var(--gc-wood) 72%, #2a1406);
+  --gc-wood-soft: color-mix(in srgb, var(--gc-wood) 72%, var(--gc-cream)); /* 작은 설명 글자 */
+  --gc-orange-light: color-mix(in srgb, var(--gc-orange) 78%, var(--gc-cream));
+  --gc-orange-dark: color-mix(in srgb, var(--gc-orange) 62%, var(--gc-wood));
+  --gc-gray-dark: color-mix(in srgb, var(--gc-gray) 65%, var(--gc-wood));
+  --gc-track: color-mix(in srgb, var(--gc-gray) 40%, var(--gc-cream)); /* 막대 빈 곳 */
+
+  --gc-font: 'Jua', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --gc-font-small: 'Jua', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+
+  --gc-r-chip: 999px;
+  --gc-r-panel: 18px;
+  --gc-r-btn: 14px;
+  --gc-s1: 4px;
+  --gc-s2: 8px;
+  --gc-s3: 12px;
+  --gc-s4: 16px;
+
+  --gc-shadow: 0 4px 0 var(--gc-wood-dark);
+  /* 나무판: 안쪽 1px 금색 선 + 아래로만 4px 진한 그림자 */
+  --gc-panel-shadow: inset 0 0 0 1px var(--gc-gold), 0 4px 0 var(--gc-wood-dark);
+
+  --gc-t-pop: .2s;   /* 칩 통통 */
+  --gc-t-rise: .8s;  /* '+3' 떠오름 */
+  --gc-t-up: .18s;   /* 카드 올라옴 */
+}
+
+/* 나무판(패널) */
+.gc-panel {
+  background: var(--gc-cream);
+  color: var(--gc-wood);
+  border: 3px solid var(--gc-wood);
+  border-radius: var(--gc-r-panel);
+  box-shadow: var(--gc-panel-shadow);
+  font-family: var(--gc-font);
+  font-weight: 400;
+}
+.gc-panel b, .gc-panel strong { font-weight: 400; } /* Jua 는 굵기가 하나뿐: 가짜 굵게 막기 */
+
+/* 주 단추: 주황 + 아래 4px 두께, 누르면 2px 내려감. 못 누를 때(.off)는 회색 */
+.gc-btn {
+  position: relative;
+  margin: 0;
+  border: 0;
+  border-radius: var(--gc-r-btn);
+  background: linear-gradient(var(--gc-orange-light), var(--gc-orange));
+  box-shadow: 0 4px 0 var(--gc-orange-dark);
+  color: var(--gc-cream);
+  text-shadow: 0 1px 0 var(--gc-orange-dark);
+  font-family: var(--gc-font);
+  font-weight: 400;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  user-select: none;
+}
+.gc-btn:active:not(.off) { transform: translateY(2px); box-shadow: 0 2px 0 var(--gc-orange-dark); }
+.gc-btn.off {
+  background: var(--gc-gray);
+  box-shadow: 0 4px 0 var(--gc-gray-dark);
+  text-shadow: none;
+  cursor: default;
+}
+
+/* 단추 옆 작은 글쇠(PC 에서만) */
+.gc-kbd {
+  display: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--gc-s1);
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: var(--gc-cream);
+  color: var(--gc-wood);
+  border: 2px solid var(--gc-wood);
+  font: 400 12px/16px var(--gc-font);
+  text-align: center;
+  text-shadow: none;
+}
+body.pc .gc-kbd { display: inline-block; }
+
+/* 움직임: 값이 오르면 0.2초 통통, '+3' 0.8초 떠오름, 카드 0.18초 올라옴. 그 밖엔 정지 */
+.gc-bump { animation: gc-pop var(--gc-t-pop) ease-out; }
+@keyframes gc-pop { 0% { transform: scale(1); } 50% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes gc-rise { 0% { opacity: 0; transform: translate(-50%, 0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -28px); } }
+@keyframes gc-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .gc-bump { animation: none !important; }
+}

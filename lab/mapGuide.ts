@@ -8,28 +8,30 @@ import type { Zone } from './mapWorld';
 import type { MineArea } from './mapMine';
 import type { LabStats } from './mapOnline';
 import { isPc } from '../src/ui/device';
+import '../src/ui/theme';
 
 const KEY = 'bigcat.guideDone'; // 옛 v0 안내(bigcat.tutorialDone)와 따로 둔다
 const STYLE_ID = 'gd-style';
 
+// 색·글꼴은 src/ui/theme.css 변수(--gc-*). 행동 카드가 떠 있으면(body.ap-open, 높이 --gc-ap-h) 그 위로 비켜 선다
 const CSS = `
-.gd-bubble{position:fixed;left:12px;right:132px;bottom:30px;max-width:380px;box-sizing:border-box;padding:10px 12px 10px 14px;border-radius:18px;
-  background:#fffaf0;color:#2a2f45;box-shadow:0 4px 0 #0002;z-index:7;pointer-events:none;font-family:system-ui,"Malgun Gothic",sans-serif;
-  animation:gd-pop .25s cubic-bezier(.34,1.56,.64,1)}
-.gd-bubble::after{content:"";position:absolute;right:-9px;bottom:22px;border:9px solid transparent;border-left-color:#fffaf0;border-right:0}
+.gd-bubble{position:fixed;left:12px;right:132px;bottom:30px;max-width:380px;box-sizing:border-box;padding:10px 12px 10px 14px;border-radius:var(--gc-r-panel);
+  background:var(--gc-cream);color:var(--gc-wood);border:3px solid var(--gc-wood);box-shadow:var(--gc-panel-shadow);z-index:7;pointer-events:none;font-family:var(--gc-font);font-weight:400;
+  animation:gc-up var(--gc-t-up) ease-out}
+.gd-bubble::after{content:"";position:absolute;right:-12px;bottom:22px;border:9px solid transparent;border-left-color:var(--gc-wood);border-right:0}
 .gd-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.gd-step{font-size:12px;font-weight:800;color:#fff;background:#ff8c42;border-radius:10px;padding:2px 9px}
-.gd-skip{pointer-events:auto;min-width:76px;min-height:40px;margin:-6px -4px -6px 0;padding:0 10px;border:0;border-radius:14px;background:#2a2f4514;color:#2a2f45;
-  font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation}
-.gd-text{margin-top:4px;font-size:16px;font-weight:800;line-height:1.35}
-.gd-hint{margin-top:2px;font-size:12px;line-height:1.35;color:#2a2f45b0}
-.gd-bubble.done{background:#fff1c9}
-.gd-bubble.done::after{border-left-color:#fff1c9}
+.gd-step{font-size:13px;color:var(--gc-cream);background:var(--gc-orange);border-radius:var(--gc-r-chip);padding:2px 9px}
+.gd-skip{pointer-events:auto;min-width:76px;min-height:40px;margin:-6px -4px -6px 0;padding:0 10px;border:0;border-radius:var(--gc-r-btn);background:color-mix(in srgb,var(--gc-wood) 10%,transparent);color:var(--gc-wood);
+  font:400 14px var(--gc-font);cursor:pointer;touch-action:manipulation}
+.gd-text{margin-top:4px;font-size:17px;line-height:1.35}
+.gd-hint{margin-top:2px;font-family:var(--gc-font-small);font-size:13px;line-height:1.35;color:var(--gc-wood-soft)}
+.gd-bubble.done{border-color:var(--gc-gold)}
+body.touch.ap-open .gd-bubble{bottom:calc(34px + var(--gc-ap-h, 150px) + 12px)}
+body.touch.ap-open .gd-bubble::after{display:none}
 body.pc .gd-bubble{right:auto;width:340px;bottom:14px}
 body.pc .gd-bubble::after{display:none}
-@media (max-width:1100px){body.pc .gd-bubble{bottom:72px}}
+@media (max-width:1100px){body.pc .gd-bubble{bottom:72px}body.pc.ap-open .gd-bubble{bottom:calc(76px + var(--gc-ap-h, 150px) + 12px)}}
 .clean .gd-bubble{display:none}
-@keyframes gd-pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
 `;
 
 const seen = (): boolean => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
@@ -161,11 +163,11 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
         arrow.setActive('mine');
       } else if (idx === 1) {
         tShop.pos.set(shop.pos.x, 4, shop.pos.z);
-        say('2/3', '진상품 가게에서 츄르를 사요', pc ? '가게 앞에서 F 키(또는 클릭)로 사요' : "가게 앞에서 '진상품' 단추를 눌러요");
+        say('2/3', '진상품 가게에서 츄르를 사요', pc ? '가게 앞 카드에서 F 키(전부 사기)나 단추를 눌러요' : '가게 앞에 서면 아래 카드에서 골라 사요');
         arrow.setActive('shop');
       } else {
         tCat.pos.set(cat.pos.x, 1.5, cat.pos.z); // 조공 자리는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮긴다
-        say('3/3', '냥님 얼굴 앞에서 츄르를 바쳐요', pc ? 'F 키(또는 클릭)로 바쳐요' : "'조공' 단추를 눌러요");
+        say('3/3', '냥님 얼굴 앞에서 츄르를 바쳐요', pc ? 'F 키(전부 바치기)나 카드 단추를 눌러요' : "아래 카드에서 '전부'를 눌러요");
         arrow.setActive('cat');
       }
       arrow.update(camera, c.pos);

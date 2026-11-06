@@ -1,8 +1,10 @@
 // 감정 고르기 화면: 행동 단추(anchor) 바로 위에 작은 '😊' 단추 → 누르면 8개(그림 아이콘, 안 오면 이모지)가 부채꼴로 펼쳐짐 → 고르면 닫힘.
 // PC 는 숫자키 1~8 로 바로 고른다(펼치지 않아도 됨). 단추는 모두 52px 이상(엄지용).
 // onPick 이 true 를 돌려주면(받아들임) 닫고, false(연타 막힘)면 그대로 둔다. 연타 막기·말풍선은 부르는 쪽 몫.
-import { EMOTE_LIST, EMOTE_TOGGLE_ICON, EmoteDef, EmoteId } from './emotes';
+import './theme';
+import { EMOTE_LIST, EmoteDef, EmoteId } from './emotes';
 import { onDeviceChange } from './device';
+import { GC_ICONS } from './icons';
 
 const TOGGLE = 54; // 😊 단추 지름(px)
 const GAP = 14; // 행동 단추와 😊 단추 사이(px)
@@ -10,35 +12,37 @@ const GAP = 14; // 행동 단추와 😊 단추 사이(px)
 const RINGS = [{ r: 98, from: 100, step: 35 }, { r: 170, from: 98, step: 26 }] as const;
 const PER_RING = 4;
 
+// 색·글꼴은 theme.css 변수(--gc-*). 이모지는 그림이 안 올 때만 쓰는 대신 글자라 이모지 글꼴을 뒤에 둔다
 const CSS = `
 .emo-root{position:fixed;width:0;height:0;z-index:5;pointer-events:none}
-.emo-btn{position:absolute;left:0;top:0;margin:0;padding:0;border:0;border-radius:50%;background:#fffaf0;color:#2a2f45;
-  box-shadow:0 3px 0 #0002;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  font-family:system-ui,"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji","Malgun Gothic",sans-serif;
+.emo-btn{position:absolute;left:0;top:0;margin:0;padding:0;border:3px solid var(--gc-wood);box-sizing:border-box;border-radius:50%;background:var(--gc-cream);color:var(--gc-wood);
+  box-shadow:var(--gc-shadow);pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-family:'Jua',"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji","Malgun Gothic",sans-serif;font-weight:400;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
-.emo-btn:active{background:#ffe08a}
-.emo-toggle{width:${TOGGLE}px;height:${TOGGLE}px;font-size:28px;line-height:1;transform:translate(-50%,-50%);transition:transform .18s,background .15s}
-.emo-root.open .emo-toggle{background:#ffe08a;transform:translate(-50%,-50%) rotate(-14deg)}
+.emo-btn:active{background:var(--gc-gold)}
+.emo-toggle{width:${TOGGLE}px;height:${TOGGLE}px;padding:8px;font-size:28px;line-height:1;transform:translate(-50%,-50%);transition:transform .18s,background .15s}
+.emo-toggle svg{display:block;pointer-events:none}
+.emo-root.open .emo-toggle{background:var(--gc-gold);transform:translate(-50%,-50%) rotate(-14deg)}
 .emo-item{width:52px;height:52px;font-size:25px;line-height:1;transform:translate(-50%,-50%) scale(0);opacity:0;pointer-events:none;
   transition:transform .22s cubic-bezier(.34,1.56,.64,1) calc(var(--i)*18ms),opacity .12s calc(var(--i)*18ms)}
 .emo-root.open .emo-item{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(1);opacity:1;pointer-events:auto}
 .emo-ico{display:flex;align-items:center;justify-content:center}
 .emo-ico img{width:30px;height:30px;display:block;pointer-events:none;-webkit-user-drag:none;user-select:none}
-.emo-item small{font-size:10px;font-weight:700;line-height:1;margin-top:2px}
-.emo-key{display:none;position:absolute;left:-3px;top:-3px;width:16px;height:16px;border-radius:50%;background:#2a2f45;color:#fff;
-  font:700 10px/16px system-ui,sans-serif;text-align:center}
+.emo-item small{font-size:10px;line-height:1;margin-top:2px}
+.emo-key{display:none;position:absolute;left:-5px;top:-5px;width:16px;height:16px;border-radius:50%;background:var(--gc-wood);color:var(--gc-cream);
+  font:400 10px/16px var(--gc-font);text-align:center}
 @media (hover:hover) and (pointer:fine){.emo-key{display:block}}
 .emo-root.cool .emo-btn{filter:grayscale(1) opacity(.6)}
 .clean .emo-root{display:none}
 body.pc .emo-root{left:50%!important;top:auto!important;bottom:12px;width:auto;height:auto;transform:translateX(-50%);display:flex;gap:2px;
-  padding:4px 6px;border-radius:18px;background:#fffaf0b3;box-shadow:0 2px 0 #0002;pointer-events:auto}
+  padding:4px 6px;border:3px solid var(--gc-wood);border-radius:var(--gc-r-panel);background:var(--gc-cream);box-shadow:var(--gc-panel-shadow);pointer-events:auto}
 body.pc .emo-toggle{display:none}
-body.pc .emo-root .emo-item{position:relative;left:auto;top:auto;width:38px;height:42px;border-radius:12px;font-size:21px;background:transparent;box-shadow:none;
+body.pc .emo-root .emo-item{position:relative;left:auto;top:auto;width:38px;height:42px;border:0;border-radius:var(--gc-r-btn);font-size:21px;background:transparent;box-shadow:none;
   transform:none;opacity:1;pointer-events:auto;transition:background .15s,transform .1s}
-body.pc .emo-root .emo-item:hover{background:#ffe08a;transform:translateY(-2px)}
+body.pc .emo-root .emo-item:hover{background:var(--gc-gold);transform:translateY(-2px)}
 body.pc .emo-ico img{width:26px;height:26px}
 body.pc .emo-item small{display:none}
-body.pc .emo-key{display:block;position:static;width:auto;height:auto;margin-top:1px;background:none;color:#2a2f45a0;font:700 10px/1 system-ui,sans-serif}
+body.pc .emo-key{display:block;position:static;width:auto;height:auto;margin-top:1px;background:none;color:var(--gc-wood-soft);font:400 10px/1 var(--gc-font)}
 `;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] {
@@ -74,7 +78,8 @@ export function createEmotePicker(ui: HTMLElement, anchor: HTMLElement, onPick: 
   }
 
   const root = el('div', 'emo-root');
-  const toggle = el('button', 'emo-btn emo-toggle', EMOTE_TOGGLE_ICON);
+  const toggle = el('button', 'emo-btn emo-toggle');
+  toggle.innerHTML = GC_ICONS.smile; // 이모지 대신 그린 아이콘(theme 규칙)
   toggle.type = 'button';
   toggle.setAttribute('aria-label', '감정 표현');
   root.appendChild(toggle);

@@ -50,7 +50,8 @@ export interface Online {
   /** 매 프레임: 내 이동 보내기(초당 moveHz 번 이하) + 남의 광부 움직이기. move = 움직이는 세기 0~1 */
   update(dt: number, move: number, yaw: number): void;
   hit(i: number): void;
-  buy(): void;
+  /** 츄르 n 개 사기(0 = 살 수 있는 만큼). 몇 개 샀는지는 서버가 지갑으로 알려 준다 */
+  buy(n: number): void;
   tribute(n: number): void;
   upgrade(): void;
   emote(id: EmoteId): void;
@@ -58,8 +59,16 @@ export interface Online {
   askPick(id: number): void;
   noteSwing(): void;
   noteTribute(): void;
-  /** 화면 위 글자판에 덧붙일 한 줄 */
-  hud(): string;
+  /** 정보 상자(냥님 카드)에 보일 온라인 값. 모두 서버가 준 값 */
+  view(): OnlineView;
+}
+
+export interface OnlineView {
+  /** 접속 상태 한 줄 + 문제 있음(빨강) */
+  text: string;
+  bad: boolean;
+  /** 오늘 내가 바친 츄르(서버 값) */
+  todayFed: number;
 }
 
 /** zone = 그 사람이 있는 구역. 내 구역과 다르면 화면에서 숨긴다(위치도 안 오므로 마지막 자리에 멈춰 보이기 때문) */
@@ -274,7 +283,7 @@ export function createOnline(c: OnlineCtx): Online {
       updateOthers(dt);
     },
     hit: (i) => { net.send({ t: 'hit', i }); },
-    buy: () => { net.send({ t: 'buy', n: 0 }); }, // 0 = 살 수 있는 만큼
+    buy: (n) => { net.send({ t: 'buy', n: Math.max(0, Math.floor(n) || 0) }); }, // 0 = 살 수 있는 만큼
     tribute: (n) => { net.send({ t: 'tribute', n }); },
     upgrade: () => { net.send({ t: 'upgrade' }); },
     emote: (id) => {
@@ -284,11 +293,13 @@ export function createOnline(c: OnlineCtx): Online {
     askPick: (id) => { net.send({ t: 'pick', id }); },
     noteSwing: () => { swingT = ACT_SEC; },
     noteTribute: () => { tribT = ACT_SEC; },
-    hud() {
-      if (net.state === 'reload') return '<b>새 버전이 있어요</b> · 새로고침 해 주세요'; // 토스트는 금방 사라지므로 계속 보이게
-      if (net.state !== 'online') return net.state === 'retry' || net.state === 'connecting' ? '서버에 접속 중…' : '서버와 끊김';
-      const nat = cat ? ` · 전국 ${cat.players}명 · 오늘 ${cat.fedToday}개` : '';
-      return `<b>온라인</b> 같은 방 ${others.size + 1}명${nat} · 내가 바친 ${todayFed}개`;
+    view() {
+      // 알림은 금방 사라지므로 접속 문제는 여기 계속 보이게
+      if (net.state === 'reload') return { text: '새 버전이 있어요 · 새로고침 해 주세요', bad: true, todayFed };
+      if (net.state === 'dup') return { text: '다른 창에서 접속했어요', bad: true, todayFed };
+      if (net.state !== 'online') return { text: net.state === 'retry' || net.state === 'connecting' ? '서버에 접속 중…' : '서버와 끊겼어요', bad: true, todayFed };
+      const nat = cat ? ` · 전국 ${cat.players}명 · 오늘 모두 ${cat.fedToday}개` : '';
+      return { text: `같은 방 ${others.size + 1}명${nat}`, bad: false, todayFed };
     },
   };
 }

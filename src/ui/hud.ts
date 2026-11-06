@@ -1,4 +1,5 @@
 // 화면 위 단추·숫자·교환소 판. 글자는 최소로, 단추는 엄지로 누르기 쉽게 크게.
+import './theme';
 import './hud.css';
 import { RULES } from '../../shared/rules';
 import { ICONS } from './icons';

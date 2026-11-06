@@ -9,6 +9,7 @@
     "shot": "node tools/shot.mjs"
   },
   "dependencies": {
+    "@fontsource/jua": "^5.0.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

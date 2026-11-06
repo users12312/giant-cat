@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './theme';
 
 /**
  * 다음 목표 지점을 가리키는 화면 HUD
@@ -20,12 +21,14 @@ export interface Guide {
 
 const STYLE_ID = 'guide-arrow-style';
 
+// 색·글꼴은 theme.css 변수(--gc-*)
 const CSS = `
 .guide-container {
   position: fixed;
   pointer-events: none;
   z-index: 1000;
-  font-family: system-ui, 'Malgun Gothic', sans-serif;
+  font-family: var(--gc-font);
+  font-weight: 400;
 }
 
 .guide-marker {
@@ -36,21 +39,21 @@ const CSS = `
 }
 
 .guide-marker-label {
-  background: linear-gradient(to bottom, #fff8dc, #ffe4b5);
-  color: #5c4033;
-  padding: 6px 12px;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 600;
+  background: var(--gc-cream);
+  color: var(--gc-wood);
+  border: 3px solid var(--gc-wood);
+  padding: 4px 12px;
+  border-radius: var(--gc-r-chip);
+  font-size: 15px;
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--gc-panel-shadow);
   margin-bottom: 4px;
 }
 
 .guide-marker-distance {
-  font-size: 11px;
-  color: #8b6f47;
-  font-weight: 500;
+  font-size: 12px;
+  color: var(--gc-wood);
+  text-shadow: 0 1px 0 var(--gc-cream);
 }
 
 .guide-arrow {
@@ -69,19 +72,19 @@ const CSS = `
   height: 0;
   border-left: 12px solid transparent;
   border-right: 12px solid transparent;
-  border-bottom: 16px solid #ff8c42;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+  border-bottom: 16px solid var(--gc-orange);
+  filter: drop-shadow(0 2px 0 var(--gc-wood));
 }
 
 .guide-arrow-label {
-  background: linear-gradient(to bottom, #fff8dc, #ffe4b5);
-  color: #5c4033;
-  padding: 4px 10px;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 600;
+  background: var(--gc-cream);
+  color: var(--gc-wood);
+  border: 2px solid var(--gc-wood);
+  padding: 2px 10px;
+  border-radius: var(--gc-r-chip);
+  font-size: 13px;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--gc-shadow);
 }
 
 @keyframes guide-bounce {

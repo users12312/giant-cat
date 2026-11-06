@@ -17,7 +17,10 @@ import { createMinerLod } from '../src/miner/lod';
 import { createJoystick } from '../src/ui/joystick';
 import { initDevice } from '../src/ui/device';
 import { newGrowthState, applyFood, currentSize, massFromSize, GROWTH } from '../shared/growth';
-import { RULES, pickaxeSpec, pickaxeUpgradeCost, catBodyRadius, viewFov } from '../shared/rules';
+import { RULES, pickaxeSpec, catBodyRadius, viewFov } from '../shared/rules';
+import { createToasts } from '../src/ui/toast';
+import { createMapShop } from './mapShop';
+import { createMapPanel } from './mapPanel';
 import { buildWorld, fadeSigns, MAP, K, ORE_VALUE, oreHp, Zone } from './mapWorld';
 import { createNpcs, pushOut, groundY } from './mapNpc';
 import { createCameraRig, CAM_ZOOM0 } from './mapCamera';
@@ -36,6 +39,7 @@ import { applyLook, SUN_OFFSET, SUN_BASE, HEMI_BASE, lookGround } from './mapLoo
 
 const q = new URLSearchParams(location.search);
 initDevice(); // PC·폰 판단(body 에 pc/touch). ?device=pc|touch 로 고정 가능
+const toast = createToasts(document.getElementById('ui')!); // 알림: 위 가운데 크림색 말풍선, 최대 3개(src/ui/toast.ts)
 const ONLINE = q.get('online') === '1';
 const BOOST = Number(q.get('boost') ?? 1);
 const T = RULES.town; // 게임 숫자(값·가격·거리)는 shared/rules.ts town 에서 읽는다
@@ -139,6 +143,8 @@ if (q.get("furtest")) dropFur(Number(q.get("furtest"))); // 시험: 시작할 �
 let online: Online | null = null;
 const emotes = createMapEmotes(scene, document.getElementById('ui')!, document.getElementById('act')!, me.root, MINER_H,
   ONLINE ? (id) => online?.emote(id) : undefined);
+// 사기·조공·곡괭이(mapShop.ts): 기본 행동과 행동 카드 단추가 같이 쓴다. 온라인이면 서버에 보내기만
+const shop = createMapShop({ st, me, pos, online: () => online, toast, throwSnack });
 
 const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부는 거리별로 단순하게(그림자는 모두 한꺼번에)
 // ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
@@ -219,33 +225,15 @@ function act() {
       setTimeout(() => { if (ore.respawn <= 0) ores.setScale(ore.index, 1); }, 80); // 다 캐서 숨은 광석은 다시 키우지 않는다
       if (!online && ore.hp <= 0) { st.coins += ORE_VALUE[ore.type] * power; ore.respawn = T.ore.respawnSec; ores.setVisible(ore.index, false); toast(`+${ORE_VALUE[ore.type] * power} 광석`); }
     });
-  } else if (near.kind === 'snack') {
-    if (online) { online.buy(); return; } // 몇 개 샀는지는 서버가 지갑으로 알려 준다
-    const n = Math.floor(st.coins / T.churuPrice);
-    if (n > 0) { st.coins -= n * T.churuPrice; st.snacks += n; me.hop(); toast(`츄르 ${n}개 샀다`); } else toast(`광석이 모자라요 (츄르 1개 = ${T.churuPrice})`);
-  } else if (near.kind === 'cat') {
-    if (st.snacks <= 0) { toast('바칠 츄르가 없어요'); return; }
-    const n = Math.min(st.snacks, T.tributeMax);
-    if (online) { online.tribute(n); online.noteTribute(); me.hop(); return; } // 날아가는 츄르는 서버가 "누가 바쳤다(fed)"고 알려 줄 때 보인다
-    st.snacks -= n;
-    for (let i = 0; i < n; i++) setTimeout(() => throwSnack(pos, true), i * 70);
-    me.hop();
-  } else if (near.kind === 'pickaxe') {
-    if (online) { online.upgrade(); return; } // 털·광석이 되는지는 서버가 정한다
-    const cost = pickaxeUpgradeCost(st.pick); // 다음 단계에 필요한 털·광석 (최대 단계면 null)
-    if (!cost) { toast(`곡괭이가 최고 단계(${RULES.pickaxe.maxLevel}단계)예요`); return; }
-    if (st.fur >= cost.fur && st.coins >= cost.ore) {
-      st.fur -= cost.fur; st.coins -= cost.ore; st.pick++;
-      me.setPickTier(pickaxeSpec(st.pick).headTier); me.hop(); toast(`곡괭이 ${st.pick}단계!`);
-    } else toast(`필요: 냥님 털 ${cost.fur} · 광석 ${cost.ore}`);
-  }
+  } else if (near.kind === 'snack') shop.buy(0); // 기본 = [전부] 사기
+  else if (near.kind === 'cat') shop.tribute(0); // 기본 = [전부] 바치기(한 번에 town.tributeMax 개까지)
+  else if (near.kind === 'pickaxe') shop.upgrade();
 }
-const toastEl = document.getElementById('toast')!;
-let toastT = 0;
-function toast(s: string) { toastEl.textContent = s; toastEl.style.opacity = '1'; toastT = 1.6; }
 
 // ── 루프
 const hud = document.getElementById('hud')!;
+// 정보 상자·행동 카드·광석 고리(mapPanel.ts). 명예의 전당 단추가 정보 상자를 따라 놓이므로 그보다 먼저
+const panel = createMapPanel({ ui: document.getElementById('ui')!, hud, st, shop, area, online: () => online, toast });
 createMapHall(document.getElementById('ui')!, hud, { online: ONLINE, day: () => dayCoat.day }); // 🏆 명예의 전당(mapHall.ts)
 const guide = createMapGuide({ ui: document.getElementById('ui')!, zones, area, pos, st, mode: q.has('clean') ? '0' : q.get('guide') }); // 처음 30초 안내(mapGuide.ts)
 const camOff = new THREE.Vector3(0, Math.sin(0.73), Math.cos(0.73)); // 약 42도 내려다봄
@@ -294,7 +282,7 @@ renderer.setAnimationLoop(() => {
   for (const z of zones) { const d = Math.hypot(pos.x - z.pos.x, pos.z - z.pos.z); if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; } }
   btn.textContent = near ? near.label : '·';
   btn.classList.toggle('on', !!near);
-  { const lb = near ? near.label : ''; if (lb !== chipLabel) { chipLabel = lb; chipText.textContent = lb; chip.classList.toggle('on', lb !== ''); } }
+  { const lb = near && near.kind === 'ore' ? near.label : ''; if (lb !== chipLabel) { chipLabel = lb; chipText.textContent = lb; chip.classList.toggle('on', lb !== ''); } } // PC 'F 캐기' 칩: 광석만(가게·조공은 행동 카드에 글쇠 표시)
   for (const z of zones) if (z.ore && z.ore.respawn > 0) { z.ore.respawn -= dt; if (z.ore.respawn <= 0) { z.ore.hp = oreHp(z.ore.type); area.mine.ores.setVisible(z.ore.index, true); } }
 
   // 털 줍기
@@ -402,14 +390,11 @@ renderer.setAnimationLoop(() => {
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
   dayCoat.update(dt);
 
-  toastT -= dt; if (toastT <= 0) toastEl.style.opacity = '0';
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
   minerLod.update(camera.position); // 카메라 자리가 정해진 뒤에 광부 단계 나누기
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
-  hud.innerHTML = `<b>광석</b> ${st.coins} · <b>츄르</b> ${st.snacks} · <b>털</b> ${st.fur} · <b>곡괭이</b> ${st.pick}단계<br>` +
-    `냥님 크기 <b>${shownSize.toFixed(2)}배</b> · 먹은 양 ${Math.round(growth.mass - GROWTH.M0)}` +
-    (online ? `<br>${online.hud()}` : '') + `<br>${dayCoat.label()}` +
-    (q.has('stats') ? `<br>삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : ''); // ?stats=1: 지난 프레임 값
+  panel.update({ near, camera, size: shownSize, growth, eating: eatTimer > 0,
+    debug: q.has('stats') ? `먹은 양 ${Math.round(growth.mass - GROWTH.M0)} · ${dayCoat.label()}\n삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : null }); // ?stats=1: 지난 프레임 값
   renderer.render(scene, camera);
 });
 

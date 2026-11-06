@@ -140,6 +140,15 @@ export const RULES = {
   },
   // 명예의 전당 화면 (src/ui/hall.ts, lab/mapHall.ts). 서버 /hall 은 최근 7일(server/src/index.ts)을 준다
   hall: { topShow: 10, pastDays: 7, loadTimeoutMs: 4000 }, // 순위 몇 명까지 보일지 · 지난 기록 며칠 · 서버 기다리는 시간
+  // 화면 UI (src/ui/statusBar·actionPanel·toast·oreTag, lab/mapPanel.ts). 값은 보이는 방식만 정한다(사고팔기 숫자는 위 town)
+  ui: {
+    buySteps: [1, 5], // 진상품 가게 단추: [1개] [5개] (+ [전부])
+    tributeSteps: [1, 10], // 조공 단추: [1개] [10개] (+ [전부]. 전부도 한 번에 town.tributeMax 개까지)
+    toastMax: 3, // 알림이 겹치면 최대 이만큼 쌓임
+    toastSec: 1.8, // 알림 하나가 떠 있는 시간
+    oreTagLift: 2, // 광석 머리 위 고리를 바닥에서 이만큼 위에(m)
+    floatQuietSec: 1.5, // 처음 이 초 동안은 값이 바뀌어도 '+3' 을 띄우지 않음(처음 값 받아 올 때)
+  },
   // 처음 30초 안내 (lab/mapGuide.ts)
   guide: { doneSec: 5 }, // 첫 조공 뒤 마무리 말풍선이 떠 있는 시간
   // 감정 표현 (src/ui/emote*.ts, lab/mapEmote.ts). 목록 8개는 src/ui/emotes.ts
