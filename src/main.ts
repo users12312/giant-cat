@@ -1,3 +1,4 @@
+// v0 예시 — index.html 은 src/start 사용
 // 시작점: 화면·세상·고양이·광부·조작을 연결하는 접착제.
 // (조작·광부·카메라 담당이 이 파일의 '게임 연결' 부분을 채운다)
 import * as THREE from 'three';

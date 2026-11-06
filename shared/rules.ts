@@ -120,6 +120,24 @@ export const RULES = {
   },
   // 떠 있는 글자판(lab/mapWorld.ts sign): 카메라가 이 거리 안이면 투명, 거기서 fadeM 만큼 멀어질 때까지 서서히 나타남
   sign: { hideM: 6, fadeM: 4 },
+  // 낮·노을·밤 시간대 빛 (src/world/timeOfDay.ts 가 키프레임 사이를 보간, lab/mapLook.ts 가 장면에 입힘). 시각은 한국 시각(KST), 주소 ?hour=20 으로 고정
+  // 색은 눈에 보이는 sRGB 값. sunI=햇빛(밤엔 달빛) 세기, elev=해 높이(도), hemi*=하늘·땅 반사빛, fog*=안개색과 거리 배율(1=기본), skyTop·skyHor=하늘 위·지평선,
+  // cloud=구름 색조, far=먼 풍경 그림 밝기(0~1), exp=톤매핑 노출, glow=가로등·창문 불빛 켜짐(0~1)
+  tod: {
+    hemiMin: 0.95, // 반구빛 세기 하한: 밤에도 고양이가 어둡게 묻히지 않게
+    glowDay: 0.55, glowNight: 1, // 불빛 재질 밝기: 꺼졌을 때(낮) · 켜졌을 때(밤)
+    bgMix: 0.25, // 장면 배경색 = 지평선색에서 위 하늘색 쪽으로 이만큼 섞음
+    keys: [
+      { t: 1, sun: 0x8fa4ff, sunI: 0.8, elev: 40, hemiSky: 0x6272b8, hemiGround: 0x343a5e, hemiI: 1.05, fog: 0x181e44, fogNear: 0.55, fogFar: 0.65, skyTop: 0x080d26, skyHor: 0x1a2250, cloud: 0x2c3560, far: 0.12, exp: 1.1, glow: 1 }, // 한밤
+      { t: 5, sun: 0xb8a4d8, sunI: 0.9, elev: 14, hemiSky: 0x7d86c4, hemiGround: 0x4a4a66, hemiI: 1.0, fog: 0x7a7498, fogNear: 0.65, fogFar: 0.75, skyTop: 0x2c3772, skyHor: 0xd9908c, cloud: 0xb89aac, far: 0.35, exp: 1.05, glow: 0.7 }, // 새벽
+      { t: 8, sun: 0xffe0b0, sunI: 2.2, elev: 26, hemiSky: 0xd0e0ff, hemiGround: 0x8f9a70, hemiI: 1.2, fog: 0xe6e4d6, fogNear: 0.9, fogFar: 0.9, skyTop: 0x6aa6e6, skyHor: 0xdde6ee, cloud: 0xfff2e6, far: 0.9, exp: 0.92, glow: 0 }, // 아침
+      { t: 12, sun: 0xfff0d6, sunI: 2.7, elev: 62, hemiSky: 0xd6e8ff, hemiGround: 0x8a9a6a, hemiI: 1.3, fog: 0xdce9ee, fogNear: 1, fogFar: 1, skyTop: 0x4a98e0, skyHor: 0xbfe3f2, cloud: 0xffffff, far: 1, exp: 0.92, glow: 0 }, // 낮
+      { t: 16, sun: 0xffd49a, sunI: 2.6, elev: 42, hemiSky: 0xcfe2ff, hemiGround: 0x8a9a6a, hemiI: 1.25, fog: 0xdfe6d0, fogNear: 1, fogFar: 1, skyTop: 0x4f9fe0, skyHor: 0xbfe3f2, cloud: 0xffffff, far: 1, exp: 0.92, glow: 0 }, // 오후(예전 황금빛 오후 값 그대로)
+      { t: 18.5, sun: 0xff8a5c, sunI: 1.6, elev: 12, hemiSky: 0xb090d0, hemiGround: 0x946068, hemiI: 1.1, fog: 0xc98a9a, fogNear: 0.75, fogFar: 0.8, skyTop: 0x4a3a8c, skyHor: 0xff9a62, cloud: 0xffa890, far: 0.6, exp: 0.95, glow: 0.9 }, // 노을
+      { t: 19.7, sun: 0x9a90e0, sunI: 1.1, elev: 22, hemiSky: 0x8a80c8, hemiGround: 0x5a4a6a, hemiI: 1.1, fog: 0x57487a, fogNear: 0.65, fogFar: 0.72, skyTop: 0x231f5c, skyHor: 0x9a5a8c, cloud: 0x8a6a9a, far: 0.3, exp: 1.0, glow: 1 }, // 해 진 직후(보랏빛)
+      { t: 21, sun: 0x8fa4ff, sunI: 0.9, elev: 36, hemiSky: 0x6878c0, hemiGround: 0x3a4068, hemiI: 1.05, fog: 0x1f2750, fogNear: 0.6, fogFar: 0.7, skyTop: 0x0c1230, skyHor: 0x232c5c, cloud: 0x3a4470, far: 0.16, exp: 1.1, glow: 1 }, // 밤
+    ],
+  },
   // 명예의 전당 화면 (src/ui/hall.ts, lab/mapHall.ts). 서버 /hall 은 최근 7일(server/src/index.ts)을 준다
   hall: { topShow: 10, pastDays: 7, loadTimeoutMs: 4000 }, // 순위 몇 명까지 보일지 · 지난 기록 며칠 · 서버 기다리는 시간
   // 처음 30초 안내 (lab/mapGuide.ts)

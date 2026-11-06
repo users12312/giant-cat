@@ -32,7 +32,7 @@ import { fetchCat } from '../src/net/client';
 import { createGiant, catCenter, headZ } from './mapGiant'; // 거대 냥님: 자리·밥그릇·흔들림
 import { createGiantCam } from './mapGiantCam';
 import { createSky } from './mapSky';
-import { applyLook, SUN_OFFSET, SUN_BASE, HEMI_BASE } from './mapLook';
+import { applyLook, SUN_OFFSET, SUN_BASE, HEMI_BASE, lookGround } from './mapLook';
 
 const q = new URLSearchParams(location.search);
 initDevice(); // PC·폰 판단(body 에 pc/touch). ?device=pc|touch 로 고정 가능
@@ -55,7 +55,7 @@ if (q.has('clean')) document.body.classList.add('clean'); // 참고 도안용: �
 const camera = new THREE.PerspectiveCamera(q.get('cam') === 'top' ? 45 : 60, 1, 0.5, 400);
 const hemi = new THREE.HemisphereLight(0xfff6e8, 0x8a9a6a, 1.5);
 scene.add(hemi);
-const HEMI_G0 = new THREE.Color(0x8a9a6a), HEMI_G1 = new THREE.Color(0xcdb89c);
+const HEMI_G0 = lookGround.base, HEMI_G1 = lookGround.giant; // 땅 반사빛: 시간대마다 mapLook 이 값을 바꾼다
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 150 });

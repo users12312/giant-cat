@@ -3,13 +3,34 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#1d2340" />
+  <meta name="theme-color" content="#5a9fe6" />
+  <meta name="description" content="전국 사람들이 함께 키우는 거대 고양이, 빅캣" />
   <title>빅캣 BigCat</title>
-  <link rel="stylesheet" href="/src/ui/styles.css" />
+  <!-- 첫 화면은 그림 한 장 + 글자만. 3D·고양이 모델은 "시작하기" 뒤 game.html 에서 불러온다 -->
+  <link rel="preload" as="image" href="/ui/first.webp" type="image/webp" fetchpriority="high" />
+  <link rel="stylesheet" href="/src/start/start.css" />
 </head>
 <body>
-  <canvas id="c"></canvas>
-  <div id="ui"></div>
-  <script type="module" src="/src/main.ts"></script>
+  <!-- PC 가로 화면에서만 보이는 양옆 배경(같은 그림을 흐리게) -->
+  <div class="side" aria-hidden="true"><img src="/ui/first.webp" alt="" draggable="false" /></div>
+
+  <main class="stage">
+    <img class="art" src="/ui/first.webp" width="854" height="1842" fetchpriority="high" draggable="false"
+         alt="구름 위에 앉은 거대한 고양이와, 아래 마을에서 손을 흔드는 꼬마 광부들" />
+    <div class="brand">
+      <h1>빅캣</h1>
+      <p>전국 사람들이 함께 키우는 거대 고양이</p>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <a id="start" class="start" href="/game.html">시작하기</a>
+    <div class="sub">
+      <span>내 이름 <b id="nick">…</b></span>
+      <a class="credits" href="/credits.html">만든 사람들</a>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/start/startScreen.ts"></script>
 </body>
 </html>

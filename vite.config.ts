@@ -1,6 +1,14 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
+const r = (p: string) => resolve(__dirname, p);
 export default defineConfig({
   server: { port: 5180, host: true },
-  build: { rollupOptions: { input: { main: resolve(__dirname, 'index.html'), catlab: resolve(__dirname, 'lab/cat.html'), minerlab: resolve(__dirname, 'lab/miner.html'), shoplab: resolve(__dirname, 'lab/shop.html'), minelab: resolve(__dirname, 'lab/mine.html') } } },
+  build: {
+    rollupOptions: {
+      input: {
+        index: r('index.html'), game: r('game.html'), credits: r('credits.html'),
+        map: r('lab/map.html'), catlab: r('lab/cat.html'), minerlab: r('lab/miner.html'), shoplab: r('lab/shop.html'), minelab: r('lab/mine.html'),
+      },
+    },
+  },
 });

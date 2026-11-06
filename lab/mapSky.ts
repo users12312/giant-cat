@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RULES } from '../shared/rules';
 import { GROWTH } from '../shared/growth';
 import { createClouds } from './mapClouds';
+import { skyColors } from './mapLook';
 
 const G = RULES.giant;
 const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -32,10 +33,16 @@ export function createSky(scene: THREE.Scene, startSize: number, testSky: boolea
   else { try { if (localStorage.getItem(SEEN_KEY)) seen = true; } catch { /* 저장 못 해도 괜찮음 */ } }
   // 돔
   const dg = new THREE.SphereGeometry(1, 24, 12);
-  const col: number[] = [], top = new THREE.Color(0x4f9fe0), hor = new THREE.Color(0xbfe3f2), c = new THREE.Color();
-  const p = dg.attributes.position;
-  for (let i = 0; i < p.count; i++) { c.copy(hor).lerp(top, Math.pow(Math.max(0, p.getY(i)), 0.7)); col.push(c.r, c.g, c.b); }
-  dg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const c = new THREE.Color(), p = dg.attributes.position, colAttr = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+  dg.setAttribute('color', colAttr);
+  let domeRev = -1;
+  /** 시간대 하늘색(mapLook skyColors)이 바뀌면 돔 점 색을 다시 칠한다(점 약 300개) */
+  const paintDome = () => {
+    domeRev = skyColors.rev;
+    for (let i = 0; i < p.count; i++) { c.copy(skyColors.hor).lerp(skyColors.top, Math.pow(Math.max(0, p.getY(i)), 0.7)); colAttr.setXYZ(i, c.r, c.g, c.b); }
+    colAttr.needsUpdate = true;
+  };
+  paintDome();
   const domeMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, transparent: true, opacity: 0, fog: false, depthWrite: false });
   const dome = new THREE.Mesh(dg, domeMat); dome.renderOrder = -10; dome.frustumCulled = false; dome.visible = false; scene.add(dome);
   const clouds = createClouds(scene);
@@ -72,6 +79,7 @@ export function createSky(scene: THREE.Scene, startSize: number, testSky: boolea
       domeMat.opacity = show;
       if (ev >= 0) ev += dt;
       if (dome.visible) {
+        if (domeRev !== skyColors.rev) paintDome();
         dome.position.copy(cam.position); dome.scale.setScalar(cam.far * 0.9);
         // 머리가 구름을 넘은 정도 → 구멍 크기. 연출 중엔 구멍이 더 넓어짐
         const pierce = sm(G.cloudY - 20, G.cloudY + 20, 0.4 * L);

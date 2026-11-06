@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>빅캣</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; font-family: system-ui, "Malgun Gothic", sans-serif; touch-action: none; user-select: none; }
+    #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #ui { position: fixed; inset: 0; pointer-events: none; }
+    #hud { position: fixed; left: 10px; right: 10px; top: 10px; font-size: 14px; line-height: 1.5; color: #2a2f45; background: #fffaf0e6; padding: 8px 12px; border-radius: 14px; }
+    #act { position: fixed; right: 22px; bottom: 34px; width: 92px; height: 92px; border-radius: 50%; border: 0; font-size: 17px; font-weight: 700; background: #d6d1c6; color: #fff; pointer-events: auto; box-shadow: 0 4px 0 #0002; }
+    #act.on { background: #ffb02e; color: #2a2f45; }
+    #toast { position: fixed; left: 50%; top: 92px; transform: translateX(-50%); background: #2a2f45d9; color: #fff; padding: 6px 14px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .3s; white-space: nowrap; }
+    #help { position: fixed; left: 10px; bottom: 10px; font-size: 11px; color: #2a2f45aa; }
+    .h-pc { display: none; }
+    .joy { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: #ffffff55; border: 2px solid #ffffffaa; }
+    .joy.off { display: none; }
+    .joy-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; background: #fffc; transform: translate(-50%,-50%); }
+    /* PC 키 안내 칩: 지금 할 수 있는 행동 하나 (행동이 없으면 숨김). 눌러도 행동 */
+    #keychip { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 16px; background: #ffb02e; color: #2a2f45; font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 3px 0 #0002; pointer-events: auto; cursor: pointer; }
+    #keychip kbd { min-width: 22px; height: 22px; padding: 0 3px; box-sizing: border-box; border-radius: 6px; background: #2a2f45; color: #fff; font: 700 13px/22px system-ui, sans-serif; text-align: center; }
+    /* PC 모드(src/ui/device.ts 가 body 에 pc 를 붙임): 폰용 단추·조이스틱은 숨기고 HUD 는 작게 */
+    body.pc #act, body.pc .joy { display: none !important; }
+    body.pc #keychip.on { display: flex; }
+    body.pc #hud { right: auto; max-width: 360px; box-sizing: border-box; padding: 6px 10px; border-radius: 12px; font-size: 13px; background: #fffaf0a6; }
+    body.pc #toast { top: 16px; }
+    body.pc #help { left: auto; right: 10px; }
+    body.pc .h-pc { display: inline; }
+    body.pc .h-touch { display: none; }
+    .clean #hud, .clean #act, .clean #help, .clean #toast { display: none; }
+    .clean #keychip { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="ui"></div>
+  <div id="hud"></div>
+  <div id="toast"></div>
+  <button id="act">·</button>
+  <div id="keychip"><kbd>F</kbd><span id="keychip-t"></span></div>
+  <div id="help"><span class="h-touch">왼쪽 엄지로 걷기 · 오른쪽을 끌어서 둘러보기 · 큰 단추로 행동</span><span class="h-pc">걷기 WASD · 둘러보기 마우스 끌기 · 행동 클릭 또는 F · 확대 휠 · 감정 1~8</span></div>
+  <script type="module" src="/lab/mapLab.ts"></script>
+</body>
+</html>

@@ -73,8 +73,10 @@ export class Kit {
   }
 }
 
-/** 따뜻한 색 그대로 빛나는 재질(등불·창) */
-export const glowMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+/** 마을·상점·단의 모든 불빛(등불·창)이 함께 쓰는 재질 한 개. 밝기는 color(곱하는 값)로 조절한다: lab/mapLook.ts 가 시간대에 맞춰 바꿈 */
+export const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+/** 따뜻한 색 그대로 빛나는 재질(등불·창). 늘 같은 재질 하나를 돌려준다 */
+export const glowMat = () => glowMaterial;
 export const solidMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
 
 /** 두 kit 을 메시로 묶어 그룹 만들기 */

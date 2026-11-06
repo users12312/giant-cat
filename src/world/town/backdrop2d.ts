@@ -10,6 +10,8 @@ const HAZE_LO = 0xdfe6d0; // 아래쪽 안개빛(땅 안개 mapLook 과 같은 �
 const HAZE_HI = 0xbfe3f2; // 위쪽 안개빛(하늘 지평선색)
 const FADE = 0.1; // 이어지지 않는 끝은 이 비율만큼 서서히 투명하게
 const START_DELAY_MS = 800; // 첫 화면 뒤 잠깐 기다렸다가 받기(고양이 고화질과 다투지 않게)
+/** 시간대에 따라 lab/mapLook.ts 가 바꾸는 값(모든 겹이 같은 객체를 본다): color = 그림 밝기, lo·hi = 아래·위 안개빛 */
+export const backdropTint = { color: new THREE.Color(0xffffff), lo: new THREE.Color(HAZE_LO), hi: new THREE.Color(HAZE_HI) };
 const ASSETS = ['mountains-far', 'kingdom-near', 'kingdom-midA', 'kingdom-midB', 'east-lake'] as const;
 type Asset = typeof ASSETS[number];
 
@@ -76,10 +78,10 @@ function makeMat(tex: THREE.Texture, haze: number, top: number): THREE.MeshBasic
     map: tex, vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.02, side: THREE.DoubleSide, fog: false,
     forceSinglePass: true, // 안쪽·바깥쪽 어디서 봐도 보이게 양면, 그리기는 한 번만
   });
-  const lo = new THREE.Color(HAZE_LO), hi = new THREE.Color(HAZE_HI);
+  m.color = backdropTint.color; // 같은 Color 를 함께 씀(그림 밝기를 한 번에 바꾸려고)
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uHazeLo = { value: lo };
-    sh.uniforms.uHazeHi = { value: hi };
+    sh.uniforms.uHazeLo = { value: backdropTint.lo };
+    sh.uniforms.uHazeHi = { value: backdropTint.hi };
     sh.uniforms.uHaze = { value: haze };
     sh.uniforms.uTop = { value: top };
     sh.fragmentShader = 'uniform vec3 uHazeLo;\nuniform vec3 uHazeHi;\nuniform float uHaze;\nuniform float uTop;\n'

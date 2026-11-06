@@ -1,0 +1,87 @@
+/* 첫 화면 모양. 그림(854×1842)을 기준 크기 --w 로 놓고, 제목 띠·글자 크기도 --w 에 비례시켜 어느 화면에서나 같은 자리에 맞춘다. */
+:root {
+  --vh: 1vh;
+  --r: 0.4636; /* 그림 가로/세로 = 854/1842 */
+  --brown: #6b3410;
+  /* 폰(세로): 화면을 꽉 덮는 크기(cover). 위쪽을 기준으로 맞추고 남는 아래쪽이 잘린다 */
+  --w: max(100vw, calc(var(--vh) * 100 * var(--r)));
+}
+@supports (height: 100dvh) { :root { --vh: 1dvh; } }
+/* PC·태블릿 가로에 가까운 화면: 그림은 높이 100% 인 가운데 세로 칸 */
+@media (min-aspect-ratio: 3/4) {
+  :root { --w: calc(var(--vh) * 100 * var(--r)); }
+  .side { display: block; }
+  .stage { box-shadow: 0 0 60px 24px rgba(60, 90, 150, 0.35); }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  min-height: calc(var(--vh) * 100);
+  font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Malgun Gothic", system-ui, sans-serif;
+  /* 그림 하늘색에 이어지는 양옆 바탕 */
+  background: linear-gradient(#4f94e0 0%, #86bdf0 38%, #e9cbd9 66%, #e2bf8f 100%);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 양옆 흐린 배경 (PC 에서만) */
+.side { display: none; position: fixed; inset: 0; overflow: hidden; z-index: 0; }
+.side img { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(26px) saturate(1.1); opacity: 0.5; }
+
+/* 그림 칸 */
+.stage {
+  position: fixed; top: 0; left: 50%; transform: translateX(-50%);
+  width: var(--w); aspect-ratio: 854 / 1842;
+  z-index: 1; overflow: hidden; margin: 0;
+}
+.art { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+
+/* 이름 띠: 그림 맨 위 크림색 판(가로 11%~89%, 세로 5.4%~14.2%) 안에 맞춘다 */
+.brand {
+  position: absolute; left: 11%; right: 11%; top: 5.4%; height: 8.8%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+}
+.brand h1 {
+  margin: 0; font-size: clamp(30px, calc(var(--w) * 0.135), 96px); line-height: 1;
+  font-weight: 900; letter-spacing: 0.06em; text-indent: 0.06em;
+  color: #ffc02e; /* 금색 글자 + 갈색 두꺼운 외곽선 */
+  -webkit-text-stroke: 0.13em var(--brown); paint-order: stroke fill;
+  text-shadow: 0 0.05em 0 #4a2208;
+}
+.brand p {
+  margin: 0.3em 0 0; font-size: clamp(10px, calc(var(--w) * 0.037), 22px);
+  font-weight: 800; color: #7a4a22; white-space: nowrap;
+}
+
+/* 아래 단추 줄 (그림 칸과 같은 폭, 화면 맨 아래에 붙임) */
+.dock {
+  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: min(100vw, var(--w)); z-index: 2;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 64px 16px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  background: linear-gradient(to bottom, rgba(70, 35, 10, 0), rgba(70, 35, 10, 0.62));
+}
+.start {
+  display: flex; align-items: center; justify-content: center;
+  width: min(100%, 340px); min-height: 60px; border-radius: 999px;
+  background: linear-gradient(#ffb53a, #ff8a1f); border: 3px solid #fff3d6;
+  color: #fff; font-size: 24px; font-weight: 900; letter-spacing: 0.1em; text-indent: 0.1em;
+  text-decoration: none; text-shadow: 0 2px 0 #b94d0a;
+  box-shadow: 0 6px 0 #b94d0a, 0 12px 20px rgba(0, 0, 0, 0.3);
+  transition: transform 0.08s, box-shadow 0.08s;
+  animation: pulse 2.4s ease-in-out infinite;
+}
+.start:active { transform: translateY(5px); box-shadow: 0 1px 0 #b94d0a, 0 4px 8px rgba(0, 0, 0, 0.3); animation: none; }
+.start:focus-visible, .credits:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@media (hover: hover) { .start:hover { filter: brightness(1.07); } }
+@keyframes pulse { 50% { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .start { animation: none; } }
+
+.sub {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 16px;
+  color: #fff; font-size: 14px; font-weight: 700; text-shadow: 0 1px 3px rgba(40, 15, 0, 0.85);
+}
+.sub b { color: #ffe08a; }
+.credits { color: #fff; text-decoration: underline; padding: 12px 6px; } /* 눌리는 자리를 넉넉히 */

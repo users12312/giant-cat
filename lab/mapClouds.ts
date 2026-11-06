@@ -2,9 +2,11 @@
 // 냥님 몸 둘레는 비워서 몸이 구름 사이를 뚫고 올라간 모습이 보이게 한다. 숫자는 shared/rules.ts giant.
 import * as THREE from 'three';
 import { RULES } from '../shared/rules';
+import { skyColors } from './mapLook';
 
 const G = RULES.giant;
 const PER = 5; // 덩어리당 구 수
+const EMISSIVE = new THREE.Color(0xa9b9cf); // 구름 스스로 밝기(그늘이 너무 어둡지 않게). 시간대 색조를 곱해 밤엔 어두워짐
 
 export interface Clouds {
   /** show 0~1(나타남). hole = 몸 반폭(m), az·bz = 몸이 걸친 z 범위, cx = 몸 x, collar 0~1 = 몸 옆에 구름 띠를 두를 정도 */
@@ -48,6 +50,7 @@ export function createClouds(scene: THREE.Scene): Clouds {
       const opaque = show > 0.999;
       if (opaque !== wasOpaque) { wasOpaque = opaque; mat.transparent = !opaque; mat.needsUpdate = true; }
       mat.opacity = show;
+      mat.color.copy(skyColors.cloud); mat.emissive.copy(EMISSIVE).multiply(skyColors.cloud); // 시간대 색조(낮 = 흰색 그대로)
       let n = 0;
       for (const c of cl) {
         const pr = c.s * 1.2;
