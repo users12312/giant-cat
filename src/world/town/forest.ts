@@ -85,34 +85,38 @@ function forestFloor(o: ForestOpt): THREE.Mesh {
 export function buildForest(scene: THREE.Scene, o: ForestOpt) {
   const rand = rng(404);
   const fx = o.halfW + 1.1, fz = o.south + 1.1; // 동쪽·남쪽 울타리 자리
-  type P = { x: number; z: number; s: number; yaw: number; row: number };
+  type P = { x: number; z: number; s: number; yaw: number; row: number; side?: number };
   const spots: P[] = [];
   const rows = [5, 13, 22]; // 울타리·가장자리에서 바깥으로 줄 간격(m)
   const step = 8.6;
-  const put = (x: number, z: number, row: number) => spots.push({ x, z, s: 1 + rand() * 0.45 + row * 0.18, yaw: rand() * 6.28, row });
+  // side: 0 동쪽 위쪽 · 1 동쪽 아래쪽 · 2 북쪽 · 3 남쪽 — 면마다 따로 그려 화면 밖 면은 안 그림(절두체 컬링)
+  const keep = [1, 0.8, 0.5]; // 뒷줄일수록 성기게(삼각형 예산): 앞줄은 빽빽, 뒷줄은 앞줄 사이로 어둡게 보임
+  const put = (x: number, z: number, row: number, side: number) => rand() < keep[row] && spots.push({ x, z, s: 1 + rand() * 0.45 + row * 0.18, yaw: rand() * 6.28, row, side });
   // 동쪽: 남쪽 끝에서 북쪽 끝까지
-  for (let r = 0; r < 3; r++) for (let z = o.south + 34; z > o.north - 36; z -= step) put(fx + rows[r] + rand() * 3, z + rand() * step * 0.7, r);
+  for (let r = 0; r < 3; r++) for (let z = o.south + 34; z > o.north - 36; z -= step) put(fx + rows[r] + rand() * 3, z + rand() * step * 0.7, r, z < 10 ? 0 : 1);
   // 북쪽
-  for (let r = 0; r < 3; r++) for (let x = -o.halfW - 8; x < fx + 50; x += step) put(x + rand() * step * 0.7, o.north - 6 - rows[r] + rand() * 3 - 3, r);
+  for (let r = 0; r < 3; r++) for (let x = -o.halfW - 8; x < fx + 50; x += step) put(x + rand() * step * 0.7, o.north - 6 - rows[r] + rand() * 3 - 3, r, 2);
   // 남쪽: 카메라를 가리지 않게 멀리서 시작, 대문 길은 비움
   for (let r = 1; r < 3; r++) for (let x = -o.halfW - 8; x < fx + 50; x += step) {
     if (Math.abs(x) < o.gate + 3) continue;
-    put(x + rand() * step * 0.7, fz + 12 + rows[r] + rand() * 3, r);
+    put(x + rand() * step * 0.7, fz + 12 + rows[r] + rand() * 3, r, 3);
   }
   // 종류 나누기: 앞줄은 활엽수·자작나무, 뒷줄은 침엽수가 늘어난다
-  const buckets: P[][] = [[], [], []];
+  const buckets: P[][][] = [0, 1, 2, 3].map(() => [[], [], []]);
   for (const p of spots) {
     const r = rand();
     const t = p.row === 0 ? (r < 0.5 ? 0 : r < 0.8 ? 2 : 1) : p.row === 1 ? (r < 0.3 ? 0 : r < 0.5 ? 2 : 1) : (r < 0.15 ? 0 : r < 0.25 ? 2 : 1);
-    buckets[t].push(p);
+    buckets[p.side!][t].push(p);
   }
   const mat = solidMat();
   const geos = [broadleaf(), conifer(), birch()];
   const group = new THREE.Group(); group.name = 'forest';
   let tris = 0;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), cc = new THREE.Color();
-  geos.forEach((g, i) => {
-    const list = buckets[i];
+  let draws = 1; // 숲 바닥
+  for (const sideB of buckets) geos.forEach((g, i) => {
+    const list = sideB[i];
+    if (!list.length) return;
     const im = new THREE.InstancedMesh(g, mat, Math.max(1, list.length));
     list.forEach((p, n) => {
       const sy = p.s * (0.9 + rand() * 0.25);
@@ -120,7 +124,7 @@ export function buildForest(scene: THREE.Scene, o: ForestOpt) {
       im.setMatrixAt(n, m);
       im.setColorAt(n, cc.setScalar(1 - p.row * 0.16 - rand() * 0.1)); // 뒷줄일수록 어둡게
     });
-    im.count = list.length; im.frustumCulled = false; im.name = `forest-${i}`;
+    im.count = list.length; im.computeBoundingSphere(); im.name = `forest-${i}`; draws++;
     group.add(im);
     tris += list.length * g.attributes.position.count / 3;
   });
@@ -131,9 +135,9 @@ export function buildForest(scene: THREE.Scene, o: ForestOpt) {
   for (let x = -o.halfW; x < fx + 4; x += 5.5) if (Math.abs(x) > o.gate + 2) bushes.push({ x, z: fz + 3 + rand() * 3, s: 0.9 + rand() * 0.6, yaw: rand() * 6.28, row: 0 });
   const bm = new THREE.InstancedMesh(ug, mat, bushes.length);
   bushes.forEach((p, n) => { m.compose(new THREE.Vector3(p.x, 0, p.z), q.setFromEuler(e.set(0, p.yaw, 0)), new THREE.Vector3(p.s, p.s, p.s)); bm.setMatrixAt(n, m); bm.setColorAt(n, cc.setScalar(0.85 + rand() * 0.2)); });
-  bm.frustumCulled = false; group.add(bm);
+  bm.computeBoundingSphere(); group.add(bm); draws++;
   tris += bushes.length * ug.attributes.position.count / 3;
   const floor = forestFloor(o);
   scene.add(group, floor);
-  return { tris: Math.round(tris), draws: 5, trees: spots.length };
+  return { tris: Math.round(tris), draws, trees: spots.length };
 }

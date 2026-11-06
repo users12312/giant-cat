@@ -8,6 +8,7 @@ import { fenceRun, lampPost, crate, cart, well, rocks, bench, logs, signpost, ga
 import { roundTree, pine, bush } from './trees';
 import { buildBackdrop } from './backdrop';
 import { buildForest } from './forest';
+import { RULES } from '../../../shared/rules';
 import { createBackdrop2d } from './backdrop2d';
 import { bunkhouse, toolShed, bakeryStall, watchtower } from './houses2';
 import { railStub, pickRack, orePile, mineLamp } from './mining';
@@ -69,7 +70,7 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   // ── 빽빽하게: 큰길 양옆 낮은 돌담+꽃 상자(집 샛길·우물 자리는 비움), 광장 둘레 꽃 덤불·꽃 통, 집 앞 꽃 통
   const gaps = [57, 52.5, 48, 46, 34.5, 29.5];
   for (let z = 62, i = 0; z > 22; z -= 3.4, i++) {
-    if (gaps.some((q) => Math.abs(z - q) < 1.9)) continue;
+    if (gaps.some((q) => Math.abs(z - q) < 1.9) || Math.abs(z - RULES.train.z) < 3.6) continue; // 집 샛길 자리·철길 자리는 비움
     for (const sx of [-1, 1]) {
       wallSeg(s, sx * 3.7, z, Math.PI / 2, 3.3);
       if ((i + (sx > 0 ? 1 : 0)) % 2 === 0) flowerBox(s, sx * 3.7, 0.62, z, Math.PI / 2, i);

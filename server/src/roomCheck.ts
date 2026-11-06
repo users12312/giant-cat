@@ -2,6 +2,7 @@
 // 폰에서 온 값은 믿지 않는다. 여기서 통과한 것만 방이 처리한다.
 import { RULES, catBodyRadius } from '../../shared/rules';
 import { MAP_POINTS, inBox, zoneOf } from '../../shared/mapPoints';
+import { trainBlocked } from '../../shared/train';
 import { ANIM_MAX, EMOTES, OUTFITS, type Anim, type ClientMsg, type Nick, type OutfitId } from '../../shared/protocol';
 
 const T = RULES.town;
@@ -92,6 +93,7 @@ export const dist = (ax: number, az: number, bx: number, bz: number) => Math.hyp
  */
 export function moveOk(px: number, pz: number, lastAt: number, x: number, z: number, now: number): boolean {
   if (!zoneOf(x, z)) return false;
+  if (trainBlocked(now, x, z, -RULES.train.marginServer)) return false; // 기차 몸체·내려온 차단기 안(시계 오차 여유로 안쪽만 본다)
   const sec = Math.min(5, Math.max(0, (now - lastAt) / 1000) + N.lagSec);
   return dist(px, pz, x, z) <= T.moveSpeed * T.runMul * N.speedSlack * sec + 0.5;
 }

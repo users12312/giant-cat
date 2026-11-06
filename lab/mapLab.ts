@@ -32,6 +32,7 @@ import { createOnline, Online, LabStats } from './mapOnline';
 import { createMapGuide } from './mapGuide';
 import { createMapOutfit } from './mapOutfit';
 import { createMapRun } from './mapRun';
+import { createTrain } from './mapTrain';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
 import { fetchCat } from '../src/net/client';
@@ -151,6 +152,9 @@ const outfit = createMapOutfit({ scene, ui: document.getElementById('ui')!, me, 
 // 사기·조공·곡괭이(mapShop.ts): 기본 행동과 행동 카드 단추가 같이 쓴다. 온라인이면 서버에 보내기만
 const shop = createMapShop({ st, me, pos, online: () => online, toast, throwSnack, suit: () => outfit.wear() === 'butler', needSuit: () => outfit.needSuit() });
 
+// 기차(mapTrain.ts): 시계로만 움직임. 온라인은 서버 시각에 맞춘 시계, ?train=now 는 곧 기차가 오게 시계를 당김(혼자 시험용)
+const trainShift = !ONLINE && q.get('train') === 'now' ? RULES.train.periodSec * 1000 - (Date.now() % (RULES.train.periodSec * 1000)) : 0;
+const train = createTrain(scene, renderer, () => Date.now() + trainShift + (online?.clockOffset() ?? 0));
 const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부는 거리별로 단순하게(그림자는 모두 한꺼번에)
 // ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
 const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say, minerLod);
@@ -272,6 +276,7 @@ renderer.setAnimationLoop(() => {
   area.constrain(pos, 0.5);
   pushOut(pos, blockers, 0.5);
   pushOut(pos, [{ x: catCenter.x, z: catCenter.z, r: catBodyRadius(shownSize) }], 0.5); // 몸 막힘 원(서버 털 자리와 같은 식)
+  train.push(pos); // 기차 몸체·내려온 차단기는 막힘(안이면 밀려남)
   me.root.position.copy(pos).setY(groundY(pos, area));
   me.update(dt); swingCd -= dt;
   online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y, run); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
@@ -395,6 +400,7 @@ renderer.setAnimationLoop(() => {
   if (skyT >= 0) { skyT -= dt; if (skyT < 0) throwSnack(pos, true, massFromSize(GROWTH.stageSizes[GROWTH.stageSizes.length - 1]) - growth.mass + 1); } // ?sky=1
   if (sky.maybeBreak(growth.stageIndex, shownSize)) eatTimer = 0; // 하늘 뚫기 연출(글씨는 mapSky 가 큼직하게)
   if (!TOP) sky.update(dt, camera, shownSize, CAT_LEN * shownSize, headZ(shownSize), catCenter.x, CAT_Y);
+  train.update(dt, pos);
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
   outfit.update(dt, near, camera); // 연기·옷 바꾸기·광산 자동 광부복·옷장 화살표
   dayCoat.update(dt);

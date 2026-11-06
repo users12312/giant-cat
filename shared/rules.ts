@@ -152,6 +152,22 @@ export const RULES = {
     floatQuietSec: 1.5, // 처음 이 초 동안은 값이 바뀌어도 '+3' 을 띄우지 않음(처음 값 받아 올 때)
   },
   // 옷 갈아입기 (lab/mapOutfit.ts, src/miner/puff.ts, 서버 room.ts). 조공은 집사 정장을 입어야만 된다. 옷장 자리는 shared/mapPoints.ts wardrobe
+  // 마을 남쪽 철길을 지나는 꼬마 기차(lasttrain.kr). 위치는 시계로만 계산(shared/train.ts) → 서버·폰 메시지 0개
+  train: {
+    periodSec: 180, // 몇 초마다 한 번 지나가나(시각 0 기준, 모두 같은 시간표)
+    passSec: 16, // 지나가는 데 걸리는 시간(머리가 서쪽 끝에서 들어와 꼬리가 동쪽 끝으로 나갈 때까지)
+    warnSec: 5, // 오기 이 초 전부터 차단기 내려오고 경보
+    clearSec: 1.5, // 지나간 뒤 차단기가 올라가기까지
+    z: 62.5, // 철길 가운데 z(m). 남쪽 대문(z 67)과 마을 사이
+    len: 26, // 기차 길이(m)
+    halfD: 1.6, // 기차·레일이 막는 폭의 절반(m)
+    xMin: -31.5, xMax: 34.5, // 철길이 보이는 구간(양끝은 터널 입구 — 기차를 잘라서 숨김)
+    roadHalfW: 2.6, // 건널목(큰길) 폭의 절반: 차단기가 막는 폭
+    barrierDz: 2.4, // 차단기가 철길에서 앞뒤로 떨어진 거리
+    marginServer: 1.5, // 서버는 이만큼 안쪽으로 줄여서 검사(시계 오차 여유)
+    marginClient: 0.5, // 폰은 이만큼 넓게 밀어냄
+    bellFar: 40, // 땡땡 소리가 들리는 거리(m)
+  },
   outfit: {
     puffSec: 0.5, // 뿅 연기 길이(초)
     swapAt: 0.15, // 연기가 퍼진 뒤 이 초에 옷이 바뀜(연기에 가려서)

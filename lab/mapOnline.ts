@@ -62,6 +62,8 @@ export interface Online {
   /** 털 줍기를 서버에 물어본다(mapFur.update 의 ask) */
   askPick(id: number): void;
   noteSwing(): void;
+  /** 서버 시계 - 내 시계(ms). 아직 모르면 0. 기차 시간표를 서버와 맞출 때 쓴다 */
+  clockOffset(): number;
   noteTribute(): void;
   /** 정보 상자(냥님 카드)에 보일 온라인 값. 모두 서버가 준 값 */
   view(): OnlineView;
@@ -304,6 +306,7 @@ export function createOnline(c: OnlineCtx): Online {
     },
     outfit: (o) => { net.send({ t: 'outfit', o }); },
     askPick: (id) => { net.send({ t: 'pick', id }); },
+    clockOffset: () => clockOff ?? 0,
     noteSwing: () => { swingT = ACT_SEC; },
     noteTribute: () => { tribT = ACT_SEC; },
     view() {
