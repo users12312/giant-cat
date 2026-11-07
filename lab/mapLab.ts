@@ -404,6 +404,7 @@ renderer.setAnimationLoop(() => {
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
   outfit.update(dt, near, camera); // 연기·옷 바꾸기·광산 자동 광부복·옷장 화살표
   dayCoat.update(dt);
+  if (growth.stageIndex >= KING_STAGE - 1) askKing();
 
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
   minerLod.update(camera.position); // 카메라 자리가 정해진 뒤에 광부 단계 나누기
@@ -413,9 +414,12 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-// 청년냥으로 시작했으면 왕냥 모델은 첫 화면 뒤에 뒤에서 불러온다 (다 오기 전엔 진화를 미룸)
-if (curModel === 'adult') {
+// 왕냥 모델(약 2MB)은 왕냥 한 단계 전(통통냥)부터 뒤에서 받는다: 폰 데이터를 아끼고, 진화는 다 오기 전엔 미룸
+let kingAsked = false;
+export function askKing() {
+  if (kingAsked || curModel !== 'adult') return;
+  kingAsked = true;
   loadCat('king')
     .then((c) => { kingCat = c; dayCoat.add(c, true); })
-    .catch((e) => console.warn('왕냥 모델 불러오기 실패', e));
+    .catch((e) => { console.warn('왕냥 모델 불러오기 실패', e); setTimeout(() => { kingAsked = false; }, 15000); });
 }
