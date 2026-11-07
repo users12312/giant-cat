@@ -1,9 +1,10 @@
 // 방 안의 AI 플레이어 무리(shared/aiBrain.ts 두뇌를 서버 방에서 돌린다). 폰에는 진짜 사람과 똑같이 보인다.
+// 팀 대결: 팀마다 무리 하나. 몇 명이 나와 있을지는 방이 setTarget(n) 으로 알려 준다(사람이 늘면 줄고, 모자라면 채움).
 // 원칙: ① 들어오는 웹소켓 메시지 0개(방 안에서 혼자 계산) ② 진짜 사람의 움직임이 activeSec 넘게 없으면 모두 나가고 멈춤
 //       ③ 진짜 사람과 같은 규칙 검사(가게·옷장·냥님 앞·광석 거리) ④ 명예의 전당·'전국 N명'에는 안 들어간다(여기 목록은 방의 players 와 따로)
 import { RULES, pickaxeSpec } from '../../shared/rules';
 import { MAP_POINTS, zoneOf } from '../../shared/mapPoints';
-import type { CatView, MinerInfo, OutfitId, PosRow, ServerMsg, ZoneId } from '../../shared/protocol';
+import type { MinerInfo, OutfitId, PosRow, ServerMsg, ZoneId } from '../../shared/protocol';
 import { Brain, makeRng, type BotAct, type Pt } from '../../shared/aiBrain';
 import { catFace, nearCatFace, nearOre, nearSpot, nearWardrobe, q10, yaw8 } from './roomCheck';
 
@@ -14,8 +15,9 @@ export interface OreState { hp: number; back: number }
 export interface CrowdApi {
   broadcast(m: ServerMsg): void;
   ores: OreState[];
-  cat(): CatView | null;
-  addChuru(n: number): void; // 냥님 성장에 반영할 츄르(방이 고양이 서버에 보고)
+  catSize(): number; // 이 팀 냥님 크기(조공 자리 계산용)
+  playing(): boolean; // 판이 진행 중일 때만 일한다(아니면 제자리)
+  addChuru(n: number): void; // AI 가 바친 츄르(성장 반영 배율은 방이 곱함)
   usedNumbers(): Set<number>;
   usedColors(): Set<number>;
   humans(): Pt[];
@@ -30,23 +32,44 @@ interface Bot {
   hitAt: number; tribAt: number; moved: boolean;
 }
 
-const BASE_N = 900;
 
 export class BotCrowd {
   private bots: Bot[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastHuman = 0;
   private last = 0;
-  constructor(private api: CrowdApi, private seed = 1) {}
+  private target = 0; // 나와 있어야 할 AI 수
+  private nextJoin = 0;
+  constructor(private api: CrowdApi, private seed = 1, private base = 900) {}
 
   get running(): boolean { return this.timer !== null; }
+  /** 지금 나와 있는 AI 수 */
+  /** 채우기로 정해진 AI 수(곧 이만큼 나옴) */
+  get targetCount(): number { return this.target; }
+  get onCount(): number { return this.bots.filter((b) => b.on).length; }
 
   /** 접속해 있는 AI 정보(새로 들어온 사람의 welcome 에 섞는다) */
   infos(): MinerInfo[] { return this.bots.filter((b) => b.on).map(info); }
 
   /** 잠에서 깬 방: 폰에 남아 있을 수 있는 옛 AI 를 모두 지운다(새로 들어오면 다시 나타남) */
   clearGhosts() {
-    for (let i = 0; i < A.perRoom; i++) this.api.broadcast({ t: 'leave', n: BASE_N + i });
+    for (let i = 0; i < RULES.round.teamMax; i++) this.api.broadcast({ t: 'leave', n: this.base + i });
+  }
+
+  /** 나와 있어야 할 AI 수(팀 인원 맞추기). 줄면 바로 나가고, 늘면 몇 초 간격으로 들어온다 */
+  setTarget(n: number) { this.target = Math.max(0, Math.min(RULES.round.teamMax, Math.floor(n))); }
+
+  /** 새 판: 지갑·옷·두뇌를 처음 상태로, 자리는 시작 지점 근처로 */
+  newRound(now: number) {
+    for (const b of this.bots) {
+      b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.hitAt = 0; b.tribAt = 0;
+      if (!b.on) continue;
+      const sp = MAP_POINTS.spawn, r = makeRng(b.n * 17 + (now % 9973));
+      b.x = sp.x + (r() - 0.5) * 8; b.z = sp.z + (r() - 0.5) * 4; b.zone = 'village'; b.a = 0; b.moved = true;
+      if (b.outfit !== 'miner') this.setOutfit(b, 'miner');
+      b.brain = new Brain(b.brain.type, Math.floor(r() * 1e9), { x: b.x, z: b.z });
+    }
+    this.api.schedulePos();
   }
 
   /** 진짜 사람이 움직였다/들어왔다: 멈춰 있었으면 깨운다 */
@@ -64,23 +87,20 @@ export class BotCrowd {
   }
 
   private start(now: number) {
-    if (this.bots.length === 0) this.make(now);
-    // 처음엔 한꺼번에 나타나지 않게: 앞 3명은 곧, 나머지는 천천히
-    this.bots.forEach((b, i) => { if (!b.on) b.until = now + (i < 3 ? 2 + i * 5 : 25 + i * 20) * 1000 * (0.7 + makeRng(this.seed + i)() * 0.6); });
     this.last = now;
+    this.nextJoin = now;
     this.timer = setTimeout(() => this.loop(), 1000 / A.tickHz);
   }
 
-  private make(now: number) {
-    const rnd = makeRng(this.seed * 7919 + now % 1000);
-    for (let i = 0; i < Math.min(A.perRoom, A.types.length); i++) {
-      const t = A.types[i];
-      this.bots.push({
-        n: BASE_N + i, nick: [t.nick[0], t.nick[1]], color: t.color, outfit: 'miner', zone: 'village',
-        x: 0, z: 0, yaw: 0, a: 0, w: { ore: 0, churu: 0, fur: 0, pick: 1 },
-        brain: new Brain(t, Math.floor(rnd() * 1e9), MAP_POINTS.spawn), on: false, until: 0, hitAt: 0, tribAt: 0, moved: false,
-      });
-    }
+  private make(i: number, now: number): Bot {
+    const t = A.types[i % A.types.length], rnd = makeRng(this.seed * 7919 + (now % 1000) + i);
+    const b: Bot = {
+      n: this.base + i, nick: [t.nick[0], t.nick[1]], color: t.color, outfit: 'miner', zone: 'village',
+      x: 0, z: 0, yaw: 0, a: 0, w: { ore: 0, churu: 0, fur: 0, pick: 1 },
+      brain: new Brain(t, Math.floor(rnd() * 1e9), MAP_POINTS.spawn), on: false, until: 0, hitAt: 0, tribAt: 0, moved: false,
+    };
+    this.bots.push(b);
+    return b;
   }
 
   /** 모두 내보내고 멈춘다(사람이 없을 때). 지갑 등은 버린다 — 다음에 들어올 땐 새 손님처럼 */
@@ -95,7 +115,7 @@ export class BotCrowd {
     b.x = sp.x + (r() - 0.5) * 8; b.z = sp.z + (r() - 0.5) * 4; b.yaw = Math.PI * r(); // 사람처럼 처음 자리 근처에 나타남
     const free = [...Array(RULES.net.colors).keys()].filter((c) => !this.api.usedColors().has(c));
     b.color = this.api.usedColors().has(b.color) && free.length ? free[b.n % free.length] : b.color;
-    b.until = now + (A.sessionMin[0] + r() * (A.sessionMin[1] - A.sessionMin[0])) * 60_000;
+    b.w = { ore: 0, churu: 0, fur: 0, pick: 1 };
     b.brain = new Brain(b.brain.type, Math.floor(r() * 1e9), { x: b.x, z: b.z });
     b.moved = true;
     this.api.broadcast({ t: 'join', m: info(b) });
@@ -111,23 +131,27 @@ export class BotCrowd {
     const now = Date.now(), dt = Math.min(0.5, (now - this.last) / 1000);
     this.last = now;
     if (now - this.lastHuman > A.activeSec * 1000) { this.stop(); return; }
-    const taken = this.api.usedNumbers();
-    for (const b of this.bots) {
-      if (!b.on) {
-        if (now >= b.until && !taken.has(b.n)) this.join(b, now);
-        continue;
-      }
-      if (now >= b.until) { this.leave(b); b.until = now + (A.awaySec[0] + Math.random() * (A.awaySec[1] - A.awaySec[0])) * 1000; continue; }
-      this.step(b, now, dt);
-    }
+    this.balance(now);
+    if (this.api.playing()) for (const b of this.bots) if (b.on) this.step(b, now, dt);
     this.timer = setTimeout(() => this.loop(), 1000 / A.tickHz);
   }
 
+  /** 나와 있는 수를 target 에 맞춘다(한 번에 하나씩, 들어오는 건 몇 초 간격) */
+  private balance(now: number) {
+    const on = this.bots.filter((b) => b.on);
+    if (on.length > this.target) { this.leave(on[on.length - 1]); return; }
+    if (on.length < this.target && now >= this.nextJoin) {
+      const taken = this.api.usedNumbers();
+      const b = this.bots.find((x) => !x.on && !taken.has(x.n)) ?? (this.bots.length < RULES.round.teamMax ? this.make(this.bots.length, now) : null);
+      if (b) { this.join(b, now); this.nextJoin = now + 1500 + Math.random() * 2500; }
+    }
+  }
+
   private step(b: Bot, now: number, dt: number) {
-    const cat = this.api.cat(), face = cat ? catFace(cat.size) : null;
+    const size = this.api.catSize(), face = catFace(size);
     const out = b.brain.tick({
       now, dt, x: b.x, z: b.z, zone: b.zone, outfit: b.outfit, ore: b.w.ore, churu: b.w.churu,
-      catFace: face && zoneOf(face.x, face.z) === 'village' ? face : null,
+      catFace: zoneOf(face.x, face.z) === 'village' ? face : null,
       oreUp: (i) => { const o = this.api.ores[i]; return !!o && !(o.back > now); },
       humans: this.api.humans(),
     });
@@ -136,14 +160,14 @@ export class BotCrowd {
     const zone = zoneOf(b.x, b.z) ?? b.zone;
     if (zone !== b.zone) { b.zone = zone; this.api.broadcast({ t: 'zone', n: b.n, zone, x: Math.round(b.x * 10) / 10, z: Math.round(b.z * 10) / 10 }); }
     if (b.zone === 'mine' && b.outfit !== 'miner') this.setOutfit(b, 'miner'); // 광산에 들어가면 광부복(사람과 같은 규칙)
-    if (out.act) this.act(b, out.act, now, cat);
+    if (out.act) this.act(b, out.act, now, size);
     if (b.moved) this.api.schedulePos();
   }
 
-  private setOutfit(b: Bot, o: OutfitId) { b.outfit = o; this.api.broadcast({ t: 'outfit', n: b.n, o }); }
+  setOutfit(b: Bot, o: OutfitId) { b.outfit = o; this.api.broadcast({ t: 'outfit', n: b.n, o }); }
 
   /** 진짜 사람과 같은 검사를 거쳐 행동을 처리한다(안 되면 조용히 무시) */
-  private act(b: Bot, a: BotAct, now: number, cat: CatView | null) {
+  private act(b: Bot, a: BotAct, now: number, size: number) {
     switch (a.t) {
       case 'emote': this.api.broadcast({ t: 'emote', n: b.n, e: a.e }); break;
       case 'outfit':
@@ -157,11 +181,11 @@ export class BotCrowd {
         break;
       }
       case 'tribute': {
-        if (!cat || now - b.tribAt < T.tributeSec * 1000 || b.outfit !== 'butler' || !nearCatFace(b.x, b.z, cat.size)) return;
+        if (now - b.tribAt < T.tributeSec * 1000 || b.outfit !== 'butler' || !nearCatFace(b.x, b.z, size)) return;
         const n = Math.min(a.n, b.w.churu);
         if (n <= 0) return;
         b.tribAt = now; b.w.churu -= n;
-        this.api.addChuru(n * A.feedsShare); // 사람의 50%만 성장에 반영(명예의 전당·집사 순위에는 안 들어감)
+        this.api.addChuru(n); // 성장 반영 배율(aiShare)은 방이 곱함. 명예의 전당·집사 순위에는 안 들어감
         this.api.broadcast({ t: 'fed', n: b.n, count: n });
         break;
       }

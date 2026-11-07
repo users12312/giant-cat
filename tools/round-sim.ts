@@ -1,0 +1,52 @@
+// 팀 대결 가상 시험(서버·네트워크 없음, 컴퓨터 안에서 시계를 빨리 돌림): 양 팀을 AI 로만 채워 한 판(최대 playSec)을 여러 번 돌려
+// 판 길이·승률·최종 크기를 본다. rules.round 의 feedMul·targetSize 등을 맞출 때 쓴다.
+// 사용: server/node_modules/.bin/esbuild tools/round-sim.ts --bundle --platform=node --format=esm --outfile=<임시>/round-sim.mjs && node <임시>/round-sim.mjs [판수] [팀인원]
+import { TeamState } from '../server/src/roomTeam';
+import { RULES } from '../shared/rules';
+import { feedFactor, reached, winner } from '../shared/round';
+
+const rounds = Number(process.argv[2] ?? 10), size = Number(process.argv[3] ?? 4);
+let vt = Date.UTC(2026, 10, 6, 3, 0, 0);
+const queue: { at: number; fn: () => void }[] = [];
+(globalThis as any).Date.now = () => vt;
+(globalThis as any).setTimeout = (fn: () => void, ms: number) => { const h = { at: vt + ms, fn }; queue.push(h); return h; };
+(globalThis as any).clearTimeout = (h: { at: number }) => { const i = queue.indexOf(h as never); if (i >= 0) queue.splice(i, 1); };
+
+const R = RULES.round;
+const res: { sec: number; byTarget: boolean; win: number; a: number; b: number }[] = [];
+for (let r = 0; r < rounds; r++) {
+  queue.length = 0;
+  const start = vt, end = start + R.playSec * 1000;
+  let done = false;
+  const teams: TeamState[] = [];
+  const mk = (t: 0 | 1) => new TeamState(t, {
+    broadcast: () => {}, catSize: () => teams[t].size, playing: () => !done,
+    addChuru: (n) => feed(t, n),
+    usedNumbers: () => new Set<number>(), usedColors: () => new Set<number>(),
+    humans: () => [{ x: 0, z: -22 }], schedulePos: () => {},
+  }, r * 2 + t + 1);
+  function feed(t: 0 | 1, n: number) {
+    if (done) return;
+    const mine = teams[t], rival = teams[t === 0 ? 1 : 0];
+    mine.feed(n * R.aiShare, feedFactor(size, mine.cat, rival.cat, Math.max(0, (end - vt) / 1000)));
+    if (reached(teams[0].cat, teams[1].cat) !== null) done = true;
+  }
+  teams.push(mk(0), mk(1));
+  for (const t of teams) { t.bots.setTarget(size); t.bots.touch(vt); t.bots.newRound(vt); }
+  let guard = 0;
+  while (queue.length && vt < end && !done && guard++ < 5_000_000) {
+    queue.sort((a, b) => a.at - b.at);
+    const h = queue.shift()!;
+    vt = h.at; h.fn();
+    for (const t of teams) t.bots.touch(vt);
+  }
+  for (const t of teams) t.bots.stop();
+  const a = teams[0].cat, b = teams[1].cat;
+  const win = done ? (reached(a, b) ?? winner(a, b)) : winner(a, b);
+  res.push({ sec: Math.round((Math.min(vt, end) - start) / 1000), byTarget: done, win, a: Math.round(a.size * 100) / 100, b: Math.round(b.size * 100) / 100 });
+  vt = end + 1000;
+}
+const avg = (k: 'sec' | 'a' | 'b') => Math.round((res.reduce((s, x) => s + x[k], 0) / res.length) * 100) / 100;
+console.log(`가상 ${rounds}판 · 팀 ${size}명(AI만) · 목표 ${R.targetSize}배 · feedMul ${R.feedMul}`);
+console.log({ 평균_판_길이_초: avg('sec'), 목표로_끝난_판: res.filter((x) => x.byTarget).length, 팀0_승: res.filter((x) => x.win === 0).length, 팀1_승: res.filter((x) => x.win === 1).length, 무승부: res.filter((x) => x.win === -1).length, 평균_크기: [avg('a'), avg('b')] });
+console.log(res.slice(0, 8));

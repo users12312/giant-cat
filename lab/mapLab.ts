@@ -35,7 +35,7 @@ import { createMapRun } from './mapRun';
 import { createTrain } from './mapTrain';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
-import { fetchCat } from '../src/net/client';
+import { createRoundBar } from '../src/ui/roundBar';
 import { createGiant, catCenter, headZ } from './mapGiant'; // 거대 냥님: 자리·밥그릇·흔들림
 import { createGiantCam } from './mapGiantCam';
 import { createSky } from './mapSky';
@@ -88,7 +88,7 @@ const catZone = zones.find((z) => z.kind === 'cat')!;
 
 // ── 냥님 (청년냥·왕냥 두 모델). 처음엔 지금 단계 모델만 불러오고, 왕냥은 첫 화면이 뜬 뒤 뒤에서 불러온다
 const evolveTest = !ONLINE && q.get('evolve') === '1';
-const first = ONLINE ? await fetchCat() : null; // 온라인: 처음 모양을 서버의 지금 고양이로(못 가져오면 혼자 모드처럼 시작했다가 서버 값이 오면 따라감)
+const first = null as { size: number; mass: number; stage: number; day: string } | null; // 팀 대결: 전국 냥님이 없으니 1배로 시작하고 접속하면 우리 팀 냥님 크기로 바뀜
 const startSize = first ? first.size : Number(q.get('size') ?? (q.get('sky') === '1' ? 149 : evolveTest ? 11.5 : 1)) || 1; // ?sky=1: 149배에서 시작해 몇 초 뒤 하늘 뚫기
 let growth = newGrowthState();
 if (first) growth = { mass: first.mass, stageIndex: first.stage };
@@ -160,12 +160,14 @@ const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부�
 const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say, minerLod);
 
 // ── 온라인 연결 (?online=1)
+const roundBar = createRoundBar();
 if (ONLINE) {
   online = createOnline({
     scene, zones, area, furs, me, pos, st, minerScale: MS, lod: minerLod,
     room: q.get('room') ?? undefined, newId: q.has('newid'),
     say: emotes.say, toast, throwSnack, catSize: () => shownSize, outfit,
-    onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; dayCoat.setServerDay(v.day); }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감), 무늬는 서버 날짜
+    onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; if (v.day) dayCoat.setServerDay(v.day); roundBar.setSizes(v.size, v.rivalSize ?? v.size); }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감), 무늬는 서버 날짜
+    onRound: (r, off) => { roundBar.setRound(r, off); if (r.phase === 'count') shownSize = currentSize(growth); }, // 새 판 시작이면 냥님이 바로 1배로
   });
 }
 
@@ -404,7 +406,7 @@ renderer.setAnimationLoop(() => {
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
   outfit.update(dt, near, camera); // 연기·옷 바꾸기·광산 자동 광부복·옷장 화살표
   dayCoat.update(dt);
-  if (growth.stageIndex >= KING_STAGE - 1) askKing();
+  if (growth.stageIndex >= KING_STAGE - 1 && (!ONLINE || GROWTH.stageSizes[KING_STAGE] <= RULES.round.targetSize)) askKing(); // 목표가 왕냥 크기 이상일 때만 미리 받음
 
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
   minerLod.update(camera.position); // 카메라 자리가 정해진 뒤에 광부 단계 나누기

@@ -74,7 +74,7 @@ export const RULES = {
   exchange: { food: 3, churu: 30, rareChuru: 150 },
   weight: { food: 1, churu: 12, rareChuru: 60 },
   digestPerHour: 0.01,
-  room: { capacity: 50 },
+  room: { capacity: 16 }, // 방 정원 = round.teamMax × 2
 
   // ── 여기부터 v2(평평한 마을 + 광산 내부) 숫자. 2026-11-06 추가. 위의 행성용 항목은 v0 예시용으로 그대로 둔다.
   // 지금 값은 lab/mapLab.ts·lab/mapWorld.ts 의 혼자 하는 흐름에서 옮겨 왔다(서버가 같은 숫자로 검사하도록).
@@ -182,6 +182,21 @@ export const RULES = {
       { id: 'fan', nick: [8, 5], color: 10, runShare: 0.25, rest: [4, 12], emote: [20, 60], klutz: 0.04, w: { mine: 3, wander: 1, rest: 1, watch: 6 } }, // 냥님 덕후(앞마당에 오래)
     ] as const,
   },
+  // 팀 대결(shared/round.ts, server/src/roomRound.ts): 방마다 두 팀이 각자 냥님을 키우는 판을 반복. 설계 docs/팀대결-설계.md
+  round: {
+    enabled: true,
+    waitSec: 10, countSec: 3, playSec: 480, resultSec: 12, nextSec: 8, // 대기 · 3·2·1 · 진행(최대) · 결과 · 다음 판 기다림
+    teamMin: 4, teamMax: 8, // 한 팀 인원(사람+AI). 모자라면 AI 로 채움
+    targetSize: 5, // 이 크기에 먼저 닿으면 그 자리에서 승리(6=통통 끝. 12 로 올리면 왕냥 진화가 결승선)
+    feedMul: 3, // 츄르 가치 배율(판이 8분 안팎에 끝나게. 시뮬 tools/round-sim.ts 로 맞춤)
+    baseTeam: 5, // 이 인원일 때 feedMul 그대로, 인원이 다르면 baseTeam ÷ 인원을 곱함
+    aiShare: 1, // AI 조공의 성장 반영 몫(사람과 같게)
+    underdogRatio: 0.75, underdogMul: 1.25, // 우리 냥님 몸무게가 상대의 이 비율보다 작으면 츄르 가치 ×이 값
+    finalSec: 60, finalMul: 2, // 남은 시간이 이 초 이하면 조공 가치 ×이 값
+    tieSize: 0.01, // 크기 차가 이보다 작으면 몸무게로 비교
+    goldAtSec: 240, // (보류) 황금 광맥이 나오는 시각
+    msgSec: 1, // 두 팀 크기를 폰에 알리는 최소 간격(초)
+  },
   // 마을 남쪽 철길을 지나는 꼬마 기차(lasttrain.kr). 위치는 시계로만 계산(shared/train.ts) → 서버·폰 메시지 0개
   train: {
     periodSec: 180, // 몇 초마다 한 번 지나가나(시각 0 기준, 모두 같은 시간표)
@@ -215,7 +230,7 @@ export const RULES = {
   net: {
     moveHz: 5, // 폰이 위치를 보내는 최대 횟수(초당, 움직일 때만)
     posHz: 5, // 방이 위치를 묶어서 뿌리는 횟수(초당)
-    catSyncSec: 3, // 방 → 고양이 서버 합계 보내는 간격
+    catSyncSec: 15, // 방 → 고양이 서버 합계 보내는 간격 · 방 알람 최대 간격(판 단계가 끝날 때는 그 시각에 깨어남)
     saveSec: 300, // 지갑을 D1 에 저장하는 간격(나갈 때도 저장)
     msgPerSec: 20, // 한 사람이 보낼 수 있는 메시지(초당, 평균)
     msgBurst: 40, // 잠깐 몰아서 보낼 수 있는 양

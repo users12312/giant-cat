@@ -8,7 +8,7 @@ import type { MinerLod } from '../src/miner/lod';
 import { createNetClient } from '../src/net/client';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
 import { RULES, pickaxeSpec } from '../shared/rules';
-import { EMOTES, type Anim, type CatView, type ClientMsg, type MinerInfo, type NoReason, type OutfitId, type Wallet, type ZoneId } from '../shared/protocol';
+import { EMOTES, type Anim, type CatView, type ClientMsg, type MinerInfo, type NoReason, type OutfitId, type RoundMsg, type Wallet, type ZoneId } from '../shared/protocol';
 import type { Zone, OreNode } from './mapWorld';
 import type { MineArea } from './mapMine';
 import type { FurSet } from './mapFur';
@@ -44,6 +44,8 @@ export interface OnlineCtx {
   catSize(): number;
   /** 서버가 새 고양이 상태를 줄 때 */
   onCat(v: CatView): void;
+  /** 팀 대결: 판 단계가 바뀜(serverOff = 서버 시계 - 내 시계, ms) */
+  onRound(r: RoundMsg, serverOff: number): void;
   /** 옷(mapOutfit): 서버가 정한 내 옷 · 남의 옷이 바뀜 */
   outfit: { fromServer(o: OutfitId): void; other(m: Miner, o: OutfitId): void };
 }
@@ -82,7 +84,7 @@ interface Other { m: Miner; tx: number; tz: number; tyaw: number; a: Anim; cd: n
 
 const NO_TEXT: Record<NoReason, string> = {
   far: '너무 멀어요', poor: '광석이 모자라요', gone: '이미 없어요', max: '최대예요', wait: '잠깐만요',
-  suit: '정장을 입어야 조공할 수 있어요',
+  suit: '정장을 입어야 조공할 수 있어요', round: '지금은 판이 진행 중이 아니에요',
 };
 function noText(why: NoReason, what: ClientMsg['t']): string {
   if (why === 'far' && what === 'outfit') return '정장은 집사 옷장 앞에서 입어요';
@@ -184,6 +186,7 @@ export function createOnline(c: OnlineCtx): Online {
       else addOther(i);
     }
     if (m.cat) takeCat(m.cat);
+    if (m.round) c.onRound(m.round, clockOff ?? 0);
     for (const o of m.ores) setOre(o.i, o.hp, o.back);
     c.furs.clear();
     for (const f of m.furs) c.furs.put(f.id, f.x, f.z, furSize());
@@ -224,6 +227,7 @@ export function createOnline(c: OnlineCtx): Online {
     for (let i = 0; i < k; i++) setTimeout(() => c.throwSnack(from, mine), i * 70);
   });
   net.on('cat', (m) => takeCat(m.c));
+  net.on('round', (m) => c.onRound(m.r, m.r.serverTime - Date.now()));
   net.on('fur', (m) => { for (const f of m.f) c.furs.put(f.id, f.x, f.z, furSize()); });
   net.on('furGone', (m) => c.furs.take(m.id));
   net.on('emote', (m) => {

@@ -3,7 +3,9 @@
 // 원칙: 폰은 "무엇을 하려고 했다"만 보낸다. 돌·츄르·털 개수, 성공 여부는 서버가 정해서 알려 준다.
 
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
-export const PROTOCOL_VERSION = 3; // 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
+import type { Phase, TeamId } from './round';
+
+export const PROTOCOL_VERSION = 4; // 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {
@@ -12,6 +14,7 @@ export const CLOSE = {
   duplicate: 4002, // 같은 아이디로 다른 곳에서 들어옴
   flood: 4003, // 메시지를 너무 많이 보냄
   auth: 4004, // 신분증(토큰)이 틀림
+  team: 4005, // 판 사이 팀이 바뀜 → 곧바로 다시 접속(새 팀으로 들어옴)
 } as const;
 
 /** 정해진 감정 표현만(자유 채팅 없음) */
@@ -75,6 +78,9 @@ export interface CatView {
   players: number; // 지금 접속한 사람 수(전국)
   top: TopEntry[]; // 오늘의 집사 순위
   nextResetAt: number; // 다음 초기화 시각(ms)
+  team?: TeamId; // 팀 대결: 이 냥님이 우리 팀 냥님
+  rivalSize?: number; // 팀 대결: 상대 팀 냥님 크기
+  rivalMass?: number;
   serverTime: number; // 서버 시각(ms) — 폰이 시계 차이를 맞출 때
 }
 
@@ -91,7 +97,7 @@ export type ClientMsg =
 // 살아 있나 확인은 JSON 이 아니라 글자 'p' 를 보내면 'q' 가 온다(서버가 깨지 않고 자동 답장).
 
 // ───────── 서버 → 폰
-export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit'; // suit = 정장이 아니라 조공 못 함
+export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit' | 'round'; // suit = 정장이 아니라 조공 못 함 · round = 지금은 판 진행 중이 아님
 
 export type ServerMsg =
   | {
@@ -99,6 +105,7 @@ export type ServerMsg =
       wallet: Wallet; todayFed: number;
       miners: MinerInfo[]; ores: OreView[]; furs: FurView[];
       cat: CatView | null;
+      team: TeamId; round: RoundMsg | null; // 팀 대결: 내 팀 · 지금 판 상태
     }
   | { t: 'join'; m: MinerInfo }
   | { t: 'leave'; n: number }
@@ -116,4 +123,17 @@ export type ServerMsg =
   | { t: 'emote'; n: number; e: number }
   | { t: 'outfit'; n: number; o: OutfitId } // n 번의 옷이 바뀜(방 전체, 본인 포함. 거절됐을 때는 본인에게만 지금 옷)
   | { t: 'reset'; day: string } // 새벽 초기화: 새 고양이
+  | { t: 'round'; r: RoundMsg } // 판 단계가 바뀔 때(그 사이 시간은 폰이 스스로 셈)
   | { t: 'no'; why: NoReason; what: ClientMsg['t'] }; // 안 됨(이유)
+
+/** 판 상태. endsAt = 이 단계가 끝나는 서버 시각(ms) — 폰은 CatView.serverTime 으로 시계 차이를 맞춘다 */
+export interface RoundMsg {
+  phase: Phase; round: number; endsAt: number; serverTime: number;
+  team: TeamId; // 받는 사람의 팀
+  sizes: [number, number]; // 두 팀 냥님 크기(팀 번호 순)
+  target: number; // 목표 크기
+  win?: TeamId | -1; // result 단계: 이긴 팀(-1 무승부)
+  byTarget?: boolean; // result 단계: 목표에 닿아 일찍 끝남
+  mvp?: Nick | null; // result 단계: 이긴 팀 조공 1등(없으면 null)
+  members: [number, number]; // 팀 인원(사람+AI)
+}

@@ -1,0 +1,84 @@
+// 방(room.ts)이 소켓마다 붙여 두는 광부 정보와 그걸 만드는 도구(500줄 제한 때문에 분리).
+import { RULES } from '../../shared/rules';
+import { MAP_POINTS } from '../../shared/mapPoints';
+import type { TeamId } from '../../shared/round';
+import type { Anim, Nick, OutfitId, Wallet, ZoneId } from '../../shared/protocol';
+import { toSave } from './roomMap';
+import { savePlayers, type PlayerSave } from './db';
+import type { Bucket } from './roomCheck';
+import type { FeederRow, RoomReport } from './cat';
+
+const N = RULES.net;
+export const STARTER = (): Wallet => ({ ore: 0, churu: 0, fur: 0, pick: 1 });
+
+/** 소켓마다 붙여 두는 광부 정보. 잠들어도 남는다(2KB 이하로 작게) */
+export interface Att extends PlayerSave, Bucket {
+  n: number; // 방 안 번호
+  team: TeamId;
+  x: number; z: number; yaw: number; a: Anim;
+  zone: ZoneId;
+  outfit: OutfitId;
+  mt: number; // 마지막으로 인정한 이동 시각
+  hitAt: number; tribAt: number; emoteAt: number;
+  furMin: number; furCnt: number; // 털 줍기 1분 창(시작 시각, 개수)
+  rfed: number; // 이번 판에 바친 츄르(MVP·팀 섞기용. 저장 안 함)
+  saveAt: number; dirty: boolean; // D1 저장이 필요한가
+  fedDirty: boolean; // 고양이 서버에 아직 안 알린 조공이 있나
+}
+
+/** 새로 들어온(또는 이어받은) 사람. 지갑은 판마다 처음부터라 이어받아도 같은 지갑(carry)만 쓴다 */
+export function makeAtt(o: { pid: string; team: TeamId; n: number; nick: Nick; color: number; day: string; saved: PlayerSave | null; carry: Att | null; now: number }): Att {
+  const { pid, team, n, nick, color, day, saved, carry, now } = o, sp = MAP_POINTS.spawn;
+  const base: PlayerSave = saved ?? { id: pid, nick, color, w: STARTER(), day, fed: 0, total: 0 };
+  return {
+    id: pid, nick, color, w: carry ? { ...carry.w } : STARTER(),
+    day, fed: base.day === day ? base.fed : 0, total: base.total,
+    tok: N.msgBurst, tokAt: now, strikes: 0,
+    n, team, rfed: carry?.rfed ?? 0,
+    x: carry ? carry.x : sp.x, z: carry ? carry.z : sp.z, yaw: 0, a: 0,
+    zone: carry ? carry.zone : 'village', outfit: carry?.outfit ?? 'miner', mt: now,
+    hitAt: 0, tribAt: 0, emoteAt: 0, furMin: now, furCnt: 0,
+    saveAt: now,
+    dirty: (carry?.dirty ?? false) || !saved || nick[0] !== base.nick[0] || nick[1] !== base.nick[1] || color !== base.color,
+    fedDirty: false,
+  };
+}
+
+/** 저장할 때가 된 사람(all 이면 바뀐 사람 전부)과 이미 나간 사람 것을 D1 에 한 번에 저장. 못 쓴 나간 사람 것을 돌려준다 */
+export async function saveRows(db: D1Database, players: Iterable<Att>, gone: PlayerSave[], now: number, all: boolean): Promise<PlayerSave[]> {
+  const list: Att[] = [];
+  for (const a of players) if (a.dirty && (all || now - a.saveAt > N.saveSec * 1000)) list.push(a);
+  const rows = [...list.map(toSave), ...gone];
+  if (rows.length === 0) return [];
+  try {
+    await savePlayers(db, rows);
+    for (const a of list) { a.dirty = false; a.saveAt = now; }
+    return [];
+  } catch (e) {
+    console.error('지갑 저장 실패, 다음에 다시', e); // 남은 사람은 dirty 그대로, 나간 사람 것은 돌려줘서 다시
+    return gone;
+  }
+}
+
+/** 고양이 서버에 보낼 방 보고를 만든다(조공한 사람 목록 포함). marked = 이번에 알린 사람(보고가 실패하면 되돌려야 함) */
+export function makeReport(players: Iterable<Att>, left: FeederRow[], o: { room: string; now: number; day: string; count: number; churu: number }): { report: RoomReport; marked: Att[] } {
+  const feeders: FeederRow[] = [...left], marked: Att[] = [];
+  for (const a of players) if (a.fedDirty) { feeders.push([a.id, a.nick[0], a.nick[1], a.fed]); a.fedDirty = false; marked.push(a); }
+  return { report: { room: o.room, seq: o.now, day: o.day, count: o.count, churu: o.churu, feeders }, marked };
+}
+
+/** 방 안에서 안 쓰는 가장 작은 번호 */
+export function freeNumber(players: Iterable<Att>): number {
+  const used = new Set([...players].map((a) => a.n));
+  for (let n = 1; n < 1000; n++) if (!used.has(n)) return n;
+  return 1000 + Math.floor(Math.random() * 1000);
+}
+
+/** 안전모 색: 원하는 색이 같은 팀에서 안 쓰이면 그대로, 쓰이면 비어 있는 첫 색, 다 찼으면 번호로 돌려 씀 */
+export function freeColor(teamMates: Iterable<Att>, want: number, n: number): number {
+  const used = new Set<number>();
+  for (const a of teamMates) used.add(a.color);
+  if (!used.has(want)) return want;
+  for (let c = 0; c < N.colors; c++) if (!used.has(c)) return c;
+  return n % N.colors;
+}
