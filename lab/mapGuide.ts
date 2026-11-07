@@ -156,7 +156,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
       if (idx === 4) {
         point(null);
         arrow.update(camera, c.pos);
-        say('끝!', '냥님이 맛있게 먹었어요!', '내일 새벽 4시에 새 냥님이 와요');
+        say('끝!', '냥님이 맛있게 먹었어요!', '우리 팀 냥님을 더 크게 키워요');
         doneT -= dt;
         if (doneT <= 0) finish();
         return;
