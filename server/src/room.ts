@@ -10,13 +10,13 @@ import type { FeederRow } from './cat';
 import { info, toSave } from './roomMap';
 import { loadPlayer, type PlayerSave } from './db';
 import { makeAtt, makeReport, saveRows, freeNumber, freeColor, STARTER, type Att } from './roomAtt';
-import { RoundCtl, makeRoundMsg, saveSnap, loadSnap, type RoundResult } from './roomRound';
+import { RoundCtl, makeRoundMsg, saveSnap, loadSnap, chooseTeam, type RoundResult } from './roomRound';
 import { TeamState } from './roomTeam';
 import { buyChuru, upgradePick, mineHit, pickFur } from './roomActs';
 import { RULES, pickaxeSpec } from '../../shared/rules';
 import { MAP_POINTS, zoneOf } from '../../shared/mapPoints';
 import { gameDayKst } from '../../shared/coat';
-import { botsNeeded, feedFactor, pickTeam, rebalance, reached, winner, type Phase, type TeamId } from '../../shared/round';
+import { botsNeeded, feedFactor, rebalance, reached, winner, type Phase, type TeamId } from '../../shared/round';
 import {
   CLOSE, PROTOCOL_VERSION,
   type Anim, type CatView, type ClientMsg, type Nick, type NoReason, type OutfitId, type PosRow, type RoundMsg,
@@ -40,6 +40,7 @@ export class RoomDO extends DurableObject<Env> {
   private teams: [TeamState, TeamState];
   private last: RoundResult = { win: -1, byTarget: false, mvp: null };
   private resultRound = -1; // 결과를 이미 낸 판 번호
+  private recent = new Map<string, { att: Att; round: number; until: number }>(); // 최근 나간 사람(1분 안에 같은 판으로 돌아오면 이어받음)
   private forceTeam = new Map<string, { team: TeamId; until: number }>(); // 판 사이 팀 옮기기 예약
   private pendingChuru = 0; // 아직 고양이 서버에 안 보낸 사람 조공
   private leftFeeders: FeederRow[] = [];
@@ -90,9 +91,11 @@ export class RoomDO extends DurableObject<Env> {
       if (a.id === pid) { carry = a; this.drop(ws, a, false); try { ws.close(CLOSE.duplicate, 'dup'); } catch { /* 이미 닫힘 */ } }
     }
     if (this.players.size >= RULES.room.capacity) return new Response('방이 꽉 참', { status: 503 });
-    const team = this.teamFor(pid, carry);
+    const now = Date.now(), back = this.recent.get(pid);
+    if (!carry && back && back.until > now && back.round === this.ctl.round) carry = back.att; // 판 중에 잠깐 끊겼다 돌아옴: 지갑·팀 그대로
+    const f = this.forceTeam.get(pid);
+    const team = chooseTeam([this.humans(0).length, this.humans(1).length], [this.teams[0].growth.mass, this.teams[1].growth.mass], carry?.team ?? null, f && f.until > now ? f.team : null);
     if (team === null) return new Response('방이 꽉 참', { status: 503 });
-    const now = Date.now();
     const saved: PlayerSave | null = carry ?? (await loadPlayer(this.env.DB, pid));
     const q = url.searchParams;
     const n = freeNumber(this.players.values());
@@ -202,7 +205,7 @@ export class RoomDO extends DurableObject<Env> {
   private startCount(now: number) {
     for (const [ws, a] of [...this.players]) {
       const f = this.forceTeam.get(a.id);
-      if (f && f.team !== a.team && f.until > now) { this.drop(ws, a, true); try { ws.close(CLOSE.team, 'team'); } catch { /* */ } }
+      if (f && f.team !== a.team && f.until > now) { this.drop(ws, a, true); this.recent.delete(a.id); try { ws.close(CLOSE.team, 'team'); } catch { /* */ } }
     }
     for (const t of this.teams) { t.reset(); t.bots.newRound(now); }
     for (const [ws, a] of this.players) {
@@ -237,16 +240,6 @@ export class RoomDO extends DurableObject<Env> {
     if (list.length < 2) return;
     const until = Date.now() + (R.nextSec + 5) * 1000;
     for (const [id, team] of rebalance(list)) this.forceTeam.set(id, { team, until });
-  }
-
-  /** 새로 들어오는 사람의 팀. 예약이 있으면 그 팀, 없으면 사람이 적은 팀. 둘 다 꽉 차면 null */
-  private teamFor(pid: string, carry: Att | null): TeamId | null {
-    const cnt: [number, number] = [this.humans(0).length, this.humans(1).length];
-    if (carry) cnt[carry.team]--; // 방금 닫은 옛 연결은 이미 빠졌지만 안전하게
-    const f = this.forceTeam.get(pid);
-    let t: TeamId = f && f.until > Date.now() ? f.team : pickTeam(cnt, [this.teams[0].growth.mass, this.teams[1].growth.mass]);
-    if (cnt[t] >= R.teamMax) t = t === 0 ? 1 : 0;
-    return cnt[t] >= R.teamMax ? null : t;
   }
 
   /** 팀마다 AI 를 몇 명 채울지 알려 준다 */
@@ -458,6 +451,8 @@ export class RoomDO extends DurableObject<Env> {
     this.dirtyPos.delete(ws);
     if (a.fedDirty) this.leftFeeders.push([a.id, a.nick[0], a.nick[1], a.fed]);
     this.bcast(a.team, { t: 'leave', n: a.n });
+    this.recent.set(a.id, { att: a, round: this.ctl.round, until: Date.now() + 60_000 });
+    if (this.recent.size > 40) for (const [k, v] of this.recent) if (v.until < Date.now()) this.recent.delete(k);
     if (this.players.size === 0) { // 사람이 다 나가면 AI 도 나가고, 판도 멈춤
       for (const t of this.teams) t.bots.stop();
       this.ctl.close();

@@ -1,7 +1,7 @@
 // 판 진행표(방마다 하나). 시계만 든 작은 상태기계: 단계 · 판 번호 · 끝나는 시각.
 // 폰에는 단계가 바뀔 때만 알리고(사이 시간은 폰이 스스로 셈) 서버는 알람을 단계 끝 시각에 맞춘다 → 3초마다 깨울 필요가 없다.
 import { RULES } from '../../shared/rules';
-import { PHASE_SEC, nextPhase, type Phase, type TeamId } from '../../shared/round';
+import { PHASE_SEC, nextPhase, pickTeam, type Phase, type TeamId } from '../../shared/round';
 import type { CatGrowthState } from '../../shared/growth';
 import type { Nick, RoundMsg } from '../../shared/protocol';
 
@@ -60,3 +60,13 @@ export interface RoundSnap { ctl: { phase: Phase; round: number; startedAt: numb
 export const saveSnap = (st: DurableObjectStorage, s: RoundSnap) => st.put('rs', s);
 export const loadSnap = (st: DurableObjectStorage) => st.get<RoundSnap>('rs');
 export interface RoundResult { win: TeamId | -1; byTarget: boolean; mvp: Nick | null }
+
+/**
+ * 들어오는 사람의 팀: 같은 판에서 방금 끊겼다 돌아온 사람은 원래 팀, 팀 옮기기 예약이 있으면 그 팀, 없으면 사람이 적은 팀(같으면 뒤진 팀).
+ * 둘 다 꽉 차면 null. cnt = 팀별 사람 수.
+ */
+export function chooseTeam(cnt: [number, number], mass: [number, number], back: TeamId | null, force: TeamId | null): TeamId | null {
+  let t: TeamId = back ?? force ?? pickTeam(cnt, mass);
+  if (cnt[t] >= RULES.round.teamMax) t = t === 0 ? 1 : 0;
+  return cnt[t] >= RULES.round.teamMax ? null : t;
+}
