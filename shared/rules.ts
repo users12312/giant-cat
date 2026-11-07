@@ -135,7 +135,7 @@ export const RULES = {
       { t: 8, sun: 0xffe0b0, sunI: 2.2, elev: 26, hemiSky: 0xd0e0ff, hemiGround: 0x8f9a70, hemiI: 1.2, fog: 0xe6e4d6, fogNear: 0.9, fogFar: 0.9, skyTop: 0x6aa6e6, skyHor: 0xdde6ee, cloud: 0xfff2e6, far: 0.9, exp: 0.92, glow: 0 }, // 아침
       { t: 12, sun: 0xfff0d6, sunI: 2.7, elev: 62, hemiSky: 0xd6e8ff, hemiGround: 0x8a9a6a, hemiI: 1.3, fog: 0xdce9ee, fogNear: 1, fogFar: 1, skyTop: 0x4a98e0, skyHor: 0xbfe3f2, cloud: 0xffffff, far: 1, exp: 0.92, glow: 0 }, // 낮
       { t: 16, sun: 0xffd49a, sunI: 2.6, elev: 42, hemiSky: 0xcfe2ff, hemiGround: 0x8a9a6a, hemiI: 1.25, fog: 0xdfe6d0, fogNear: 1, fogFar: 1, skyTop: 0x4f9fe0, skyHor: 0xbfe3f2, cloud: 0xffffff, far: 1, exp: 0.92, glow: 0 }, // 오후(예전 황금빛 오후 값 그대로)
-      { t: 17.7, sun: 0xff9a66, sunI: 2.1, elev: 12, hemiSky: 0xc4a8d8, hemiGround: 0x8a8868, hemiI: 1.3, fog: 0xc98a9a, fogNear: 0.75, fogFar: 0.8, skyTop: 0x4a3a8c, skyHor: 0xff9a62, cloud: 0xffa890, far: 0.6, exp: 1.0, glow: 0.9 }, // 노을(해넘이 17:20 직후)
+      { t: 17.7, sun: 0xffa874, sunI: 2.4, elev: 14, hemiSky: 0xe8c4b8, hemiGround: 0xa89070, hemiI: 1.55, fog: 0xc98a9a, fogNear: 0.75, fogFar: 0.8, skyTop: 0x4a3a8c, skyHor: 0xff9a62, cloud: 0xffa890, far: 0.6, exp: 1.0, glow: 0.9 }, // 노을(해넘이 17:20 직후)
       { t: 18.8, sun: 0x9a90e0, sunI: 1.1, elev: 22, hemiSky: 0x8a80c8, hemiGround: 0x5a4a6a, hemiI: 1.1, fog: 0x57487a, fogNear: 0.65, fogFar: 0.72, skyTop: 0x231f5c, skyHor: 0x9a5a8c, cloud: 0x8a6a9a, far: 0.3, exp: 1.0, glow: 1 }, // 해 진 직후(보랏빛)
       { t: 20.2, sun: 0x8fa4ff, sunI: 0.9, elev: 36, hemiSky: 0x6878c0, hemiGround: 0x3a4068, hemiI: 1.05, fog: 0x1f2750, fogNear: 0.6, fogFar: 0.7, skyTop: 0x0c1230, skyHor: 0x232c5c, cloud: 0x3a4470, far: 0.16, exp: 1.1, glow: 1 }, // 밤
     ],
