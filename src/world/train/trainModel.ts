@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import { Kit, M, rng, cyl, box, ball } from '../shops/kit';
 import { bakeLook } from '../town/look';
 
-const CREAM = 0xf6e6c4, ORANGE = 0xf08a3c, RED = 0xc4554a, DARK = 0x4a3a30, WOOD = 0x7a4a2a, GOLD = 0xe8b84a, STEEL = 0x3a3a46;
+const CREAM = 0xf6e6c4, ORANGE = 0xf08a3c, RED = 0xc4554a, DARK = 0x4a3a30, WOOD = 0x7a4a2a, GOLD = 0xf2b544, STEEL = 0x6a4228, BROWN = 0x5a3a24, FRAME = 0xe0742a;
 const R90: [number, number, number] = [0, 0, Math.PI / 2];
 const AXLE: [number, number, number] = [Math.PI / 2, 0, 0];
 
 function wheel(k: Kit, x: number, z: number, r: number) {
-  k.add(cyl(r, r, 0.2, 10), STEEL, M([x, r, z], 1, AXLE), 0);
-  k.add(cyl(r * 0.42, r * 0.42, 0.24, 8), RED, M([x, r, z], 1, AXLE), 0);
+  k.add(cyl(r, r, 0.22, 12), STEEL, M([x, r, z], 1, AXLE), 0); // 갈색 바퀴
+  k.add(cyl(r * 0.78, r * 0.78, 0.26, 12), BROWN, M([x, r, z], 1, AXLE), 0); // 안쪽 짙은 테
+  k.add(cyl(r * 0.36, r * 0.36, 0.3, 8), GOLD, M([x, r, z], 1, AXLE), 0); // 금빛 허브
 }
 
 function catEars(k: Kit, x: number, y: number, z: number, s: number, color: number, inner: number) {
@@ -30,7 +31,7 @@ export function buildTrain(): { solid: THREE.BufferGeometry; glow: THREE.BufferG
   const k = new Kit(rng(31), 0.03), g = new Kit(rng(32), 0);
 
   // ── 기관차(머리 x=0 ~ 뒤 x=-8.2)
-  k.add(box(8.2, 0.5, 2.5), DARK, M([-4.1, 0.78, 0]), 0);
+  k.add(box(8.2, 0.5, 2.5), ORANGE, M([-4.1, 0.78, 0]), 0);
   k.add(cyl(1.08, 1.08, 5.4, 10), CREAM, M([-3.5, 1.95, 0], 1, R90)); // 보일러
   for (const x of [-1.6, -3.5, -5.4]) k.add(cyl(1.12, 1.12, 0.34, 10), ORANGE, M([x, 1.95, 0], 1, R90), 0);
   k.add(cyl(1.12, 1.12, 0.7, 10), ORANGE, M([-0.35, 1.95, 0], 1, R90)); // 앞 연기통
@@ -41,18 +42,21 @@ export function buildTrain(): { solid: THREE.BufferGeometry; glow: THREE.BufferG
   for (const [dy, dz] of [[0.3, -0.34], [0.46, -0.12], [0.46, 0.12], [0.3, 0.34]] as const) k.add(cyl(0.11, 0.11, 0.07, 6), padC, M([0.12, 1.82 + dy, dz], 1, R90), 0);
   // 굴뚝(고양이 귀 모양 뚜껑)
   const chX = -1.5, chY = 3.35;
-  k.add(cyl(0.28, 0.4, 1.0, 8), DARK, M([chX, chY - 0.4, 0]), 0);
+  k.add(cyl(0.5, 0.3, 1.0, 8), CREAM, M([chX, chY - 0.4, 0]), 0); // 위가 넓은 크림색 굴뚝
   k.add(cyl(0.44, 0.44, 0.12, 8), GOLD, M([chX, chY + 0.1, 0]), 0);
   k.add(ball(0.42, 7, 5), ORANGE, M([chX, chY + 0.3, 0], [1, 0.85, 1.1]), 0); // 굴뚝 위 둥근 머리
   catEars(k, chX, chY + 0.78, 0, 1.7, ORANGE, 0xf4a3b5); // 큼직한 고양이 귀 둘
   k.add(ball(0.42, 6, 4), GOLD, M([-3.4, 3.0, 0], [1, 0.8, 1]), 0); // 증기 돔(종)
   // 앞 코(소 쫓이): 붉은 쐐기
   k.add(box(1.0, 0.5, 2.2), RED, M([0.5, 0.62, 0], 1, [0, 0, -0.55]), 0);
+  for (const dz of [-0.8, -0.27, 0.27, 0.8]) k.add(box(0.5, 0.06, 0.12), DARK, M([0.62, 0.55, dz], 1, [0, 0, -0.55]), 0);
+  for (const sz of [-1, 1]) g.add(ball(0.2, 6, 4), 0xffe39a, M([0.22, 1.2, sz * 0.95]), 0); // 헤드라이트
   // 운전실
   k.add(box(2.4, 2.5, 2.5), CREAM, M([-7.0, 2.15, 0]));
-  k.add(box(2.9, 0.22, 3.0), RED, M([-7.0, 3.5, 0]), 0);
+  k.add(cyl(1.5, 1.5, 3.0, 10), RED, M([-7.0, 3.45, 0], [1, 1, 0.22], [Math.PI / 2, 0, 0]), 0); // 둥근 지붕
   for (const s of [-1, 1]) {
-    g.add(box(1.0, 0.85, 0.06), 0xffe39a, M([-7.0, 2.45, s * 1.27]), 0);
+    k.add(box(1.14, 0.99, 0.05), FRAME, M([-7.0, 2.45, s * 1.26]), 0);
+    g.add(box(0.98, 0.83, 0.06), 0xffe39a, M([-7.0, 2.45, s * 1.29]), 0);
   }
   // 바퀴·연결 막대
   for (const s of [-1, 1]) {
@@ -70,17 +74,18 @@ export function buildTrain(): { solid: THREE.BufferGeometry; glow: THREE.BufferG
   // ── 객차 3칸(각 4.6m, 사이 0.4)
   const cars = [-11.9, -16.9, -21.9];
   cars.forEach((cx0, i) => {
-    const cx = cx0 - 2.3, body = i % 2 === 0 ? ORANGE : CREAM, stripe = i % 2 === 0 ? CREAM : ORANGE;
+    const cx = cx0 - 2.3, body = CREAM, stripe = ORANGE;
     k.add(box(0.45, 0.2, 0.3), DARK, M([cx0 + 0.1, 0.8, 0]), 0); // 연결 고리
-    k.add(box(4.6, 0.3, 2.5), DARK, M([cx, 0.72, 0]), 0);
+    k.add(box(4.6, 0.3, 2.5), BROWN, M([cx, 0.72, 0]), 0);
     k.add(box(4.4, 2.2, 2.5), body, M([cx, 1.95, 0]));
-    k.add(box(4.42, 0.45, 2.52), stripe, M([cx, 1.15, 0]), 0);
-    k.add(box(4.8, 0.25, 2.9), RED, M([cx, 3.18, 0]), 0);
-    k.add(box(3.6, 0.2, 2.5), RED, M([cx, 3.4, 0]), 0); // 지붕 윗단(둥근 느낌)
+    k.add(box(4.42, 0.9, 2.52), stripe, M([cx, 1.2, 0]), 0); // 아래 절반은 주황
+    k.add(cyl(1.55, 1.55, 4.8, 10), RED, M([cx, 3.12, 0], [0.3, 1, 1], [0, 0, Math.PI / 2]), 0); // 둥근 빨간 지붕
+    k.add(box(0.9, 0.16, 0.5), CREAM, M([cx, 3.58, 0]), 0);
     for (const s of [-1, 1]) {
       for (const wx of [-1.4, 0, 1.4]) {
-        g.add(box(0.9, 0.9, 0.06), 0xffe39a, M([cx + wx, 2.2, s * 1.27]), 0);
-        if ((wx === 0 && i !== 1) || (wx === 1.4 && i === 1)) catInWindow(k, cx + wx, 2.2, s * 1.27, s); // 창 속 고양이(칸마다 한두 마리)
+        k.add(box(1.04, 1.04, 0.05), FRAME, M([cx + wx, 2.35, s * 1.26]), 0);
+        g.add(box(0.88, 0.88, 0.06), 0xffe39a, M([cx + wx, 2.35, s * 1.29]), 0);
+        if ((wx === 0 && i !== 1) || (wx === 1.4 && i === 1)) catInWindow(k, cx + wx, 2.35, s * 1.3, s); // 창 속 고양이(칸마다 한두 마리)
       }
     }
     for (const s of [-1, 1]) for (const wx of [-1.5, 1.5]) wheel(k, cx + wx, s * 1.2, 0.4);
@@ -91,6 +96,6 @@ export function buildTrain(): { solid: THREE.BufferGeometry; glow: THREE.BufferG
   k.add(box(0.05, 0.6, 0.9), RED, M([endX - 0.1, 4.45, 0.5]), 0);
   k.add(cyl(0.16, 0.16, 0.06, 8), 0xffe39a, M([endX - 0.14, 4.45, 0.5], 1, R90), 0);
 
-  const solid = k.build(); bakeLook(solid, 1.12);
+  const solid = k.build(); bakeLook(solid, 1.4);
   return { solid, glow: g.build(), chimneyX: chX, chimneyY: chY + 0.6 };
 }

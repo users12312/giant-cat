@@ -6,7 +6,7 @@ import { RULES } from '../shared/rules';
 import { trainAt, inTrain, inBarrier } from '../shared/train';
 import { buildTrain } from '../src/world/train/trainModel';
 import { buildTrack } from '../src/world/train/trainTrack';
-import { glowMaterial, solidMat, Kit, M, rng, box } from '../src/world/shops/kit';
+import { solidMat, Kit, M, rng, box } from '../src/world/shops/kit';
 import { createTrainSfx } from '../src/audio/trainSfx';
 
 const R = RULES.train;
@@ -38,7 +38,8 @@ export function createTrain(scene: THREE.Scene, renderer: THREE.WebGLRenderer, n
   // 차단기 팔 2개: 기둥 위(높이 0.95)에서 위아래로 도는 줄무늬 막대. 남쪽 팔은 동쪽 기둥에서 서쪽으로, 북쪽 팔은 서쪽 기둥에서 동쪽으로
   const armLen = R.roadHalfW * 2 + 0.6;
   const ak = new Kit(rng(51), 0);
-  ak.add(box(armLen, 0.28, 0.2), (p) => (Math.floor((p.x + armLen) / 0.7) % 2 ? 0xd9473b : 0xfffaf0), M([armLen / 2, 0, 0]), 0);
+  const nSeg = Math.round(armLen / 0.65), segL = armLen / nSeg; // 빨강·하양 토막을 이어 줄무늬(한 덩어리 상자는 색이 번짐)
+  for (let i = 0; i < nSeg; i++) ak.add(box(segL, 0.4, 0.32), i % 2 ? 0xd9473b : 0xfffaf0, M([segL * (i + 0.5), 0, 0]), 0);
   const armGeo = ak.build();
   const armMat = solidMat();
   const arms: { g: THREE.Group; s: number }[] = [];
@@ -50,7 +51,7 @@ export function createTrain(scene: THREE.Scene, renderer: THREE.WebGLRenderer, n
     g.add(mesh); scene.add(g); arms.push({ g, s });
   }
   // 경보등 2개(번갈아 깜빡). 켜진 빨강 / 꺼진 짙은 빨강
-  const lampGeo = new THREE.SphereGeometry(0.24, 8, 6);
+  const lampGeo = new THREE.SphereGeometry(0.34, 10, 8);
   const lamps = [1, -1].map((s) => {
     const mat = new THREE.MeshBasicMaterial({ color: 0x3a1010, toneMapped: false });
     const mesh = new THREE.Mesh(lampGeo, mat);
@@ -72,7 +73,6 @@ export function createTrain(scene: THREE.Scene, renderer: THREE.WebGLRenderer, n
       const s = trainAt(now());
       rig.visible = s.passing;
       if (s.passing) rig.position.x = s.head;
-      winMat.color.copy(glowMaterial.color); // 창 불빛은 가로등·창문과 같은 밝기(밤에 켜짐)
       // 차단기: 올림 각도 약 83도 → 0도(수평)
       const ang = (1 - s.barrier) * 1.45;
       for (const a of arms) a.g.rotation.z = a.s > 0 ? -ang : ang; // 두 팔이 서로 반대로 뻗어 있어 회전도 반대
