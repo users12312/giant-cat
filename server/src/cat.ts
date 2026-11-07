@@ -5,7 +5,7 @@
 // 사람 수만큼 바빠지지 않게: 폰은 고양이 서버와 직접 이야기하지 않는다. 방만 이야기한다.
 import { DurableObject } from 'cloudflare:workers';
 import {
-  newGrowthState, applyFood, applyTime, currentSize, burnPerHour, feedsToNextStage, GROWTH,
+  newGrowthState, applyFood, applyTime, currentSize, burnPerHour, feedsToNextStage, massFromSize, stageOfSize, GROWTH,
   type CatGrowthState,
 } from '../../shared/growth';
 import { gameDayKst, coatForDay } from '../../shared/coat';
@@ -22,6 +22,7 @@ export interface RoomReport {
   count: number; // 지금 방 인원
   churu: number; // 지난 보고 뒤로 방에서 바친 츄르
   feeders: FeederRow[]; // 지난 보고 뒤로 조공한 사람들의 "오늘 누적"(더하는 값이 아니라 지금 값)
+  bestSize?: number; // 팀 대결: 지난 보고 뒤로 끝난 판에서 가장 크게 자란 냥님 크기(명예의 전당 '오늘 가장 큰 냥님')
 }
 /** [아이디, 앞말, 뒷말, 오늘 누적 츄르] */
 export type FeederRow = [id: string, a: number, b: number, fed: number];
@@ -110,8 +111,8 @@ export class CatDO extends DurableObject<Env> {
       }
     }
 
-    const size = currentSize(this.s.growth);
-    if (size > this.s.maxSize) this.s.maxSize = size;
+    const bs = Number.isFinite(r.bestSize) ? Math.min(150, Math.max(0, r.bestSize ?? 0)) : 0; // 팀 대결 판에서 자란 가장 큰 크기
+    if (bs > this.s.maxSize) this.s.maxSize = bs;
     const players = this.playerCount(now);
     if (players > this.s.peakPlayers) this.s.peakPlayers = players;
 
@@ -214,7 +215,7 @@ export class CatDO extends DurableObject<Env> {
       const coat = coatForDay(old.day);
       pending.push({
         day: old.day, pattern: coat.pattern, nameKo: coat.nameKo,
-        maxSize: old.maxSize, finalSize: currentSize(g), finalMass: g.mass, stage: g.stageIndex,
+        maxSize: old.maxSize, finalSize: old.maxSize, finalMass: massFromSize(old.maxSize), stage: stageOfSize(old.maxSize), // 팀 대결: 그날 가장 큰 냥님이 곧 기록
         fedTotal: old.fedToday, feeders: this.feeders.size, peakPlayers: old.peakPlayers,
         top: this.topRows(RULES.net.topN).map(([id, a, b, fed]) => ({ id, nick: [a, b] as Nick, fed })),
       });

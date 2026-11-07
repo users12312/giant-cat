@@ -61,10 +61,10 @@ export async function saveRows(db: D1Database, players: Iterable<Att>, gone: Pla
 }
 
 /** 고양이 서버에 보낼 방 보고를 만든다(조공한 사람 목록 포함). marked = 이번에 알린 사람(보고가 실패하면 되돌려야 함) */
-export function makeReport(players: Iterable<Att>, left: FeederRow[], o: { room: string; now: number; day: string; count: number; churu: number }): { report: RoomReport; marked: Att[] } {
+export function makeReport(players: Iterable<Att>, left: FeederRow[], o: { room: string; now: number; day: string; count: number; churu: number; bestSize: number }): { report: RoomReport; marked: Att[] } {
   const feeders: FeederRow[] = [...left], marked: Att[] = [];
   for (const a of players) if (a.fedDirty) { feeders.push([a.id, a.nick[0], a.nick[1], a.fed]); a.fedDirty = false; marked.push(a); }
-  return { report: { room: o.room, seq: o.now, day: o.day, count: o.count, churu: o.churu, feeders }, marked };
+  return { report: { room: o.room, seq: o.now, day: o.day, count: o.count, churu: o.churu, feeders, bestSize: o.bestSize }, marked };
 }
 
 /** 방 안에서 안 쓰는 가장 작은 번호 */

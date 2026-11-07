@@ -411,7 +411,7 @@ renderer.setAnimationLoop(() => {
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
   minerLod.update(camera.position); // 카메라 자리가 정해진 뒤에 광부 단계 나누기
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
-  panel.update({ near, camera, size: shownSize, growth, eating: eatTimer > 0,
+  panel.update({ near, camera, size: shownSize, growth, goal: ONLINE ? RULES.round.targetSize : undefined, eating: eatTimer > 0,
     debug: q.has('stats') ? `먹은 양 ${Math.round(growth.mass - GROWTH.M0)} · ${dayCoat.label()}\n삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : null }); // ?stats=1: 지난 프레임 값
   renderer.render(scene, camera);
 });

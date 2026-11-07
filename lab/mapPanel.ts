@@ -41,6 +41,8 @@ export interface FrameInfo {
   eating: boolean;
   /** ?stats=1 시험 글자(아니면 null) */
   debug: string | null;
+  /** 팀 대결 목표 크기(온라인일 때) */
+  goal?: number;
 }
 export interface MapPanel {
   update(f: FrameInfo): void;
@@ -184,7 +186,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
         ore: c.st.coins, churu: c.st.snacks, fur: c.st.fur, pick: c.st.pick,
         size: f.size, stage: f.growth.stageIndex, eaten: f.growth.mass - GROWTH.M0, todayFed,
         net: ov ? { text: ov.text, bad: ov.bad } : null,
-        debug: f.debug,
+        debug: f.debug, goal: f.goal,
       });
     },
     get open() { return panel.open; },

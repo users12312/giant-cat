@@ -45,6 +45,7 @@ export class RoomDO extends DurableObject<Env> {
   private leftFeeders: FeederRow[] = [];
   private unsaved: PlayerSave[] = [];
   private lastSync = 0;
+  private bestSize = 0; // 아직 고양이 서버에 안 알린, 끝난 판의 가장 큰 냥님
   private dirtyPos = new Set<WebSocket>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private catTimer: ReturnType<typeof setTimeout> | null = null;
@@ -91,7 +92,6 @@ export class RoomDO extends DurableObject<Env> {
     if (this.players.size >= RULES.room.capacity) return new Response('방이 꽉 참', { status: 503 });
     const team = this.teamFor(pid, carry);
     if (team === null) return new Response('방이 꽉 참', { status: 503 });
-
     const now = Date.now();
     const saved: PlayerSave | null = carry ?? (await loadPlayer(this.env.DB, pid));
     const q = url.searchParams;
@@ -226,6 +226,7 @@ export class RoomDO extends DurableObject<Env> {
     if (win !== -1) for (const p of this.players.values()) if (p.team === win && p.rfed > best) { best = p.rfed; mvp = p.nick; }
     this.last = { win, byTarget, mvp };
     this.resultRound = this.ctl.round;
+    this.bestSize = Math.max(this.bestSize, a.size, b.size);
     if (byTarget) { this.ctl.set('result', now); void this.ctx.storage.setAlarm(this.ctl.endsAt); } // 일찍 끝났으니 알람을 결과 끝으로
     this.sendCats(now);
   }
@@ -403,11 +404,13 @@ export class RoomDO extends DurableObject<Env> {
     const name = this.name;
     if (!name) return;
     const sent = this.pendingChuru, left = this.leftFeeders;
-    const { report, marked } = makeReport(this.players.values(), left, { room: name, now, day: this.day, count: this.players.size, churu: sent });
+    const { report, marked } = makeReport(this.players.values(), left, { room: name, now, day: this.day, count: this.players.size, churu: sent, bestSize: this.bestSize });
+    const sentBest = this.bestSize;
     this.leftFeeders = [];
     try {
       const c = (await catStub(this.env).sync(report)) as CatView;
       this.pendingChuru -= sent;
+      if (this.bestSize === sentBest) this.bestSize = 0;
       this.base = c;
       if (c.day !== this.day) this.newDay(c.day);
       this.sendCats(now);

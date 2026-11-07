@@ -23,6 +23,8 @@ export interface StatusView {
   todayFed: number;
   /** 온라인 한 줄(혼자 모드면 null). bad = 접속 문제(빨강) */
   net: { text: string; bad: boolean } | null;
+  /** 팀 대결: 이 판의 목표 크기(배). 있으면 막대는 '목표까지'로 채운다 */
+  goal?: number;
   /** 시험용 글자(?stats=1 일 때만, 아니면 null) */
   debug: string | null;
 }
@@ -176,7 +178,11 @@ export function createStatusBar(host: HTMLElement): StatusBar {
       while (hi < N.length && N[hi] === N[cur]) hi++;
       put('name', N[cur], name);
       put('size', `${v.size.toFixed(v.size < 10 ? 2 : 1)}배`, size);
-      if (hi >= N.length) {
+      if (v.goal) {
+        const p = Math.min(1, Math.max(0, (v.size - 1) / Math.max(0.01, v.goal - 1)));
+        put('fill', `${(p * 100).toFixed(1)}%`, fill);
+        put('next', `목표 ${v.goal}배까지 · ${Math.floor(p * 100)}%`, next);
+      } else if (hi >= N.length) {
         put('fill', '100%', fill);
         put('next', '다 자랐어요!', next);
       } else {
