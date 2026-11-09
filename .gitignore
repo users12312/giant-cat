@@ -10,3 +10,5 @@ shots/
 *.log
 _도구/
 __pycache__/
+
+.vercel
