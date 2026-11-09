@@ -4,32 +4,142 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#5a9fe6" />
-  <meta name="description" content="전국 사람들이 함께 키우는 거대 고양이, 빅캣" />
-  <title>빅캣 BigCat</title>
+  <title>빅캣 BigCat — 설치 없이 함께 키우는 거대 고양이 웹게임</title>
+  <meta name="description" content="가입·설치 없이 폰과 PC 브라우저에서 바로 시작. 꼬마 광부가 되어 광석을 캐고 간식을 바쳐, 마을 한가운데 앉은 거대한 고양이를 함께 키워요." />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
+  <link rel="canonical" href="https://bigcat.lasttrain.kr/" />
+  <!-- 검색엔진 소유 확인 코드는 등록할 때 받는 값을 아래 줄에 넣는다(네이버 서치어드바이저 · 구글 서치콘솔 HTML 태그 방식)
+  <meta name="naver-site-verification" content="여기에 코드" />
+  <meta name="google-site-verification" content="여기에 코드" /> -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="빅캣 BigCat" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:title" content="빅캣 BigCat — 설치 없이 함께 키우는 거대 고양이 웹게임" />
+  <meta property="og:description" content="꼬마 광부가 되어 광석을 캐고 간식을 바쳐 거대한 고양이를 키워요. 가입·설치 없이 폰과 PC 브라우저에서 바로." />
+  <meta property="og:url" content="https://bigcat.lasttrain.kr/" />
+  <meta property="og:image" content="https://bigcat.lasttrain.kr/ui/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="빅캣 BigCat — 설치 없이 함께 키우는 거대 고양이 웹게임" />
+  <meta name="twitter:description" content="꼬마 광부가 되어 광석을 캐고 간식을 바쳐 거대한 고양이를 키워요. 가입·설치 없이 바로." />
+  <meta name="twitter:image" content="https://bigcat.lasttrain.kr/ui/og.png" />
   <!-- 첫 화면은 그림 한 장 + 글자만. 3D·고양이 모델은 "시작하기" 뒤 game.html 에서 불러온다 -->
   <link rel="preload" as="image" href="/ui/first.webp" type="image/webp" fetchpriority="high" />
   <link rel="stylesheet" href="/src/start/start.css" />
-<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "VideoGame",
+        "name": "빅캣 BigCat",
+        "url": "https://bigcat.lasttrain.kr/",
+        "description": "꼬마 광부가 되어 광석을 캐고 간식을 바쳐 마을 한가운데 앉은 거대한 고양이를 키우는 3D 웹게임. 가입·설치 없이 폰과 PC 브라우저에서 바로 즐겨요.",
+        "inLanguage": "ko",
+        "genre": ["캐주얼", "시뮬레이션", "키우기"],
+        "applicationCategory": "Game",
+        "operatingSystem": "웹 브라우저(Windows, macOS, Android, iOS)",
+        "playMode": "MultiPlayer",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
+        "image": "https://bigcat.lasttrain.kr/ui/og.png"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          { "@type": "Question", "name": "빅캣은 무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네, 무료예요. 결제하거나 광고를 볼 필요가 없어요." } },
+          { "@type": "Question", "name": "설치나 회원가입이 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "필요 없어요. 브라우저에서 '시작하기'만 누르면 바로 시작해요. 닉네임은 정해진 단어로 자동으로 정해져요." } },
+          { "@type": "Question", "name": "어떤 기기에서 할 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "3D(WebGL)가 되는 최신 브라우저라면 폰, 태블릿, PC 모두 괜찮아요. 폰은 세로 화면, PC는 키보드와 마우스로 즐겨요." } },
+          { "@type": "Question", "name": "채팅이 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "자유 채팅은 없어요. 정해진 감정 표현 8가지만 쓸 수 있어서 나쁜 말이나 연락처가 오갈 틈이 없어요." } },
+          { "@type": "Question", "name": "개인정보를 수집하나요?", "acceptedAnswer": { "@type": "Answer", "text": "이름, 전화번호, 이메일을 받지 않아요. 기기에 임의로 만든 아이디와 닉네임 번호만 저장해요. 자세한 내용은 개인정보 안내 페이지에 있어요." } }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <!-- PC 가로 화면에서만 보이는 양옆 배경(같은 그림을 흐리게) -->
   <div class="side" aria-hidden="true"><img src="/ui/first.webp" alt="" draggable="false" /></div>
 
-  <main class="stage">
-    <img class="art" src="/ui/first.webp" width="854" height="1842" fetchpriority="high" draggable="false"
-         alt="구름 위에 앉은 거대한 고양이와, 아래 마을에서 손을 흔드는 꼬마 광부들" />
-    <div class="brand">
-      <h1>빅캣</h1>
-      <p>전국 사람들이 함께 키우는 거대 고양이</p>
-    </div>
-  </main>
+  <header class="hero">
+    <main class="stage">
+      <img class="art" src="/ui/first.webp" width="854" height="1842" fetchpriority="high" draggable="false"
+           alt="구름 위에 앉은 거대한 고양이와, 아래 마을에서 손을 흔드는 꼬마 광부들" />
+      <div class="brand">
+        <h1>빅캣</h1>
+        <p>전국 사람들이 함께 키우는 거대 고양이</p>
+      </div>
+    </main>
 
-  <footer class="dock">
-    <a id="start" class="start" href="/game.html">시작하기</a>
-    <div class="sub">
-      <span>내 이름 <b id="nick">…</b></span>
-      <a class="credits" href="/credits.html">만든 사람들</a>
+    <div class="dock">
+      <a id="start" class="start" href="/game.html">시작하기</a>
+      <div class="sub">
+        <span>내 이름 <b id="nick">…</b></span>
+        <a class="credits" href="#about">게임 소개</a>
+        <a class="credits" href="/credits.html">만든 사람들</a>
+      </div>
     </div>
+  </header>
+
+  <!-- 아래는 검색에 잡히고 처음 온 사람이 궁금한 것을 읽는 곳. 게임 안(game.html)에는 나오지 않는다 -->
+  <article class="info" id="about">
+    <section>
+      <h2>빅캣은 어떤 게임인가요?</h2>
+      <p>빅캣(BigCat)은 꼬마 광부가 되어 마을 한가운데 앉은 <strong>거대한 고양이</strong>를 키우는 3D 웹게임이에요. 앱 설치도, 회원가입도 필요 없어요. 폰이든 PC든 브라우저로 들어와 '시작하기'만 누르면 돼요.</p>
+      <p>내가 바친 간식 하나하나가 고양이를 조금씩 키워요. 처음엔 작은 아기냥이지만 청년냥, 통통냥, 왕냥, 거대냥을 거쳐 마지막엔 하늘을 뚫는 하늘냥까지 자라요. 고양이가 커질수록 마을이 작아 보이는 걸 구경하는 것도 재미예요.</p>
+    </section>
+
+    <section>
+      <h2>이렇게 플레이해요</h2>
+      <ol>
+        <li><strong>광산에서 광석 캐기</strong> — 마을 서쪽 광산에 들어가 곡괭이로 돌·구리·금·다이아를 캐요.</li>
+        <li><strong>간식 가게에서 간식 사기</strong> — 캔 광석으로 고양이가 좋아하는 간식을 사요.</li>
+        <li><strong>집사 옷장에서 정장 입기</strong> — 고양이에게는 집사 정장을 입고 가야 해요. 광산에 들어가면 다시 광부복으로 갈아입어요.</li>
+        <li><strong>냥님 얼굴 앞에서 간식 바치기</strong> — 간식을 바치면 고양이가 맛있게 먹고 조금씩 커져요.</li>
+      </ol>
+      <p>고양이가 가끔 흘리는 털을 주워 곡괭이 상점에서 곡괭이를 올리면 광석을 더 빨리 캘 수 있어요. 처음 한 번은 4단계 안내 말풍선과 화살표가 길을 알려 줘요. 자세한 조작법은 <a href="/guide.html">게임 방법</a>에서 볼 수 있어요.</p>
+    </section>
+
+    <section>
+      <h2>빅캣의 특징</h2>
+      <ul>
+        <li><strong>설치·가입 없이 바로</strong> — 링크만 열면 시작해요. 닉네임은 정해진 단어로 자동으로 정해져요.</li>
+        <li><strong>폰과 PC 모두 편하게</strong> — 폰은 세로 화면에 조이스틱과 큰 단추, PC는 키보드와 마우스로 해요.</li>
+        <li><strong>함께 키워요</strong> — 같은 마을에서 다른 광부들이 돌아다니고 감정 표현을 주고받아요. 자유 채팅은 없어서 안심이에요.</li>
+        <li><strong>살아 있는 마을</strong> — 낮·노을·밤이 바뀌고, 남쪽 철길로 꼬마 기차가 지나가요. 기차가 올 땐 차단기가 내려와요.</li>
+        <li><strong>매일 새로운 냥님 무늬</strong> — 하루가 바뀌는 새벽 4시마다 고양이의 털 무늬가 달라져요.</li>
+        <li><strong>둥글둥글한 3D 그림체</strong> — 따뜻한 색과 부드러운 저폴리 모양으로 마을과 고양이를 만들었어요.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>자주 묻는 질문</h2>
+      <h3>빅캣은 무료인가요?</h3>
+      <p>네, 무료예요. 결제하거나 광고를 볼 필요가 없어요.</p>
+      <h3>설치나 회원가입이 필요한가요?</h3>
+      <p>필요 없어요. 브라우저에서 '시작하기'만 누르면 바로 시작해요.</p>
+      <h3>어떤 기기에서 할 수 있나요?</h3>
+      <p>3D(WebGL)가 되는 최신 브라우저라면 폰, 태블릿, PC 모두 괜찮아요.</p>
+      <h3>채팅이 있나요?</h3>
+      <p>자유 채팅은 없어요. 정해진 감정 표현 8가지만 쓸 수 있어서 나쁜 말이나 연락처가 오갈 틈이 없어요.</p>
+      <h3>개인정보를 수집하나요?</h3>
+      <p>이름, 전화번호, 이메일을 받지 않아요. 기기에 임의로 만든 아이디와 닉네임 번호만 저장해요. 자세한 내용은 <a href="/privacy.html">개인정보 안내</a>에서 확인하세요.</p>
+    </section>
+
+    <p class="cta"><a class="start small" href="/game.html" id="start2">지금 시작하기</a></p>
+  </article>
+
+  <footer class="foot">
+    <nav aria-label="사이트 안내">
+      <a href="/guide.html">게임 방법</a>
+      <a href="/credits.html">만든 사람들</a>
+      <a href="/privacy.html">개인정보 안내</a>
+    </nav>
+    <p>문의 <a href="mailto:dldbcks0605@gmail.com">dldbcks0605@gmail.com</a></p>
+    <p class="copy">© 2026 빅캣 BigCat. All rights reserved.</p>
   </footer>
 
   <script type="module" src="/src/start/startScreen.ts"></script>

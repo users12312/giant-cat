@@ -1,0 +1,6 @@
+# 빅캣 BigCat — 검색엔진 안내
+User-agent: *
+Allow: /
+Disallow: /lab/
+
+Sitemap: https://bigcat.lasttrain.kr/sitemap.xml

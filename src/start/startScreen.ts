@@ -22,11 +22,11 @@ const nickEl = document.getElementById('nick');
 if (nickEl) nickEl.textContent = nickText(myNick());
 
 // "시작하기" 주소: 서버 연결은 빌드 설정(VITE_ONLINE=1)일 때만, 처음 온 사람이면 안내(guide=1)
-const startEl = document.getElementById('start') as HTMLAnchorElement | null;
-if (startEl) {
+const startEls = ['start', 'start2'].map((id) => document.getElementById(id) as HTMLAnchorElement | null).filter((e): e is HTMLAnchorElement => !!e);
+if (startEls.length) {
   const p = new URLSearchParams();
   if (import.meta.env.VITE_ONLINE === '1') p.set('online', '1');
   if (readStore(GUIDE_KEY) !== '1') p.set('guide', '1');
   const qs = p.toString();
-  startEl.href = qs ? `/game.html?${qs}` : '/game.html';
+  for (const startEl of startEls) startEl.href = qs ? `/game.html?${qs}` : '/game.html';
 }

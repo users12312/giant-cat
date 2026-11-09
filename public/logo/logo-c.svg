@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" role="img" aria-label="빅캣"><title>빅캣</title>
+<g fill="#8A5A33" stroke="#8A5A33" stroke-width="5" stroke-linejoin="round">
+<rect x="170.8" y="166" width="12" height="26" rx="4"/>
+<rect x="417.2" y="166" width="12" height="26" rx="4"/>
+</g>
+<g fill="#8A5A33" stroke="#8A5A33" stroke-width="7" stroke-linejoin="round" transform="translate(0 4)"><path d="M88 44 L92 10 Q94 4 100 8 L126 44 Z"/>
+<path d="M512 44 L508 10 Q506 4 500 8 L474 44 Z"/>
+<rect x="80" y="40" width="440" height="136" rx="18"/></g>
+<g fill="#FFF4DE" stroke="#8A5A33" stroke-width="7" stroke-linejoin="round"><path d="M88 44 L92 10 Q94 4 100 8 L126 44 Z"/>
+<path d="M512 44 L508 10 Q506 4 500 8 L474 44 Z"/>
+<rect x="80" y="40" width="440" height="136" rx="18"/></g>
+<path d="M95 38 L97 18 L114 38 Z M505 38 L503 18 L486 38 Z" fill="#F2B544" stroke="#F2B544" stroke-width="3" stroke-linejoin="round"/>
+<rect x="87" y="47" width="426" height="122" rx="12" fill="none" stroke="#F2B544" stroke-width="3.5"/>
+<g transform="translate(168 112) scale(2.5)" fill="#F08A3C" stroke="#8A5A33" stroke-width="2.2">
+<path d="M0 -2 C8 -2 13 6 11 10 C9 14 3 12 0 12 C-3 12 -9 14 -11 10 C-13 6 -8 -2 0 -2 Z"/>
+<ellipse cx="-12" cy="-6" rx="4.2" ry="5.2" transform="rotate(-20 -12 -6)"/>
+<ellipse cx="-4.5" cy="-13" rx="4.2" ry="5.4"/>
+<ellipse cx="4.5" cy="-13" rx="4.2" ry="5.4"/>
+<ellipse cx="12" cy="-6" rx="4.2" ry="5.2" transform="rotate(20 12 -6)"/>
+</g><g transform="translate(246 52) scale(0.66)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g stroke="#8A5A33" stroke-width="34" transform="translate(0 5)">
+<path d="M20 14 V78 H80 V14 M20 46 H80"/>
+<path d="M118 6 V96"/>
+<path d="M22 116 H112 Q114 140 108 160"/>
+<g transform="translate(168 0)">
+<path d="M10 16 H64 Q66 58 18 88"/>
+<path d="M16 50 H60"/>
+<path d="M92 10 V98 M92 52 H112 M124 4 V104"/>
+<path d="M66 110 Q62 142 26 160 M68 116 Q82 144 112 156"/>
+</g></g>
+<g stroke="#8A5A33" stroke-width="34">
+<path d="M20 14 V78 H80 V14 M20 46 H80"/>
+<path d="M118 6 V96"/>
+<path d="M22 116 H112 Q114 140 108 160"/>
+<g transform="translate(168 0)">
+<path d="M10 16 H64 Q66 58 18 88"/>
+<path d="M16 50 H60"/>
+<path d="M92 10 V98 M92 52 H112 M124 4 V104"/>
+<path d="M66 110 Q62 142 26 160 M68 116 Q82 144 112 156"/>
+</g></g>
+<g stroke="#F08A3C" stroke-width="15"><g>
+<path d="M20 14 V78 H80 V14 M20 46 H80"/>
+<path d="M118 6 V96"/>
+<path d="M22 116 H112 Q114 140 108 160"/>
+</g></g>
+<g stroke="#F08A3C" stroke-width="15"><g transform="translate(168 0)">
+<path d="M10 16 H64 Q66 58 18 88"/>
+<path d="M16 50 H60"/>
+<path d="M92 10 V98 M92 52 H112 M124 4 V104"/>
+<path d="M66 110 Q62 142 26 160 M68 116 Q82 144 112 156"/>
+</g></g>
+</g></svg>
