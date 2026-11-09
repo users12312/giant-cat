@@ -47,6 +47,8 @@ export function parseClientMsg(text: string): ClientMsg | null {
       const e = m.e;
       return isInt(e, 0, EMOTES.length - 1) ? { t: 'emote', e } : null;
     }
+    case 'ready':
+      return typeof m.v === 'boolean' ? { t: 'ready', v: m.v } : null;
     case 'outfit': {
       const o = m.o;
       return (OUTFITS as readonly unknown[]).includes(o) ? { t: 'outfit', o: o as OutfitId } : null;

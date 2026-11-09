@@ -160,7 +160,7 @@ const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부�
 const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say, minerLod);
 
 // ── 온라인 연결 (?online=1)
-const roundBar = createRoundBar();
+const roundBar = createRoundBar(document.body, (v) => online?.ready(v));
 if (ONLINE) {
   online = createOnline({
     scene, zones, area, furs, me, pos, st, minerScale: MS, lod: minerLod,

@@ -58,6 +58,8 @@ export interface Online {
   buy(n: number): void;
   tribute(n: number): void;
   upgrade(): void;
+  /** 준비 누르기(true) · 쉬기(false) */
+  ready(v: boolean): void;
   emote(id: EmoteId): void;
   /** 옷을 바꿨다고 알림(정장은 옷장 앞에서만 서버가 받아 줌) */
   outfit(o: OutfitId): void;
@@ -84,7 +86,7 @@ interface Other { m: Miner; tx: number; tz: number; tyaw: number; a: Anim; cd: n
 
 const NO_TEXT: Record<NoReason, string> = {
   far: '너무 멀어요', poor: '광석이 모자라요', gone: '이미 없어요', max: '최대예요', wait: '잠깐만요',
-  suit: '정장을 입어야 조공할 수 있어요', round: '지금은 판이 진행 중이 아니에요',
+  suit: '정장을 입어야 조공할 수 있어요', round: '지금은 판이 진행 중이 아니에요', notready: '준비를 눌러야 참여해요',
 };
 function noText(why: NoReason, what: ClientMsg['t']): string {
   if (why === 'far' && what === 'outfit') return '정장은 집사 옷장 앞에서 입어요';
@@ -304,6 +306,7 @@ export function createOnline(c: OnlineCtx): Online {
     buy: (n) => { net.send({ t: 'buy', n: Math.max(0, Math.floor(n) || 0) }); }, // 0 = 살 수 있는 만큼
     tribute: (n) => { net.send({ t: 'tribute', n }); },
     upgrade: () => { net.send({ t: 'upgrade' }); },
+    ready: (v) => { net.send({ t: 'ready', v }); },
     emote: (id) => {
       const e = EMOTES.indexOf(id);
       if (e >= 0) net.send({ t: 'emote', e });

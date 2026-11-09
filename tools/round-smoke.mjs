@@ -4,7 +4,7 @@ const base = process.argv[2] || 'http://127.0.0.1:8787';
 const secs = Number(process.argv[3] || 60);
 const id = await (await fetch(base + '/id', { method: 'POST' })).json();
 const tk = id.tk ?? id.token ?? Object.values(id)[0];
-const ws = new WebSocket(base.replace('http', 'ws') + `/ws?v=${process.env.PV || 4}&tk=${encodeURIComponent(tk)}&nick=1-1&c=0`);
+const ws = new WebSocket(base.replace('http', 'ws') + `/ws?v=${process.env.PV || 5}&tk=${encodeURIComponent(tk)}&nick=1-1&c=0`);
 const seen = {}, t0 = Date.now(), log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s]`, ...a);
 let me = 0, wallet = null, team = 0, phase = '';
 const mates = new Map();
@@ -22,6 +22,7 @@ ws.onmessage = (e) => {
 const send = (o) => ws.send(JSON.stringify(o));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 ws.onopen = async () => {
+  if (!process.env.NOREADY) setTimeout(() => send({ t: 'ready', v: true }), 1500); // 준비 누르기(NOREADY=1 이면 안 누름)
   setInterval(() => send({ t: 'move', x: 0, z: -22, yaw: 0, a: 0 }), 4000); // 사람이 가만히 있어도 AI 가 계속 돌도록 4초마다 제자리 움직임
   // 판이 play 가 될 때까지 기다린 뒤 한 바퀴 돈다
   while (phase !== 'play' && Date.now() - t0 < secs * 1000) await sleep(500);

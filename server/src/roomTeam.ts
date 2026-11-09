@@ -83,6 +83,13 @@ export class TeamState {
     return list;
   }
 
+  /** 츄르 n 개를 먹을 때 떨어지는 털 수 */
+  furRoll(n: number): number {
+    let d = 0;
+    for (let k = 0; k < n; k++) if (Math.random() < T.fur.chancePerChuru) d++;
+    return d;
+  }
+
   /** 오래된 털 지우기 */
   expireFurs(now: number) {
     for (const [id, f] of this.furs) if (now - f.born > T.fur.lifeSec * 1000) this.furs.delete(id);

@@ -1,16 +1,14 @@
-// 방 서버(방마다 하나, 최대 16명). 팀 대결: 방 안에서 두 팀이 같은 마을·광산의 '복사본'을 각자 쓰고(서로 안 보임),
-// 각자 냥님을 키워 8분 안에 더 크게 키운 팀이 이긴다. 판은 계속 반복된다(설계: docs/팀대결-설계.md).
-// 하는 일: 접속 받기 · 팀 나누기 · 판 진행(roomRound.ts) · 위치 묶어서 중계(같은 팀·같은 구역만) · 캐기/사기/조공/털/곡괭이 처리(전부 서버 계산) ·
-//         냥님 성장은 방 안에서 계산(roomTeam.ts) · 고양이 서버에는 방 배정·오늘 순위용 합계만 가끔 보고 · 지갑을 D1 에 저장.
-// 웹소켓 "잠자기(Hibernation)": 소켓마다 붙여 둔 광부 정보(attachment)만 남고, 판 상태는 storage 에 가끔 저장해 깨어날 때 이어간다.
-import { DurableObject } from 'cloudflare:workers';
+// 방 서버(방마다 하나, 최대 16명). 팀 대결: 한 방에 두 팀이 같은 마을·광산을 각자 복사본처럼 쓰고(서로 안 보임) 각자 냥님을 키워 8분 안에 더 크게 키운 팀이 이긴다. 판은 반복된다.
+// 대기실(lobby)에서 준비한 사람이 생기면 카운트다운 → 판 → 결과 → 다음 판(준비한 사람은 자동 참가). 설계: docs/팀대결-설계.md · 웹소켓 잠자기(Hibernation): 소켓 attachment 와 storage 의 판 상태로 이어간다.
+import { RoomBase } from './roomBase';
 import type { Env } from './env';
 import { catStub } from './env';
 import type { FeederRow } from './cat';
 import { info, toSave } from './roomMap';
 import { loadPlayer, type PlayerSave } from './db';
-import { makeAtt, makeReport, saveRows, freeNumber, freeColor, STARTER, type Att } from './roomAtt';
-import { RoundCtl, makeRoundMsg, saveSnap, loadSnap, chooseTeam, type RoundResult } from './roomRound';
+import { makeAtt, makeReport, saveRows, freeNumber, freeColor, resetForRound, STARTER, type Att } from './roomAtt';
+import { posTexts, zoneRows } from './roomPos';
+import { RoundCtl, pickMvp, makeRoundMsg, saveSnap, loadSnap, chooseTeam, type RoundResult } from './roomRound';
 import { TeamState } from './roomTeam';
 import { buyChuru, upgradePick, mineHit, pickFur } from './roomActs';
 import { RULES, pickaxeSpec } from '../../shared/rules';
@@ -31,8 +29,7 @@ const T = RULES.town;
 const N = RULES.net;
 const R = RULES.round;
 
-export class RoomDO extends DurableObject<Env> {
-  private players = new Map<WebSocket, Att>();
+export class RoomDO extends RoomBase {
   private name: string | null = null;
   private day = gameDayKst(new Date());
   private base: CatView | null = null; // 고양이 서버가 준 날짜·순위·접속자(냥님 크기는 쓰지 않음)
@@ -107,7 +104,9 @@ export class RoomDO extends DurableObject<Env> {
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server);
     this.keep(server, a);
-    if (this.ctl.idle) { this.ctl.open(now); for (const t of this.teams) t.reset(); }
+    if (this.ctl.idle) { this.ctl.open(); for (const t of this.teams) t.reset(); }
+    if (!carry) a.ready = this.ctl.phase === 'play'; // 판 중간에 들어오면 바로 참여, 그 밖에는 준비를 눌러야 함
+    this.keep(server, a);
 
     const t = this.teams[team];
     this.send(server, {
@@ -137,10 +136,9 @@ export class RoomDO extends DurableObject<Env> {
     if (typeof msg !== 'string') return;
     const m = parseClientMsg(msg);
     if (!m) return;
-    this.touchBots(now); // 진짜 사람이 움직이는 동안만 AI 가 돈다
-    if (this.ctl.phase !== 'play' && (m.t === 'hit' || m.t === 'buy' || m.t === 'tribute' || m.t === 'pick' || m.t === 'upgrade')) {
-      this.no(ws, 'round', m.t); // 판이 진행 중일 때만 캐고·사고·바친다
-      return;
+    if (a.ready) this.touchBots(now); // 준비한 진짜 사람이 움직이는 동안만 AI 가 돈다
+    if (m.t === 'hit' || m.t === 'buy' || m.t === 'tribute' || m.t === 'pick' || m.t === 'upgrade') {
+      if (this.ctl.phase !== 'play' || !a.ready) { this.no(ws, this.ctl.phase === 'play' ? 'notready' : 'round', m.t); return; } // 판 중이고 준비한 사람만 캐고·사고·바친다
     }
     switch (m.t) {
       case 'move': this.onMove(ws, a, m, now); break;
@@ -150,6 +148,7 @@ export class RoomDO extends DurableObject<Env> {
       case 'pick': this.onPick(ws, a, m.id, now); break;
       case 'upgrade': { const r = upgradePick(a); if (r) this.no(ws, r, 'upgrade'); else this.sendWallet(ws, a); break; }
       case 'outfit': this.onOutfit(ws, a, m.o); break;
+      case 'ready': this.onReady(ws, a, m.v, now); break;
       case 'emote':
         if (now - a.emoteAt < N.emoteSec * 1000) return;
         a.emoteAt = now;
@@ -179,7 +178,7 @@ export class RoomDO extends DurableObject<Env> {
     }
     await this.persist();
     if (this.players.size > 0 || this.unsaved.length > 0 || this.pendingChuru > 0) {
-      const next = this.ctl.idle ? Infinity : this.ctl.endsAt;
+      const next = this.ctl.endsAt || Infinity;
       await this.ctx.storage.setAlarm(Math.max(now + 200, Math.min(next, now + N.catSyncSec * 1000)));
     }
   }
@@ -195,6 +194,7 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private onPhase(p: Phase, now: number) {
+    if (p === 'count' && this.readyCount() === 0) { this.toLobby(now); return; }
     if (p === 'count') this.startCount(now);
     else if (p === 'result' && this.resultRound !== this.ctl.round) this.finish(now, false);
     else if (p === 'next') this.planShuffle();
@@ -209,9 +209,7 @@ export class RoomDO extends DurableObject<Env> {
     }
     for (const t of this.teams) { t.reset(); t.bots.newRound(now); }
     for (const [ws, a] of this.players) {
-      a.w = STARTER(); a.rfed = 0; a.hitAt = 0; a.tribAt = 0; a.furCnt = 0;
-      const sp = MAP_POINTS.spawn;
-      a.x = sp.x + (Math.random() - 0.5) * 6; a.z = sp.z; a.zone = 'village'; a.mt = now;
+      resetForRound(a, now);
       if (a.outfit !== 'miner') this.setOutfit(a, 'miner');
       this.send(ws, { t: 'fix', x: a.x, z: a.z });
       this.sendWallet(ws, a);
@@ -221,13 +219,43 @@ export class RoomDO extends DurableObject<Env> {
     this.sendCats(now);
   }
 
+  // ───────── 준비 · 대기실
+  /** 준비 누르기/쉬기. 첫 준비면 카운트다운 시작, 판 중간 준비면 바로 참여, 준비한 사람이 없어지면 대기실로 초기화 */
+  private onReady(ws: WebSocket, a: Att, v: boolean, now: number) {
+    if (a.ready === v) return;
+    a.ready = v;
+    if (v) {
+      if (this.ctl.phase === 'lobby') { this.ctl.set('wait', now); void this.ctx.storage.setAlarm(this.ctl.endsAt); }
+      if (this.ctl.phase === 'play') { a.w = STARTER(); a.rfed = 0; this.sendWallet(ws, a); } // 판 중간 참여: 처음 지갑으로
+      this.touchBots(now);
+    }
+    this.keep(ws, a);
+    if (!v && this.readyCount() === 0 && this.ctl.phase !== 'lobby') this.toLobby(now);
+    this.fillBots();
+    this.bcastRound(now);
+  }
+
+  /** 준비한 진짜 사람(팀별 또는 전체) */
+  private readyHumans(t?: TeamId): Att[] {
+    return [...this.players.values()].filter((a) => a.ready && (t === undefined || a.team === t));
+  }
+
+  private readyCount(): number { return this.readyHumans().length; }
+
+  /** 준비한 사람이 없다(AI 만 남음): 대기실로 바로 초기화 — 냥님·광석·AI 모두 처음으로 */
+  private toLobby(now: number) {
+    this.ctl.toLobby();
+    this.forceTeam.clear();
+    for (const t of this.teams) { t.bots.stop(); t.reset(); }
+    this.sendCats(now);
+    this.bcastRound(now);
+  }
+
   /** 판이 끝남(시간 다 됨 또는 목표 크기). 이긴 팀·MVP 를 정하고 결과 단계로 */
   private finish(now: number, byTarget: boolean) {
     const [a, b] = [this.teams[0].cat, this.teams[1].cat];
     const win = byTarget ? (reached(a, b) ?? winner(a, b)) : winner(a, b);
-    let mvp: Nick | null = null, best = 0;
-    if (win !== -1) for (const p of this.players.values()) if (p.team === win && p.rfed > best) { best = p.rfed; mvp = p.nick; }
-    this.last = { win, byTarget, mvp };
+    this.last = { win, byTarget, mvp: win === -1 ? null : pickMvp(this.readyHumans(win)) };
     this.resultRound = this.ctl.round;
     this.bestSize = Math.max(this.bestSize, a.size, b.size);
     if (byTarget) { this.ctl.set('result', now); void this.ctx.storage.setAlarm(this.ctl.endsAt); } // 일찍 끝났으니 알람을 결과 끝으로
@@ -236,7 +264,7 @@ export class RoomDO extends DurableObject<Env> {
 
   /** 다음 판 사이에 팀 다시 섞기 예약: 사람 수 차이 1 이하, 지난 판 조공 1·2등은 다른 팀 */
   private planShuffle() {
-    const list = [...this.players.values()].map((a) => ({ id: a.id, fed: a.rfed, team: a.team }));
+    const list = this.readyHumans().map((a) => ({ id: a.id, fed: a.rfed, team: a.team }));
     if (list.length < 2) return;
     const until = Date.now() + (R.nextSec + 5) * 1000;
     for (const [id, team] of rebalance(list)) this.forceTeam.set(id, { team, until });
@@ -244,14 +272,14 @@ export class RoomDO extends DurableObject<Env> {
 
   /** 팀마다 AI 를 몇 명 채울지 알려 준다 */
   private fillBots() {
-    const need = this.players.size === 0 ? [0, 0] : botsNeeded([this.humans(0).length, this.humans(1).length]);
+    const need = this.readyCount() === 0 ? [0, 0] : botsNeeded([this.readyHumans(0).length, this.readyHumans(1).length]);
     this.teams[0].bots.setTarget(need[0]);
     this.teams[1].bots.setTarget(need[1]);
   }
 
   private touchBots(now: number) { for (const t of this.teams) t.bots.touch(now); }
 
-  private members(t: TeamId): number { return this.humans(t).length + this.teams[t].bots.targetCount; } // 사람 + 채워질 AI
+  private members(t: TeamId): number { return this.readyHumans(t).length + this.teams[t].bots.targetCount; } // 사람 + 채워질 AI
 
   // ───────── 행동 처리
   private onMove(ws: WebSocket, a: Att, m: Extract<ClientMsg, { t: 'move' }>, now: number) {
@@ -295,8 +323,7 @@ export class RoomDO extends DurableObject<Env> {
     this.sendWallet(ws, a);
     this.bcast(a.team, { t: 'fed', n: a.n, count: n });
     this.feedTeam(a.team, n, 1, now);
-    let drop = 0;
-    for (let k = 0; k < n; k++) if (Math.random() < T.fur.chancePerChuru) drop++; // 먹을 때 가끔 털이 떨어진다
+    const drop = t.furRoll(n); // 먹을 때 가끔 털이 떨어진다
     if (drop > 0) this.fur(t, drop, now);
   }
 
@@ -340,19 +367,9 @@ export class RoomDO extends DurableObject<Env> {
   // ───────── 위치 중계: 바뀐 사람만 모아서, 같은 팀·같은 구역 사람에게만
   private flushPos() {
     this.flushTimer = null;
-    const rows: Record<ZoneId, PosRow[]>[] = [{ village: [], mine: [] }, { village: [], mine: [] }];
-    let any = false;
-    for (const ws of this.dirtyPos) {
-      const a = this.players.get(ws);
-      if (a) { rows[a.team][a.zone].push([a.n, q10(a.x), q10(a.z), yaw8(a.yaw), a.a]); any = true; }
-    }
-    for (const t of this.teams) for (const r of t.bots.takeRows()) { rows[t.id][r.zone].push(r.row); any = true; }
+    const text = posTexts(this.players, this.dirtyPos, this.teams);
     this.dirtyPos.clear();
-    if (!any) return;
-    const text = rows.map((r) => ({
-      village: r.village.length ? JSON.stringify({ t: 'pos', p: r.village } satisfies ServerMsg) : null,
-      mine: r.mine.length ? JSON.stringify({ t: 'pos', p: r.mine } satisfies ServerMsg) : null,
-    }));
+    if (!text) return;
     for (const [ws, a] of this.players) {
       const s = text[a.team][a.zone];
       if (s) this.sendText(ws, s);
@@ -362,10 +379,7 @@ export class RoomDO extends DurableObject<Env> {
   /** 사람이 마을↔광산을 넘음: 같은 팀 전체에 '마지막 위치 + 새 구역'을 한 번, 넘어온 본인에게는 새 구역 사람들 위치를 한 번 */
   private onZoneChange(ws: WebSocket, a: Att) {
     this.bcast(a.team, { t: 'zone', n: a.n, zone: a.zone, x: Math.round(a.x * 10) / 10, z: Math.round(a.z * 10) / 10 });
-    const rows: PosRow[] = [];
-    for (const [other, o] of this.players) {
-      if (other !== ws && o.team === a.team && o.zone === a.zone) rows.push([o.n, q10(o.x), q10(o.z), yaw8(o.yaw), o.a]);
-    }
+    const rows = zoneRows(this.players, ws, a);
     if (rows.length) this.send(ws, { t: 'pos', p: rows });
   }
 
@@ -384,7 +398,7 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private roundMsg(a: Att, now: number): RoundMsg {
-    return makeRoundMsg(this.ctl, this.teams, [this.members(0), this.members(1)], this.last, a.team, now);
+    return makeRoundMsg(this.ctl, this.teams, [this.members(0), this.members(1)], this.last, a.team, now, { me: a.ready, n: this.readyCount() });
   }
 
   private bcastRound(now: number) {
@@ -432,13 +446,13 @@ export class RoomDO extends DurableObject<Env> {
   private async persist() {
     if (this.players.size === 0) return;
     const c = this.ctl;
-    await saveSnap(this.ctx.storage, { ctl: { phase: c.phase, round: c.round, startedAt: c.startedAt, endsAt: c.endsAt }, g: [this.teams[0].growth, this.teams[1].growth], day: this.day, last: this.last, resultRound: this.resultRound });
+    await saveSnap(this.ctx.storage, { ctl: { phase: c.phase, round: c.round, startedAt: c.startedAt, endsAt: c.endsAt, active: c.active }, g: [this.teams[0].growth, this.teams[1].growth], day: this.day, last: this.last, resultRound: this.resultRound });
   }
 
   private async restore() {
     this.name = (await this.ctx.storage.get<string>('name')) ?? null; // 잠에서 깬 방은 이름부터 다시 읽는다
     const s = await loadSnap(this.ctx.storage);
-    if (!s) { this.ctl.open(Date.now()); return; }
+    if (!s) { this.ctl.open(); return; }
     Object.assign(this.ctl, s.ctl);
     this.teams[0].growth = s.g[0]; this.teams[1].growth = s.g[1];
     this.day = s.day; this.last = s.last; this.resultRound = s.resultRound;
@@ -456,22 +470,12 @@ export class RoomDO extends DurableObject<Env> {
     if (this.players.size === 0) { // 사람이 다 나가면 AI 도 나가고, 판도 멈춤
       for (const t of this.teams) t.bots.stop();
       this.ctl.close();
-    } else { this.fillBots(); this.bcastRound(Date.now()); }
+    } else if (a.ready && this.readyCount() === 0 && this.ctl.phase !== 'lobby') this.toLobby(Date.now());
+    else { this.fillBots(); this.bcastRound(Date.now()); }
     if (save && a.dirty) this.ctx.waitUntil(this.saveDue(Date.now(), false, [toSave(a)]));
   }
 
   // ───────── 작은 도구들
-  private humans(t: TeamId): Att[] {
-    const out: Att[] = [];
-    for (const a of this.players.values()) if (a.team === t) out.push(a);
-    return out;
-  }
-
-  private keep(ws: WebSocket, a: Att) {
-    this.players.set(ws, a);
-    ws.serializeAttachment(a);
-  }
-
   private async ensureName(room: string) {
     if (this.name) return;
     this.name = (await this.ctx.storage.get<string>('name')) ?? null;
@@ -482,14 +486,4 @@ export class RoomDO extends DurableObject<Env> {
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 500);
   }
 
-  private no(ws: WebSocket, why: NoReason, what: ClientMsg['t']) { this.send(ws, { t: 'no', why, what }); }
-  private sendWallet(ws: WebSocket, a: Att) { this.send(ws, { t: 'wallet', w: a.w, todayFed: a.fed }); }
-  private send(ws: WebSocket, m: ServerMsg) { this.sendText(ws, JSON.stringify(m)); }
-  private sendText(ws: WebSocket, s: string) { try { ws.send(s); } catch { /* 닫히는 중 */ } }
-
-  /** 한 팀에게만 보내기(except 는 빼고) */
-  private bcast(team: TeamId, m: ServerMsg, except?: WebSocket) {
-    const s = JSON.stringify(m);
-    for (const [ws, a] of this.players) if (a.team === team && ws !== except) this.sendText(ws, s);
-  }
 }

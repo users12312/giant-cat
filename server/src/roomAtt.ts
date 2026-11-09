@@ -15,6 +15,7 @@ export const STARTER = (): Wallet => ({ ore: 0, churu: 0, fur: 0, pick: 1 });
 export interface Att extends PlayerSave, Bucket {
   n: number; // 방 안 번호
   team: TeamId;
+  ready: boolean; // 준비한 사람만 판에 참여(캐기·사기·조공). 한 번 준비하면 다음 판도 자동, 쉬기로 해제
   x: number; z: number; yaw: number; a: Anim;
   zone: ZoneId;
   outfit: OutfitId;
@@ -34,7 +35,7 @@ export function makeAtt(o: { pid: string; team: TeamId; n: number; nick: Nick; c
     id: pid, nick, color, w: carry ? { ...carry.w } : STARTER(),
     day, fed: base.day === day ? base.fed : 0, total: base.total,
     tok: N.msgBurst, tokAt: now, strikes: 0,
-    n, team, rfed: carry?.rfed ?? 0,
+    n, team, ready: carry?.ready ?? false, rfed: carry?.rfed ?? 0,
     x: carry ? carry.x : sp.x, z: carry ? carry.z : sp.z, yaw: 0, a: 0,
     zone: carry ? carry.zone : 'village', outfit: carry?.outfit ?? 'miner', mt: now,
     hitAt: 0, tribAt: 0, emoteAt: 0, furMin: now, furCnt: 0,
@@ -81,4 +82,11 @@ export function freeColor(teamMates: Iterable<Att>, want: number, n: number): nu
   if (!used.has(want)) return want;
   for (let c = 0; c < N.colors; c++) if (!used.has(c)) return c;
   return n % N.colors;
+}
+
+/** 새 판 시작: 지갑·옷·자리를 처음으로(위치는 시작 지점 근처) */
+export function resetForRound(a: Att, now: number): void {
+  const sp = MAP_POINTS.spawn;
+  a.w = STARTER(); a.rfed = 0; a.hitAt = 0; a.tribAt = 0; a.furCnt = 0;
+  a.x = sp.x + (Math.random() - 0.5) * 6; a.z = sp.z; a.zone = 'village'; a.mt = now;
 }

@@ -5,7 +5,7 @@
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
 import type { Phase, TeamId } from './round';
 
-export const PROTOCOL_VERSION = 4; // 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
+export const PROTOCOL_VERSION = 5; // 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {
@@ -93,11 +93,12 @@ export type ClientMsg =
   | { t: 'pick'; id: number } // 털 줍기
   | { t: 'upgrade' } // 곡괭이 올리기
   | { t: 'emote'; e: number } // 감정 표현(EMOTES 번호)
+  | { t: 'ready'; v: boolean } // 준비 누르기(true) · 쉬기(false). 준비한 사람만 판에 참여
   | { t: 'outfit'; o: OutfitId }; // 옷 바꾸기(정장은 옷장 앞에서만. 광산에 들어가면 서버가 광부복으로 바꿈)
 // 살아 있나 확인은 JSON 이 아니라 글자 'p' 를 보내면 'q' 가 온다(서버가 깨지 않고 자동 답장).
 
 // ───────── 서버 → 폰
-export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit' | 'round'; // suit = 정장이 아니라 조공 못 함 · round = 지금은 판 진행 중이 아님
+export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit' | 'round' | 'notready'; // suit = 정장이 아니라 조공 못 함 · round = 지금은 판 진행 중이 아님
 
 export type ServerMsg =
   | {
@@ -135,5 +136,7 @@ export interface RoundMsg {
   win?: TeamId | -1; // result 단계: 이긴 팀(-1 무승부)
   byTarget?: boolean; // result 단계: 목표에 닿아 일찍 끝남
   mvp?: Nick | null; // result 단계: 이긴 팀 조공 1등(없으면 null)
-  members: [number, number]; // 팀 인원(사람+AI)
+  members: [number, number]; // 팀 인원(참여하는 사람+AI)
+  ready: boolean; // 받는 사람이 준비했나(참여 중인가)
+  readyN: number; // 준비한 사람 수(방 전체)
 }
