@@ -11,6 +11,7 @@ export class RoundCtl {
   startedAt = 0;
   endsAt = 0; // 0 = 시간 없음(대기실이거나 방이 멈춤)
   active = false; // 방에 사람이 있어 판 시계가 돌 수 있는 상태
+  scale = 1; // 시험용: 단계 길이에 곱하는 값(내 컴퓨터 .dev.vars 의 ROUND_SCALE. 실제 서버는 항상 1)
 
   get idle(): boolean { return !this.active; }
   get playing(): boolean { return this.active && this.phase === 'play'; }
@@ -24,7 +25,7 @@ export class RoundCtl {
   /** 대기실로(준비한 사람이 없을 때). 시간 없이 첫 준비를 기다림 */
   toLobby() { this.phase = 'lobby'; this.startedAt = 0; this.endsAt = 0; }
 
-  set(p: Phase, now: number, sec = PHASE_SEC[p]) {
+  set(p: Phase, now: number, sec = PHASE_SEC[p] * this.scale) {
     this.phase = p; this.startedAt = now; this.endsAt = now + sec * 1000;
     if (p === 'count') this.round++;
   }
@@ -57,17 +58,18 @@ export function makeRoundMsg(
 }
 
 /** 판 상태를 storage 에 저장/읽기(방이 잠들었다 깨도 이어가게). 냥님 몸무게·판 시계·마지막 결과만 */
-export interface RoundSnap { ctl: { phase: Phase; round: number; startedAt: number; endsAt: number; active: boolean }; g: [CatGrowthState, CatGrowthState]; day: string; last: RoundResult; resultRound: number }
+export interface RoundSnap { ctl: { phase: Phase; round: number; startedAt: number; endsAt: number; active: boolean }; g: [CatGrowthState, CatGrowthState]; day: string; last: RoundResult; resultRound: number; pend?: number; best?: number } // pend·best = 고양이 서버에 아직 안 보낸 조공 수·가장 큰 냥님
 export const saveSnap = (st: DurableObjectStorage, s: RoundSnap) => st.put('rs', s);
 export const loadSnap = (st: DurableObjectStorage) => st.get<RoundSnap>('rs');
+export const dropSnap = (st: DurableObjectStorage) => st.delete('rs'); // 방이 비면 지운다(다음 사람은 새 대기실부터)
 export interface RoundResult { win: TeamId | -1; byTarget: boolean; mvp: Nick | null }
 
 /**
- * 들어오는 사람의 팀: 같은 판에서 방금 끊겼다 돌아온 사람은 원래 팀, 팀 옮기기 예약이 있으면 그 팀, 없으면 사람이 적은 팀(같으면 뒤진 팀).
- * 둘 다 꽉 차면 null. cnt = 팀별 사람 수.
+ * 들어오는 사람의 팀: 같은 판에서 방금 끊겼다 돌아온 사람은 원래 팀(back), 아니면 사람이 적은 팀(같으면 뒤진 팀).
+ * 그 팀이 꽉 찼으면 다른 팀, 둘 다 꽉 차면 null. cnt = 팀별 사람 수.
  */
-export function chooseTeam(cnt: [number, number], mass: [number, number], back: TeamId | null, force: TeamId | null): TeamId | null {
-  let t: TeamId = back ?? force ?? pickTeam(cnt, mass);
+export function chooseTeam(cnt: [number, number], mass: [number, number], back: TeamId | null): TeamId | null {
+  let t: TeamId = back ?? pickTeam(cnt, mass);
   if (cnt[t] >= RULES.round.teamMax) t = t === 0 ? 1 : 0;
   return cnt[t] >= RULES.round.teamMax ? null : t;
 }

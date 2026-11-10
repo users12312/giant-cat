@@ -87,6 +87,7 @@ interface Other { m: Miner; tx: number; tz: number; tyaw: number; a: Anim; cd: n
 const NO_TEXT: Record<NoReason, string> = {
   far: '너무 멀어요', poor: '광석이 모자라요', gone: '이미 없어요', max: '최대예요', wait: '잠깐만요',
   suit: '정장을 입어야 조공할 수 있어요', round: '지금은 판이 진행 중이 아니에요', notready: '준비를 눌러야 참여해요',
+  afk: '한참 쉬어서 구경으로 바꿨어요. 준비를 누르면 다시 참여해요',
 };
 function noText(why: NoReason, what: ClientMsg['t']): string {
   if (why === 'far' && what === 'outfit') return '정장은 집사 옷장 앞에서 입어요';
@@ -253,6 +254,11 @@ export function createOnline(c: OnlineCtx): Online {
     else if (s === 'retry') { c.toast('연결이 끊겼어요. 다시 접속해요'); clearOthers(); myN = 0; }
     else if (s === 'reload') { c.toast('새 버전이 있어요. 새로고침 해 주세요'); clearOthers(); myN = 0; }
     else if (s === 'dup') { c.toast('다른 창에서 접속했어요'); clearOthers(); myN = 0; }
+    else if (s === 'idle') { // 오래 쉬어서 서버가 끊음: 화면을 누르거나 키를 누르면 다시 접속
+      c.toast('오래 쉬어서 연결을 끊었어요. 화면을 누르면 다시 접속해요'); clearOthers(); myN = 0;
+      const wake = () => { removeEventListener('pointerdown', wake); removeEventListener('keydown', wake); net.connect(); };
+      addEventListener('pointerdown', wake); addEventListener('keydown', wake);
+    }
   });
 
   // ───────── 내 이동 보내기
@@ -320,6 +326,7 @@ export function createOnline(c: OnlineCtx): Online {
       // 알림은 금방 사라지므로 접속 문제는 여기 계속 보이게
       if (net.state === 'reload') return { text: '새 버전이 있어요 · 새로고침 해 주세요', bad: true, todayFed };
       if (net.state === 'dup') return { text: '다른 창에서 접속했어요', bad: true, todayFed };
+      if (net.state === 'idle') return { text: '쉬는 중 · 화면을 누르면 다시 접속해요', bad: true, todayFed };
       if (net.state !== 'online') return { text: net.state === 'retry' || net.state === 'connecting' ? '서버에 접속 중…' : '서버와 끊겼어요', bad: true, todayFed };
       const nat = cat ? ` · 전국 ${cat.players}명 · 오늘 모두 ${cat.fedToday}개` : '';
       return { text: `같은 방 ${others.size + 1}명${nat}`, bad: false, todayFed };

@@ -43,7 +43,7 @@ interface Saved {
 }
 
 const SAVE_MS = 15_000; // 고양이 상태 저장 간격
-const ROOM_GONE_MS = 20_000; // 이만큼 보고가 없으면 빈 방으로 봄
+const ROOM_GONE_MS = (Math.max(RULES.net.catSyncSec, RULES.net.lobbySyncSec) + 15) * 1000; // 이만큼 보고가 없으면 빈 방으로 봄(대기실 방은 보고가 뜸하다)
 const KEEP_TOP = 100;
 
 /** 다음 초기화 시각(ms). coat.ts 의 날짜 계산과 꼭 맞게, 정시마다 날짜가 바뀌는지 직접 확인한다 */

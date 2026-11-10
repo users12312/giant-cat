@@ -14,8 +14,8 @@ const DEAD_SEC = 30; // 이 시간 동안 서버에서 아무것도 못 받으�
 const REISSUE_MAX = 2; // 신분증이 틀리다는 답을 받고 새로 받아 바로 다시 접속하는 연속 횟수(그 뒤엔 천천히 재시도)
 const PROBE_MS = 5000; // 접속 실패 이유를 물어보는 일반 요청의 제한 시간
 
-/** connecting 접속 중 · online 연결됨 · retry 끊겨서 기다리는 중 · reload 버전이 달라(서버 409) 새로고침 필요(멈춤) · dup 다른 창이 같은 아이디로 들어옴(멈춤) · stopped 시작 전/직접 닫음 */
-export type NetState = 'connecting' | 'online' | 'retry' | 'reload' | 'dup' | 'stopped';
+/** connecting 접속 중 · online 연결됨 · retry 끊겨서 기다리는 중 · reload 버전이 달라(서버 409) 새로고침 필요(멈춤) · dup 다른 창이 같은 아이디로 들어옴(멈춤) · idle 오래 가만히 있어서 서버가 끊음(멈춤. connect() 로 다시) · stopped 시작 전/직접 닫음 */
+export type NetState = 'connecting' | 'online' | 'retry' | 'reload' | 'dup' | 'idle' | 'stopped';
 
 type Kind = ServerMsg['t'];
 type Of<K extends Kind> = Extract<ServerMsg, { t: K }>;
@@ -172,6 +172,7 @@ export function createNetClient(opts: { room?: string } = {}): NetClient {
     if (!running) return;
     if (code === CLOSE.version) { running = false; setState('reload'); return; } // 서버와 버전이 다름 → 새로고침 안내
     if (code === CLOSE.duplicate) { running = false; setState('dup'); return; } // 다른 창이 같은 아이디로 들어옴(다시 들어가면 서로 쫓아냄)
+    if (code === CLOSE.idle) { running = false; removeEventListener('online', onBrowserOnline); setState('idle'); return; } // 오래 쉬어서 끊김 → 쓰는 쪽이 화면을 누를 때 connect()
     if (code === CLOSE.auth) { reissue(); return; } // 신분증이 틀림
     if (!opened) { void diagnose(); return; } // 열리기 전에 거절됨 → 이유 확인
     retry(); // 방이 꽉 참(full)·도배(flood)·네트워크 끊김 등은 같은 방식으로 다시

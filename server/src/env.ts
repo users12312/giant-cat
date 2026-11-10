@@ -13,6 +13,8 @@ export interface Env {
   ID_SECRET: string;
   /** 접속을 허락할 페이지 주소(쉼표로 여러 개). 비어 있으면 검사 안 함 */
   ALLOWED_ORIGINS?: string;
+  /** 시험용(내 컴퓨터 server/.dev.vars 에만): 판 단계·자리 비움 시간을 이 배율로 줄인다. 예 0.1 → 8분 판이 48초. 실제 서버에는 넣지 않는다 */
+  ROUND_SCALE?: string;
 }
 
 /** 고양이 서버는 이름 'main' 하나. 처음 만들어질 때 아시아 쪽에 두도록 부탁한다 */

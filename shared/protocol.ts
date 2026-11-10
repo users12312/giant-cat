@@ -5,7 +5,7 @@
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
 import type { Phase, TeamId } from './round';
 
-export const PROTOCOL_VERSION = 5; // 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
+export const PROTOCOL_VERSION = 6; // 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {
@@ -14,7 +14,8 @@ export const CLOSE = {
   duplicate: 4002, // 같은 아이디로 다른 곳에서 들어옴
   flood: 4003, // 메시지를 너무 많이 보냄
   auth: 4004, // 신분증(토큰)이 틀림
-  team: 4005, // 판 사이 팀이 바뀜 → 곧바로 다시 접속(새 팀으로 들어옴)
+  // 4005 는 예전 '팀 바뀜'(지금은 끊지 않고 welcome 을 다시 보낸다). 다시 쓰지 말 것
+  idle: 4006, // 오래 아무것도 안 해서 끊음 → 화면을 누르면 다시 접속
 } as const;
 
 /** 정해진 감정 표현만(자유 채팅 없음) */
@@ -98,7 +99,7 @@ export type ClientMsg =
 // 살아 있나 확인은 JSON 이 아니라 글자 'p' 를 보내면 'q' 가 온다(서버가 깨지 않고 자동 답장).
 
 // ───────── 서버 → 폰
-export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit' | 'round' | 'notready'; // suit = 정장이 아니라 조공 못 함 · round = 지금은 판 진행 중이 아님
+export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit' | 'round' | 'notready' | 'afk'; // suit = 정장이 아니라 조공 못 함 · round = 지금은 판 진행 중이 아님 · afk = 한참 가만히 있어서 쉬기로 바뀜
 
 export type ServerMsg =
   | {
@@ -106,7 +107,7 @@ export type ServerMsg =
       wallet: Wallet; todayFed: number;
       miners: MinerInfo[]; ores: OreView[]; furs: FurView[];
       cat: CatView | null;
-      team: TeamId; round: RoundMsg | null; // 팀 대결: 내 팀 · 지금 판 상태
+      team: TeamId; round: RoundMsg | null; // 팀 대결: 내 팀 · 지금 판 상태. 판 사이에 팀이 바뀌면 같은 연결로 welcome 이 한 번 더 온다(세상을 통째로 다시 받음)
     }
   | { t: 'join'; m: MinerInfo }
   | { t: 'leave'; n: number }
