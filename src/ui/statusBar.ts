@@ -1,8 +1,12 @@
 // 정보 상자: 위쪽 칩 한 줄(광석·츄르·털·곡괭이 단계) + 그 아래 냥님 카드(고양이 귀 장식).
 // 냥님 카드: 단계 이름 · 크기(배) · '다음 단계까지' 금색 막대(foodNeededForSize 기준) · 오늘 내가 바친 츄르.
 // 값은 부르는 쪽(lab/mapPanel.ts)이 매 프레임 준다. 온라인이면 서버 값이다(여기서는 보여 주기만, 바뀐 것만 고친다).
-// 값이 오르면 칩이 0.2초 통통 + '+3' 이 떠오른다. 폰은 위쪽 얇게(카드는 눌러서 접기), PC 는 왼쪽 위 작은 카드.
+// 값이 오르면 칩이 0.2초 통통 + '+3' 이 떠오른다. 폰은 위쪽 얇게, PC 는 왼쪽 위 작은 카드.
+// 접기: 누를 때마다 접기·펴기(기억함). 기억한 값이 없으면 폰 = 접힘(귀 달린 작은 알약 한 줄) · PC = 펴짐.
+// 폰에서 판 띠가 보이면(body.rb-on, roundBar.ts) 카드가 판 띠 아래(--gc-band-b + 8, 귀 끝 기준)로 내려가고,
+// 3·2·1·결과 카드가 떠 있는 동안(body.rb-busy)은 펴 둔 카드도 알약 모양으로 보인다.
 import './theme';
+import { isPc, onDeviceChange } from './device';
 import { GC_ICONS } from './icons';
 import { GROWTH, foodNeededForSize, stageOfSize } from '../../shared/growth';
 import { RULES } from '../../shared/rules';
@@ -21,6 +25,8 @@ export interface StatusView {
   eaten: number;
   /** 오늘 내가 바친 츄르 */
   todayFed: number;
+  /** 팀 대결: 이번 판에 내가 바친 츄르. 있으면 '오늘' 줄 대신 '이번 판' 줄 */
+  roundFed?: number;
   /** 온라인 한 줄(혼자 모드면 null). bad = 접속 문제(빨강) */
   net: { text: string; bad: boolean } | null;
   /** 팀 대결: 이 판의 목표 크기(배). 있으면 막대는 '목표까지'로 채운다 */
@@ -64,7 +70,21 @@ const CSS = `
 .sb-row{display:flex;align-items:center;gap:var(--gc-s1);font-size:14px}
 .sb-row .sb-i{width:20px;height:20px}
 .sb-row.bad{color:var(--gc-red)}
-.sb-dbg{font-family:var(--gc-font-small);font-size:11px;color:var(--gc-wood-soft);white-space:pre-line}
+.sb-dbg{font-family:var(--gc-font-small);font-size:12px;color:var(--gc-wood-soft);white-space:pre-line}
+.sb-bad{display:none;margin-top:-4px;max-width:100%;box-sizing:border-box;padding:2px var(--gc-s2);border-radius:var(--gc-r-chip);background:var(--gc-cream);color:var(--gc-red);
+  font-family:var(--gc-font-small);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb.sb-folded .sb-bad,body.touch.rb-busy .sb-bad{display:block}
+.sb-bad[hidden]{display:none!important}
+body.touch .sb-fold{transform:rotate(180deg)}
+body.touch .sb-card.fold,body.touch.rb-busy .sb-card{width:auto;max-width:200px;padding:0 10px;border-radius:var(--gc-r-chip)}
+body.touch .sb-card.fold .sb-head,body.touch.rb-busy .sb-head{min-height:30px;gap:6px}
+body.touch .sb-card.fold .sb-head .sb-i,body.touch.rb-busy .sb-head .sb-i{width:22px;height:22px}
+body.touch .sb-card.fold .sb-name,body.touch.rb-busy .sb-name{min-width:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.touch .sb-card.fold .sb-size,body.touch.rb-busy .sb-size{flex:none;margin-left:0;font-size:15px;white-space:nowrap}
+body.touch .sb-card.fold .sb-size::before,body.touch.rb-busy .sb-size::before{content:"· "}
+body.touch .sb-card.fold .sb-fold,body.touch.rb-busy .sb-fold{transform:none}
+body.touch.rb-busy .sb-body{display:none}
+body.touch.rb-on .sb-card{margin-top:calc(var(--gc-band-b, 86px) - 32px - env(safe-area-inset-top))}
 body.pc .sb{right:auto}
 body.pc .sb-card{width:240px;max-width:none}
 .clean .sb{display:none}
@@ -128,16 +148,23 @@ export function createStatusBar(host: HTMLElement): StatusBar {
   const dbg = el('div', 'sb-dbg');
   body.append(bar, next, fedRow, netRow, dbg);
   card.append(head, body);
-  host.append(strip, card);
+  const badEl = el('div', 'sb-bad'); // 접혔을 때 알약 아래 접속 문제 한 줄
+  badEl.hidden = true;
+  host.append(strip, card, badEl);
 
-  let folded = false;
-  try { folded = localStorage.getItem(FOLD_KEY) === '1'; } catch { /* 기억 못 해도 됨 */ }
-  card.classList.toggle('fold', folded);
+  // 기억한 값이 없으면 기기 따라(폰 접힘 · PC 펴짐). 한 번 누르면 그 뒤로는 기억한 값
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(FOLD_KEY); } catch { /* 기억 못 해도 됨 */ }
+  let folded = saved === null ? !isPc() : saved === '1';
+  const applyFold = () => { card.classList.toggle('fold', folded); host.classList.toggle('sb-folded', folded); };
+  applyFold();
+  onDeviceChange(() => { if (saved === null) { folded = !isPc(); applyFold(); } });
   head.addEventListener('click', () => {
     head.blur(); // 스페이스가 다시 이 단추를 누르지 않게
     folded = !folded;
-    card.classList.toggle('fold', folded);
-    try { localStorage.setItem(FOLD_KEY, folded ? '1' : '0'); } catch { /* 무시 */ }
+    saved = folded ? '1' : '0';
+    applyFold();
+    try { localStorage.setItem(FOLD_KEY, saved); } catch { /* 무시 */ }
   });
 
   // 알림(toast)이 정보 상자 바로 아래에 오도록 높이를 CSS 변수로 알려 준다
@@ -159,8 +186,8 @@ export function createStatusBar(host: HTMLElement): StatusBar {
     c.el.appendChild(f);
     setTimeout(() => f.remove(), 900); // 떠오름(theme.css --gc-t-rise 0.8초)이 끝난 뒤
   }
-  const shown = { name: '', size: '', fill: '', next: '', fed: '', net: '', bad: false, dbg: '' };
-  const put = (k: 'name' | 'size' | 'fill' | 'next' | 'fed' | 'net' | 'dbg', v: string, node: HTMLElement) => {
+  const shown = { name: '', size: '', fill: '', next: '', fed: '', net: '', badTxt: '', bad: false, dbg: '' };
+  const put = (k: 'name' | 'size' | 'fill' | 'next' | 'fed' | 'net' | 'badTxt' | 'dbg', v: string, node: HTMLElement) => {
     if (shown[k] === v) return;
     shown[k] = v;
     if (k === 'fill') node.style.width = v; else node.textContent = v;
@@ -192,10 +219,13 @@ export function createStatusBar(host: HTMLElement): StatusBar {
         put('fill', `${(p * 100).toFixed(1)}%`, fill);
         put('next', `${N[hi]}까지 츄르 ${fmt(left)}개 · ${Math.floor(p * 100)}%`, next);
       }
-      put('fed', `오늘 내가 바친 츄르 ${fmt(v.todayFed)}개`, fedText);
-      put('net', v.net?.text ?? '', netRow);
-      netRow.hidden = !v.net;
-      if (shown.bad !== !!v.net?.bad) { shown.bad = !!v.net?.bad; netRow.classList.toggle('bad', shown.bad); }
+      put('fed', v.roundFed !== undefined ? `이번 판 내가 바친 츄르 ${fmt(v.roundFed)}개` : `오늘 내가 바친 츄르 ${fmt(v.todayFed)}개`, fedText);
+      // 온라인 한 줄: '같은 방 N명' 만(뒤의 ' · 전국 …' 은 옛 기획 흔적이라 자름). 접속 문제 글은 그대로
+      const bad = !!v.net?.bad, nt = !v.net ? '' : bad ? v.net.text : v.net.text.split(' · ')[0];
+      put('net', nt, netRow);
+      if (netRow.hidden !== !v.net) netRow.hidden = !v.net;
+      if (shown.bad !== bad) { shown.bad = bad; netRow.classList.toggle('bad', bad); badEl.hidden = !bad; }
+      if (bad) put('badTxt', nt, badEl);
       put('dbg', v.debug ?? '', dbg);
       dbg.hidden = !v.debug;
     },

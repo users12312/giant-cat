@@ -14,6 +14,10 @@ const NEAR_MIN = 1.3; // 풍선 최소 크기(m)
 const OTHER_MAX = 4.5; // 남의 풍선 최대 크기(m): 멀리서 화면을 덮지 않게
 const SIZE_PER_DIST = 0.15; // 화면에서 일정한 크기가 되도록 거리에 비례
 const HIDE_DIST = 90; // 남의 풍선은 이보다 멀면 안 그림
+const SCREEN_MAX = 0.16; // 풍선 높이 상한: 화면 높이의 이 비율(카메라 바로 앞 광부 풍선이 화면을 덮지 않게, 내 풍선도 같음)
+const NEAR_HIDE = 1.2; // 카메라에서 이 거리(m) 안쪽이면 투명
+const NEAR_SHOW = 2.4; // 이 거리(m)부터 다 보임(사이는 서서히)
+const DEFAULT_FOV = 60; // 원근 카메라가 아닐 때 쓰는 세로 시야각(도)
 
 const ICON_PX = 136; // 가운데 감정 그림 한 변(px). 풍선 안쪽 지름 200 안에 들어가게
 
@@ -97,6 +101,10 @@ export function createEmoteBubbles(scene: THREE.Scene, headH: number): EmoteBubb
     update(dt, camera) {
       if (active.length === 0) return;
       camera.getWorldPosition(camPos);
+      // 거리 d 에서 화면 높이 = 2·d·tan(세로 시야각/2) (세계 m). 그 SCREEN_MAX 배가 풍선 크기 상한
+      const persp = camera as THREE.PerspectiveCamera;
+      const fov = persp.isPerspectiveCamera ? persp.getEffectiveFOV() : DEFAULT_FOV;
+      const capPerDist = 2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2) * SCREEN_MAX;
       const show = RULES.emote.showSec;
       for (let i = active.length - 1; i >= 0; i--) {
         const b = active[i];
@@ -109,14 +117,16 @@ export function createEmoteBubbles(scene: THREE.Scene, headH: number): EmoteBubb
         p.y += headH + 0.1;
         const d = p.distanceTo(camPos);
         if (!b.big && d > HIDE_DIST) { b.sprite.visible = false; continue; }
-        const raw = d * SIZE_PER_DIST;
-        const size = b.big ? Math.max(NEAR_MIN, raw) : THREE.MathUtils.clamp(raw, NEAR_MIN, OTHER_MAX);
+        const near = THREE.MathUtils.clamp((d - NEAR_HIDE) / (NEAR_SHOW - NEAR_HIDE), 0, 1); // 카메라 바로 앞이면 0
+        if (near <= 0) { b.sprite.visible = false; continue; }
+        const raw = d * SIZE_PER_DIST, cap = d * capPerDist;
+        const size = Math.min(cap, b.big ? Math.max(NEAR_MIN, raw) : THREE.MathUtils.clamp(raw, NEAR_MIN, OTHER_MAX));
         const fade = Math.min(1, (show - b.t) / FADE_SEC); // 마지막 FADE_SEC 동안 1 → 0
-        const s = size * pop(b.t) * (0.85 + 0.15 * fade);
+        const s = Math.min(cap, size * pop(b.t) * (0.85 + 0.15 * fade)); // 튀어 오를 때(약 1.2배)도 상한을 안 넘게
         p.y += Math.sin(b.t * 7) * 0.04 * size * Math.min(1, b.t / POP_SEC); // 자리잡은 뒤 살랑살랑
         b.sprite.position.copy(p);
         b.sprite.scale.set(s, s, 1);
-        b.mat.opacity = fade;
+        b.mat.opacity = fade * near;
         b.sprite.visible = true;
       }
     },

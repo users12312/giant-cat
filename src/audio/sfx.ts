@@ -106,8 +106,9 @@ export function createSfx(): Sfx {
     }
   }
 
-  // ── 실제 녹음 소리(public/sounds/*.mp3, CC0). 파일이 없으면 코드 합성 소리로 대신한다.
-  const SAMPLE_NAMES = ['meow1', 'meow2', 'meow3', 'purr', 'eat1', 'eat2'];
+  // ── 실제 녹음 소리(public/sounds/*.mp3, CC0). 없으면 코드 합성 소리로 대신한다.
+  // 지금 public/sounds 가 비어 있어 목록도 비워 둔다(없는 파일 요청 6개가 실패하지 않게). 파일을 넣으면 이름을 여기에: 'meow1','meow2','meow3','purr','eat1','eat2'
+  const SAMPLE_NAMES: string[] = [];
   const samples = new Map<string, AudioBuffer | null>();
   function loadSamples() {
     for (const n of SAMPLE_NAMES) {

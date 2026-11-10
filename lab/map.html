@@ -2,23 +2,26 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>맵 틀 시험장</title>
   <style>
     /* 색·글꼴·둥글기는 src/ui/theme.css 변수(--gc-*). 정보 상자(#hud)·알림·행동 카드 모양은 src/ui/statusBar·toast·actionPanel 이 넣는다 */
     html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; font-family: 'Jua', 'Malgun Gothic', sans-serif; touch-action: none; user-select: none; }
     #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     #ui { position: fixed; inset: 0; pointer-events: none; }
-    #act { position: fixed; right: 22px; bottom: 34px; width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--gc-wood); font: 400 18px var(--gc-font); background: var(--gc-gray); color: var(--gc-cream); pointer-events: auto; box-shadow: 0 4px 0 var(--gc-gray-dark); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-    #act.on { background: linear-gradient(var(--gc-orange-light), var(--gc-orange)); box-shadow: 0 4px 0 var(--gc-orange-dark); text-shadow: 0 1px 0 var(--gc-orange-dark); }
+    #act { position: fixed; right: calc(22px + env(safe-area-inset-right)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--gc-wood); font: 400 18px var(--gc-font); background: var(--gc-gray); color: var(--gc-cream); pointer-events: auto; box-shadow: 0 4px 0 var(--gc-gray-dark); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    /* 할 일이 없으면(.on 없음) 안 보이고 안 눌림. 자리는 그대로(😊 단추가 이 자리를 읽음). 줄어드는 기준을 위 가운데로 두어 위 끝·가운데가 안 바뀜 */
+    #act { opacity: 0; pointer-events: none; transform: scale(.85); transform-origin: 50% 0; transition: opacity .12s ease-out, transform .12s ease-out; }
+    #act.on { opacity: 1; pointer-events: auto; transform: none; background: linear-gradient(var(--gc-orange-light), var(--gc-orange)); box-shadow: 0 4px 0 var(--gc-orange-dark); text-shadow: 0 1px 0 var(--gc-orange-dark); }
     #act.on:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--gc-orange-dark); }
-    #help { position: fixed; left: 10px; bottom: 10px; font: 400 11px var(--gc-font-small); color: var(--gc-wood-soft); }
+    @media (prefers-reduced-motion: reduce) { #act { transition: none; } }
+    #help { position: fixed; left: 10px; bottom: 10px; padding: 4px 10px; border-radius: var(--gc-r-chip); background: color-mix(in srgb, var(--gc-cream) 85%, transparent); font: 400 13px var(--gc-font-small); color: var(--gc-wood); }
     .h-pc { display: none; }
     .joy { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: color-mix(in srgb, var(--gc-cream) 30%, transparent); border: 3px solid color-mix(in srgb, var(--gc-cream) 75%, transparent); }
     .joy.off { display: none; }
     .joy-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; background: var(--gc-cream); border: 3px solid var(--gc-wood); box-sizing: border-box; transform: translate(-50%,-50%); }
     /* PC 키 안내 칩: 광석 앞에서만 "F 캐기" (가게·조공은 행동 카드에 글쇠가 있음). 눌러도 행동 */
-    #keychip { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 6px 16px 6px 8px; border-radius: var(--gc-r-chip); border: 3px solid var(--gc-wood); background: linear-gradient(var(--gc-orange-light), var(--gc-orange)); color: var(--gc-cream); text-shadow: 0 1px 0 var(--gc-orange-dark); font: 400 17px var(--gc-font); white-space: nowrap; box-shadow: 0 4px 0 var(--gc-orange-dark); pointer-events: auto; cursor: pointer; }
+    #keychip { position: fixed; left: 50%; bottom: calc(76px * var(--gc-zoom, 1)); transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 6px 16px 6px 8px; border-radius: var(--gc-r-chip); border: 3px solid var(--gc-wood); background: linear-gradient(var(--gc-orange-light), var(--gc-orange)); color: var(--gc-cream); text-shadow: 0 1px 0 var(--gc-orange-dark); font: 400 17px var(--gc-font); white-space: nowrap; box-shadow: 0 4px 0 var(--gc-orange-dark); pointer-events: auto; cursor: pointer; }
     #keychip kbd { min-width: 22px; height: 22px; padding: 0 4px; box-sizing: border-box; border-radius: 6px; border: 2px solid var(--gc-wood); background: var(--gc-cream); color: var(--gc-wood); text-shadow: none; font: 400 13px/18px var(--gc-font); text-align: center; }
     /* PC 모드(src/ui/device.ts 가 body 에 pc 를 붙임): 폰용 단추·조이스틱은 숨김 */
     body.pc #act, body.pc .joy { display: none !important; }
@@ -38,7 +41,7 @@
   <div id="hud"></div>
   <button id="act">·</button>
   <div id="keychip"><kbd>F</kbd><span id="keychip-t"></span></div>
-  <div id="help"><span class="h-touch">WASD 이동 · 마우스 끌기/Q·E 시점 · F 행동 · 휠 확대 | 폰: 왼쪽 엄지 이동 · 오른쪽 끌기 시점</span><span class="h-pc">WASD 이동 · Shift 달리기 · 마우스 끌기/Q·E 시점 · 클릭/F 행동 · 휠 확대 · 1~8 감정</span></div>
+  <div id="help"><span class="h-touch">WASD 이동 · 마우스 끌기/Q·E 시점 · F 행동 · 휠 확대 | 폰: 왼쪽 엄지 이동 · 오른쪽 끌기 시점</span><span class="h-pc">걷기 WASD · 달리기 Shift · 시점 끌기/Q·E · 확대 휠 · 행동 F · 준비 R · 감정 1~8 · 소리 M</span></div>
   <script type="module" src="./mapLab.ts"></script>
 </body>
 </html>

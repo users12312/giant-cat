@@ -91,7 +91,7 @@ export function buildWorld(scene: THREE.Scene) {
   });
   world.add(altar.root);
   const flags: Flag[] = altar.flagObjs.map((obj, a) => ({ obj, ang: Math.PI * 0.15 + (a / 7) * Math.PI * 0.7 }));
-  zones.push({ kind: 'cat', pos: new THREE.Vector3(B.catPos.x, 0, B.catPos.z + B.daisR + 2.5), r: 4.5, label: '조공' }); // 위치·크기는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮김
+  zones.push({ kind: 'cat', pos: new THREE.Vector3(B.catPos.x, 0, B.catPos.z + B.daisR + 2.5), r: 4.5, label: '바치기' }); // 위치·크기는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮김
   sign(world, '냥님 앞마당', 0, 1.6, B.catPos.z + B.daisR + 3.6, 0.8);
 
   // 배율 적용
@@ -109,11 +109,12 @@ export function buildWorld(scene: THREE.Scene) {
   sign(scene, '광산', sg.x, 9.6, sg.z, 1.8);
 
   // 상점(코드로 만든 모델, 단위 m): 배율이 이미 들어간 실제 좌표에 둔다
-  placeShop(scene, createPickaxeShop(), PICK.x * K, PICK.z * K, PICK.rot, 'pickaxe', '곡괭이', 4.4, zones, blockers);
-  placeShop(scene, createSnackShop(), SNACK.x * K, SNACK.z * K, SNACK.rot, 'snack', '진상품', 4.8, zones, blockers);
+  // label = 폰 큰 행동 단추 글자(누르면 하는 행동). 구역 label 은 그 단추에만 쓰인다
+  placeShop(scene, createPickaxeShop(), PICK.x * K, PICK.z * K, PICK.rot, 'pickaxe', '올리기', 4.4, zones, blockers);
+  placeShop(scene, createSnackShop(), SNACK.x * K, SNACK.z * K, SNACK.rot, 'snack', '사기', 4.8, zones, blockers);
   // 집사 옷장(앞마당 계단 앞 동쪽 옆): 자리는 서버와 같이 쓰는 shared/mapPoints.ts wardrobe(이미 m)
   const WD = MAP_POINTS.wardrobe;
-  placeShop(scene, createWardrobe(), WD.x, WD.z, WD.rot, 'wardrobe', '옷장', RULES.outfit.reach, zones, blockers);
+  placeShop(scene, createWardrobe(), WD.x, WD.z, WD.rot, 'wardrobe', '정장', RULES.outfit.reach, zones, blockers);
   sign(scene, '집사 옷장', WD.x, 4.4, WD.z, 0.8);
   return { zones, blockers, area, flags };
 }

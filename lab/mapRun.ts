@@ -4,12 +4,13 @@ import { isPc } from '../src/ui/device';
 import '../src/ui/theme';
 
 const STYLE_ID = 'run-style';
-// 자리: 행동 단추(#act, 오른쪽 22px·아래 34px·92px) 위 😊 단추(emotePicker, 54px) 그 위. 가운데 줄을 행동 단추와 맞춘다(오른쪽 68px)
+// 자리: 행동 단추(#act, 오른쪽 22px·아래 34px·92px) 위 😊 단추(emotePicker, 54px) 그 위 24px. 가운데 줄을 행동 단추와 맞춘다(오른쪽 68px)
+// 😊 위 끝 = 34+92+14+54 = 194px → 달리기 아래 끝 218px. 노치 폰은 안전 영역만큼 더 비켜 선다(#act 와 같이)
 const CSS = `
-.run-btn{position:fixed;right:36px;bottom:206px;width:64px;height:64px;margin:0;padding:0;box-sizing:border-box;border-radius:50%;border:3px solid var(--gc-wood);
+.run-btn{position:fixed;right:calc(36px + env(safe-area-inset-right));bottom:calc(218px + env(safe-area-inset-bottom));width:64px;height:64px;margin:0;padding:0;box-sizing:border-box;border-radius:50%;border:3px solid var(--gc-wood);
   background:var(--gc-cream);color:var(--gc-wood);box-shadow:var(--gc-shadow);font:400 15px/1 var(--gc-font);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   pointer-events:auto;cursor:pointer;z-index:4;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .12s,background .15s,box-shadow .15s}
-.run-btn small{font-size:11px;opacity:.7}
+.run-btn small{font-size:12px;opacity:.7}
 .run-btn.on{background:linear-gradient(var(--gc-orange-light),var(--gc-orange));color:var(--gc-cream);text-shadow:0 1px 0 var(--gc-orange-dark);
   box-shadow:0 0 0 4px var(--gc-gold),0 4px 0 var(--gc-orange-dark)}
 .run-btn.on small{opacity:1}

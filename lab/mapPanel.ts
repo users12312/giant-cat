@@ -43,6 +43,8 @@ export interface FrameInfo {
   debug: string | null;
   /** 팀 대결 목표 크기(온라인일 때) */
   goal?: number;
+  /** 팀 대결: 이번 판에 내가 바친 츄르(있으면 냥님 카드가 '이번 판' 줄로) */
+  roundFed?: number;
 }
 export interface MapPanel {
   update(f: FrameInfo): void;
@@ -186,7 +188,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
         ore: c.st.coins, churu: c.st.snacks, fur: c.st.fur, pick: c.st.pick,
         size: f.size, stage: f.growth.stageIndex, eaten: f.growth.mass - GROWTH.M0, todayFed,
         net: ov ? { text: ov.text, bad: ov.bad } : null,
-        debug: f.debug, goal: f.goal,
+        debug: f.debug, goal: f.goal, roundFed: f.roundFed,
       });
     },
     get open() { return panel.open; },

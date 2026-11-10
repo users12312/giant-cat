@@ -5,6 +5,7 @@ import './theme';
 import { EMOTE_LIST, EmoteDef, EmoteId } from './emotes';
 import { onDeviceChange } from './device';
 import { GC_ICONS } from './icons';
+import { uiZoom } from './theme';
 
 const TOGGLE = 54; // 😊 단추 지름(px)
 const GAP = 14; // 행동 단추와 😊 단추 사이(px)
@@ -28,13 +29,13 @@ const CSS = `
 .emo-root.open .emo-item{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(1);opacity:1;pointer-events:auto}
 .emo-ico{display:flex;align-items:center;justify-content:center}
 .emo-ico img{width:30px;height:30px;display:block;pointer-events:none;-webkit-user-drag:none;user-select:none}
-.emo-item small{font-size:10px;line-height:1;margin-top:2px}
+.emo-item small{font-size:12px;line-height:1;margin-top:2px}
 .emo-key{display:none;position:absolute;left:-5px;top:-5px;width:16px;height:16px;border-radius:50%;background:var(--gc-wood);color:var(--gc-cream);
-  font:400 10px/16px var(--gc-font);text-align:center}
+  font:400 12px/16px var(--gc-font);text-align:center}
 @media (hover:hover) and (pointer:fine){.emo-key{display:block}}
 .emo-root.cool .emo-btn{filter:grayscale(1) opacity(.6)}
 .clean .emo-root{display:none}
-body.pc .emo-root{left:50%!important;top:auto!important;bottom:12px;width:auto;height:auto;transform:translateX(-50%);display:flex;gap:2px;
+body.pc .emo-root{left:0!important;right:0;top:auto!important;bottom:12px;width:max-content;height:auto;margin:0 auto;transform:none;display:flex;gap:2px;
   padding:4px 6px;border:3px solid var(--gc-wood);border-radius:var(--gc-r-panel);background:var(--gc-cream);box-shadow:var(--gc-panel-shadow);pointer-events:auto}
 body.pc .emo-toggle{display:none}
 body.pc .emo-root .emo-item{position:relative;left:auto;top:auto;width:38px;height:42px;border:0;border-radius:var(--gc-r-btn);font-size:21px;background:transparent;box-shadow:none;
@@ -42,7 +43,7 @@ body.pc .emo-root .emo-item{position:relative;left:auto;top:auto;width:38px;heig
 body.pc .emo-root .emo-item:hover{background:var(--gc-gold);transform:translateY(-2px)}
 body.pc .emo-ico img{width:26px;height:26px}
 body.pc .emo-item small{display:none}
-body.pc .emo-key{display:block;position:static;width:auto;height:auto;margin-top:1px;background:none;color:var(--gc-wood-soft);font:400 10px/1 var(--gc-font)}
+body.pc .emo-key{display:block;position:static;width:auto;height:auto;margin-top:1px;background:none;color:var(--gc-wood-soft);font:400 12px/1 var(--gc-font)}
 `;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] {
@@ -103,14 +104,15 @@ export function createEmotePicker(ui: HTMLElement, anchor: HTMLElement, onPick: 
     root.appendChild(b);
   });
 
-  /** 행동 단추 바로 위 가운데에 맞춘다(행동 단추가 안 보이면 오른쪽 아래 기본 자리) */
+  /** 행동 단추 바로 위 가운데에 맞춘다(행동 단추가 안 보이면 오른쪽 아래 기본 자리).
+   *  PC 는 CSS 가 아래 가운데 줄로 덮어쓰고, root 가 zoom 되므로(theme.css) 화면 px 를 uiZoom 으로 나눠서 쓴다(폰은 1) */
   function place() {
     const r = anchor.getBoundingClientRect();
-    const ok = r.width > 0;
+    const ok = r.width > 0, z = uiZoom();
     const cx = ok ? r.left + r.width / 2 : innerWidth - 68;
     const top = ok ? r.top : innerHeight - 126;
-    root.style.left = `${cx}px`;
-    root.style.top = `${top - GAP - TOGGLE / 2}px`;
+    root.style.left = `${cx / z}px`;
+    root.style.top = `${top / z - GAP - TOGGLE / 2}px`;
   }
   place();
   addEventListener('resize', place);

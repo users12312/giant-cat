@@ -33,7 +33,13 @@
   --gc-t-pop: .2s;   /* 칩 통통 */
   --gc-t-rise: .8s;  /* '+3' 떠오름 */
   --gc-t-up: .18s;   /* 카드 올라옴 */
+
+  --gc-zoom: 1;      /* PC HUD 확대 배율(theme.ts 가 창 높이로 고침). 폰은 1 */
 }
+
+/* PC: HUD 최상위 상자만 한 번에 키운다(지갑·냥님 카드 · 행동 카드 · 감정 줄 · 안내 · 🏆·소리 단추 · 판 표시).
+   이 상자들에 JS 로 px 자리를 쓰는 곳은 화면 px 를 uiZoom() 으로 나눠서 쓴다(hall.ts·roundBar.ts) */
+body.pc :is(.sb, .ap, .emo-root, .gd-bubble, .hall-btn, .snd-btn, .rb-col, .rb-big, .rb-card) { zoom: var(--gc-zoom, 1); }
 
 /* 나무판(패널) */
 .gc-panel {
@@ -67,6 +73,9 @@
   user-select: none;
 }
 .gc-btn:active:not(.off) { transform: translateY(2px); box-shadow: 0 2px 0 var(--gc-orange-dark); }
+/* PC: 마우스를 올리면 살짝 밝게, 키보드로 고르면 금색 테두리 */
+@media (hover: hover) { .gc-btn:hover:not(.off) { filter: brightness(1.06); } }
+.gc-btn:focus-visible { outline: 3px solid var(--gc-gold); outline-offset: 2px; }
 .gc-btn.off {
   background: var(--gc-gray);
   box-shadow: 0 4px 0 var(--gc-gray-dark);
@@ -98,4 +107,6 @@ body.pc .gc-kbd { display: inline-block; }
 @keyframes gc-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .gc-bump { animation: none !important; }
+  /* '+3' 떠오름 · 알림·안내 말풍선·판 알림 띠 올라오기도 멈춤(나타났다 사라지기만) */
+  .sb-float, .gc-toast, .gd-bubble, .rb-alert, .rb-card { animation: none !important; }
 }

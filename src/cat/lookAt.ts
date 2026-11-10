@@ -35,6 +35,7 @@ export function createLookAt(head: THREE.Bone, neck: THREE.Bone | null): LookAt 
   if (child && child.position.lengthSq() > 1e-10) fwd.copy(child.position).normalize();
   const baseQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), fwd);
   const baseInv = baseQ.clone().invert();
+  const rot = new THREE.Quaternion(); // 매 프레임 새로 만들지 않는 임시 값
 
   return {
     setTarget(p, eng = false) {
@@ -56,7 +57,7 @@ export function createLookAt(head: THREE.Bone, neck: THREE.Bone | null): LookAt 
       if (neck && neckBase) neckBase.copy(neck.quaternion);
       if (weight < 0.01) return;
       if (target) {
-        head.getWorldPosition(headPos);
+        head.getWorldPosition(headPos); // headPos 는 안 쓰지만, 아래가 읽는 부모 행렬을 최신으로 만든다(지우지 말 것)
         parentInv.copy(head.parent!.matrixWorld).invert();
         local.copy(target).applyMatrix4(parentInv).sub(head.position);
         local.applyQuaternion(baseInv); // 모델 앞방향 기준으로
@@ -70,10 +71,10 @@ export function createLookAt(head: THREE.Bone, neck: THREE.Bone | null): LookAt 
       const share = neck ? 0.6 : 1;
       e.set(yawPitch.y * share * weight, yawPitch.x * share * weight, 0);
       q.setFromEuler(e);
-      head.quaternion.multiply(baseQ.clone().multiply(q).multiply(baseInv));
+      head.quaternion.multiply(rot.copy(baseQ).multiply(q).multiply(baseInv));
       if (neck) {
         e.set(yawPitch.y * 0.4 * weight, yawPitch.x * 0.4 * weight, 0);
-        neck.quaternion.multiply(baseQ.clone().multiply(q.setFromEuler(e)).multiply(baseInv));
+        neck.quaternion.multiply(rot.copy(baseQ).multiply(q.setFromEuler(e)).multiply(baseInv));
       }
     },
   };

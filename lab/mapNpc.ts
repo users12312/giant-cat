@@ -19,6 +19,7 @@ interface Npc {
 
 const HATS = [0xf0b030, 0x7fc4ff, 0xff8fa3, 0x9be08a, 0xffa85c, 0xc9a2ff];
 const _d = new THREE.Vector3();
+const _l = { x: 0, z: 0 };
 
 export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], minerScale: number,
   onThrow: (from: THREE.Vector3) => void, area: MineArea,
@@ -106,11 +107,11 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
         }
         n.m.root.position.copy(n.pos);
         n.m.root.position.y = groundY(n.pos, area);
-        n.m.update(dt);
         if (hide) { // 안 보이는 광부는 그리지 않는다(굴 속 광부는 굴 안쪽을 끄면 같이 끔)
-          const l = area.toLocal(n.pos.x, n.pos.z);
+          const l = area.toLocal(n.pos.x, n.pos.z, _l);
           n.m.root.visible = !(hide.cave && area.mine.inside(l.x, l.z)) && !(!lod && hide.far > 0 && hide.cam.distanceToSquared(n.pos) > hide.far * hide.far);
         }
+        if (n.m.root.visible) n.m.update(dt); // 안 보이면 뼈 동작 계산을 건너뜀(다시 보이면 이어서)
         // 감정: 매 프레임 dt/평균초 확률 → 한 명이 평균 npcAvgSec 초에 한 번
         if (onEmote && Math.random() < dt / RULES.emote.npcAvgSec) onEmote(n.m.root, EMOTE_LIST[Math.floor(Math.random() * EMOTE_LIST.length)].id);
       }

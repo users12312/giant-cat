@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { buildMine, FOOTPRINT, MINE } from '../src/world/mine/index';
 import type { Mine } from '../src/world/mine/index';
 import { hash } from '../src/world/mine/kit';
+import { getKit } from '../src/miner/parts/kit';
 import { MINE_ROT, mineToLocal, mineToWorld } from './mapMineXf';
 import type { XZ } from './mapMineXf';
 
@@ -25,14 +26,23 @@ export interface MineArea {
   constrain(pos: THREE.Vector3, r?: number): boolean;
   /** 굴 안에서 카메라가 벽·천장 밖으로 안 나가게(세계 좌표 그대로 넣는다) */
   fitCamera(head: THREE.Vector3, cam: THREE.Vector3): void;
+  /** 매 프레임 내 자리(x,z)로 부른다: 굴 깊은 곳이면 광부 스스로 밝기(kit.amb)를 올려 점 조명 대신 밝힌다 */
+  caveLight(x: number, z: number, dt: number): void;
 }
+
+// 굴 안 점 조명 3개를 끈 대신 광부 스스로 밝기에 더하는 양(굴 깊은 곳에서). 화면 보고 맞출 값
+const CAVE_AMB_ADD = 0.3;
+const CAVE_AMB_RATE = 3; // 바뀌는 빠르기(mapLab 의 굴 안 hemi 줄이기와 같게)
 
 /** (ox, oz) = 입구의 세계 자리 */
 export function createMineArea(scene: THREE.Scene, ox: number, oz: number): MineArea {
-  const mine = buildMine();
+  // 점 조명은 끈다: 빛 받는 모든 재질이 화소마다 3개를 더 계산해서(굴 안쪽은 빛을 구워 둠). 광부는 caveLight 로 보정
+  const mine = buildMine({ pointLights: false });
   mine.group.position.set(ox, 0, oz);
   mine.group.rotation.y = MINE_ROT;
   scene.add(mine.group);
+  const kit = getKit();
+  let ambAdd = 0; // 지금 kit.amb 에 더해 둔 양(빼고 다시 더해 다른 곳이 정한 값을 지킨다)
 
   // 변환 식은 mapMineXf.ts 한 곳(tools/dump-ores.ts 도 같은 식으로 광석 좌표를 뽑는다)
   const toLocal = (x: number, z: number, out: XZ = { x: 0, z: 0 }): XZ => mineToLocal(ox, oz, x, z, out);
@@ -70,6 +80,13 @@ export function createMineArea(scene: THREE.Scene, ox: number, oz: number): Mine
       mine.fitCamera(_h, _c);
       const w = toWorld(_c.x, _c.z, _a);
       cam.set(w.x, _c.y, w.z);
+    },
+    caveLight(x, z, dt) {
+      const l = toLocal(x, z, _a);
+      const want = l.z < -4 && mine.inside(l.x, l.z) ? CAVE_AMB_ADD : 0; // deep() 와 같은 기준
+      const next = THREE.MathUtils.damp(ambAdd, want, CAVE_AMB_RATE, dt);
+      kit.amb.value += next - ambAdd;
+      ambAdd = next;
     },
   };
 }

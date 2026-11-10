@@ -97,12 +97,52 @@ const CSS = `
 }
 `;
 
+// 매 프레임 새로 만들지 않는 임시 값
+const _dir = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3();
+
 export function createGuide(root: HTMLElement): Guide {
   injectStyles();
   
   const container = document.createElement('div');
   container.className = 'guide-container';
   root.appendChild(container);
+
+  // 화살표 노드는 처음에 한 번만 만들고, 자리는 transform 으로만 옮긴다(배치 다시 계산 안 함)
+  // 표시: 자리 잡는 껍데기(pin) 안에 튕기는 .guide-marker (튕김 애니메이션이 transform 을 쓰므로 껍데기를 따로 둠)
+  const pin = document.createElement('div');
+  pin.style.cssText = 'position:absolute;left:0;top:0;display:none';
+  const marker = document.createElement('div');
+  marker.className = 'guide-marker';
+  marker.style.left = '0px'; marker.style.top = '0px';
+  const markerLabel = document.createElement('div');
+  markerLabel.className = 'guide-marker-label';
+  const markerDist = document.createElement('div');
+  markerDist.className = 'guide-marker-distance';
+  marker.append(markerLabel, markerDist);
+  pin.appendChild(marker);
+  // 화면 밖 화살표
+  const arrow = document.createElement('div');
+  arrow.className = 'guide-arrow';
+  arrow.style.left = '0px'; arrow.style.top = '0px'; arrow.style.display = 'none';
+  const arrowIcon = document.createElement('div');
+  arrowIcon.className = 'guide-arrow-icon';
+  const arrowLabel = document.createElement('div');
+  arrowLabel.className = 'guide-arrow-label';
+  arrow.append(arrowIcon, arrowLabel);
+  container.append(pin, arrow);
+
+  // 지난번에 쓴 값(같으면 다시 쓰지 않음)
+  let shown: 'none' | 'marker' | 'arrow' = 'none';
+  const last = { pin: '', mLabel: '', mDist: '', arrow: '', aLabel: '', aRot: '' };
+  function show(s: typeof shown) {
+    if (s === shown) return;
+    shown = s;
+    pin.style.display = s === 'marker' ? '' : 'none';
+    arrow.style.display = s === 'arrow' ? '' : 'none';
+  }
+  function setText(el: HTMLElement, key: 'mLabel' | 'mDist' | 'aLabel', v: string) {
+    if (last[key] !== v) { last[key] = v; el.textContent = v; }
+  }
   
   const targets = new Map<string, GuideTarget>();
   let activeId: string | null = null;
@@ -130,12 +170,8 @@ export function createGuide(root: HTMLElement): Guide {
   }
 
   function update(camera: THREE.Camera, playerPos: THREE.Vector3): void {
-    container.innerHTML = '';
-    
-    if (!activeId) return;
-    
-    const target = targets.get(activeId);
-    if (!target) return;
+    const target = activeId ? targets.get(activeId) : undefined;
+    if (!target) { show('none'); return; }
     
     const distance = playerPos.distanceTo(target.pos);
     const distanceText = `${distance.toFixed(0)}m`;
@@ -157,36 +193,18 @@ export function createGuide(root: HTMLElement): Guide {
       screenY >= 0 && screenY <= screenHeight;
     
     if (isOnScreen) {
-      // Show bouncing marker above target
-      const marker = document.createElement('div');
-      marker.className = 'guide-marker';
-      marker.style.left = `${screenX}px`;
-      marker.style.top = `${screenY}px`;
-      
-      const label = document.createElement('div');
-      label.className = 'guide-marker-label';
-      label.textContent = target.label;
-      
-      const dist = document.createElement('div');
-      dist.className = 'guide-marker-distance';
-      dist.textContent = distanceText;
-      
-      marker.appendChild(label);
-      marker.appendChild(dist);
-      container.appendChild(marker);
+      // 목표 위에 튕기는 표시
+      show('marker');
+      const tf = `translate(${Math.round(screenX)}px, ${Math.round(screenY)}px)`;
+      if (last.pin !== tf) { last.pin = tf; pin.style.transform = tf; }
+      setText(markerLabel, 'mLabel', target.label);
+      setText(markerDist, 'mDist', distanceText);
     } else {
-      // Show arrow clamped to screen edge
-      const dirToTarget = new THREE.Vector3()
-        .subVectors(target.pos, playerPos)
-        .normalize();
-      
-      // Get camera forward and right vectors
-      const cameraDir = new THREE.Vector3(0, 0, -1)
-        .applyQuaternion(camera.quaternion);
-      const cameraRight = new THREE.Vector3(1, 0, 0)
-        .applyQuaternion(camera.quaternion);
-      const cameraUp = new THREE.Vector3(0, 1, 0)
-        .applyQuaternion(camera.quaternion);
+      // 화면 가장자리 화살표
+      show('arrow');
+      const dirToTarget = _dir.subVectors(target.pos, playerPos).normalize();
+      const cameraRight = _right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      const cameraUp = _up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       
       // Project direction onto camera plane
       const rightAmount = dirToTarget.dot(cameraRight);
@@ -208,23 +226,13 @@ export function createGuide(root: HTMLElement): Guide {
       arrowX = Math.max(margin, Math.min(maxX, arrowX));
       arrowY = Math.max(margin, Math.min(maxY, arrowY));
       
-      const arrow = document.createElement('div');
-      arrow.className = 'guide-arrow';
-      arrow.style.left = `${arrowX}px`;
-      arrow.style.top = `${arrowY}px`;
-      arrow.style.transform = `translate(-50%, -50%) rotate(${angle}rad)`;
-      
-      const icon = document.createElement('div');
-      icon.className = 'guide-arrow-icon';
-      
-      const label = document.createElement('div');
-      label.className = 'guide-arrow-label';
-      label.textContent = target.label;
-      label.style.transform = `rotate(${-angle}rad)`;
-      
-      arrow.appendChild(icon);
-      arrow.appendChild(label);
-      container.appendChild(arrow);
+      // left/top 대신 앞에 translate 를 붙인다(같은 자리, 배치 다시 계산 없음)
+      const a = Math.round(angle * 1000) / 1000;
+      const tf = `translate(${Math.round(arrowX)}px, ${Math.round(arrowY)}px) translate(-50%, -50%) rotate(${a}rad)`;
+      if (last.arrow !== tf) { last.arrow = tf; arrow.style.transform = tf; }
+      const rot = `rotate(${-a}rad)`;
+      if (last.aRot !== rot) { last.aRot = rot; arrowLabel.style.transform = rot; }
+      setText(arrowLabel, 'aLabel', target.label);
     }
   }
 

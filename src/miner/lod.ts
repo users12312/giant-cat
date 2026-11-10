@@ -75,12 +75,44 @@ export function createMinerLod(scene: THREE.Scene, on = true) {
   const _m = new THREE.Matrix4(), _s = new THREE.Matrix4();
   const cand: Entry[] = [];
 
+  // 모자 색 칸은 값이 바뀐 칸만 GPU 로 올린다(바뀐 칸의 처음·끝)
+  const hatLo = new Map<THREE.InstancedMesh, number>(), hatHi = new Map<THREE.InstancedMesh, number>();
   function put(im: THREE.InstancedMesh, i: number, e: Entry) {
     const p = e.m.lodPose, a = im.geometry.attributes;
     im.setMatrixAt(i, e.m.root.matrixWorld);
     (a.iA as THREE.BufferAttribute).setXYZW(i, p.leg, p.a0, p.a1, p.y);
     (a.iB as THREE.BufferAttribute).setXYZW(i, p.gx, p.gy, p.z0, p.z1);
-    (a.iHat as THREE.BufferAttribute).setXYZ(i, e.hat.r, e.hat.g, e.hat.b);
+    const h = a.iHat as THREE.BufferAttribute, arr = h.array as Float32Array, o = i * 3;
+    const r = Math.fround(e.hat.r), g = Math.fround(e.hat.g), b = Math.fround(e.hat.b);
+    if (arr[o] !== r || arr[o + 1] !== g || arr[o + 2] !== b) {
+      h.setXYZ(i, r, g, b);
+      hatLo.set(im, Math.min(hatLo.get(im) ?? i, i)); hatHi.set(im, Math.max(hatHi.get(im) ?? i, i));
+    }
+  }
+  // 올릴 범위 표시. 범위는 렌더러가 올린 뒤 비운다. 오래 안 그려져 범위가 쌓이면 비우고 전체를 올린다(올라갈 때까지)
+  const fullUp = new WeakSet<THREE.BufferAttribute>();
+  function range(attr: THREE.BufferAttribute, start: number, count: number) {
+    if (!fullUp.has(attr)) {
+      if (attr.updateRanges.length < 32) attr.addUpdateRange(start, count);
+      else { attr.clearUpdateRanges(); fullUp.add(attr); attr.onUpload(() => fullUp.delete(attr)); }
+    }
+    attr.needsUpdate = true;
+  }
+  /** 쓴 칸(0 ~ n)만 올리라고 표시 */
+  function mark(attr: THREE.BufferAttribute, n: number) {
+    if (n > 0) range(attr, 0, n * attr.itemSize);
+  }
+  let lastAny = true; // 지난번에 그린 단순 광부·그림자가 있었나
+  function upload(im: THREE.InstancedMesh, n: number) {
+    const a = im.geometry.attributes;
+    mark(im.instanceMatrix, n);
+    mark(a.iA as THREE.BufferAttribute, n);
+    mark(a.iB as THREE.BufferAttribute, n);
+    const lo = hatLo.get(im), hi = hatHi.get(im);
+    if (lo !== undefined && hi !== undefined) {
+      range(a.iHat as THREE.BufferAttribute, lo * 3, (hi - lo + 1) * 3);
+      hatLo.delete(im); hatHi.delete(im);
+    }
   }
 
   return {
@@ -93,9 +125,14 @@ export function createMinerLod(scene: THREE.Scene, on = true) {
       cand.length = 0;
       for (const e of list.values()) {
         if (!e.m.root.visible) continue;
-        e.m.root.updateMatrixWorld();
+        e.m.root.updateWorldMatrix(true, false); // 몸통 자리만(뼈·자식은 렌더러가 갱신)
         cand.push(e);
       }
+      if (cand.length === 0) { // 그릴 광부가 없으면 올릴 것도 없다
+        if (lastAny) { mid.count = far.count = shadow.count = 0; lastAny = false; }
+        return;
+      }
+      lastAny = true;
       for (const e of cand) { // 카메라까지 거리
         const me = e.m.root.matrixWorld.elements;
         const dx = me[12] - cam.x, dy = me[13] - cam.y, dz = me[14] - cam.z;
@@ -121,11 +158,8 @@ export function createMinerLod(scene: THREE.Scene, on = true) {
         }
       }
       mid.count = nm; far.count = nf; shadow.count = ns;
-      for (const im of [mid, far]) {
-        im.instanceMatrix.needsUpdate = true;
-        for (const n of ['iA', 'iB', 'iHat']) im.geometry.attributes[n].needsUpdate = true;
-      }
-      shadow.instanceMatrix.needsUpdate = true;
+      upload(mid, nm); upload(far, nf);
+      mark(shadow.instanceMatrix, ns);
     },
     /** 지금 단계별 인원(확인용) */
     counts: () => ({ mid: mid.count, far: far.count }),

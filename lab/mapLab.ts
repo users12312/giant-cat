@@ -1,5 +1,5 @@
 // 맵 틀 시험장: 캐기 → 진상품 사기 → 냥님께 조공(뿌리기) → 털 줍기 → 곡괭이 강화.
-// PC: WASD/방향키 이동(Shift 달리기, 폰은 '달리기' 단추 — mapRun.ts), F·스페이스·마우스 짧은 클릭 = 행동, 마우스 끌기 = 시점, 휠 = 확대·축소 (PC/폰 판단은 src/ui/device.ts, ?device=pc|touch 로 고정).  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추, 두 손가락 = 확대·축소.
+// PC: WASD/방향키 이동(Shift 달리기, 폰은 '달리기' 단추 — mapRun.ts), F·스페이스 = 행동(광석은 누르고 있으면 계속 캐기), 광석 앞 마우스 왼쪽 누르기 = 캐기, 마우스 끌기 = 시점, 휠 = 확대·축소 (PC/폰 판단은 src/ui/device.ts, ?device=pc|touch 로 고정).  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추(광석은 꾹 누르면 계속), 두 손가락 = 확대·축소. 입력 코드는 mapInput.ts, 타격 반응은 mapFeel.ts.
 // 주소: /lab/map.html?npc=30&boost=20 (boost = 조공 효과 배율, 성장 확인용) · at=x,z (시작 자리) · spot=mine (광산 입구 앞에서 시작)
 //   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
 //   pick=1~10 (곡괭이 단계로 시작, 머리 색 확인용) · cam=top (예전 위에서 내려다보기) · zoom=거리 · yaw=시점
@@ -10,13 +10,13 @@
 // 옷(집사 옷장에서 정장 입기 · 광산에선 광부복 · 조공은 정장만)은 mapOutfit.ts.
 import * as THREE from 'three';
 import { Cat, CatAction } from '../src/cat/cat';
-import { createCatLod, CatLod } from '../src/cat/catLod';
+import { createCatLod, CatLod, enableShadowLayer } from '../src/cat/catLod';
+import { createQuality, type Tier } from '../src/core/quality';
 import { lookOfSize, allowedActions, isAllowed, MODEL_URL, LOD_URL, CatModel, KING_STAGE } from '../src/cat/stages';
 import { createEvolution } from './mapEvolve';
 import { createMiner } from '../src/miner/miner';
 import { createMinerLod } from '../src/miner/lod';
-import { createJoystick } from '../src/ui/joystick';
-import { initDevice } from '../src/ui/device';
+import { initDevice, isPc } from '../src/ui/device';
 import { newGrowthState, applyFood, currentSize, massFromSize, GROWTH } from '../shared/growth';
 import { RULES, pickaxeSpec, catBodyRadius, viewFov } from '../shared/rules';
 import { createToasts } from '../src/ui/toast';
@@ -32,6 +32,8 @@ import { createOnline, Online, LabStats } from './mapOnline';
 import { createMapGuide } from './mapGuide';
 import { createMapOutfit } from './mapOutfit';
 import { createMapRun } from './mapRun';
+import { createMapInput, createMover } from './mapInput';
+import { createMapFeel } from './mapFeel';
 import { createTrain } from './mapTrain';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
@@ -39,7 +41,8 @@ import { createRoundBar } from '../src/ui/roundBar';
 import { createGiant, catCenter, headZ } from './mapGiant'; // 거대 냥님: 자리·밥그릇·흔들림
 import { createGiantCam } from './mapGiantCam';
 import { createSky } from './mapSky';
-import { applyLook, SUN_OFFSET, SUN_BASE, HEMI_BASE, lookGround } from './mapLook';
+import { createShadowFit } from './mapShadow';
+import { applyLook, SUN_BASE, HEMI_BASE, lookGround } from './mapLook';
 
 const q = new URLSearchParams(location.search);
 initDevice(); // PC·폰 판단(body 에 pc/touch). ?device=pc|touch 로 고정 가능
@@ -52,10 +55,12 @@ const MINER_H = 1.4, MS = MINER_H / 0.35; // 이동 속도는 루프에서 T.mov
 
 // ── 화면
 const canvas = document.getElementById('c') as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+// 화질 등급(src/core/quality.ts): PC high · 폰 mid 로 시작해 느리면 픽셀 비율 → 등급 순으로 내린다. ?q=high|mid|low 로 고정
+const quality = createQuality({ pc: isPc(), dpr: devicePixelRatio, force: (['high', 'mid', 'low'] as Tier[]).find((t) => t === q.get('q')) ?? null });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(quality.pixelRatio());
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfe3f2);
 if (q.has('clean')) document.body.classList.add('clean'); // 참고 도안용: 글자판 빼고 안개 없이
@@ -64,9 +69,10 @@ const hemi = new THREE.HemisphereLight(0xfff6e8, 0x8a9a6a, 1.5);
 scene.add(hemi);
 const HEMI_G0 = lookGround.base, HEMI_G1 = lookGround.giant; // 땅 반사빛: 시간대마다 mapLook 이 값을 바꾼다
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 150 });
+sun.castShadow = true; sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
+enableShadowLayer(sun); // 고화질 냥님이 보일 때 가벼운 냥님은 그림자 판에만 그린다(catLod.ts)
 scene.add(sun, sun.target);
+const shadowFit = createShadowFit(sun); // 그림자 판은 냥님 몸에 맞춘다(mapShadow.ts)
 applyLook(renderer, scene, hemi, sun, q.has('clean')); // 황금빛 오후 분위기(톤매핑·빛·안개)
 // 가로로 넓은 화면일수록 세로 시야각을 줄여 냥님이 작아 보이지 않게(shared/rules.ts view). 거대 카메라(mapGiantCam)가 시야각을 바꾸면 그 값을 기준으로 삼는다
 let fovBase = camera.fov, fovSet = camera.fov;
@@ -78,6 +84,10 @@ function applyView() {
 }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applyView(); }
 addEventListener('resize', resize); resize();
+quality.onChange((ql) => { // 느려서 화질을 내림: 픽셀 비율 · 그림자 판 크기
+  renderer.setPixelRatio(ql.pixelRatio()); resize();
+  if (sun.shadow.mapSize.x !== ql.shadowMapSize) { sun.shadow.mapSize.set(ql.shadowMapSize, ql.shadowMapSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+});
 
 const { zones, blockers, area, flags } = buildWorld(scene);
 if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camera, get lod() { return minerLod; } } }); // 시험: 삼각형 분해 측정용
@@ -95,7 +105,7 @@ if (first) growth = { mass: first.mass, stageIndex: first.stage };
 else if (startSize > 1) growth = applyFood(growth, massFromSize(startSize) - GROWTH.M0); // 시험용: 처음부터 이 크기
 let shownSize = startSize;
 let curModel: CatModel = lookOfSize(shownSize, growth.stageIndex).model;
-const loadCat = (m: CatModel) => createCatLod({ lodUrl: LOD_URL[m], url: MODEL_URL[m], length: CAT_LEN });
+const loadCat = (m: CatModel) => createCatLod({ lodUrl: LOD_URL[m], url: MODEL_URL[m], length: CAT_LEN, full: quality.fullCat }); // 느린 폰(low)은 고화질을 받지 않음
 const dayCoat = createDayCoat(q.get('day'), q.get('coatKing') !== '0'); // 하루 무늬(mapCoat.ts). 온라인이면 서버 날짜를 따라감
 if (first) dayCoat.setServerDay(first.day);
 let cat: CatLod = await loadCat(curModel); // 가벼운 모델로 먼저 뜨고 고화질은 뒤에서(catLod.ts)
@@ -159,66 +169,34 @@ const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부�
 // ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
 const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say, minerLod);
 
+// ── 타격 반응(mapFeel.ts): 소리·진동·화면 떨림·떠오르는 '+N'. 온라인은 서버 메시지로 같은 함수를 부른다
+const feel = createMapFeel(document.getElementById('ui')!, area);
 // ── 온라인 연결 (?online=1)
 const roundBar = createRoundBar(document.body, (v) => online?.ready(v));
+let myFed = 0;
 if (ONLINE) {
   online = createOnline({
     scene, zones, area, furs, me, pos, st, minerScale: MS, lod: minerLod,
     room: q.get('room') ?? undefined, newId: q.has('newid'),
-    say: emotes.say, toast, throwSnack, catSize: () => shownSize, outfit,
+    say: emotes.say, toast, throwSnack, catSize: () => shownSize, outfit, feel,
     onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; if (v.day) dayCoat.setServerDay(v.day); roundBar.setSizes(v.size, v.rivalSize ?? v.size); }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감), 무늬는 서버 날짜
-    onRound: (r, off) => { roundBar.setRound(r, off); if (r.phase === 'count') shownSize = currentSize(growth); }, // 새 판 시작이면 냥님이 바로 1배로
+    onRound: (r, off) => { roundBar.setRound(r, off); if (r.phase === 'count') { shownSize = currentSize(growth); myFed = 0; } }, // 새 판 시작이면 냥님이 바로 1배로
+    onMyFed: (n) => roundBar.setMyFed(myFed += n), // 이번 판에 내가 바친 츄르(결과 카드)
   });
 }
 
-// ── 입력
-const keys = new Set<string>();
-addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'KeyF' || e.code === 'Space') { e.preventDefault(); act(); } });
-addEventListener('keyup', (e) => keys.delete(e.code));
-const joy = createJoystick(document.getElementById('ui')!);
+// ── 입력(mapInput.ts): 키보드·마우스·터치·휠. 카메라 기본은 캐릭터 뒤 가까이, ?cam=top 이면 예전 위에서 내려다보기
 const runIn = createMapRun(document.getElementById('ui')!); // 달리기: PC Shift · 폰 '달리기' 단추(mapRun.ts)
-let joyV = { x: 0, y: 0 }, joyId = -1;
-const pinch = new Map<number, { x: number; y: number }>();
-// 카메라: 기본은 캐릭터 뒤 가까이(산사처럼). ?cam=top 이면 예전 위에서 내려다보기.
 const TOP = q.get('cam') === 'top';
-let zoom = Number(q.get('zoom') ?? (TOP ? 46 : CAM_ZOOM0)), pinchD = 0; // 사용자가 바꾼 확대 값. 냥님 곁에서는 mapCamera 의 후퇴 배율이 여기에 곱해진다
 const camRig = createCameraRig();
-const ZMIN = TOP ? 12 : 3.5, ZMAX = TOP ? 400 : 40;
-let yaw = Number(q.get('yaw') ?? (SPOT_MINE ? Math.PI / 2 : 0)); // 카메라가 바라보는 방향(0 = 북쪽, 냥님 쪽. π/2 = 서쪽, 광산 쪽)
-// 폰: 왼쪽 절반 = 조이스틱, 오른쪽 절반 = 끌어서 시점 돌리기(두 손가락 = 확대). PC: 마우스 끌기 = 시점, 휠 = 확대, Q/E = 돌리기
-// PC: 마우스 왼쪽 버튼을 끌지 않고 짧게 누르면 행동(act). 6px 넘게 움직이거나 0.35초 넘게 누르면 시점 끌기로 본다
-let click: { id: number; x: number; y: number; t: number } | null = null;
-canvas.addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'mouse' && e.button === 0) click = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
-  if (e.pointerType !== 'mouse' && e.clientX < innerWidth / 2 && joyId < 0) { joyId = e.pointerId; joy.show(e.clientX, e.clientY); return; }
-  pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pinch.size === 2) { const [a, b] = [...pinch.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); }
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (click && e.pointerId === click.id && Math.hypot(e.clientX - click.x, e.clientY - click.y) > 6) click = null;
-  if (e.pointerId === joyId) { joyV = joy.move(e.clientX, e.clientY); return; }
-  const prev = pinch.get(e.pointerId);
-  if (!prev) return;
-  if (pinch.size === 2) {
-    pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const [a, b] = [...pinch.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-    zoom = THREE.MathUtils.clamp(zoom * (pinchD / d), ZMIN, ZMAX); pinchD = d; return;
-  }
-  if (e.pointerType === 'mouse' && e.buttons === 0) return;
-  yaw -= (e.clientX - prev.x) * 0.006;
-  pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
-});
-const up = (e: PointerEvent) => {
-  if (click && e.pointerId === click.id) { const ok = e.type === 'pointerup' && performance.now() - click.t < 350; click = null; if (ok) act(); }
-  pinch.delete(e.pointerId); if (e.pointerId === joyId) { joyId = -1; joyV = { x: 0, y: 0 }; joy.hide(); } };
-canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-addEventListener('wheel', (e) => { zoom = THREE.MathUtils.clamp(zoom * (1 + e.deltaY * 0.001), ZMIN, ZMAX); }, { passive: true });
-const btn = document.getElementById('act') as HTMLButtonElement;
-btn.addEventListener('pointerdown', (e) => { e.stopPropagation(); act(); });
-// PC 키 안내 칩("F 캐기"): 지금 가능한 행동만 보이고, 눌러도 행동
-const chip = document.getElementById('keychip')!, chipText = document.getElementById('keychip-t')!;
-chip.addEventListener('pointerdown', (e) => { e.stopPropagation(); act(); });
+const btn = document.getElementById('act') as HTMLButtonElement; // 폰 큰 행동 단추
+const chip = document.getElementById('keychip')!, chipText = document.getElementById('keychip-t')!; // PC 'F 캐기' 칩(광석 앞에서만)
 let chipLabel = '';
+// zoom = 사용자가 바꾼 확대 값(냥님 곁에서는 mapCamera 후퇴 배율이 곱해짐), yaw = 카메라 방향(0 = 북쪽 냥님 쪽, π/2 = 서쪽 광산 쪽)
+const input = createMapInput({ canvas, ui: document.getElementById('ui')!, actBtn: btn, chip,
+  zoom: Number(q.get('zoom') ?? (TOP ? 46 : CAM_ZOOM0)), zMin: TOP ? 12 : 3.5, zMax: TOP ? 400 : 40,
+  yaw: Number(q.get('yaw') ?? (SPOT_MINE ? Math.PI / 2 : 0)), act: () => act(), isOre: () => near?.kind === 'ore' });
+const mover = createMover(me.root); // 이동 가속·감속 · 몸 부드럽게 돌리기
 
 // ── 행동
 let near: Zone | null = null;
@@ -228,14 +206,16 @@ function act() {
   if (near.kind === 'ore' && near.ore && near.ore.respawn <= 0 && swingCd <= 0) {
     const { power, swingSec } = pickaxeSpec(st.pick); // 단계별 캐기 힘·치는 간격 (shared/rules.ts)
     swingCd = swingSec;
-    const ore = near.ore, ores = area.mine.ores;
+    const zone = near, ore = near.ore, ores = area.mine.ores;
+    mover.face(Math.atan2(zone.pos.x - pos.x, zone.pos.z - pos.z)); // 광석 쪽으로 몸 돌리기
     online?.noteSwing();
     me.swing(() => {
-      // 온라인: 내려치는 순간 서버에 "쳤다"만 보낸다. 체력·광석 값·깨짐은 서버가 정해 알려 준다(mapOnline)
+      // 온라인: 내려치는 순간 서버에 "쳤다"만 보낸다. 체력·광석 값·깨짐은 서버가 정해 알려 준다(mapOnline 'mined' → feel.broke)
       if (online) online.hit(ore.index); else ore.hp -= power;
+      feel.hit(zone);
       ores.setScale(ore.index, 0.85);
       setTimeout(() => { if (ore.respawn <= 0) ores.setScale(ore.index, 1); }, 80); // 다 캐서 숨은 광석은 다시 키우지 않는다
-      if (!online && ore.hp <= 0) { st.coins += ORE_VALUE[ore.type] * power; ore.respawn = T.ore.respawnSec; ores.setVisible(ore.index, false); toast(`+${ORE_VALUE[ore.type] * power} 광석`); }
+      if (!online && ore.hp <= 0) { st.coins += ORE_VALUE[ore.type] * power; ore.respawn = T.ore.respawnSec; ores.setVisible(ore.index, false); feel.broke(zone, ORE_VALUE[ore.type] * power); }
     });
   } else if (near.kind === 'snack') shop.buy(0); // 기본 = [전부] 사기
   else if (near.kind === 'cat') shop.tribute(0); // 기본 = [전부] 바치기(한 번에 town.tributeMax 개까지)
@@ -253,22 +233,16 @@ const camOff = new THREE.Vector3(0, Math.sin(0.73), Math.cos(0.73)); // 약 42�
 const clock = new THREE.Clock();
 const frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), catSphere = new THREE.Sphere();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.05);
+  quality.adapt(rawDt); // 느리면 화질 내리기(자른 dt 가 아니라 실제 프레임 시간으로 잰다)
   // 이동
-  let mx = joyV.x, mz = -joyV.y;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
-  if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) mz -= 1;
-  if (keys.has('KeyS') || keys.has('ArrowDown')) mz += 1;
+  const { x: mx, z: mz } = input.stick();
   const ml = Math.hypot(mx, mz), run = runIn.running();
   const SPEED = T.moveSpeed * (run ? T.runMul : 1);
-  if (ml > 0.01) {
-    const k = Math.min(ml, 1) / ml;
-    // 카메라 방향 기준으로 돌려서 움직인다(위로 밀면 화면 안쪽으로)
-    const cy = TOP ? 0 : yaw, c = Math.cos(cy), sn = Math.sin(cy);
-    const wx = mx * c + mz * sn, wz = -mx * sn + mz * c;
-    pos.x += wx * k * SPEED * dt; pos.z += wz * k * SPEED * dt;
-    me.root.rotation.y = Math.atan2(wx, wz);
+  { // 카메라 방향 기준으로 돌려서 움직인다(위로 밀면 화면 안쪽으로). 속도·몸 방향은 mover 가 부드럽게 따라감
+    const k = ml > 0.01 ? Math.min(ml, 1) / ml : 0;
+    const cy = TOP ? 0 : input.yaw, c = Math.cos(cy), sn = Math.sin(cy);
+    mover.step(dt, pos, (mx * c + mz * sn) * k, (-mx * sn + mz * c) * k, SPEED);
   }
   me.setWalk(ml > 0.01 ? (run ? T.minerAnim.run : T.minerAnim.walk) * Math.min(ml, 1) : 0);
   // 굴 안·입구 문턱에서는 서쪽 경계선을 넘어도 된다. 굴 벽·산·입구 소품은 광산 로컬에서 막는다
@@ -290,11 +264,15 @@ renderer.setAnimationLoop(() => {
     hideCave = !mineInner.visible; }
 
   // 가까운 곳
-  near = null; let best = 1e9;
+  const prevNear = near; near = null; let best = 1e9;
   // 조공 자리: 냥님 얼굴 바로 앞. 커질수록 앞으로 나오고 넓어짐
   if (giant.bowlMode) { catZone.pos.set(giant.bowlPos.x, 0, giant.bowlPos.z + giant.bowlR * 0.6); catZone.r = giant.bowlR + 4; } // 거대: 큰 밥그릇 앞
   else { catZone.pos.set(catCenter.x, 0, catCenter.z + CAT_LEN * shownSize * 0.5 + T.tributeZone.ahead); catZone.r = T.tributeZone.base + shownSize * T.tributeZone.perSize; }
-  for (const z of zones) { const d = Math.hypot(pos.x - z.pos.x, pos.z - z.pos.z); if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; } }
+  for (const z of zones) { // 지금 대상은 반지름·거리에 zoneKeep 여유를 줘서 경계에서 깜빡이지 않게
+    const keep = z === prevNear ? T.zoneKeep : 0, d = Math.hypot(pos.x - z.pos.x, pos.z - z.pos.z) - keep;
+    if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; }
+  }
+  if (input.holding() && near?.kind === 'ore') act(); // F·스페이스·마우스·큰 단추를 누르고 있으면 광석만 계속 캐기(간격은 swingCd)
   btn.textContent = near ? near.label : '·';
   btn.classList.toggle('on', !!near);
   { const lb = near && near.kind === 'ore' ? near.label : ''; if (lb !== chipLabel) { chipLabel = lb; chipText.textContent = lb; chip.classList.toggle('on', lb !== ''); } } // PC 'F 캐기' 칩: 광석만(가게·조공은 행동 카드에 글쇠 표시)
@@ -304,6 +282,7 @@ renderer.setAnimationLoop(() => {
   // 온라인: 털은 서버가 정하고, 가까이 가면 서버에 줍겠다고 물어본다(개수는 서버 지갑이 알려 줌)
   const gotFur = furs.update(dt, pos, online ? online.askPick : undefined);
   if (gotFur > 0) { st.fur += gotFur; toast(`냥님 털 +${gotFur}`); }
+  if (!online) feel.watch(st); // 혼자 모드: 사기·곡괭이·털 소리(온라인은 서버 지갑을 받을 때 mapOnline 이 부름)
 
   // 시험용 ?evolve=1: 몇 초 뒤 마지막 단계(왕냥)까지 모자란 만큼 한 번에 먹임
   if (evolveT >= 0) {
@@ -366,13 +345,13 @@ renderer.setAnimationLoop(() => {
   else cat.setLookTarget(me.root.position.clone().setY(me.root.position.y + MINER_H), Math.hypot(pos.x - catCenter.x, pos.z - catCenter.z) < 12 + shownSize * 2);
   // 고화질 고양이는 화면에서 클 때만(카메라 거리 대비 몸길이, 켜고 끄는 선을 달리해 깜빡임 방지)
   const catFrac = CAT_LEN * shownSize / Math.max(1, camera.position.distanceTo(cat.root.position));
-  cat.setDetail(catFrac > (fullOn ? 0.1 : 0.14) ? (fullOn = true) : (fullOn = false));
+  cat.setDetail(fullOn = quality.fullCat && catFrac > (fullOn ? 0.1 : 0.14));
   cat.update(dt);
   npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : shownSize > 25 ? 45 : 75, cam: camera.position });
 
   // 카메라: 고정 각도로 나를 따라감
-  if (keys.has('KeyQ')) yaw += dt * 1.8;
-  if (keys.has('KeyE')) yaw -= dt * 1.8;
+  input.update(dt); // Q·E 시점
+  const yaw = input.yaw, zoom = input.zoom;
   if (!TOP) {
     const head = me.root.position.clone().setY(me.root.position.y + MINER_H * 0.9);
     camRig.update(dt, camera, {
@@ -382,17 +361,18 @@ renderer.setAnimationLoop(() => {
     });
     gcam.fit(camera, scene.fog as THREE.Fog | null, shownSize);
     gcam.apply(dt, camera, { size: shownSize, head, yaw, zoomRatio: zoom / CAM_ZOOM0, catY: CAT_Y, inMine: area.open(pos.x, pos.z), tilt: sky.tilt });
-    camera.position.add(giant.shake);
+    camera.position.add(giant.shake).add(feel.shake); // 거대 냥님 땅 흔들림 + 곡괭이 타격 떨림
     applyView(); // 거대 카메라가 바꾼 시야각에 화면 비율 보정을 다시 입힘
   } else {
   const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, -MAP.halfW + 4, MAP.halfW - 4), 0, pos.z - 3);
   camera.position.copy(look).addScaledVector(camOff, zoom);
   camera.lookAt(look);
   }
-  sun.position.copy(pos).add(SUN_OFFSET); sun.target.position.copy(pos);
+  shadowFit.update(catCenter, CAT_LEN * shownSize, CAT_Y, giant.bowlMode ? Math.hypot(giant.bowlPos.x - catCenter.x, giant.bowlPos.z - catCenter.z) + giant.bowlR + 2 : 0);
   // 굴 안(입구에서 4m 이상 들어간 곳)에서는 해·하늘빛을 줄여 광부도 굴빛에 맞춘다
   const dim = THREE.MathUtils.damp(hemi.intensity, area.deep(pos.x, pos.z) ? 0.45 : HEMI_BASE, 3, dt);
   hemi.intensity = dim; sun.intensity = (dim / HEMI_BASE) * SUN_BASE;
+  area.caveLight(pos.x, pos.z, dt); // 굴 안 점 조명을 끈 대신 광부 밝기를 올림(mapMine.ts)
   hemi.groundColor.copy(HEMI_G0).lerp(HEMI_G1, THREE.MathUtils.smoothstep(shownSize, 8, 45)); // 거대할 땐 아래 빛을 따뜻하게(올리브빛이 냥님 얼굴 밑에 끼는 것 방지)
 
   // 냥님이 화면 밖(그림자 판 밖도)이면 아예 그리지 않는다 (뼈 모델은 자동 판별이 꺼져 있음)
@@ -404,6 +384,7 @@ renderer.setAnimationLoop(() => {
   if (!TOP) sky.update(dt, camera, shownSize, CAT_LEN * shownSize, headZ(shownSize), catCenter.x, CAT_Y);
   train.update(dt, pos);
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
+  feel.update(dt, camera); // 떨림 값(다음 프레임에 더함)·떠오르는 '+N' 자리
   outfit.update(dt, near, camera); // 연기·옷 바꾸기·광산 자동 광부복·옷장 화살표
   dayCoat.update(dt);
   if (growth.stageIndex >= KING_STAGE - 1 && (!ONLINE || GROWTH.stageSizes[KING_STAGE] <= RULES.round.targetSize)) askKing(); // 목표가 왕냥 크기 이상일 때만 미리 받음
@@ -411,7 +392,7 @@ renderer.setAnimationLoop(() => {
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
   minerLod.update(camera.position); // 카메라 자리가 정해진 뒤에 광부 단계 나누기
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
-  panel.update({ near, camera, size: shownSize, growth, goal: ONLINE ? RULES.round.targetSize : undefined, eating: eatTimer > 0,
+  panel.update({ near, camera, size: shownSize, growth, goal: ONLINE ? RULES.round.targetSize : undefined, roundFed: ONLINE ? myFed : undefined, eating: eatTimer > 0,
     debug: q.has('stats') ? `먹은 양 ${Math.round(growth.mass - GROWTH.M0)} · ${dayCoat.label()}\n삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : null }); // ?stats=1: 지난 프레임 값
   renderer.render(scene, camera);
 });

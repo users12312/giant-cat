@@ -43,6 +43,8 @@ if (vH < 0.04) {
   float fade = smoothstep(0.07, 0.22, px);
   // 풀: 길 바깥 가장자리에 아주 옅은 그림자 선
   vec3 grass = diffuseColor.rgb * (1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.4, d)));
+  // d >= px 면 m = 0 이라 돌 무늬가 안 쓰인다 → 길에서 먼 화소는 계산을 건너뜀(결과 같음, 여유 0.05)
+  if (d >= px + 0.05) { diffuseColor.rgb = grass; } else {
   // 돌: 어긋나게 쌓은 직사각 돌(1.1 x 0.55 m)
   float row = floor(p.y / 0.55), fv = fract(p.y / 0.55);
   float u = p.x / 1.1 + mod(row, 2.0) * 0.5, col = floor(u), fu = fract(u);
@@ -76,6 +78,7 @@ if (vH < 0.04) {
     pave *= 1.0 + 0.04 * sin(floor((r - rb) / 1.15) * 2.0);
   }
   diffuseColor.rgb = mix(grass, pave, m);
+  }
 }`);
   };
   mat.customProgramCacheKey = () => 'path' + n;

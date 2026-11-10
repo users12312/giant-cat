@@ -15,7 +15,8 @@ import '../src/ui/theme';
 const KEY = 'bigcat.guideDone'; // 옛 v0 안내(bigcat.tutorialDone)와 따로 둔다
 const STYLE_ID = 'gd-style';
 
-// 색·글꼴은 src/ui/theme.css 변수(--gc-*). 행동 카드가 떠 있으면(body.ap-open, 높이 --gc-ap-h) 그 위로 비켜 선다
+// 색·글꼴은 src/ui/theme.css 변수(--gc-*). 행동 카드가 떠 있으면(body.ap-open, 높이 --gc-ap-h) 그 위로 비켜 선다.
+// 폰: 행동 카드가 떠 있는 동안은 한 줄(단계 번호 + 짧은 제목)로 접힌다. 팀 대결 준비 단추는 위쪽 판 띠에 있어서 비킬 필요 없음
 const CSS = `
 .gd-bubble{position:fixed;left:12px;right:132px;bottom:30px;max-width:380px;box-sizing:border-box;padding:10px 12px 10px 14px;border-radius:var(--gc-r-panel);
   background:var(--gc-cream);color:var(--gc-wood);border:3px solid var(--gc-wood);box-shadow:var(--gc-panel-shadow);z-index:7;pointer-events:none;font-family:var(--gc-font);font-weight:400;
@@ -30,8 +31,11 @@ const CSS = `
 .gd-run{margin-top:4px;font-family:var(--gc-font-small);font-size:12px;color:var(--gc-wood-soft)}
 .gd-run:empty{display:none}
 .gd-bubble.done{border-color:var(--gc-gold)}
-body.touch.ap-open .gd-bubble{bottom:calc(34px + var(--gc-ap-h, 150px) + 12px)}
+.gd-short{display:none;flex:1;min-width:0;font-size:15px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.touch.ap-open .gd-bubble{bottom:calc(34px + var(--gc-ap-h, 150px) + 12px + env(safe-area-inset-bottom))}
 body.touch.ap-open .gd-bubble::after{display:none}
+body.touch.ap-open .gd-short{display:block}
+body.touch.ap-open :is(.gd-text,.gd-hint,.gd-run){display:none}
 body.pc .gd-bubble{right:auto;width:340px;bottom:14px}
 body.pc .gd-bubble::after{display:none}
 @media (max-width:1100px){body.pc .gd-bubble{bottom:72px}body.pc.ap-open .gd-bubble{bottom:calc(76px + var(--gc-ap-h, 150px) + 12px)}}
@@ -97,11 +101,13 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   bar.className = 'gd-top';
   const stepEl = document.createElement('span');
   stepEl.className = 'gd-step';
+  const shortEl = document.createElement('b'); // 접혔을 때만 보이는 짧은 제목
+  shortEl.className = 'gd-short';
   const skip = document.createElement('button');
   skip.type = 'button';
   skip.className = 'gd-skip';
   skip.textContent = '건너뛰기';
-  bar.append(stepEl, skip);
+  bar.append(stepEl, shortEl, skip);
   const textEl = document.createElement('div');
   textEl.className = 'gd-text';
   const hintEl = document.createElement('div');
@@ -119,11 +125,12 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   let finished = false;
   let shown = ''; // 마지막으로 그린 글(같으면 다시 안 그림)
 
-  function say(step: string, text: string, hint: string) {
-    const key = step + text + hint;
+  function say(step: string, short: string, text: string, hint: string) {
+    const key = step + short + text + hint;
     if (key === shown) return;
     shown = key;
     stepEl.textContent = step;
+    shortEl.textContent = short;
     textEl.textContent = text;
     hintEl.textContent = hint;
   }
@@ -156,7 +163,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
       if (idx === 4) {
         point(null);
         arrow.update(camera, c.pos);
-        say('끝!', '냥님이 맛있게 먹었어요!', '우리 팀 냥님을 더 크게 키워요');
+        say('끝!', '잘했어요!', '냥님이 맛있게 먹었어요!', '우리 팀 냥님을 더 크게 키워요');
         doneT -= dt;
         if (doneT <= 0) finish();
         return;
@@ -179,18 +186,18 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
           tMine.label = '광산';
           tMine.pos.set(gate.x, 3, gate.z);
         }
-        say('1/4', `광산에서 광석을 캐요 (${Math.min(st.coins, price)}/${price})`, pc ? '가까이 가서 F 키(또는 클릭)로 캐요' : "가까이 가면 오른쪽 아래 '캐기' 단추가 켜져요");
+        say('1/4', '광석 캐기', `광산에서 광석을 캐요 (${Math.min(st.coins, price)}/${price})`, pc ? '가까이 가서 F 키(또는 클릭)로 캐요' : "가까이 가면 오른쪽 아래 '캐기' 단추가 켜져요");
         point('mine');
       } else if (idx === 1) {
         tShop.pos.set(shop.pos.x, 4, shop.pos.z);
-        say('2/4', '진상품 가게에서 츄르를 사요', pc ? '가게 앞 카드에서 F 키(전부 사기)나 단추를 눌러요' : '가게 앞에 서면 아래 카드에서 골라 사요');
+        say('2/4', '츄르 사기', '진상품 가게에서 츄르를 사요', pc ? '가게 앞 카드에서 F 키(전부 사기)나 단추를 눌러요' : '가게 앞에 서면 아래 카드에서 골라 사요');
         point('shop');
       } else if (idx === 2) {
-        say('3/4', '집사 옷장에서 정장을 입어요', pc ? '냥님께는 정장을 입고 가요. 옷장 앞에서 F 키를 눌러요' : "냥님께는 정장을 입고 가요. 아래 카드에서 '정장 입기'를 눌러요");
+        say('3/4', '정장 입기', '집사 옷장에서 정장을 입어요', pc ? '냥님께는 정장을 입고 가요. 옷장 앞에서 F 키를 눌러요' : "냥님께는 정장을 입고 가요. 아래 카드에서 '정장 입기'를 눌러요");
         point('wardrobe');
       } else {
         tCat.pos.set(cat.pos.x, 1.5, cat.pos.z); // 조공 자리는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮긴다
-        say('4/4', '냥님 얼굴 앞에서 츄르를 바쳐요', pc ? 'F 키(전부 바치기)나 카드 단추를 눌러요' : "아래 카드에서 '전부'를 눌러요");
+        say('4/4', '츄르 바치기', '냥님 얼굴 앞에서 츄르를 바쳐요', pc ? 'F 키(전부 바치기)나 카드 단추를 눌러요' : "아래 카드에서 '전부'를 눌러요");
         point('cat');
       }
       arrow.update(camera, c.pos);

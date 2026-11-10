@@ -2,8 +2,9 @@
 // 이 파일은 그리기와 누르기만 한다. 무엇을 보일지(PanelView)는 lab/mapPanel.ts 가 매 프레임 만들어 준다(바뀐 글자만 고침).
 // 폰: 아래쪽 엄지 자리(오른쪽 행동 단추·감정 단추 줄은 비워 둠). PC: 아래 가운데, 폭 최대 420px, 감정 줄 바로 위.
 // PC 글쇠: F·스페이스(기본 단추)는 mapLab 이 처리하고, 여기서는 Z·X·C 만 듣는다(감정 숫자키 1~8 과 안 겹침).
-// 카드 위에서 누른 것은 캔버스로 가지 않으므로 카메라 끌기·이동이 되지 않는다. 휠(확대)도 여기서 막는다.
-import './theme';
+// PC: 카드 위에서 누른 것은 캔버스로 가지 않으므로 카메라 끌기·이동이 되지 않는다. 휠(확대)도 여기서 막는다.
+// 폰: 카드 몸통은 터치를 통과시키고(카드 위에서도 조이스틱이 생김) 단추만 받는다.
+import { uiZoom } from './theme';
 
 export interface PanelRow {
   icon?: string;
@@ -68,10 +69,12 @@ const CSS = `
 .ap-btn{flex:1 1 0;min-width:0;min-height:52px;padding:var(--gc-s1) var(--gc-s1) 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:17px;line-height:1.1}
 .ap-btn.primary{flex-grow:1.4}
 .ap-btn .gc-kbd{position:absolute;left:-6px;top:-8px}
-.ap-sub{font-size:11px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;opacity:.95}
+.ap-sub{font-size:13px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;opacity:.95}
 .ap-btn.off .ap-sub{color:var(--gc-red);opacity:1;text-shadow:none;background:var(--gc-cream);border-radius:var(--gc-r-chip);padding:1px 6px}
-body.pc .ap{left:50%;right:auto;width:min(420px,calc(100% - 24px));bottom:76px;margin-left:calc(min(420px,calc(100% - 24px)) / -2)}
+body.pc .ap{left:0;right:0;width:min(420px,calc(100% - 24px));bottom:76px;margin:0 auto}
 body.pc .ap-btn{min-height:46px}
+body.touch .ap{pointer-events:none}
+body.touch .ap.on .ap-btn{pointer-events:auto}
 .clean .ap{display:none}
 `;
 
@@ -179,8 +182,9 @@ export function createActionPanel(ui: HTMLElement, onPress: (id: string) => void
     });
   }
 
-  // 행동 카드 높이를 알려 줌: 처음 안내 말풍선이 카드 위로 비켜 서게(lab/mapGuide.ts)
-  const tellHeight = () => document.body.style.setProperty('--gc-ap-h', `${Math.round(root.offsetHeight)}px`);
+  // 행동 카드 높이를 알려 줌: 처음 안내 말풍선(lab/mapGuide.ts)·준비 단추(roundBar.ts)가 카드 위로 비켜 서게.
+  // 값은 zoom 전 px(화면 px ÷ uiZoom): 쓰는 쪽도 같은 zoom 이라 그대로 더하면 맞는다(폰은 1)
+  const tellHeight = () => document.body.style.setProperty('--gc-ap-h', `${Math.round(root.getBoundingClientRect().height / uiZoom())}px`);
   new ResizeObserver(tellHeight).observe(root);
 
   // PC 글쇠 Z·X·C (F·스페이스는 mapLab 의 기본 행동)

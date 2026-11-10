@@ -1,11 +1,14 @@
 // 명예의 전당 화면: 왼쪽 위 작은 '🏆' 단추 → 카드(오늘 냥님 · 오늘의 집사 순위 · 지난 7일 기록).
 // 이 파일은 그리기만 한다. 값은 load() 가 가져다 준다(lab/mapHall.ts: 온라인이면 서버, 혼자 모드면 예시 값).
 // 폰 세로 390×844 에 맞춤: 카드가 넘치면 안에서만 스크롤, 닫기는 ✕ · 아래 큰 단추 · 바깥 누르기 · Esc 4가지.
+// 🏆 옆에 소리 켜기·끄기 단추(soundBtn.ts)도 여기서 같이 붙이고 자리를 잡는다.
 import './theme';
 import { RULES } from '../../shared/rules';
 import { isPc, onDeviceChange } from './device';
 import { GC_ICONS } from './icons';
 import { stageName } from '../cat/stages';
+import { uiZoom } from './theme';
+import { createSoundBtn } from './soundBtn';
 
 export interface HallToday {
   /** 오늘 냥님 이름(무늬 이름) */
@@ -210,6 +213,7 @@ export function createHall(ui: HTMLElement, anchor: HTMLElement, load: () => Pro
   x.addEventListener('click', () => { x.blur(); close(); });
   closeBtn.addEventListener('click', () => { closeBtn.blur(); close(); });
   dim.addEventListener('click', (e) => { if (e.target === dim) close(); }); // 카드 바깥(어두운 곳)을 누르면 닫힘
+  dim.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true }); // 목록을 휠로 내릴 때 뒤 카메라가 확대되지 않게
   // 카드가 열려 있는 동안은 키 입력이 게임(이동·행동·감정)으로 새지 않게 먼저 가로챈다. Esc 는 닫기
   addEventListener('keydown', (e) => {
     if (!isOpen) return;
@@ -217,18 +221,29 @@ export function createHall(ui: HTMLElement, anchor: HTMLElement, load: () => Pro
     e.stopImmediatePropagation();
   }, true);
 
-  /** 🏆 단추를 글자판 바로 아래에 놓는다. PC 는 글자판이 작은 상자라서 그 오른쪽 옆 */
+  // 소리 켜기·끄기 단추(soundBtn.ts): 🏆 와 같은 크기. 폰은 🏆 바로 아래(위 가운데 알림과 안 겹치게), PC 는 🏆 오른쪽 옆
+  const snd = createSoundBtn();
+  const STEP = 44 + 8; // 단추 지름 + 사이
+
+  /** 🏆 단추를 글자판 바로 아래에 놓는다. PC 는 글자판이 작은 상자라서 그 오른쪽 옆.
+   *  PC 는 단추가 zoom 되므로(theme.css) 화면 px(getBoundingClientRect)를 uiZoom 으로 나눠서 쓴다 */
   function place() {
     const r = anchor.getBoundingClientRect();
-    if (isPc()) { btn.style.left = `${Math.round(r.right + 8)}px`; btn.style.top = `${Math.round(r.top)}px`; return; }
-    btn.style.left = ''; // 폰: 원래 왼쪽 자리(CSS)
+    if (isPc()) {
+      const z = uiZoom(), x = Math.round(r.right / z + 8), y = Math.round(r.top / z);
+      btn.style.left = `${x}px`; btn.style.top = `${y}px`;
+      snd.style.left = `${x + STEP}px`; snd.style.top = `${y}px`;
+      return;
+    }
+    btn.style.left = ''; snd.style.left = ''; // 폰: 원래 왼쪽 자리(CSS)
     btn.style.top = `${Math.round(r.bottom + 8)}px`;
+    snd.style.top = `${Math.round(r.bottom + 8 + STEP)}px`;
   }
   new ResizeObserver(place).observe(anchor);
   addEventListener('resize', place);
   onDeviceChange(place);
   place();
 
-  ui.append(btn, dim);
+  ui.append(btn, snd, dim);
   return { open: () => { void open(); }, close, get isOpen() { return isOpen; } };
 }

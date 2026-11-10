@@ -13,6 +13,7 @@ import type { Zone, OreNode } from './mapWorld';
 import type { MineArea } from './mapMine';
 import type { FurSet } from './mapFur';
 import { groundY } from './mapNpc';
+import type { MapFeel } from './mapFeel';
 
 const T = RULES.town;
 const HATS = [0xf0b030, 0x7fc4ff, 0xff8fa3, 0x9be08a, 0xffa85c, 0xc9a2ff, 0xe8584a, 0x4fb7a3, 0xf2e04d, 0x8d7bd8, 0xf4f1ea, 0x6e8fd9]; // 안전모 색 번호(RULES.net.colors = 12개)
@@ -46,8 +47,12 @@ export interface OnlineCtx {
   onCat(v: CatView): void;
   /** 팀 대결: 판 단계가 바뀜(serverOff = 서버 시계 - 내 시계, ms) */
   onRound(r: RoundMsg, serverOff: number): void;
+  /** 내가 츄르 n 개를 바쳤다고 서버가 알려 줌(이번 판 합계는 부르는 쪽이 센다) */
+  onMyFed?(n: number): void;
   /** 옷(mapOutfit): 서버가 정한 내 옷 · 남의 옷이 바뀜 */
   outfit: { fromServer(o: OutfitId): void; other(m: Miner, o: OutfitId): void };
+  /** 타격 반응(mapFeel): 깨짐 '+N'·사기·곡괭이·털 소리 */
+  feel: MapFeel;
 }
 
 export interface Online {
@@ -103,7 +108,10 @@ export function createOnline(c: OnlineCtx): Online {
   const net = createNetClient({ room: c.room });
   const others = new Map<number, Other>();
   const oreNodes = new Map<number, OreNode>();
-  for (const z of c.zones) if (z.ore) oreNodes.set(z.ore.index, z.ore);
+  const oreZones = new Map<number, Zone>(); // 광석 번호 → 구역('+N' 띄울 자리)
+  for (const z of c.zones) if (z.ore) { oreNodes.set(z.ore.index, z.ore); oreZones.set(z.ore.index, z); }
+  let buyAt = -1e9, upAt = -1e9; // 사기·곡괭이를 마지막으로 보낸 시각(ms). ui.sendGapSec 간격 제한
+  const gapOk = (t: number) => performance.now() - t >= RULES.ui.sendGapSec * 1000;
   let myN = 0; // 방 안 내 번호(welcome 전에는 0)
   let myZone: ZoneId = 'village'; // 서버가 정해 주는 내 구역(welcome·zone 메시지)
   let cat: CatView | null = null;
@@ -149,9 +157,9 @@ export function createOnline(c: OnlineCtx): Online {
     st.coins = w.ore; st.snacks = w.churu; st.fur = w.fur; st.pick = w.pick;
     if (w.pick !== oldPick) c.me.setPickTier(pickaxeSpec(w.pick).headTier);
     if (!announce) return;
-    if (w.churu > oldChuru) { c.me.hop(); c.toast(`츄르 ${w.churu - oldChuru}개 샀다`); }
-    if (w.fur > oldFur) c.toast(`냥님 털 +${w.fur - oldFur}`);
-    if (w.pick > oldPick) { c.me.hop(); c.toast(`곡괭이 ${w.pick}단계!`); }
+    if (w.churu > oldChuru) { c.me.hop(); c.toast(`츄르 ${w.churu - oldChuru}개 샀다`); c.feel.coin(); }
+    if (w.fur > oldFur) { c.toast(`냥님 털 +${w.fur - oldFur}`); c.feel.fur(); }
+    if (w.pick > oldPick) { c.me.hop(); c.toast(`곡괭이 ${w.pick}단계!`); c.feel.upgrade(); }
   }
 
   function takeCat(v: CatView) {
@@ -219,9 +227,10 @@ export function createOnline(c: OnlineCtx): Online {
   net.on('wallet', (m) => { todayFed = m.todayFed; applyWallet(m.w, true); });
   net.on('hp', (m) => { const n = oreNodes.get(m.i); if (n) n.hp = m.hp; });
   net.on('ore', (m) => setOre(m.i, m.hp, m.back));
-  net.on('mined', (m) => c.toast(`+${m.got} 광석`));
+  net.on('mined', (m) => { const z = oreZones.get(m.i); if (z) c.feel.broke(z, m.got); else c.toast(`+${m.got} 광석`); }); // 깨짐 소리 + 광석 자리 '+N'
   net.on('fed', (m) => {
     const mine = m.n === myN;
+    if (mine) c.onMyFed?.(Math.max(0, Math.floor(m.count)));
     const o = mine ? undefined : others.get(m.n);
     if (o && !o.m.root.visible) return; // 다른 구역 사람이 바친 건 이 화면에 안 보임
     const from = mine ? c.pos : o?.m.root.position;
@@ -309,9 +318,12 @@ export function createOnline(c: OnlineCtx): Online {
       updateOthers(dt);
     },
     hit: (i) => { net.send({ t: 'hit', i }); },
-    buy: (n) => { net.send({ t: 'buy', n: Math.max(0, Math.floor(n) || 0) }); }, // 0 = 살 수 있는 만큼
+    buy: (n) => { // 0 = 살 수 있는 만큼. 너무 잦으면 조용히 버림(도배 한도 보호)
+      if (!gapOk(buyAt)) return;
+      buyAt = performance.now(); net.send({ t: 'buy', n: Math.max(0, Math.floor(n) || 0) });
+    },
     tribute: (n) => { net.send({ t: 'tribute', n }); },
-    upgrade: () => { net.send({ t: 'upgrade' }); },
+    upgrade: () => { if (!gapOk(upAt)) return; upAt = performance.now(); net.send({ t: 'upgrade' }); },
     ready: (v) => { net.send({ t: 'ready', v }); },
     emote: (id) => {
       const e = EMOTES.indexOf(id);
