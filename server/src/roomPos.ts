@@ -48,9 +48,9 @@ export class PosRelay {
   }
 }
 
-/** 구역을 막 넘은 본인에게 줄, 같은 팀·같은 새 구역 사람들의 지금 위치 */
-export function zoneRows(players: Map<WebSocket, Att>, me: WebSocket, a: Att): PosRow[] {
+/** 구역을 막 넘은 본인에게 줄, 같은 팀·같은 새 구역 사람들(+ AI)의 지금 위치 */
+export function zoneRows(players: Map<WebSocket, Att>, me: WebSocket, a: Att, team?: TeamState): PosRow[] {
   const rows: PosRow[] = [];
   for (const [other, o] of players) if (other !== me && o.team === a.team && o.zone === a.zone) rows.push(row(o));
-  return rows;
+  return team ? rows.concat(team.bots.rowsIn(a.zone)) : rows;
 }

@@ -51,6 +51,7 @@ export class RoomDO extends RoomBase {
       usedColors: () => new Set(this.humans(t).map((a) => a.color)),
       humans: () => this.humans(t).map((a) => ({ x: a.x, z: a.z })),
       schedulePos: () => this.pos.schedule(),
+      remainSec: () => this.ctl.remainSec(Date.now()), lead: () => this.teams[t].size / this.teams[t === 0 ? 1 : 0].size,
     });
     this.teams = [new TeamState(0, api(0)), new TeamState(1, api(1))];
     this.pos = new PosRelay(this.players, this.teams, (ws, s) => this.sendText(ws, s));
@@ -149,7 +150,7 @@ export class RoomDO extends RoomBase {
       case 'emote':
         if (now - a.emoteAt < N.emoteSec * 1000) return;
         a.emoteAt = now;
-        this.bcast(a.team, { t: 'emote', n: a.n, e: m.e });
+        this.bcast(a.team, { t: 'emote', n: a.n, e: m.e }); this.teams[a.team].bots.hear(a.x, a.z, m.e);
         break;
     }
     this.keep(ws, a);
@@ -229,7 +230,7 @@ export class RoomDO extends RoomBase {
   /** 새 판 준비: 팀 냥님·광석·지갑·옷·자리를 처음으로. 이어지는 판(shuffle)이면 팀을 다시 섞는다 */
   private startCount(now: number, shuffle: boolean) {
     const moves = shuffle ? this.shufflePlan() : new Map<string, TeamId>(); // 지난 판 조공 수로 정하므로 지갑을 지우기 전에
-    for (const t of this.teams) { t.reset(); t.bots.newRound(now); }
+    for (const t of this.teams) { for (const m of t.reset()) this.bcast(t.id, m); t.bots.newRound(now); } // 지난 판 광석·털을 화면에서도 지움
     const all = [...this.players], butlers = new Set<Att>();
     for (const [, a] of all) { if (a.outfit !== 'miner') butlers.add(a); resetForRound(a, now); a.outfit = 'miner'; }
     for (const [ws, a] of all) { const to = moves.get(a.id); if (to !== undefined && to !== a.team) this.moveTeam(ws, a, to, now); }
@@ -307,7 +308,7 @@ export class RoomDO extends RoomBase {
   private toLobby(now: number) {
     this.ctl.toLobby();
     this.snapDirty = true;
-    for (const t of this.teams) { t.bots.stop(); t.reset(); }
+    for (const t of this.teams) { t.bots.stop(); for (const m of t.reset()) this.bcast(t.id, m); }
     this.fillBots();
     this.sendCats(now);
     this.bcastRound(now);
@@ -342,7 +343,7 @@ export class RoomDO extends RoomBase {
     if (zone !== a.zone) { // 마을↔광산을 넘음: 팀 전체에 '마지막 위치 + 새 구역'을 한 번, 본인에게는 새 구역 사람들 위치를 한 번
       a.zone = zone;
       this.bcast(a.team, { t: 'zone', n: a.n, zone, x: Math.round(a.x * 10) / 10, z: Math.round(a.z * 10) / 10 });
-      const rows = zoneRows(this.players, ws, a);
+      const rows = zoneRows(this.players, ws, a, this.teams[a.team]);
       if (rows.length) this.send(ws, { t: 'pos', p: rows });
     }
     if (a.zone === 'mine' && a.outfit !== 'miner') this.setOutfit(a, 'miner'); // 광산에 들어가면 광부복

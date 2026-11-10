@@ -23,12 +23,14 @@ const crowd = new BotCrowd({
     count[m.t] = (count[m.t] ?? 0) + 1;
     if (m.t === 'join') seen.add(m.m.n);
   },
-  ores, cat: () => ({ size: 1.3 }) as never,
+  ores, catSize: () => 1.3, playing: () => true,
   addChuru: (n) => { pending += n; },
   usedNumbers: () => new Set<number>(), usedColors: () => new Set<number>(),
   humans: () => [{ x: 0, z: -22 }], schedulePos: () => {},
+  remainSec: () => 300, lead: () => 1,
 }, 7);
 
+crowd.setTarget(5);
 crowd.touch(vt);
 const end = vt + minutes * 60_000;
 let nextRows = vt;

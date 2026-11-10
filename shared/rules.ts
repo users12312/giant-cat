@@ -83,11 +83,14 @@ export const RULES = {
     moveSpeed: 11, // 광부 걷기 최고 속도(m/초)
     runMul: 1.7, // 달리기 속도 = moveSpeed × runMul (PC Shift · 폰 달리기 단추). 서버 이동 검사도 이 속도까지 허용
     minerAnim: { walk: 1.5, run: 2.2 }, // 광부 setWalk 값(src/miner/miner.ts): 걷기 · 달리기(1.6 넘으면 발을 더 빨리 놀림)
+    // 이동 느낌(lab/mapInput.ts): 속도가 목표를 따라가는 시간 상수(누를 때 accelSec · 뗄 때 stopSec, 초), 몸 돌리기 빠르기(1/초). 최고 속도는 그대로라 서버 검사와 상관없음
+    accelSec: 0.06, stopSec: 0.05, turnK: 16,
+    zoneKeep: 0.6, // 지금 대상인 행동 구역은 반지름 + 이만큼(m)까지 유지(경계에서 카드·단추 깜빡임 방지)
     ore: {
       value: { stone: 1, copper: 3, gold: 10, diamond: 40 }, // 광석 하나 깨면 받는 값(× 곡괭이 단계)
       hp: { stone: 2, copper: 3, gold: 3, diamond: 3 }, // 몇 번 쳐야 깨지나(한 번에 곡괭이 단계만큼 깎임)
       respawnSec: 2.5, // 깨진 뒤 다시 생기는 시간(방마다 따로)
-      reach: 1.6, // 광석에서 이 거리 안이어야 캐짐(m)
+      reach: 2.2, // 광석에서 이 거리 안이어야 캐짐(m). 서버 roomCheck.nearOre 도 이 값(+ net.reachSlack)
     },
     churuPrice: 5, // 츄르 1개 = 광석 값 5
     tributeMax: 12, // 한 번에 바치는 최대 츄르
@@ -150,37 +153,51 @@ export const RULES = {
     toastSec: 1.8, // 알림 하나가 떠 있는 시간
     oreTagLift: 2, // 광석 머리 위 고리를 바닥에서 이만큼 위에(m)
     floatQuietSec: 1.5, // 처음 이 초 동안은 값이 바뀌어도 '+3' 을 띄우지 않음(처음 값 받아 올 때)
+    sendGapSec: 0.3, // 온라인 사기·곡괭이 올리기를 서버에 보내는 최소 간격(초). 꾹 눌러도 도배 한도에 안 걸리게
   },
+  // 입력(lab/mapInput.ts): 휠 확대는 zoom *= exp(휠 양 × wheelK). 줄 단위 휠(deltaMode 1)은 한 줄 = wheelLinePx 로 친다
+  input: { wheelK: 0.0012, wheelLinePx: 33 },
+  // 타격 반응(lab/mapFeel.ts): 폰 진동(ms) · 화면 떨림(m, 초) · 떠오르는 '+N'(초, 위로 오르는 px, 광석 위 높이 m)
+  feel: { vibrateMs: 12, shakeM: 0.03, shakeSec: 0.08, floatSec: 0.7, floatPx: 46, floatLift: 1.6 },
   // 옷 갈아입기 (lab/mapOutfit.ts, src/miner/puff.ts, 서버 room.ts). 조공은 집사 정장을 입어야만 된다. 옷장 자리는 shared/mapPoints.ts wardrobe
   // AI 플레이어: 방 서버 안에서 도는 '사람 같은 광부'(shared/aiBrain.ts + server/src/roomBots.ts). 강화학습 대신 성격 + 습관 규칙.
   // 폰에는 진짜 사람과 똑같이 보인다(label 'none'). 명예의 전당·오늘의 집사·'전국 N명'에서는 서버가 뺀다.
   ai: {
     enabled: true,
-    perRoom: 5, // 방마다 AI 수(동시에 접속해 있는 수는 session 규칙으로 3~5명 사이를 오감)
     label: 'none' as 'none' | 'mark', // 'mark' 면 이름 옆 작은 표시(폰 쪽 구현은 나중에)
-    feedsShare: 0.5, // AI 가 바친 츄르 중 냥님 성장에 반영하는 몫(사람의 50%)
     activeSec: 150, // 진짜 사람의 움직임이 이 초 넘게 없으면 AI 는 모두 나가고 멈춘다(안전망. 보통은 그 전에 round.afkSec 로 방이 대기실이 됨)
     tickHz: 5, // AI 를 움직이는 횟수(초당)
-    walk: [6.5, 8.5], // 걷기 속도 범위(m/초, 사람 최고 11 보다 느긋하게)
+    nickPool: 20, // AI 닉네임을 뽑는 단어 수(앞말·뒷말 각각. src/ui/nickWords.ts 목록 길이 이하)
+    // ── 몸놀림
+    speedK: [0.72, 0.95], // 걸음 빠르기 개인차(사람 최고 속도 대비)
     runShare: 0.85, // 달릴 때는 사람 달리기 최고 속도의 이 비율
-    reactSec: [0.3, 1.5], // 새 일을 시작하기 전 멈칫하는 시간(반응 지연)
-    pauseChance: 0.05, // 걷다가 초당 이 확률로 멈칫(두리번)
+    pauseChance: 0.05, // 걷다가 초당 이 확률로 멈칫(두리번). 솜씨가 좋을수록 덜
     pauseSec: [0.4, 1.4],
-    sessionMin: [15, 60], // 한 번 접속해 있는 시간(분)
-    awaySec: [90, 480], // 나가 있는 시간(초)
-    mineMistake: 0.12, // 광석 하나를 덜 캐고 떠날 확률
-    keepOres: 10, // 살아 있는 광석이 이 개수 이하면 AI 는 캐지 않음(진짜 사람 몫)
-    buyAt: [8, 40], // 광석이 이만큼 모이면 츄르 사러 감(범위 안 무작위)
-    tributeAt: [2, 8], // 츄르가 이만큼 모이면 바치러 감
-    followChance: 0.25, // 구경꾼이 가까운 진짜 사람 곁으로 가 보는 확률
-    // 성격 5종. w = 다음에 할 일 가중치. 닉네임은 정해진 단어 번호(앞말, 뒷말)
-    types: [
-      { id: 'worker', nick: [4, 3], color: 1, runShare: 0.3, rest: [2, 6], emote: [60, 160], klutz: 0.03, w: { mine: 8, wander: 1, rest: 1, watch: 1 } }, // 부지런한 광부
-      { id: 'watcher', nick: [11, 15], color: 4, runShare: 0.15, rest: [6, 20], emote: [40, 100], klutz: 0.05, w: { mine: 2, wander: 4, rest: 3, watch: 3 } }, // 구경꾼
-      { id: 'talker', nick: [19, 8], color: 7, runShare: 0.4, rest: [3, 10], emote: [10, 30], klutz: 0.05, w: { mine: 3, wander: 3, rest: 2, watch: 2 } }, // 수다쟁이(감정 많이)
-      { id: 'klutz', nick: [16, 1], color: 9, runShare: 0.5, rest: [2, 8], emote: [50, 120], klutz: 0.28, w: { mine: 4, wander: 4, rest: 1, watch: 1 } }, // 덜렁이(가끔 길 헤맴)
-      { id: 'fan', nick: [8, 5], color: 10, runShare: 0.25, rest: [4, 12], emote: [20, 60], klutz: 0.04, w: { mine: 3, wander: 1, rest: 1, watch: 6 } }, // 냥님 덕후(앞마당에 오래)
-    ] as const,
+    swingSec: 0.34, swingJitter: [0.02, 0.3], // 곡괭이 간격 = swingSec + 흔들림(솜씨가 낮을수록 큼)
+    // ── 광석 고르기
+    greed: [0.3, 1.4], // 광석 값에 거는 지수: 솜씨 0 → 앞값(아무거나), 솜씨 1 → 뒷값(비싼 것만 노림)
+    nearM: 12, // 이 거리(m)마다 고를 마음이 절반쯤으로 줄어듦(가까운 것부터)
+    yieldM: 3, // 진짜 사람이 이 거리 안에 있는 광석은 비켜 준다
+    quitChance: 0.2, // (1 - 솜씨) × 이 확률로 광석을 한 번만 치고 떠남
+    lostChance: 0.25, // (1 - 솜씨) × 이 확률로 광산 가는 길에 엉뚱한 데를 들름
+    suitKnow: 0.3, // 이 값 + 솜씨 의 확률로 '조공은 정장'을 처음부터 안다(모르면 한 번 헛걸음)
+    // ── 판 흐름 읽기
+    leadEase: 1.25, easeMul: 1.6, // 우리 냥님이 상대의 이 배보다 크면 느긋(딴짓 확률 × easeMul)
+    leadPush: 0.85, pushMul: 0.4, // 이 배보다 작으면 바짝(딴짓 확률 × pushMul)
+    lastTripSec: 35, // 판이 이 초보다 덜 남으면 캐러 가지 않고 냥님 곁에서 응원
+    // ── 사람과 어울리기
+    chatSec: [50, 140], // 혼자 감정을 띄우는 간격(초, 수다 성향이 클수록 짧아짐)
+    hearM: 14, replySec: [0.8, 2.5], // 이 거리 안 사람의 감정에 이 초 뒤 답함
+    greetM: 5, greetGapSec: [40, 120], // 이 거리 안에 사람이 오면 인사, 다음 인사까지 간격
+    // 성격 표. w = 뽑힐 비중 · skill = 솜씨 범위(0~1) · run = 구간마다 달릴 확률 · react = 새 일 전 멈칫(초)
+    //   idle = 한 바퀴마다 딴짓 확률 · social = 감정에 답·인사할 확률 · carry = 츄르 이만큼어치가 모이면 사러/바치러 감
+    personas: [
+      { id: 'pro', w: 2, skill: [0.75, 1], run: 0.8, react: [0.2, 0.6], idle: 0.04, social: 0.25, carry: [5, 9] }, // 고수: 빠르고 말수 적음
+      { id: 'steady', w: 4, skill: [0.45, 0.75], run: 0.5, react: [0.4, 1.2], idle: 0.1, social: 0.4, carry: [3, 6] }, // 꾸준한 사람
+      { id: 'chatty', w: 2, skill: [0.3, 0.6], run: 0.4, react: [0.5, 1.5], idle: 0.22, social: 0.9, carry: [2, 5] }, // 수다쟁이
+      { id: 'newbie', w: 3, skill: [0.05, 0.35], run: 0.2, react: [0.8, 2.4], idle: 0.25, social: 0.5, carry: [1, 3] }, // 초보: 느리고 자주 헤맴
+      { id: 'fan', w: 1, skill: [0.3, 0.6], run: 0.3, react: [0.6, 1.6], idle: 0.4, social: 0.7, carry: [2, 4] }, // 냥님 구경을 좋아함
+    ],
   },
   // 팀 대결(shared/round.ts, server/src/roomRound.ts): 방마다 두 팀이 각자 냥님을 키우는 판을 반복. 설계 docs/팀대결-설계.md
   round: {
@@ -188,7 +205,7 @@ export const RULES = {
     waitSec: 10, countSec: 3, playSec: 480, resultSec: 12, nextSec: 8, // 대기 · 3·2·1 · 진행(최대) · 결과 · 다음 판 기다림
     teamMin: 4, teamMax: 8, // 한 팀 인원(사람+AI). 모자라면 AI 로 채움
     targetSize: 5, // 이 크기에 먼저 닿으면 그 자리에서 승리(6=통통 끝. 12 로 올리면 왕냥 진화가 결승선)
-    feedMul: 3, // 츄르 가치 배율(판이 8분 안팎에 끝나게. 시뮬 tools/round-sim.ts 로 맞춤)
+    feedMul: 2.2, // 츄르 가치 배율. 새 AI 두뇌 기준 AI 만 4~8명이면 약 7분에 목표 도달(마지막 1분이 승부처가 되게). 시뮬 tools/round-sim.ts 로 맞춤
     baseTeam: 5, // 이 인원일 때 feedMul 그대로, 인원이 다르면 baseTeam ÷ 인원을 곱함
     aiShare: 1, // AI 조공의 성장 반영 몫(사람과 같게)
     underdogRatio: 0.75, underdogMul: 1.25, // 우리 냥님 몸무게가 상대의 이 비율보다 작으면 츄르 가치 ×이 값

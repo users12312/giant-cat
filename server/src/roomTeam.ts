@@ -3,7 +3,7 @@
 import { RULES } from '../../shared/rules';
 import { MAP_POINTS } from '../../shared/mapPoints';
 import { applyFood, currentSize, feedsToNextStage, newGrowthState, GROWTH, type CatGrowthState } from '../../shared/growth';
-import type { CatView, FurView, OreView } from '../../shared/protocol';
+import type { CatView, FurView, OreView, ServerMsg } from '../../shared/protocol';
 import type { TeamCat, TeamId } from '../../shared/round';
 import { BotCrowd, type CrowdApi } from './roomBots';
 import { furView } from './roomMap';
@@ -20,17 +20,23 @@ export class TeamState {
   furs = new Map<number, Fur>();
   furSeq = 1;
   bots: BotCrowd;
-  botFrac = 0; // AI 조공이 합쳐진 값의 소수 부분(정수 츄르 단위로 기록하려고)
 
   constructor(readonly id: TeamId, api: Omit<CrowdApi, 'ores'>, seed = id + 1) {
     this.bots = new BotCrowd({ ...api, ores: this.ores }, seed, 900 + id * 50);
   }
 
-  /** 새 판: 냥님 1배로, 광석 모두 살리고, 바닥 털 치우기 */
-  reset() {
+  /** 새 판: 냥님 1배로, 광석 모두 살리고, 바닥 털 치우기. 이미 접속해 있는 폰에 알릴 메시지(달라진 광석·사라진 털)를 돌려준다 */
+  reset(): ServerMsg[] {
+    const out: ServerMsg[] = [];
     this.growth = newGrowthState();
-    this.ores.forEach((o, i) => { o.hp = T.ore.hp[MAP_POINTS.ores[i]]; o.back = 0; });
+    this.ores.forEach((o, i) => {
+      const full = T.ore.hp[MAP_POINTS.ores[i]];
+      if (o.hp !== full || o.back !== 0) out.push({ t: 'ore', i, hp: full, back: 0 }); // 반쯤 깎였거나 깨져 있던 것만
+      o.hp = full; o.back = 0;
+    });
+    for (const id of this.furs.keys()) out.push({ t: 'furGone', id, by: 0 });
     this.furs.clear();
+    return out;
   }
 
   get size(): number { return currentSize(this.growth); }

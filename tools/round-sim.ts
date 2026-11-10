@@ -24,6 +24,7 @@ for (let r = 0; r < rounds; r++) {
     addChuru: (n) => feed(t, n),
     usedNumbers: () => new Set<number>(), usedColors: () => new Set<number>(),
     humans: () => [{ x: 0, z: -22 }], schedulePos: () => {},
+    remainSec: () => Math.max(0, (end - vt) / 1000), lead: () => teams[t].size / teams[t === 0 ? 1 : 0].size,
   }, r * 2 + t + 1);
   function feed(t: 0 | 1, n: number) {
     if (done) return;

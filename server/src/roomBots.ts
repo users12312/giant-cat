@@ -5,7 +5,7 @@
 import { RULES, pickaxeSpec } from '../../shared/rules';
 import { MAP_POINTS, zoneOf } from '../../shared/mapPoints';
 import type { MinerInfo, OutfitId, PosRow, ServerMsg, ZoneId } from '../../shared/protocol';
-import { Brain, makeRng, type BotAct, type Pt } from '../../shared/aiBrain';
+import { Brain, makeRng, rollPersona, type BotAct, type Pt } from '../../shared/aiBrain';
 import { catFace, nearCatFace, nearOre, nearSpot, nearWardrobe, q10, yaw8 } from './roomCheck';
 
 const A = RULES.ai, T = RULES.town;
@@ -22,6 +22,8 @@ export interface CrowdApi {
   usedColors(): Set<number>;
   humans(): Pt[];
   schedulePos(): void; // 위치 중계 예약
+  remainSec(): number; // 판이 남은 초(판 중이 아니면 0)
+  lead(): number; // 우리 냥님 크기 ÷ 상대 냥님 크기
 }
 
 interface Bot {
@@ -29,7 +31,7 @@ interface Bot {
   x: number; z: number; yaw: number; a: 0 | 1 | 2 | 3 | 4;
   w: { ore: number; churu: number; fur: number; pick: number };
   brain: Brain; on: boolean; until: number; // on 이면 접속 중, until = 접속 끝(또는 다음 접속) 시각
-  hitAt: number; tribAt: number; moved: boolean;
+  hitAt: number; tribAt: number; emoteAt: number; moved: boolean;
 }
 
 
@@ -67,16 +69,24 @@ export class BotCrowd {
       const sp = MAP_POINTS.spawn, r = makeRng(b.n * 17 + (now % 9973));
       b.x = sp.x + (r() - 0.5) * 8; b.z = sp.z + (r() - 0.5) * 4; b.zone = 'village'; b.a = 0; b.moved = true;
       if (b.outfit !== 'miner') this.setOutfit(b, 'miner');
-      b.brain = new Brain(b.brain.type, Math.floor(r() * 1e9), { x: b.x, z: b.z });
+      b.brain = new Brain(b.brain.p, Math.floor(r() * 1e9), { x: b.x, z: b.z });
     }
     this.api.schedulePos();
   }
+
+  /** 같은 팀 진짜 사람이 감정을 띄웠다 → 가까운 AI 가 가끔 답한다 */
+  hear(x: number, z: number, e: number) { for (const b of this.bots) if (b.on) b.brain.hear(x, z, e); }
 
   /** 진짜 사람이 움직였다/들어왔다: 멈춰 있었으면 깨운다 */
   touch(now: number) {
     if (!A.enabled) return;
     this.lastHuman = now;
     if (this.timer === null) this.start(now);
+  }
+
+  /** 이 구역에 있는 AI 전원의 지금 위치(구역을 막 넘어온 사람에게 줄 것 — 멈춰서 캐는 AI 는 바뀐 위치가 안 나가므로) */
+  rowsIn(zone: ZoneId): PosRow[] {
+    return this.bots.filter((b) => b.on && b.zone === zone).map((b) => [b.n, q10(b.x), q10(b.z), yaw8(b.yaw), b.a]);
   }
 
   /** 이번 중계 때 보낼 AI 위치(바뀐 사람만) */
@@ -93,11 +103,14 @@ export class BotCrowd {
   }
 
   private make(i: number, now: number): Bot {
-    const t = A.types[i % A.types.length], rnd = makeRng(this.seed * 7919 + (now % 1000) + i);
+    const rnd = makeRng(this.seed * 7919 + (now % 1000) + i);
+    const word = () => Math.floor(rnd() * A.nickPool);
+    let nick: [number, number] = [word(), word()]; // 사람처럼 저마다 다른 이름(같은 무리 안에서 안 겹치게 몇 번 다시 뽑음)
+    for (let k = 0; k < 8 && this.bots.some((o) => o.nick[0] === nick[0] || o.nick[1] === nick[1]); k++) nick = [word(), word()];
     const b: Bot = {
-      n: this.base + i, nick: [t.nick[0], t.nick[1]], color: t.color, outfit: 'miner', zone: 'village',
+      n: this.base + i, nick, color: Math.floor(rnd() * RULES.net.colors), outfit: 'miner', zone: 'village',
       x: 0, z: 0, yaw: 0, a: 0, w: { ore: 0, churu: 0, fur: 0, pick: 1 },
-      brain: new Brain(t, Math.floor(rnd() * 1e9), MAP_POINTS.spawn), on: false, until: 0, hitAt: 0, tribAt: 0, moved: false,
+      brain: new Brain(rollPersona(rnd), Math.floor(rnd() * 1e9), MAP_POINTS.spawn), on: false, until: 0, hitAt: 0, tribAt: 0, emoteAt: 0, moved: false,
     };
     this.bots.push(b);
     return b;
@@ -113,10 +126,12 @@ export class BotCrowd {
     const sp = MAP_POINTS.spawn, r = makeRng(b.n * 31 + (now % 9973));
     b.on = true; b.zone = 'village'; b.outfit = 'miner'; b.a = 0;
     b.x = sp.x + (r() - 0.5) * 8; b.z = sp.z + (r() - 0.5) * 4; b.yaw = Math.PI * r(); // 사람처럼 처음 자리 근처에 나타남
-    const free = [...Array(RULES.net.colors).keys()].filter((c) => !this.api.usedColors().has(c));
-    b.color = this.api.usedColors().has(b.color) && free.length ? free[b.n % free.length] : b.color;
+    const used = this.api.usedColors(); // 사람 색 + 이미 나와 있는 AI 색
+    for (const o of this.bots) if (o.on && o !== b) used.add(o.color);
+    const free = [...Array(RULES.net.colors).keys()].filter((c) => !used.has(c));
+    b.color = used.has(b.color) && free.length ? free[b.n % free.length] : b.color;
     b.w = { ore: 0, churu: 0, fur: 0, pick: 1 };
-    b.brain = new Brain(b.brain.type, Math.floor(r() * 1e9), { x: b.x, z: b.z });
+    b.brain = new Brain(b.brain.p, Math.floor(r() * 1e9), { x: b.x, z: b.z });
     b.moved = true;
     this.api.broadcast({ t: 'join', m: info(b) });
     this.api.schedulePos();
@@ -132,7 +147,7 @@ export class BotCrowd {
     this.last = now;
     if (now - this.lastHuman > A.activeSec * 1000) { this.stop(); return; }
     this.balance(now);
-    if (this.api.playing()) for (const b of this.bots) if (b.on) this.step(b, now, dt);
+    for (const b of this.bots) if (b.on && this.api.playing()) this.step(b, now, dt); // 앞 AI 의 조공으로 판이 끝났으면 뒤 AI 는 멈춤
     this.timer = setTimeout(() => this.loop(), 1000 / A.tickHz);
   }
 
@@ -153,7 +168,7 @@ export class BotCrowd {
       now, dt, x: b.x, z: b.z, zone: b.zone, outfit: b.outfit, ore: b.w.ore, churu: b.w.churu,
       catFace: zoneOf(face.x, face.z) === 'village' ? face : null,
       oreUp: (i) => { const o = this.api.ores[i]; return !!o && !(o.back > now); },
-      humans: this.api.humans(),
+      humans: this.api.humans(), remainSec: this.api.remainSec(), lead: this.api.lead(),
     });
     if (out.x !== b.x || out.z !== b.z || out.yaw !== b.yaw || out.a !== b.a) b.moved = true;
     b.x = out.x; b.z = out.z; b.yaw = out.yaw; b.a = out.a;
@@ -169,7 +184,10 @@ export class BotCrowd {
   /** 진짜 사람과 같은 검사를 거쳐 행동을 처리한다(안 되면 조용히 무시) */
   private act(b: Bot, a: BotAct, now: number, size: number) {
     switch (a.t) {
-      case 'emote': this.api.broadcast({ t: 'emote', n: b.n, e: a.e }); break;
+      case 'emote': // 사람과 같은 간격 제한(여럿이 한꺼번에 답해도 한 명이 도배하지 않게)
+        if (now - b.emoteAt < RULES.net.emoteSec * 1000) return;
+        b.emoteAt = now; this.api.broadcast({ t: 'emote', n: b.n, e: a.e });
+        break;
       case 'outfit':
         if (a.o === 'butler' && !nearWardrobe(b.x, b.z)) return;
         if (a.o !== b.outfit) this.setOutfit(b, a.o);
@@ -181,7 +199,7 @@ export class BotCrowd {
         break;
       }
       case 'tribute': {
-        if (now - b.tribAt < T.tributeSec * 1000 || b.outfit !== 'butler' || !nearCatFace(b.x, b.z, size)) return;
+        if (!this.api.playing() || now - b.tribAt < T.tributeSec * 1000 || b.outfit !== 'butler' || !nearCatFace(b.x, b.z, size)) return;
         const n = Math.min(a.n, b.w.churu);
         if (n <= 0) return;
         b.tribAt = now; b.w.churu -= n;
