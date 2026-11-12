@@ -3,12 +3,43 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export { mat, rough, rng } from '../build';
+/** 씨앗이 같으면 같은 순서로 나오는 0~1 난수 */
+export function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 /** 0~1 고정 난수(같은 입력 = 같은 값) */
 export function hash(a: number, b = 0, c = 0) {
   const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
   return s - Math.floor(s);
+}
+
+const _me = new THREE.Euler(), _mq = new THREE.Quaternion(), _ms = new THREE.Vector3();
+/** 위치 [x,y,z], 크기(숫자 또는 [x,y,z]), 회전 [x,y,z] → 행렬 */
+export function mat(p: [number, number, number], s: number | [number, number, number] = 1, r: [number, number, number] = [0, 0, 0]) {
+  _mq.setFromEuler(_me.set(r[0], r[1], r[2]));
+  if (typeof s === 'number') _ms.set(s, s, s); else _ms.set(s[0], s[1], s[2]);
+  return new THREE.Matrix4().compose(new THREE.Vector3(p[0], p[1], p[2]), _mq.clone(), _ms.clone());
+}
+
+/** 각진 바위: 꼭짓점을 흔들고 면마다 평평하게 */
+export function rough(g0: THREE.BufferGeometry, jit: number, seed = 0, squash: [number, number, number] = [1, 1, 1]) {
+  const g = g0.index ? g0.toNonIndexed() : g0.clone();
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + (hash(Math.round(x * 50) + seed, Math.round(y * 50), Math.round(z * 50)) - 0.5) * 2 * jit;
+    p.setXYZ(i, x * k * squash[0], y * k * squash[1], z * k * squash[2]);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 export type ColorFn = (centroid: THREE.Vector3, normal: THREE.Vector3) => number;

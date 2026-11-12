@@ -1,4 +1,4 @@
-// 성장 단계: 크기에서 '어느 모델 + 모양 키 값'인지 계산하는 순수 함수. (계획-v2.md 12장)
+// 성장 단계: 크기에서 '어느 모델 + 모양 키 값'인지 계산하는 순수 함수. (docs/기록/계획-v2.md 12장)
 // 단계 크기와 숫자는 shared/growth.ts 에만 둔다.
 import { GROWTH, stageOfSize } from '../../shared/growth';
 import type { CatAction } from './cat';
