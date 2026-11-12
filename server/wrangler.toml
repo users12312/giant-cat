@@ -28,3 +28,19 @@ new_sqlite_classes = ["RoomDO", "CatDO"]
 binding = "DB"
 database_name = "bigcat"
 database_id = "ec68b987-5804-4078-b9c7-d7ed2697a606"
+
+# 주소(IP)별 횟수 제한(1분 기준): 신분증 발급 · 게임 접속 · 고양이/명예의 전당 읽기
+[[ratelimits]]
+name = "RL_ID"
+namespace_id = "1001"
+simple = { limit = 40, period = 60 }
+
+[[ratelimits]]
+name = "RL_WS"
+namespace_id = "1002"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "RL_READ"
+namespace_id = "1003"
+simple = { limit = 120, period = 60 }

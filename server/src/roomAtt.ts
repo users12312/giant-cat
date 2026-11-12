@@ -15,6 +15,7 @@ export const STARTER = (): Wallet => ({ ore: 0, churu: 0, fur: 0, pick: 1 });
 export interface Att extends PlayerSave, Bucket {
   n: number; // 방 안 번호
   team: TeamId;
+  readyAt?: number; // 마지막으로 준비를 바꾼 시각
   ready: boolean; // 준비한 사람만 판에 참여(캐기·사기·조공). 한 번 준비하면 다음 판도 자동, 쉬기로 해제
   x: number; z: number; yaw: number; a: Anim;
   zone: ZoneId;

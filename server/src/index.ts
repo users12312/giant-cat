@@ -20,6 +20,7 @@ export default {
     const origin = req.headers.get('Origin');
     if (!originOk(origin, env)) return new Response('허락되지 않은 주소', { status: 403 });
     const cors = corsHeaders(origin, env);
+    if (req.method !== 'OPTIONS' && !(await underLimit(req, url.pathname, env))) return new Response('잠시 뒤에 다시', { status: 429, headers: cors });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     try {
@@ -27,12 +28,12 @@ export default {
         // TODO(공개 전): Cloudflare Turnstile 확인을 여기 붙인다(신분증 무한 발급 막기)
         return json(await issueToken(env.ID_SECRET), 200, cors);
       }
-      if (url.pathname === '/ws' && req.method === 'GET') return connect(req, url, env, cors);
+      if (url.pathname === '/ws' && req.method === 'GET') return await connect(req, url, env, cors);
       if (url.pathname === '/cat' && req.method === 'GET') {
-        return cached(req, ctx, 2, cors, async () => json(await catStub(env).look(), 200));
+        return await cached(req, ctx, 2, cors, async () => json(await catStub(env).look(), 200));
       }
       if (url.pathname === '/hall' && req.method === 'GET') {
-        return cached(req, ctx, 60, cors, async () => json(await recentDays(env.DB, 7), 200));
+        return await cached(req, ctx, 60, cors, async () => json(await recentDays(env.DB, 7), 200));
       }
       return new Response('없는 주소', { status: 404, headers: cors });
     } catch (e) {
@@ -61,6 +62,14 @@ async function connect(req: Request, url: URL, env: Env, cors: Record<string, st
   headers.set('X-Player', pid);
   headers.set('X-Room', String(room));
   return roomStub(env, String(room)).fetch(new Request(req, { headers }));
+}
+
+/** 한 주소(IP)가 너무 자주 부르면 막는다: 신분증 1분 40번, 접속 1분 60번(교실처럼 한 주소를 여럿이 쓰는 곳을 생각해 넉넉히), 나머지 1분 120번. 설정이 없으면(내 컴퓨터) 통과 */
+async function underLimit(req: Request, path: string, env: Env): Promise<boolean> {
+  const rl = path === '/id' ? env.RL_ID : path === '/ws' ? env.RL_WS : env.RL_READ;
+  if (!rl) return true;
+  const ip = req.headers.get('CF-Connecting-IP') ?? 'none';
+  try { return (await rl.limit({ key: ip })).success; } catch { return true; }
 }
 
 /** 허락된 페이지에서 온 요청인가. 설정이 비어 있으면(내 컴퓨터 시험) 다 받는다 */

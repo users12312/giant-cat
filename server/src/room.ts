@@ -72,7 +72,7 @@ export class RoomDO extends RoomBase {
     if (Number(q.get('v')) !== PROTOCOL_VERSION) return new Response('새로고침 필요', { status: 409 });
     await this.ensureName(room);
     // 처음 온 사람만 저장된 닉네임·누적 조공을 읽는다. 이 줄 뒤로는 기다림(await) 없이 한 번에 끝낸다 — 동시에 온 두 사람이 같은 팀·같은 번호를 집지 않게
-    const row = this.carryOf(pid, Date.now()) ? null : await loadPlayer(this.env.DB, pid);
+    const row = this.carryOf(pid, Date.now()) ? null : await loadPlayer(this.env.DB, pid).catch(() => null); // 저장소가 막혀도 접속은 된다(새 지갑으로)
     const now = Date.now(), c = this.carryOf(pid, now);
     if (c?.ws) { // 같은 아이디가 아직 접속해 있다(새로고침 등): 옛 연결을 닫고 이어받는다. 잠깐 0명이 돼도 판은 그대로
       this.drop(c.ws, c.att, false, true);
@@ -272,8 +272,8 @@ export class RoomDO extends RoomBase {
   // ───────── 준비 · 대기실
   /** 준비 누르기/쉬기. 판 시계는 settle 이 맞춘다 */
   private onReady(ws: WebSocket, a: Att, v: boolean, now: number) {
-    if (a.ready === v) return;
-    a.ready = v;
+    if (a.ready === v || now - (a.readyAt ?? 0) < 1000) return; // 1초에 한 번만(켰다 껐다 도배 막기)
+    a.ready = v; a.readyAt = now;
     if (v) this.touchBots(now);
     this.keep(ws, a);
     this.settle(now);
@@ -452,7 +452,7 @@ export class RoomDO extends RoomBase {
   // ───────── 저장
   private async saveDue(now: number, all: boolean, extra: PlayerSave[] = []) {
     const gone = [...this.unsaved.splice(0), ...extra];
-    this.unsaved.push(...(await saveRows(this.env.DB, this.players.values(), gone, now, all)));
+    this.unsaved.push(...(await saveRows(this.env.DB, this.players.values(), gone, now, all)).slice(-200)); // 저장소가 오래 막혀도 끝없이 쌓이지 않게
   }
 
   /** 판 상태 저장(잠들었다 깨도 이어가게): 판 시계·냥님 몸무게·마지막 결과·아직 안 보낸 합계 */

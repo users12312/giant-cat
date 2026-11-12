@@ -11,6 +11,8 @@ export interface Env {
   DB: D1Database;
   /** 익명 아이디 서명 열쇠. 코드에 쓰지 않는다 → `wrangler secret put ID_SECRET`, 내 컴퓨터는 server/.dev.vars */
   ID_SECRET: string;
+  /** 주소(IP)별 횟수 제한(wrangler.toml 의 ratelimits). 내 컴퓨터에서는 없을 수 있다 */
+  RL_ID?: RateLimit; RL_WS?: RateLimit; RL_READ?: RateLimit;
   /** 접속을 허락할 페이지 주소(쉼표로 여러 개). 비어 있으면 검사 안 함 */
   ALLOWED_ORIGINS?: string;
   /** 시험용(내 컴퓨터 server/.dev.vars 에만): 판 단계·자리 비움 시간을 이 배율로 줄인다. 예 0.1 → 8분 판이 48초. 실제 서버에는 넣지 않는다 */
