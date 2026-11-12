@@ -6,7 +6,7 @@ compatibility_date = "2025-06-01" # 처음 올릴 때 그날 날짜로 바꿔도
 
 [vars]
 # 접속을 허락할 페이지 주소(쉼표로 여러 개). 비워 두면 검사 안 함(내 컴퓨터 시험용)
-ALLOWED_ORIGINS = ""
+ALLOWED_ORIGINS = "https://lasttrain.kr,https://www.lasttrain.kr"
 
 # 방 서버(방마다 하나)
 [[durable_objects.bindings]]
@@ -27,4 +27,4 @@ new_sqlite_classes = ["RoomDO", "CatDO"]
 [[d1_databases]]
 binding = "DB"
 database_name = "bigcat"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "ec68b987-5804-4078-b9c7-d7ed2697a606"
