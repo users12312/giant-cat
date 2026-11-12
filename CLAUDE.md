@@ -52,6 +52,13 @@
 - 외부 모델·소리·영상은 `docs/출처.md` 에 이름·작가·주소·라이선스를 적는다.
 - NC(비상업)·ND(변경 금지) 라이선스는 쓰지 않는다. 사이트 안 "만든 사람들"에 출처 표기.
 
+## 글 사이트 (애드센스·검색 유입용, 2026-11-12~)
+- 게임과 따로 논다: 글 원본은 `site/content/{guide,notes,pages}/*.md`, 설정은 `site/site.config.json`(주소·애드센스 ID·문의 메일), 모양은 `public/site/site.css`, 그림은 `public/site/img/`.
+- `npm run build` 끝에 `tools/build-site.mjs` 가 글 페이지·`sitemap.xml`·`robots.txt`·`rss.xml`·`404.html` 을 `dist/` 에 만든다. 깨진 링크·빠진 제목이 있으면 빌드가 실패한다.
+- **게임 화면(`game.html`)에는 광고 코드를 넣지 않는다.** 광고는 글 페이지에만, 게임과 떨어진 곳에.
+- 글은 사실만: 게임 숫자는 `shared/rules.ts` 에서 확인한 것만 쓴다. 없는 기능·앞으로의 약속 금지. 분량 채우기용 글 금지(애드센스 "가치가 별로 없는 콘텐츠" 사유가 됨).
+- 새 글 = md 파일 하나 추가. Kiro 글쓰기는 `sh _도구/kiro/run-w.sh <이름> <모델>`(공통 규칙 `_도구/kiro/_common-site.txt`).
+
 ## 일하는 방식
 - 서브에이전트는 동시에 2개 이하. 조사는 sonnet, 검색 40회·보고 80줄 이하.
 - 큰 단계 하나가 끝나면 `docs/인계.md` 를 고친다(한 일·남은 일·결정).

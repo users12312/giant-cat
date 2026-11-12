@@ -1,4 +1,5 @@
-/* 첫 화면 모양. 그림(854×1842)을 기준 크기 --w 로 놓고, 제목 띠·글자 크기도 --w 에 비례시켜 어느 화면에서나 같은 자리에 맞춘다. */
+/* 첫 화면 모양. 위쪽 한 화면(.hero)은 그림 + 시작하기, 그 아래로 내리면 게임 소개 글(.intro, 모양은 public/site/site.css).
+   그림(854×1842)을 기준 크기 --w 로 놓고, 제목 띠·글자 크기도 --w 에 비례시켜 어느 화면에서나 같은 자리에 맞춘다. */
 :root {
   --vh: 1vh;
   --r: 0.4636; /* 그림 가로/세로 = 854/1842 */
@@ -15,24 +16,26 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; }
+html, body { margin: 0; }
 body {
   min-height: calc(var(--vh) * 100);
   font-family: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Malgun Gothic", system-ui, sans-serif;
   /* 그림 하늘색에 이어지는 양옆 바탕 */
   background: linear-gradient(#4f94e0 0%, #86bdf0 38%, #e9cbd9 66%, #e2bf8f 100%);
   -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-user-select: none;
 }
+/* 첫 화면 칸: 딱 한 화면 높이. 그림·단추는 이 칸 안에 붙는다(아래 소개 글은 그 밑으로 흐른다) */
+.hero { position: relative; height: calc(var(--vh) * 100); overflow: hidden; user-select: none; -webkit-user-select: none;
+  background: linear-gradient(#4f94e0 0%, #86bdf0 38%, #e9cbd9 66%, #e2bf8f 100%); /* 그림 하늘색에 이어지는 양옆 바탕(아래 소개 칸은 site.css 의 크림색) */ }
+@media (min-aspect-ratio: 3/4) { .hero .side { display: block; } } /* 가로 화면: 양옆에 같은 그림을 흐리게(아래 .side 기본값보다 앞서도록 .hero 를 붙임) */
 
 /* 양옆 흐린 배경 (PC 에서만) */
-.side { display: none; position: fixed; inset: 0; overflow: hidden; z-index: 0; }
+.side { display: none; position: absolute; inset: 0; overflow: hidden; z-index: 0; }
 .side img { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(26px) saturate(1.1); opacity: 0.5; }
 
 /* 그림 칸 */
 .stage {
-  position: fixed; top: 0; left: 50%; transform: translateX(-50%);
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%);
   width: var(--w); aspect-ratio: 854 / 1842;
   z-index: 1; overflow: hidden; margin: 0;
 }
@@ -57,7 +60,7 @@ body {
 
 /* 아래 단추 줄 (그림 칸과 같은 폭, 화면 맨 아래에 붙임) */
 .dock {
-  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
   width: min(100vw, var(--w)); z-index: 2;
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   padding: 64px 16px calc(env(safe-area-inset-bottom, 0px) + 18px);

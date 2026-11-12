@@ -1,0 +1,202 @@
+// 글 사이트 만들기: site/content/**/*.md → dist/ 안의 정적 HTML (게임 코드와 따로 논다. 게임 화면 game.html 은 건드리지 않는다)
+// 사용: `npm run build` 끝에 자동으로 돈다. 따로 돌리려면 `node tools/build-site.mjs [dist 폴더]` (vite build 뒤에).
+// 만드는 것: /guide/ · /notes/ 목록과 글, /about/ 등 낱장, sitemap.xml · robots.txt · rss.xml · 404.html · (애드센스 ID 가 있으면) ads.txt
+//   + 첫 화면(dist/index.html)의 <!--site:guides--> · <!--site:latest--> 자리에 글 목록을 채우고, 설정에 있으면 애드센스·검색엔진 확인 태그를 넣는다.
+// 글 형식: 맨 위 --- 사이에 title · description · date(YYYY-MM-DD) · order(게임 방법 순서) · cover(/site/img/…) · faq(true 면 질문 구조 정보)
+// 끝에 검사한다: 제목·설명 빠짐, 설명 길이, 깨진 안쪽 링크·그림 → 하나라도 있으면 실패(exit 1).
+import { marked } from 'marked';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = resolve(process.argv[2] || join(ROOT, 'dist'));
+const CFG = JSON.parse(readFileSync(join(ROOT, 'site/site.config.json'), 'utf8'));
+const CONTENT = join(ROOT, 'site/content');
+const SECTIONS = { guide: { title: '게임 방법', lead: '처음 온 집사를 위한 안내서. 조작법부터 팀 대결 규칙까지 차례로 읽으면 됩니다.' }, notes: { title: '개발 일지', lead: '빅캣을 만들며 겪은 일과 고민을 적습니다.' } };
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const abs = (p) => CFG.origin + p;
+const problems = [];
+
+// ───────── 글 읽기
+function readPage(file, section) {
+  const raw = readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const m = /^---\n([\s\S]*?)\n---\n?/.exec(raw);
+  const meta = {};
+  if (m) for (const line of m[1].split('\n')) { const i = line.indexOf(':'); if (i > 0) meta[line.slice(0, i).trim()] = line.slice(i + 1).trim().replace(/^["']|["']$/g, ''); }
+  const slug = file.replace(/\\/g, '/').split('/').pop().replace(/\.md$/, '');
+  const url = section === 'pages' ? `/${slug}/` : `/${section}/${slug}/`;
+  // 글 안의 {{contactEmail}} · {{operator}} · {{origin}} · {{name}} 은 site.config.json 값으로 바뀐다
+  const body = (m ? raw.slice(m[0].length) : raw).replace(/\{\{(\w+)\}\}/g, (_, k) => (k === 'contactEmail' && !CFG.contactEmail ? '(문의 주소 준비 중)' : CFG[k] ?? `{{${k}}}`));
+  const text = body.replace(/```[\s\S]*?```/g, '').replace(/[#>*_`|\-!\[\]()]/g, '');
+  return { ...meta, slug, section, url, body, chars: text.replace(/\s/g, '').length, order: Number(meta.order ?? 99) };
+}
+const list = (dir) => (existsSync(join(CONTENT, dir)) ? readdirSync(join(CONTENT, dir)).filter((f) => f.endsWith('.md')).map((f) => readPage(join(CONTENT, dir, f), dir)) : []);
+const guide = list('guide').sort((a, b) => a.order - b.order);
+const notes = list('notes').sort((a, b) => String(b.date).localeCompare(String(a.date)));
+const pages = list('pages');
+const all = [...guide, ...notes, ...pages];
+
+// ───────── 본문 바꾸기(마크다운 → HTML). 표는 옆으로 밀 수 있게 싸고, 그림은 늦게 불러오고, 바깥 링크는 새 창
+const renderer = new marked.Renderer();
+renderer.table = function (t) { return `<div class="tbl">${marked.Renderer.prototype.table.call(this, t)}</div>`; };
+renderer.image = ({ href, title, text }) => `<figure><img src="${esc(href)}" alt="${esc(text)}" loading="lazy" decoding="async" />${title ? `<figcaption>${esc(title)}</figcaption>` : ''}</figure>`;
+renderer.link = function ({ href, title, tokens }) { const out = /^https?:/.test(href) ? ' target="_blank" rel="noopener"' : ''; return `<a href="${esc(href)}"${title ? ` title="${esc(title)}"` : ''}${out}>${this.parser.parseInline(tokens)}</a>`; };
+marked.use({ renderer, gfm: true });
+const toHtml = (md) => marked.parse(md).replace(/<p>(<figure>[\s\S]*?<\/figure>)<\/p>/g, '$1');
+
+// ───────── 공통 틀
+const NAV = [['/guide/', '게임 방법'], ['/notes/', '개발 일지'], ['/updates/', '업데이트'], ['/about/', '소개']];
+const FOOT = [['/about/', '소개'], ['/contact/', '문의'], ['/privacy/', '개인정보처리방침'], ['/terms/', '이용약관'], ['/credits.html', '만든 사람들']];
+const headExtra = () => [
+  CFG.googleVerify && `<meta name="google-site-verification" content="${esc(CFG.googleVerify)}" />`,
+  CFG.naverVerify && `<meta name="naver-site-verification" content="${esc(CFG.naverVerify)}" />`,
+  CFG.adsenseClient && `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(CFG.adsenseClient)}" crossorigin="anonymous"></script>`,
+].filter(Boolean).join('\n');
+const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
+const crumbs = (trail) => ld({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: trail.map(([u, n], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: abs(u) })) });
+
+function layout({ url, title, description, body, type = 'website', image, extraLd = '', active = '' }) {
+  const full = url === '/' ? `${CFG.name} — ${CFG.tagline}` : `${title} · ${CFG.name}`;
+  const img = abs(image || CFG.ogImage);
+  return `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>${esc(full)}</title>
+<meta name="description" content="${esc(description)}" />
+<link rel="canonical" href="${abs(url)}" />
+<meta property="og:type" content="${type}" /><meta property="og:site_name" content="${esc(CFG.name)}" /><meta property="og:locale" content="ko_KR" />
+<meta property="og:title" content="${esc(title)}" /><meta property="og:description" content="${esc(description)}" /><meta property="og:url" content="${abs(url)}" /><meta property="og:image" content="${img}" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="theme-color" content="#fff4de" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="alternate" type="application/rss+xml" title="${esc(CFG.name)} 개발 일지" href="/rss.xml" />
+<link rel="stylesheet" href="/site/jua.css" /><link rel="stylesheet" href="/site/site.css" />
+${headExtra()}
+${extraLd}
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="logo" href="/"><img src="/favicon.svg" alt="" width="28" height="28" />${esc(CFG.name)}</a>
+  <nav aria-label="주 메뉴">${NAV.map(([u, n]) => `<a href="${u}"${active === u ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
+  <a class="play" href="/game.html">게임 시작</a>
+</div></header>
+<main class="wrap">
+${body}
+</main>
+<footer class="foot"><div class="wrap">
+  <nav aria-label="바닥 메뉴">${FOOT.map(([u, n]) => `<a href="${u}">${n}</a>`).join('')}</nav>
+  <p>© 2026 ${esc(CFG.name)} · ${esc(CFG.tagline)}</p>
+</div></footer>
+</body>
+</html>
+`;
+}
+
+const fmtDate = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : ''; };
+const card = (p) => `<a class="card" href="${p.url}">${p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy" decoding="async" />` : ''}<span class="card-b"><b>${esc(p.title)}</b><span>${esc(p.description)}</span>${p.section === 'notes' && p.date ? `<time datetime="${p.date}">${fmtDate(p.date)}</time>` : ''}</span></a>`;
+const playBox = `<aside class="cta"><p><b>읽었으면 해 볼 차례!</b> 설치도 가입도 없이 바로 시작합니다.</p><a class="play big" href="/game.html">게임 시작</a></aside>`;
+
+function writeOut(url, html) {
+  const file = join(OUT, url.endsWith('/') ? `${url}index.html` : url);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, html);
+}
+
+// ───────── 글 한 장
+function articlePage(p) {
+  const sec = SECTIONS[p.section];
+  const trail = [['/', CFG.name], ...(sec ? [[`/${p.section}/`, sec.title]] : []), [p.url, p.title]];
+  const html = toHtml(p.body);
+  let extraLd = crumbs(trail);
+  if (p.section === 'notes') extraLd += ld({ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title, description: p.description, datePublished: p.date, dateModified: p.updated || p.date, inLanguage: 'ko', image: p.cover ? abs(p.cover) : undefined, mainEntityOfPage: abs(p.url), author: { '@type': 'Organization', name: CFG.name }, publisher: { '@type': 'Organization', name: CFG.name } });
+  if (p.faq === 'true') { // 질문 구조: ## 질문 다음의 글이 답
+    const qa = [...p.body.matchAll(/^## (.+)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)].map((m) => ({ '@type': 'Question', name: m[1].trim(), acceptedAnswer: { '@type': 'Answer', text: m[2].replace(/[#*_`>\[\]]/g, '').replace(/\(([^)]*)\)/g, '').replace(/\s+/g, ' ').trim() } }));
+    if (qa.length) extraLd += ld({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: qa });
+  }
+  let near = '';
+  if (p.section === 'guide') {
+    const i = guide.indexOf(p), prev = guide[i - 1], next = guide[i + 1];
+    near = `<nav class="near" aria-label="앞뒤 글">${prev ? `<a href="${prev.url}"><small>이전</small>${esc(prev.title)}</a>` : '<span></span>'}${next ? `<a class="r" href="${next.url}"><small>다음</small>${esc(next.title)}</a>` : '<span></span>'}</nav>`;
+  } else if (p.section === 'notes') {
+    const others = notes.filter((n) => n !== p).slice(0, 3);
+    if (others.length) near = `<section class="more"><h2>다른 일지</h2><div class="cards">${others.map(card).join('')}</div></section>`;
+  }
+  const meta = p.section === 'notes' && p.date ? `<p class="meta"><time datetime="${p.date}">${fmtDate(p.date)}</time> · 읽는 데 약 ${Math.max(1, Math.round(p.chars / 500))}분</p>` : '';
+  const body = `<nav class="crumb" aria-label="현재 위치">${trail.slice(0, -1).map(([u, n]) => `<a href="${u}">${esc(n)}</a>`).join(' › ')}</nav>
+<article class="post">
+<h1>${esc(p.title)}</h1>
+${meta}
+${html}
+</article>
+${p.section === 'pages' ? '' : playBox}
+${near}`;
+  writeOut(p.url, layout({ url: p.url, title: p.title, description: p.description, body, type: p.section === 'notes' ? 'article' : 'website', image: p.cover, extraLd, active: sec ? `/${p.section}/` : p.url }));
+  if (!p.title) problems.push(`${p.url}: title 없음`);
+  if (!p.description || p.description.length < 40 || p.description.length > 160) problems.push(`${p.url}: description 은 40~160자 (지금 ${p.description?.length ?? 0})`);
+  if (/<h1[ >]/.test(html)) problems.push(`${p.url}: 본문에 '# 제목'을 쓰지 말 것(제목은 title 로 들어간다)`);
+  return html;
+}
+
+// ───────── 목록 장
+function hubPage(section, items) {
+  const sec = SECTIONS[section], url = `/${section}/`;
+  const body = `<nav class="crumb" aria-label="현재 위치"><a href="/">${esc(CFG.name)}</a></nav>
+<section class="hub"><h1>${sec.title}</h1><p class="lead">${sec.lead}</p>
+<div class="cards${section === 'guide' ? ' num' : ''}">${items.map(card).join('')}</div></section>
+${playBox}`;
+  writeOut(url, layout({ url, title: sec.title, description: `${CFG.name} ${sec.title}: ${sec.lead}`, body, extraLd: crumbs([['/', CFG.name], [url, sec.title]]), active: url }));
+}
+
+// ───────── 글꼴(주아): 글자 묶음별 작은 파일만 필요한 만큼 받게 @fontsource 것을 그대로 옮긴다
+function copyFont() {
+  const src = join(ROOT, 'node_modules/@fontsource/jua'), dst = join(OUT, 'site/fonts');
+  mkdirSync(dst, { recursive: true });
+  let css = readFileSync(join(src, '400.css'), 'utf8');
+  const used = new Set();
+  css = css.replace(/url\(\.\/files\/([^)]+?\.woff2)\) format\('woff2'\),\s*url\([^)]+\) format\('woff'\)/g, (_, f) => { used.add(f); return `url(/site/fonts/${f}) format('woff2')`; });
+  for (const f of used) copyFileSync(join(src, 'files', f), join(dst, f));
+  writeFileSync(join(OUT, 'site/jua.css'), css);
+  return used.size;
+}
+
+// ───────── 돌리기
+if (!existsSync(OUT)) { console.error(`${OUT} 가 없습니다. 먼저 vite build 를 돌리세요.`); process.exit(1); }
+const fonts = copyFont();
+const htmlOf = new Map();
+for (const p of all) htmlOf.set(p, articlePage(p));
+if (guide.length) hubPage('guide', guide);
+if (notes.length) hubPage('notes', notes);
+
+writeOut('/404.html', layout({ url: '/404.html', title: '길을 잃었어요', description: '찾는 쪽이 없습니다. 처음 화면이나 게임 방법으로 돌아가 보세요.', body: `<section class="hub"><h1>길을 잃었어요</h1><p class="lead">찾는 쪽이 없습니다. 주소가 바뀌었거나 사라졌을 수 있어요.</p><p><a class="play big" href="/">처음으로</a></p></section>` }).replace('<link rel="canonical"', '<meta name="robots" content="noindex" />\n<link rel="canonical"'));
+
+// 첫 화면·만든 사람들: 글 목록 채우기 + 확인 태그 (게임 화면 game.html 에는 광고 코드를 넣지 않는다)
+for (const f of ['index.html', 'credits.html']) {
+  const file = join(OUT, f);
+  if (!existsSync(file)) continue;
+  let h = readFileSync(file, 'utf8');
+  h = h.replace('<!--site:guides-->', guide.map(card).join('')).replace('<!--site:latest-->', notes.slice(0, 3).map(card).join('')).replaceAll('{{origin}}', CFG.origin);
+  if (headExtra() && !h.includes('adsbygoogle.js') && !h.includes('site-verification')) h = h.replace('</head>', `${headExtra()}\n</head>`);
+  writeFileSync(file, h);
+}
+
+// 검색엔진용 파일
+const today = new Date().toISOString().slice(0, 10);
+const urls = [['/', today], ['/game.html', today], ['/credits.html', today], ...(guide.length ? [['/guide/', today]] : []), ...(notes.length ? [['/notes/', notes[0].date || today]] : []), ...all.map((p) => [p.url, p.updated || p.date || today])];
+writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `<url><loc>${abs(u)}</loc><lastmod>${d}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /lab/\n\nSitemap: ${abs('/sitemap.xml')}\n`);
+writeFileSync(join(OUT, 'rss.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>${esc(CFG.name)} 개발 일지</title><link>${abs('/notes/')}</link><description>${esc(SECTIONS.notes.lead)}</description><language>ko</language>\n${notes.map((n) => `<item><title>${esc(n.title)}</title><link>${abs(n.url)}</link><guid>${abs(n.url)}</guid><pubDate>${new Date(`${n.date}T09:00:00+09:00`).toUTCString()}</pubDate><description>${esc(n.description)}</description></item>`).join('\n')}\n</channel></rss>\n`);
+if (CFG.adsenseClient) writeFileSync(join(OUT, 'ads.txt'), `google.com, ${CFG.adsenseClient.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n`);
+
+// ───────── 검사: 안쪽 링크·그림이 실제로 있는가
+const exists = (u) => { const p = u.split('#')[0].split('?')[0]; const f = join(OUT, p.endsWith('/') ? `${p}index.html` : p); return existsSync(f) && statSync(f).isFile(); };
+for (const [p, html] of htmlOf) {
+  for (const m of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) if (!exists(m[1])) problems.push(`${p.url}: 없는 주소 ${m[1]}`);
+  for (const m of html.matchAll(/href="((?!https?:|\/|#|mailto:)[^"]*)"/g)) problems.push(`${p.url}: 안쪽 링크는 /로 시작해야 함 → ${m[1]}`);
+}
+console.table(all.map((p) => ({ 주소: p.url, 제목: (p.title || '').slice(0, 22), 글자수: p.chars })));
+console.log(`글 ${all.length}장(게임 방법 ${guide.length} · 개발 일지 ${notes.length} · 낱장 ${pages.length}) · 글꼴 조각 ${fonts}개 · ${OUT}`);
+for (const w of [!CFG.adsenseClient && '애드센스 ID(adsenseClient)가 비어 있음 → 광고 코드·ads.txt 를 넣지 않았음', !CFG.contactEmail && '문의 메일(contactEmail)이 비어 있음'].filter(Boolean)) console.log('알림:', w);
+if (problems.length) { console.error(`\n고칠 것 ${problems.length}개:\n- ${problems.join('\n- ')}`); process.exit(1); }

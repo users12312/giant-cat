@@ -1,0 +1,109 @@
+/* 글 페이지 공통 모양(게임 방법·개발 일지·소개 등, 첫 화면 아래 소개 칸도 같이 쓴다).
+   색은 게임 UI 와 같은 다섯 가지(src/ui/theme.css): 크림 판 · 나무 갈색 · 금 · 주황 · 빨강. 제목은 주아, 긴 글은 읽기 편한 기본 글꼴. */
+:root {
+  --cream: #fff4de; --paper: #fffaf0; --wood: #8a5a33; --ink: #4a2f17; --soft: #8b6f55;
+  --gold: #f2b544; --orange: #f08a3c; --orange-d: #c9692a; --red: #d9534a; --line: #ecd9b8;
+  --head: 'Jua', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --text: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.75 var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.wrap { width: min(100%, 760px); margin: 0 auto; padding: 0 16px; }
+a { color: #b3531a; text-underline-offset: 3px; }
+a:hover { color: var(--orange-d); }
+img { max-width: 100%; height: auto; }
+
+/* 머리: 이름 · 메뉴 · 게임 시작 */
+.top { position: sticky; top: 0; z-index: 5; background: var(--cream); border-bottom: 3px solid var(--wood); box-shadow: 0 3px 0 rgba(74, 47, 23, .12); }
+.top .wrap { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-bottom: 8px; }
+.logo { display: flex; align-items: center; gap: 6px; font: 400 24px/1 var(--head); color: var(--wood); text-decoration: none; }
+.top nav { display: flex; gap: 2px; margin-left: auto; order: 2; }
+.top nav a { padding: 8px 10px; border-radius: 999px; font: 400 16px/1 var(--head); color: var(--ink); text-decoration: none; white-space: nowrap; }
+.top nav a:hover, .top nav a[aria-current] { background: var(--gold); }
+.play { order: 3; display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border-radius: 14px; border: 0;
+  background: linear-gradient(#f5a25c, var(--orange)); box-shadow: 0 4px 0 var(--orange-d); color: #fff; font: 400 17px/1 var(--head); text-decoration: none; text-shadow: 0 1px 0 var(--orange-d); white-space: nowrap; }
+.play:hover { color: #fff; filter: brightness(1.06); }
+.play:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--orange-d); }
+.play.big { min-height: 52px; padding: 0 28px; font-size: 21px; }
+@media (max-width: 560px) { .top nav { order: 4; width: 100%; margin: 0 -6px; overflow-x: auto; } .play { margin-left: auto; } .top nav a { font-size: 15px; padding: 7px 9px; } }
+
+main.wrap { padding-top: 20px; padding-bottom: 48px; min-height: 60vh; }
+.crumb { font-size: 14px; color: var(--soft); }
+.crumb a { color: var(--soft); }
+
+/* 글 */
+h1, h2, h3 { font-family: var(--head); font-weight: 400; color: var(--wood); line-height: 1.3; }
+h1 { margin: 10px 0 8px; font-size: clamp(28px, 6vw, 38px); }
+.post h2 { margin: 40px 0 10px; padding-bottom: 6px; border-bottom: 3px solid var(--gold); font-size: 25px; }
+.post h3 { margin: 28px 0 6px; font-size: 20px; }
+.post p { margin: 12px 0; }
+.post ul, .post ol { margin: 12px 0; padding-left: 24px; }
+.post li { margin: 5px 0; }
+.post li::marker { color: var(--orange-d); }
+.post strong { color: #3a2410; }
+.meta { margin: 0 0 16px; font-size: 14px; color: var(--soft); }
+.lead { margin: 6px 0 20px; font-size: 18px; color: var(--soft); }
+figure { margin: 22px 0; text-align: center; }
+figure img { display: block; margin: 0 auto; max-height: 560px; width: auto; border: 3px solid var(--wood); border-radius: 18px; box-shadow: 0 4px 0 #62401f; background: var(--cream); }
+figcaption { margin-top: 8px; font-size: 14px; color: var(--soft); }
+blockquote { margin: 18px 0; padding: 12px 16px; background: var(--cream); border: 3px solid var(--wood); border-radius: 18px; box-shadow: inset 0 0 0 1px var(--gold); }
+blockquote p { margin: 4px 0; }
+code { padding: 1px 6px; border-radius: 6px; background: var(--cream); border: 1px solid var(--line); font-size: .9em; }
+.tbl { margin: 16px 0; overflow-x: auto; border: 3px solid var(--wood); border-radius: 14px; background: #fff; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.5; }
+th, td { padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td:last-child, th:last-child { white-space: normal; min-width: 120px; }
+th { background: var(--cream); font: 400 15px/1.4 var(--head); color: var(--wood); }
+tr:last-child td { border-bottom: 0; }
+hr { margin: 32px 0; border: 0; border-top: 3px dotted var(--line); }
+
+/* 글 카드(목록·첫 화면) */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin: 16px 0; counter-reset: n; }
+.card { display: flex; flex-direction: column; overflow: hidden; background: var(--cream); border: 3px solid var(--wood); border-radius: 18px; box-shadow: inset 0 0 0 1px var(--gold), 0 4px 0 #62401f; color: var(--ink); text-decoration: none; }
+.card:hover { color: var(--ink); transform: translateY(-2px); }
+.card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: center 30%; border-bottom: 3px solid var(--wood); }
+.card-b { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
+.card b { font: 400 19px/1.3 var(--head); color: var(--wood); }
+.cards.num .card b::before { counter-increment: n; content: counter(n) '. '; color: var(--orange-d); }
+.card span span { font-size: 14px; line-height: 1.55; color: var(--soft); }
+.card time { font-size: 13px; color: var(--soft); }
+
+/* 게임 시작 권유 · 앞뒤 글 · 바닥 */
+.cta { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; margin: 40px 0 0; padding: 16px 18px; background: var(--cream); border: 3px solid var(--wood); border-radius: 18px; box-shadow: inset 0 0 0 1px var(--gold); }
+.cta p { margin: 0; }
+.cta b { font: 400 19px/1.3 var(--head); color: var(--wood); }
+.near { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+.near a { padding: 10px 14px; border: 3px solid var(--line); border-radius: 14px; font: 400 16px/1.35 var(--head); color: var(--wood); text-decoration: none; }
+.near a:hover { border-color: var(--gold); }
+.near .r { text-align: right; }
+.near small { display: block; font: 400 13px/1.4 var(--text); color: var(--soft); }
+.more { margin-top: 40px; }
+.more h2 { font-size: 22px; margin: 0; }
+.foot { background: var(--cream); border-top: 3px solid var(--wood); font-size: 14px; color: var(--soft); }
+.foot .wrap { padding-top: 18px; padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+.foot nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.foot a { color: var(--ink); }
+.foot p { margin: 8px 0 0; }
+
+/* 첫 화면 아래 소개 칸(index.html) */
+.intro { background: var(--paper); }
+.intro .wrap { padding-top: 36px; padding-bottom: 40px; }
+.intro h2 { margin: 44px 0 8px; font-size: clamp(24px, 5.4vw, 30px); }
+.intro h2:first-child { margin-top: 0; }
+.intro p { margin: 10px 0; }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 16px 0; padding: 0; list-style: none; counter-reset: s; }
+.steps li { background: var(--cream); border: 3px solid var(--wood); border-radius: 18px; box-shadow: inset 0 0 0 1px var(--gold); overflow: hidden; }
+.steps img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-bottom: 3px solid var(--wood); }
+.steps div { padding: 10px 14px 14px; font-size: 15px; line-height: 1.6; }
+.steps b { display: block; font: 400 20px/1.3 var(--head); color: var(--wood); }
+.steps b::before { counter-increment: s; content: counter(s) '. '; color: var(--orange-d); }
+.grow { display: flex; gap: 10px; margin: 16px -16px; padding: 4px 16px 10px; overflow-x: auto; }
+.grow figure { flex: 0 0 150px; margin: 0; }
+.grow img { width: 150px; height: 190px; object-fit: cover; border-radius: 14px; }
+.grow figcaption { font: 400 16px/1.3 var(--head); color: var(--wood); }
+.grow small { display: block; font: 400 13px/1.3 var(--text); color: var(--soft); }
+.faq dt { margin-top: 14px; font: 400 18px/1.4 var(--head); color: var(--wood); }
+.faq dd { margin: 4px 0 0; }
+.center { text-align: center; margin: 28px 0 0; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .card:hover { transform: none; } }
