@@ -64,12 +64,22 @@ async function connect(req: Request, url: URL, env: Env, cors: Record<string, st
   return roomStub(env, String(room)).fetch(new Request(req, { headers }));
 }
 
-/** 한 주소(IP)가 너무 자주 부르면 막는다: 신분증 1분 40번, 접속 1분 60번(교실처럼 한 주소를 여럿이 쓰는 곳을 생각해 넉넉히), 나머지 1분 120번. 설정이 없으면(내 컴퓨터) 통과 */
+/**
+ * 한 주소(IP)가 너무 자주 부르면 막는다(1분 기준): 신분증 40번, 접속 60번, 나머지 120번. 교실처럼 한 주소를 여럿이 쓰는 곳을 생각해 넉넉히.
+ * 두 겹: 이 서버 조각이 직접 세는 수(바로 막힘) + Cloudflare 횟수 제한(느슨하지만 여러 조각에 걸쳐 셈. 설정이 없으면 건너뜀).
+ */
+const LIMITS: Record<string, number> = { '/id': 40, '/ws': 60 };
+const seen = new Map<string, { n: number; at: number }>();
 async function underLimit(req: Request, path: string, env: Env): Promise<boolean> {
+  const ip = req.headers.get('CF-Connecting-IP') ?? 'none';
+  const kind = path in LIMITS ? path : '*', key = kind + ip, now = Date.now();
+  if (seen.size > 5000) for (const [k, v] of seen) if (now - v.at > 60_000) seen.delete(k);
+  const c = seen.get(key);
+  if (!c || now - c.at > 60_000) seen.set(key, { n: 1, at: now });
+  else if (++c.n > (LIMITS[kind] ?? 120)) return false;
   const rl = path === '/id' ? env.RL_ID : path === '/ws' ? env.RL_WS : env.RL_READ;
   if (!rl) return true;
-  const ip = req.headers.get('CF-Connecting-IP') ?? 'none';
-  try { return (await rl.limit({ key: ip })).success; } catch { return true; }
+  try { return (await rl.limit({ key: ip })).success; } catch (e) { console.error('횟수 제한 오류', e); return true; }
 }
 
 /** 허락된 페이지에서 온 요청인가. 설정이 비어 있으면(내 컴퓨터 시험) 다 받는다 */
