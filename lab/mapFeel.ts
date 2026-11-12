@@ -2,7 +2,7 @@
 // 사기(동전)·곡괭이 올리기·털 줍기 소리도 여기서. 혼자 모드는 mapLab 이, 온라인은 서버 메시지('mined'·'wallet')를 받은 mapOnline 이 부른다.
 // 소리는 src/audio/sfx.ts(코드 합성, 음소거 상태를 따름). 움직임 줄이기 설정이면 화면 떨림·떠오르기를 뺀다. 숫자는 shared/rules.ts feel.
 import * as THREE from 'three';
-import { createSfx } from '../src/audio/sfx';
+import { uiSfx } from '../src/ui/soundBtn';
 import { isPc } from '../src/ui/device';
 import { RULES } from '../shared/rules';
 import type { Zone } from './mapWorld';
@@ -38,7 +38,7 @@ export function createMapFeel(ui: HTMLElement, area: MineArea): MapFeel {
   if (!document.getElementById(STYLE_ID)) {
     const s = document.createElement('style'); s.id = STYLE_ID; s.textContent = CSS; document.head.appendChild(s);
   }
-  const sfx = createSfx();
+  const sfx = uiSfx(); // 소리 단추와 같은 묶음(따로 만들면 단추로 꺼도 이 소리는 안 꺼짐)
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const shake = new THREE.Vector3();
   let shakeT = 0;

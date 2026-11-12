@@ -42,6 +42,7 @@ import { createGiant, catCenter, headZ } from './mapGiant'; // 거대 냥님: �
 import { createGiantCam } from './mapGiantCam';
 import { createSky } from './mapSky';
 import { createShadowFit } from './mapShadow';
+import { createCatVoice } from './mapCatVoice'; // 냥님 야옹·그르릉·골골
 import { applyLook, SUN_BASE, HEMI_BASE, lookGround } from './mapLook';
 
 const q = new URLSearchParams(location.search);
@@ -171,6 +172,7 @@ const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, M
 
 // ── 타격 반응(mapFeel.ts): 소리·진동·화면 떨림·떠오르는 '+N'. 온라인은 서버 메시지로 같은 함수를 부른다
 const feel = createMapFeel(document.getElementById('ui')!, area);
+const voice = createCatVoice();
 // ── 온라인 연결 (?online=1)
 const roundBar = createRoundBar(document.body, (v) => online?.ready(v));
 let myFed = 0;
@@ -302,7 +304,7 @@ renderer.setAnimationLoop(() => {
         growth = applyFood(growth, f.food ?? GROWTH.foodValue.churu * T.feedMul * BOOST * (f.mine ? 1 : 0.3));
         if (Math.random() < T.fur.chancePerChuru) dropFur(1);
       }
-      eatTimer = 1.5;
+      eatTimer = 1.5; voice.fed(f.mine);
     }
   }
 
@@ -337,7 +339,7 @@ renderer.setAnimationLoop(() => {
   else if (idleTimer <= 0) {
     const pool: CatAction[] = allowedActions(curModel, ['groom', 'shake_off', 'yawn', 'paw_tap', 'stretch', 'idle_sit', 'kneading']); // 왕냥은 금지 동작 뺌
     const a = pool[Math.floor(Math.random() * pool.length)];
-    if (cat.available.includes(a)) cat.play(a);
+    if (cat.available.includes(a)) { cat.play(a); voice.action(a); }
     if (a === 'shake_off' && !ONLINE) setTimeout(() => dropFur(3 + Math.floor(Math.random() * 3)), 600); // 온라인은 서버가 정한 털만
     idleTimer = 5 + Math.random() * 6;
   }
@@ -347,6 +349,7 @@ renderer.setAnimationLoop(() => {
   const catFrac = CAT_LEN * shownSize / Math.max(1, camera.position.distanceTo(cat.root.position));
   cat.setDetail(fullOn = quality.fullCat && catFrac > (fullOn ? 0.1 : 0.14));
   cat.update(dt);
+  voice.update(dt, Math.max(0, Math.hypot(pos.x - catCenter.x, pos.z - catCenter.z) - CAT_LEN * shownSize * 0.5), shownSize, growth.stageIndex);
   npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : shownSize > 25 ? 45 : 75, cam: camera.position });
 
   // 카메라: 고정 각도로 나를 따라감

@@ -1,6 +1,6 @@
 /**
- * 웹 오디오 API로 실시간 합성된 효과음 시스템
- * 모든 소리는 오실레이터, 노이즈, 필터로 생성 (외부 파일 없음)
+ * 웹 오디오 API 효과음. 대부분 오실레이터·노이즈·필터로 실시간 합성하고,
+ * 냥님 목소리(야옹·그르릉·골골)만 녹음 파일(public/sounds/*.mp3)을 쓴다.
  */
 
 const MUTE_KEY = 'giant-cat-mute';
@@ -32,6 +32,8 @@ export interface Sfx {
   catEat(volume?: number): void;
   purr(seconds: number, volume?: number): () => void;
   meow(volume?: number): void;
+  /** 냥님 목소리 녹음(게임용). 녹음이 아직 안 받아졌거나 소리가 잠겨 있으면 false */
+  catVoice(kind: 'meow' | 'trill' | 'purr', volume: number, rate?: number, seconds?: number): boolean;
   furPickup(volume?: number): void;
   upgrade(volume?: number): void;
   growth(level: number, volume?: number): void;
@@ -106,9 +108,9 @@ export function createSfx(): Sfx {
     }
   }
 
-  // ── 실제 녹음 소리(public/sounds/*.mp3, CC0). 없으면 코드 합성 소리로 대신한다.
-  // 지금 public/sounds 가 비어 있어 목록도 비워 둔다(없는 파일 요청 6개가 실패하지 않게). 파일을 넣으면 이름을 여기에: 'meow1','meow2','meow3','purr','eat1','eat2'
-  const SAMPLE_NAMES: string[] = [];
+  // ── 실제 녹음 소리(public/sounds/*.mp3, CC0 — 출처 docs/출처.md). 첫 소리 때 받는다(약 90KB).
+  // meow·purr 는 녹음이 아직 없으면 코드 합성 소리로 대신하고(시험장용), catVoice 는 녹음만 쓴다(게임용).
+  const SAMPLE_NAMES: string[] = ['meow1', 'meow2', 'meow3', 'meow4', 'trill1', 'purr'];
   const samples = new Map<string, AudioBuffer | null>();
   function loadSamples() {
     for (const n of SAMPLE_NAMES) {
@@ -122,7 +124,7 @@ export function createSfx(): Sfx {
     }
   }
   /** prefix 로 시작하는 녹음 중 하나를 재생. 없으면 null */
-  function playSample(prefix: string, volume: number, loop = false): AudioBufferSourceNode | null {
+  function playSample(prefix: string, volume: number, loop = false, rate = 1, gainOut?: { g: GainNode | null }): AudioBufferSourceNode | null {
     const list = SAMPLE_NAMES.filter((n) => n.startsWith(prefix)).map((n) => samples.get(n)).filter((b): b is AudioBuffer => !!b);
     if (!list.length) return null;
     const c = getCtx();
@@ -130,13 +132,30 @@ export function createSfx(): Sfx {
     const src = c.createBufferSource();
     src.buffer = list[Math.floor(Math.random() * list.length)];
     src.loop = loop;
-    src.playbackRate.value = rnd(0.94, 1.06);
+    if (loop) { src.loopStart = 0.03; src.loopEnd = src.buffer.duration - 0.03; } // mp3 앞뒤 빈칸을 건너뛰어 이음매 '딸깍' 없애기
+    src.playbackRate.value = rate * rnd(0.94, 1.06);
     const g = c.createGain(); g.gain.value = volume;
+    if (gainOut) gainOut.g = g;
     src.connect(g); g.connect(masterGain!);
     src.start();
     activeNodes.push(src);
     src.onended = () => { const i = activeNodes.indexOf(src); if (i >= 0) activeNodes.splice(i, 1); };
     return src;
+  }
+
+  /** 냥님 목소리(녹음만). rate < 1 이면 낮고 느리게(큰 냥님). purr 는 seconds 동안 울리고 부드럽게 줄어듦. 녹음이 아직 없으면 false */
+  function catVoice(kind: 'meow' | 'trill' | 'purr', volume: number, rate = 1, seconds = 3): boolean {
+    if (!ctx || ctx.state !== 'running') return false; // 사용자가 아직 아무것도 안 눌렀으면 조용히(자동 재생 막힘)
+    const out = { g: null as GainNode | null };
+    const src = playSample(kind, volume, kind === 'purr', rate, out);
+    if (!src) return false;
+    if (kind === 'purr' && out.g) {
+      const t = ctx.currentTime, end = t + Math.max(0.5, seconds);
+      out.g.gain.setValueAtTime(0, t); out.g.gain.linearRampToValueAtTime(volume, t + 0.4); // 서서히 시작
+      out.g.gain.setValueAtTime(volume, end - 0.6); out.g.gain.linearRampToValueAtTime(0, end); // 서서히 끝
+      src.stop(end + 0.05);
+    }
+    return true;
   }
 
   function rnd(min: number, max: number) {
@@ -396,6 +415,7 @@ export function createSfx(): Sfx {
     catEat,
     purr,
     meow,
+    catVoice,
     furPickup,
     upgrade,
     growth,

@@ -5,7 +5,7 @@
 import type * as THREE from 'three';
 import type { Miner, Outfit } from '../src/miner/miner';
 import { createPuffs } from '../src/miner/puff';
-import { createSfx } from '../src/audio/sfx';
+import { uiSfx } from '../src/ui/soundBtn';
 import { createGuide, type GuideTarget } from '../src/ui/guideArrow';
 import { RULES } from '../shared/rules';
 import type { Zone } from './mapWorld';
@@ -51,7 +51,7 @@ export interface MapOutfit {
 
 export function createMapOutfit(c: OutfitCtx): MapOutfit {
   const puffs = createPuffs(c.scene);
-  const sfx = createSfx();
+  const sfx = uiSfx(); // 소리 단추와 같은 묶음(그래야 단추로 끄면 같이 꺼짐)
   const arrow = createGuide(c.ui);
   const wardrobe = c.zones.find((z) => z.kind === 'wardrobe');
   const tWard: GuideTarget = { id: 'wardrobe', label: '집사 옷장', pos: wardrobe ? wardrobe.pos.clone().setY(3) : c.pos.clone() };

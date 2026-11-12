@@ -23,6 +23,7 @@ export const lookGround = { base: new THREE.Color(0x8a9a6a), giant: new THREE.Co
 export const skyColors = { top: new THREE.Color(0x4f9fe0), hor: new THREE.Color(0xbfe3f2), cloud: new THREE.Color(0xffffff), rev: 0 };
 
 const CREAM = new THREE.Color(0xcdb89c); // 낮에 거대 냥님 아래 반사빛(예전 mapLab 값)
+const _tint = new THREE.Color(), _white = new THREE.Color(1, 1, 1);
 
 export function applyLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, clean: boolean) {
   // 뉴트럴 톤매핑: ACES 처럼 색을 허옇게 날리지 않아 채도·고양이 본래 색이 산다
@@ -50,8 +51,11 @@ export function applyLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, hem
     bg.set(t.sky);
     if (fog) { fog.color.set(t.fog); kNear = t.fogNear; kFar = t.fogFar; }
     skyColors.top.set(t.skyTop); skyColors.hor.set(t.skyHor); skyColors.cloud.set(t.cloud); skyColors.rev++;
-    // 먼 풍경 그림: 밝기와 안개빛(아래 = 안개색, 위 = 지평선색)
-    backdropTint.color.setScalar(t.far); backdropTint.lo.set(t.fog); backdropTint.hi.set(t.skyHor);
+    // 먼 풍경 그림: 밝기와 안개빛(아래 = 안개색, 위 = 지평선색). far 는 눈에 보이는 밝기라 선형으로 바꿔 곱한다
+    // (0.15 를 그대로 곱하면 화면에선 약 45% 밝기 → 밤에도 성이 낮처럼 보였음). 어두울수록 하늘빛 색조를 입혀 푸른 실루엣으로
+    const k = Math.pow(t.far, 2.2);
+    _tint.set(t.hemiSky); _tint.multiplyScalar(1 / Math.max(_tint.r, _tint.g, _tint.b, 1e-3)).lerp(_white, t.far);
+    backdropTint.color.setScalar(k).multiply(_tint); backdropTint.lo.set(t.fog); backdropTint.hi.set(t.skyHor);
     // 가로등·창문: 재질 하나의 곱하는 색으로 밝기만 바꾼다(그리기 수 그대로)
     glowMaterial.color.setScalar(THREE.MathUtils.lerp(TOD.glowDay, TOD.glowNight, t.glow));
   }

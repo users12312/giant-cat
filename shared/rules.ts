@@ -1,29 +1,16 @@
-// 게임 숫자는 전부 여기 한 곳에만 둔다. (계획.md 6장)
+// 게임 숫자는 전부 여기 한 곳에만 둔다. (옛 계획은 docs/기록/)
 const EMOTE_COOLDOWN_SEC = 1.5; // 감정 표현 사이 최소 간격. 폰 단추 막기(emote)와 서버 검사(net.emoteSec)가 같은 값을 쓴다
 
 export const RULES = {
-  planet: {
-    radius: 30, // 행성 반지름(게임 단위)
-  },
+  // 광부 모델 기준 키(src/miner/miner.ts 가 이 값으로 크기를 잡는다)와 광부 시험장(lab/minerLab.ts) 값
   miner: {
-    height: 0.35, // 개미만 한 광부 키
-    walkSpeed: 2.2, // 초당 이동 거리
-    runMultiplier: 1.6, // Shift 달리기 배율
-    bodyRadius: 0.15, // 부딪힘 계산용 몸 반지름
-    reach: 2.2, // 바위·교환소에서 이 거리 안이면 캐기·교환 버튼이 뜬다
-  },
-  cat: {
-    baseLength: 0.6, // 처음 고양이 몸길이(사람만 한 크기, 광부 키의 1.7배). 자라면 catScale 배율
-    feedReach: 0.9, // 고양이 몸(발자국) 가장자리에서 이 거리(+몸길이 0.5배) 안이어야 밥을 줄 수 있다
+    height: 0.35, // 모델 기준 키
+    runMultiplier: 1.6, // 광부 시험장 달리기 동작 배율
   },
   mining: {
-    stonesPerHit: 1,
-    guaranteedFirstHits: 3,
-    maxHitsPerSec: 4,
-    gemChance: 0.05,
-    gemValue: 10,
+    maxHitsPerSec: 4, // 광부 시험장 캐기 간격
   },
-  // 곡괭이 (계획-v2 7장). 배열 번호 = 단계 - 1. 최대 10단계
+  // 곡괭이 (docs/기록/계획-v2.md 7장). 배열 번호 = 단계 - 1. 최대 10단계
   pickaxe: {
     maxLevel: 10,
     // 다음 단계로 올리는 값: upgradeFur[i]·upgradeOre[i] = (i+1)단계 → (i+2)단계 (9칸)
@@ -71,12 +58,9 @@ export const RULES = {
     color: 0xffeccf, // 털 색(밝은 크림)
     opacity: 0.9, // 살짝 비치는 정도(1 = 불투명)
   },
-  exchange: { food: 3, churu: 30, rareChuru: 150 },
-  weight: { food: 1, churu: 12, rareChuru: 60 },
-  digestPerHour: 0.01,
   room: { capacity: 16 }, // 방 정원 = round.teamMax × 2
 
-  // ── 여기부터 v2(평평한 마을 + 광산 내부) 숫자. 2026-11-06 추가. 위의 행성용 항목은 v0 예시용으로 그대로 둔다.
+  // ── 여기부터 v2(평평한 마을 + 광산 내부) 숫자. 2026-11-06 추가. (둥근 행성 v0 숫자는 2026-11-12 삭제, git 이름표 v0-example 에 보존)
   // 지금 값은 lab/mapLab.ts·lab/mapWorld.ts 의 혼자 하는 흐름에서 옮겨 왔다(서버가 같은 숫자로 검사하도록).
   town: {
     catLength: 1.9, // 1배 고양이 몸길이(m). 크기 S 배면 1.9×S
@@ -128,19 +112,30 @@ export const RULES = {
   // 낮·노을·밤 시간대 빛 (src/world/timeOfDay.ts 가 키프레임 사이를 보간, lab/mapLook.ts 가 장면에 입힘). 시각은 한국 시각(KST), 주소 ?hour=20 으로 고정
   // 색은 눈에 보이는 sRGB 값. sunI=햇빛(밤엔 달빛) 세기, elev=해 높이(도), hemi*=하늘·땅 반사빛, fog*=안개색과 거리 배율(1=기본), skyTop·skyHor=하늘 위·지평선,
   // cloud=구름 색조, far=먼 풍경 그림 밝기(0~1), exp=톤매핑 노출, glow=가로등·창문 불빛 켜짐(0~1)
+  // 냥님 목소리(lab/mapCatVoice.ts, 녹음 public/sounds). 확률은 한 번 일어날 때마다의 값
+  catVoice: {
+    volume: 0.8, // 전체 크기
+    hearM: 22, // 1배 냥님 목소리가 들리는 거리(m). 크기 S 배면 × √S 까지 들림
+    rateK: 0.15, rateMin: 0.55, // 클수록 낮게: 재생 빠르기 = 크기^-rateK (아래 한도 rateMin). 5배 ≈ 0.79, 40배 ≈ 0.57
+    gapSec: 2.5, // 한 번 울고 나서 다음까지 최소 간격
+    fedMine: 0.45, fedOther: 0.12, fedTrill: 0.6, // 먹이를 받았을 때 울 확률(내 것 · 남의 것), 그중 그르릉 비율
+    idleMeow: 0.5, purrSec: 4, // 하품·기지개·앉기 뒤 야옹 확률 · 꾹꾹이 골골 길이(초)
+  },
   tod: {
     hemiMin: 0.95, // 반구빛 세기 하한: 밤에도 고양이가 어둡게 묻히지 않게
     glowDay: 0.55, glowNight: 1, // 불빛 재질 밝기: 꺼졌을 때(낮) · 켜졌을 때(밤)
     bgMix: 0.25, // 장면 배경색 = 지평선색에서 위 하늘색 쪽으로 이만큼 섞음
     keys: [
-      { t: 1, sun: 0x8fa4ff, sunI: 0.8, elev: 40, hemiSky: 0x6272b8, hemiGround: 0x343a5e, hemiI: 1.05, fog: 0x181e44, fogNear: 0.55, fogFar: 0.65, skyTop: 0x080d26, skyHor: 0x1a2250, cloud: 0x2c3560, far: 0.12, exp: 1.1, glow: 1 }, // 한밤
-      { t: 5, sun: 0xb8a4d8, sunI: 0.9, elev: 14, hemiSky: 0x7d86c4, hemiGround: 0x4a4a66, hemiI: 1.0, fog: 0x7a7498, fogNear: 0.65, fogFar: 0.75, skyTop: 0x2c3772, skyHor: 0xd9908c, cloud: 0xb89aac, far: 0.35, exp: 1.05, glow: 0.7 }, // 새벽
+      // 2026-11-12 밤·노을·아침 다듬기: 밤빛을 덜 파랗게(냥님이 파란 장난감처럼 보이던 것), 땅 반사빛은 가로등에 데워진 따뜻한 색, 노을 뒤는 분홍 대신 남보라 + 지평선 주황
+      { t: 1, sun: 0xa4b2dc, sunI: 0.8, elev: 40, hemiSky: 0x7480aa, hemiGround: 0x5a4a40, hemiI: 1.05, fog: 0x181e44, fogNear: 0.55, fogFar: 0.65, skyTop: 0x080d26, skyHor: 0x1a2250, cloud: 0x2c3560, far: 0.12, exp: 1.1, glow: 1 }, // 한밤
+      { t: 5, sun: 0xb4aad0, sunI: 0.9, elev: 14, hemiSky: 0x8088b8, hemiGround: 0x54505a, hemiI: 1.0, fog: 0x5e6488, fogNear: 0.65, fogFar: 0.75, skyTop: 0x2c3772, skyHor: 0xc88a7c, cloud: 0xa898a8, far: 0.3, exp: 1.05, glow: 0.7 }, // 새벽
+      { t: 7.2, sun: 0xffc890, sunI: 2.0, elev: 12, hemiSky: 0xc8d6f2, hemiGround: 0x8c8a68, hemiI: 1.15, fog: 0xecdcc8, fogNear: 0.85, fogFar: 0.85, skyTop: 0x5e94da, skyHor: 0xf6cca6, cloud: 0xffe6d2, far: 0.85, exp: 0.95, glow: 0.1 }, // 해 뜰 때(황금빛 아침)
       { t: 8, sun: 0xffe0b0, sunI: 2.2, elev: 26, hemiSky: 0xd0e0ff, hemiGround: 0x8f9a70, hemiI: 1.2, fog: 0xe6e4d6, fogNear: 0.9, fogFar: 0.9, skyTop: 0x6aa6e6, skyHor: 0xdde6ee, cloud: 0xfff2e6, far: 0.9, exp: 0.92, glow: 0 }, // 아침
       { t: 12, sun: 0xfff0d6, sunI: 2.7, elev: 62, hemiSky: 0xd6e8ff, hemiGround: 0x8a9a6a, hemiI: 1.3, fog: 0xdce9ee, fogNear: 1, fogFar: 1, skyTop: 0x4a98e0, skyHor: 0xbfe3f2, cloud: 0xffffff, far: 1, exp: 0.92, glow: 0 }, // 낮
       { t: 16, sun: 0xffd49a, sunI: 2.6, elev: 42, hemiSky: 0xcfe2ff, hemiGround: 0x8a9a6a, hemiI: 1.25, fog: 0xdfe6d0, fogNear: 1, fogFar: 1, skyTop: 0x4f9fe0, skyHor: 0xbfe3f2, cloud: 0xffffff, far: 1, exp: 0.92, glow: 0 }, // 오후(예전 황금빛 오후 값 그대로)
-      { t: 17.7, sun: 0xffa874, sunI: 2.4, elev: 14, hemiSky: 0xe8c4b8, hemiGround: 0xa89070, hemiI: 1.55, fog: 0xc98a9a, fogNear: 0.75, fogFar: 0.8, skyTop: 0x4a3a8c, skyHor: 0xff9a62, cloud: 0xffa890, far: 0.6, exp: 1.0, glow: 0.9 }, // 노을(해넘이 17:20 직후)
-      { t: 18.8, sun: 0x9a90e0, sunI: 1.1, elev: 22, hemiSky: 0x8a80c8, hemiGround: 0x5a4a6a, hemiI: 1.1, fog: 0x57487a, fogNear: 0.65, fogFar: 0.72, skyTop: 0x231f5c, skyHor: 0x9a5a8c, cloud: 0x8a6a9a, far: 0.3, exp: 1.0, glow: 1 }, // 해 진 직후(보랏빛)
-      { t: 20.2, sun: 0x8fa4ff, sunI: 0.9, elev: 36, hemiSky: 0x6878c0, hemiGround: 0x3a4068, hemiI: 1.05, fog: 0x1f2750, fogNear: 0.6, fogFar: 0.7, skyTop: 0x0c1230, skyHor: 0x232c5c, cloud: 0x3a4470, far: 0.16, exp: 1.1, glow: 1 }, // 밤
+      { t: 17.7, sun: 0xffa874, sunI: 2.4, elev: 14, hemiSky: 0xe8c4b8, hemiGround: 0xa89070, hemiI: 1.55, fog: 0xd49a80, fogNear: 0.75, fogFar: 0.8, skyTop: 0x3c4a9a, skyHor: 0xff9a62, cloud: 0xffa890, far: 0.6, exp: 1.0, glow: 0.9 }, // 노을(해넘이 17:20 직후)
+      { t: 18.8, sun: 0xa8a6d4, sunI: 1.1, elev: 22, hemiSky: 0x8490c0, hemiGround: 0x6a5446, hemiI: 1.1, fog: 0x3e4a78, fogNear: 0.65, fogFar: 0.72, skyTop: 0x1c2a66, skyHor: 0xd88a5c, cloud: 0x9a7e8a, far: 0.3, exp: 1.0, glow: 1 }, // 해 진 직후(푸른 시간, 지평선만 주황)
+      { t: 20.2, sun: 0xa4b4e0, sunI: 0.9, elev: 36, hemiSky: 0x7884b0, hemiGround: 0x5c4c42, hemiI: 1.05, fog: 0x1f2750, fogNear: 0.6, fogFar: 0.7, skyTop: 0x0c1230, skyHor: 0x232c5c, cloud: 0x3a4470, far: 0.16, exp: 1.1, glow: 1 }, // 밤
     ],
   },
   // 명예의 전당 화면 (src/ui/hall.ts, lab/mapHall.ts). 서버 /hall 은 최근 7일(server/src/index.ts)을 준다
