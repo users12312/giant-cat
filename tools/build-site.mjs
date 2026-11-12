@@ -53,10 +53,24 @@ const headExtra = () => [
   CFG.naverVerify && `<meta name="naver-site-verification" content="${esc(CFG.naverVerify)}" />`,
   CFG.adsenseClient && `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(CFG.adsenseClient)}" crossorigin="anonymous"></script>`,
 ].filter(Boolean).join('\n');
+/** 광고 단위 한 칸: 승인 뒤 애드센스에서 만든 광고 단위 번호를 site.config.json adSlots 에 넣으면 그려진다(비어 있으면 빈 문자열 — 빈 상자를 남기지 않는다). game.html 에는 쓰지 않는다 */
+const adUnit = (k) => (CFG.adsenseClient && CFG.adSlots?.[k] ? `<div class="ad"><small>광고</small><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(CFG.adsenseClient)}" data-ad-slot="${esc(CFG.adSlots[k])}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({});</script></div>` : '');
 const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 const crumbs = (trail) => ld({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: trail.map(([u, n], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: abs(u) })) });
 
-function layout({ url, title, description, body, type = 'website', image, extraLd = '', active = '' }) {
+/** 머리띠(나무 판)·바닥(짙은 나무). 첫 화면(index.html)도 같은 모양을 손으로 옮겨 쓴다 */
+const topBar = (active = '') => `<header class="top"><div class="wrap">
+  <a class="logo" href="/"><img src="/favicon.svg" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
+  <nav aria-label="주 메뉴">${NAV.map(([u, n]) => `<a href="${u}"${active === u ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
+  <a class="play" href="/game.html">게임 시작</a>
+</div></header>`;
+const footBar = () => `<footer class="foot"><div class="wrap">
+  <a class="logo" href="/"><img src="/favicon.svg" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
+  <nav aria-label="바닥 메뉴">${FOOT.map(([u, n]) => `<a href="${u}">${n}</a>`).join('')}</nav>
+  <p>${esc(CFG.tagline)} · 무료 3D 웹 게임${CFG.contactEmail ? ` · 문의 <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>` : ''} · © 2026 ${esc(CFG.operator)}</p>
+</div></footer>`;
+
+function layout({ url, title, description, body, banner = '', side = '', type = 'website', image, extraLd = '', active = '' }) {
   const full = url === '/' ? `${CFG.name} — ${CFG.tagline}` : `${title} · ${CFG.name}`;
   const img = abs(image || CFG.ogImage);
   return `<!doctype html>
@@ -78,18 +92,15 @@ ${headExtra()}
 ${extraLd}
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="logo" href="/"><img src="/favicon.svg" alt="" width="28" height="28" />${esc(CFG.name)}</a>
-  <nav aria-label="주 메뉴">${NAV.map(([u, n]) => `<a href="${u}"${active === u ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
-  <a class="play" href="/game.html">게임 시작</a>
-</div></header>
-<main class="wrap">
+${topBar(active)}
+<div class="banner"><div class="wrap">${banner}</div></div>
+<main class="wrap page${side ? ' has-side' : ''}">
+<div class="sheet">
 ${body}
+</div>
+${side}
 </main>
-<footer class="foot"><div class="wrap">
-  <nav aria-label="바닥 메뉴">${FOOT.map(([u, n]) => `<a href="${u}">${n}</a>`).join('')}</nav>
-  <p>© 2026 ${esc(CFG.name)} · ${esc(CFG.tagline)}</p>
-</div></footer>
+${footBar()}
 </body>
 </html>
 `;
@@ -97,7 +108,7 @@ ${body}
 
 const fmtDate = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : ''; };
 const card = (p) => `<a class="card" href="${p.url}">${p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy" decoding="async" />` : ''}<span class="card-b"><b>${esc(p.title)}</b><span>${esc(p.description)}</span>${p.section === 'notes' && p.date ? `<time datetime="${p.date}">${fmtDate(p.date)}</time>` : ''}</span></a>`;
-const playBox = `<aside class="cta"><p><b>읽었으면 해 볼 차례!</b> 설치도 가입도 없이 바로 시작합니다.</p><a class="play big" href="/game.html">게임 시작</a></aside>`;
+const playBox = `<aside class="cta"><p><b class="sign">읽었으면 해 볼 차례!</b>설치도 가입도 없이 바로 시작합니다.</p><a class="play big" href="/game.html">게임 시작</a></aside>`;
 
 function writeOut(url, html) {
   const file = join(OUT, url.endsWith('/') ? `${url}index.html` : url);
@@ -125,15 +136,20 @@ function articlePage(p) {
     if (others.length) near = `<section class="more"><h2>다른 일지</h2><div class="cards">${others.map(card).join('')}</div></section>`;
   }
   const meta = p.section === 'notes' && p.date ? `<p class="meta"><time datetime="${p.date}">${fmtDate(p.date)}</time> · 읽는 데 약 ${Math.max(1, Math.round(p.chars / 500))}분</p>` : '';
-  const body = `<nav class="crumb" aria-label="현재 위치">${trail.slice(0, -1).map(([u, n]) => `<a href="${u}">${esc(n)}</a>`).join(' › ')}</nav>
-<article class="post">
-<h1>${esc(p.title)}</h1>
-${meta}
+  const banner = `<nav class="crumb" aria-label="현재 위치">${trail.slice(0, -1).map(([u, n]) => `<a href="${u}">${esc(n)}</a>`).join(' › ')}</nav>
+<h1 class="sign">${esc(p.title)}</h1>
+${meta}`;
+  const body = `<article class="post">
 ${html}
 </article>
+${p.section === 'pages' ? '' : adUnit('article')}
 ${p.section === 'pages' ? '' : playBox}
 ${near}`;
-  writeOut(p.url, layout({ url: p.url, title: p.title, description: p.description, body, type: p.section === 'notes' ? 'article' : 'website', image: p.cover, extraLd, active: sec ? `/${p.section}/` : p.url }));
+  // 옆 메뉴(PC): 게임 방법은 전체 차례, 개발 일지는 최근 글
+  const list = p.section === 'guide' ? guide : p.section === 'notes' ? notes.slice(0, 7) : null;
+  const tag = p.section === 'guide' ? 'ol' : 'ul';
+  const side = list ? `<aside class="toc" aria-label="${sec.title} 목록"><h2>${sec.title}</h2><${tag}>${list.map((q) => `<li><a href="${q.url}"${q === p ? ' aria-current="page"' : ''}>${esc(q.title)}</a></li>`).join('')}</${tag}></aside>` : '';
+  writeOut(p.url, layout({ url: p.url, title: p.title, description: p.description, body, banner, side, type: p.section === 'notes' ? 'article' : 'website', image: p.cover, extraLd, active: sec ? `/${p.section}/` : p.url }));
   if (!p.title) problems.push(`${p.url}: title 없음`);
   if (!p.description || p.description.length < 40 || p.description.length > 160) problems.push(`${p.url}: description 은 40~160자 (지금 ${p.description?.length ?? 0})`);
   if (/<h1[ >]/.test(html)) problems.push(`${p.url}: 본문에 '# 제목'을 쓰지 말 것(제목은 title 로 들어간다)`);
@@ -143,11 +159,11 @@ ${near}`;
 // ───────── 목록 장
 function hubPage(section, items) {
   const sec = SECTIONS[section], url = `/${section}/`;
-  const body = `<nav class="crumb" aria-label="현재 위치"><a href="/">${esc(CFG.name)}</a></nav>
-<section class="hub"><h1>${sec.title}</h1><p class="lead">${sec.lead}</p>
-<div class="cards${section === 'guide' ? ' num' : ''}">${items.map(card).join('')}</div></section>
+  const banner = `<nav class="crumb" aria-label="현재 위치"><a href="/">${esc(CFG.name)}</a></nav>
+<h1 class="sign">${sec.title}</h1><p class="lead">${sec.lead}</p>`;
+  const body = `<section class="hub"><div class="cards${section === 'guide' ? ' num' : ''}">${items.map(card).join('')}</div></section>
 ${playBox}`;
-  writeOut(url, layout({ url, title: sec.title, description: `${CFG.name} ${sec.title}: ${sec.lead}`, body, extraLd: crumbs([['/', CFG.name], [url, sec.title]]), active: url }));
+  writeOut(url, layout({ url, title: sec.title, description: `${CFG.name} ${sec.title}: ${sec.lead}`, body, banner, extraLd: crumbs([['/', CFG.name], [url, sec.title]]), active: url }));
 }
 
 // ───────── 글꼴(주아): 글자 묶음별 작은 파일만 필요한 만큼 받게 @fontsource 것을 그대로 옮긴다
@@ -177,7 +193,7 @@ for (const f of ['index.html', 'credits.html']) {
   const file = join(OUT, f);
   if (!existsSync(file)) continue;
   let h = readFileSync(file, 'utf8');
-  h = h.replace('<!--site:guides-->', guide.map(card).join('')).replace('<!--site:latest-->', notes.slice(0, 3).map(card).join('')).replaceAll('{{origin}}', CFG.origin);
+  h = h.replace('<!--site:guides-->', guide.map(card).join('')).replace('<!--site:latest-->', notes.slice(0, 3).map(card).join('')).replace('<!--ad:home-->', adUnit('home')).replaceAll('{{origin}}', CFG.origin);
   if (headExtra() && !h.includes('adsbygoogle.js') && !h.includes('site-verification')) h = h.replace('</head>', `${headExtra()}\n</head>`);
   writeFileSync(file, h);
 }
