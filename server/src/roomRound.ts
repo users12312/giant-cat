@@ -12,6 +12,7 @@ export class RoundCtl {
   endsAt = 0; // 0 = 시간 없음(대기실이거나 방이 멈춤)
   active = false; // 방에 사람이 있어 판 시계가 돌 수 있는 상태
   scale = 1; // 시험용: 단계 길이에 곱하는 값(내 컴퓨터 .dev.vars 의 ROUND_SCALE. 실제 서버는 항상 1)
+  onChange?: () => void; // 단계가 바뀐 뒤 부름(반짝 광맥 roomVein 이 판 시작·끝을 안다)
 
   get idle(): boolean { return !this.active; }
   get playing(): boolean { return this.active && this.phase === 'play'; }
@@ -23,11 +24,12 @@ export class RoundCtl {
   close() { this.active = false; this.toLobby(); }
 
   /** 대기실로(준비한 사람이 없을 때). 시간 없이 첫 준비를 기다림 */
-  toLobby() { this.phase = 'lobby'; this.startedAt = 0; this.endsAt = 0; }
+  toLobby() { this.phase = 'lobby'; this.startedAt = 0; this.endsAt = 0; this.onChange?.(); }
 
   set(p: Phase, now: number, sec = PHASE_SEC[p] * this.scale) {
     this.phase = p; this.startedAt = now; this.endsAt = now + sec * 1000;
     if (p === 'count') this.round++;
+    this.onChange?.();
   }
 
   /** 시각이 단계 끝을 넘었으면 다음 단계로. 바뀐 새 단계를 돌려준다(여러 단계를 건너뛰지 않고 한 번에 하나) */
@@ -60,6 +62,13 @@ export function makeRoundMsg(
 /** 판 상태를 storage 에 저장/읽기(방이 잠들었다 깨도 이어가게). 냥님 몸무게·판 시계·마지막 결과만 */
 export interface RoundSnap { ctl: { phase: Phase; round: number; startedAt: number; endsAt: number; active: boolean }; g: [CatGrowthState, CatGrowthState]; day: string; last: RoundResult; resultRound: number; pend?: number; best?: number } // pend·best = 고양이 서버에 아직 안 보낸 조공 수·가장 큰 냥님
 export const saveSnap = (st: DurableObjectStorage, s: RoundSnap) => st.put('rs', s);
+/** 저장할 판 상태 한 묶음(room.ts persist) */
+export function makeSnap(c: RoundCtl, g: [CatGrowthState, CatGrowthState], link: { day: string; pending: number; best: number }, last: RoundResult, resultRound: number): RoundSnap {
+  return {
+    ctl: { phase: c.phase, round: c.round, startedAt: c.startedAt, endsAt: c.endsAt, active: c.active },
+    g, day: link.day, last, resultRound, pend: link.pending, best: link.best,
+  };
+}
 export const loadSnap = (st: DurableObjectStorage) => st.get<RoundSnap>('rs');
 export const dropSnap = (st: DurableObjectStorage) => st.delete('rs'); // 방이 비면 지운다(다음 사람은 새 대기실부터)
 export interface RoundResult { win: TeamId | -1; byTarget: boolean; mvp: Nick | null }

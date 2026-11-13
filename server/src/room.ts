@@ -9,7 +9,8 @@ import { loadPlayer, type PlayerSave } from './db';
 import { makeAtt, saveRows, freeNumber, freeColor, resetForRound, type Att } from './roomAtt';
 import { PosRelay, zoneRows } from './roomPos';
 import { CatLink } from './roomLink';
-import { RoundCtl, pickMvp, makeRoundMsg, saveSnap, loadSnap, dropSnap, chooseTeam, type RoundResult } from './roomRound';
+import { RoundCtl, pickMvp, makeRoundMsg, makeSnap, saveSnap, loadSnap, dropSnap, chooseTeam, type RoundResult } from './roomRound';
+import { RoomVein } from './roomVein';
 import { TeamState } from './roomTeam';
 import { buyChuru, upgradePick, mineHit, pickFur } from './roomActs';
 import { RULES } from '../../shared/rules';
@@ -26,6 +27,7 @@ const RECENT_MS = 60_000; // 끊긴 사람을 이만큼 기억했다가, 같은 
 export class RoomDO extends RoomBase {
   private name: string | null = null;
   private ctl = new RoundCtl();
+  private vein = new RoomVein(this.ctl, (m) => this.bcastAll(m)); // 반짝 광맥(두 팀 같은 광석, roomVein.ts)
   private teams: [TeamState, TeamState];
   private last: RoundResult = { win: -1, byTarget: false, mvp: null };
   private resultRound = -1; // 결과를 이미 낸 판 번호
@@ -51,7 +53,7 @@ export class RoomDO extends RoomBase {
       usedColors: () => new Set(this.humans(t).map((a) => a.color)),
       humans: () => this.humans(t).map((a) => ({ x: a.x, z: a.z })),
       schedulePos: () => this.pos.schedule(),
-      remainSec: () => this.ctl.remainSec(Date.now()), lead: () => this.teams[t].size / this.teams[t === 0 ? 1 : 0].size,
+      remainSec: () => this.ctl.remainSec(Date.now()), lead: () => this.teams[t].size / this.teams[t === 0 ? 1 : 0].size, vein: () => this.vein.current(Date.now()),
     });
     this.teams = [new TeamState(0, api(0)), new TeamState(1, api(1))];
     this.pos = new PosRelay(this.players, this.teams, (ws, s) => this.sendText(ws, s));
@@ -117,7 +119,7 @@ export class RoomDO extends RoomBase {
       wallet: a.w, todayFed: a.fed,
       miners: this.humans(a.team).map(info).concat(t.bots.infos()),
       ores: t.oreViews(now), furs: t.furViews(),
-      cat: this.catView(a.team, now), team: a.team, round: this.roundMsg(a, now),
+      cat: this.catView(a.team, now), team: a.team, round: this.roundMsg(a, now), vein: this.vein.view(now),
     });
     this.bcast(a.team, { t: 'join', m: info(a) }, ws);
   }
@@ -351,11 +353,11 @@ export class RoomDO extends RoomBase {
   }
 
   private onHit(ws: WebSocket, a: Att, i: number, now: number) {
-    const r = mineHit(this.teams[a.team].ores, a, i, now);
+    const r = mineHit(this.teams[a.team].ores, a, i, now, this.vein.on(i, now)); // 값·신바람은 서버가 계산(roomActs)
     if (r.no) return this.no(ws, r.no, 'hit');
-    if (r.hp !== undefined) this.send(ws, { t: 'hp', i, hp: r.hp });
+    if (r.hp !== undefined) this.send(ws, { t: 'hp', i, hp: r.hp, ...r.fv });
     if (r.got === undefined) return;
-    this.send(ws, { t: 'mined', i, got: r.got });
+    this.send(ws, { t: 'mined', i, got: r.got, ...r.fv });
     this.sendWallet(ws, a);
     this.bcast(a.team, { t: 'ore', i, hp: 0, back: r.back ?? 0 });
   }
@@ -459,12 +461,7 @@ export class RoomDO extends RoomBase {
   private async persist() {
     if (this.players.size === 0) return;
     this.snapDirty = false;
-    const c = this.ctl;
-    await saveSnap(this.ctx.storage, {
-      ctl: { phase: c.phase, round: c.round, startedAt: c.startedAt, endsAt: c.endsAt, active: c.active },
-      g: [this.teams[0].growth, this.teams[1].growth], day: this.link.day, last: this.last, resultRound: this.resultRound,
-      pend: this.link.pending, best: this.link.best,
-    });
+    await saveSnap(this.ctx.storage, makeSnap(this.ctl, [this.teams[0].growth, this.teams[1].growth], this.link, this.last, this.resultRound));
   }
 
   private async restore() {

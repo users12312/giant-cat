@@ -95,6 +95,8 @@ export interface BotIn {
   humans: Pt[]; // 같은 팀 진짜 사람들의 자리
   remainSec: number; // 판이 남은 초
   lead: number; // 우리 냥님 크기 ÷ 상대 냥님 크기(1 보다 크면 앞섬)
+  vein?: number; // 쫓아갈 반짝 광맥 광석 번호(-1·없음 = 안 쫓음. 쫓는 AI 는 무리가 정해 넘김)
+  fever?: boolean; // 신바람 중(곡괭이를 더 빨리 휘두름)
 }
 export interface BotOut { x: number; z: number; yaw: number; a: Anim; act?: BotAct }
 
@@ -120,6 +122,7 @@ export class Brain {
   private reply: { at: number; e: number } | null = null;
   private suitKnown: boolean; // 조공은 정장이어야 한다는 걸 아는가(초보는 처음에 모를 수 있다)
   private rush = false;
+  private veinSeen = -1; // 마지막으로 본 반짝 광맥 번호(새로 뜨면 하던 일을 접고 달려감)
 
   constructor(readonly p: Persona, seed: number, start: Pt) {
     this.rand = makeRng(seed);
@@ -136,6 +139,11 @@ export class Brain {
     if (trainBotPush(i.now, p)) { this.x = p.x; this.z = p.z; } // 닫힌 건널목 위에 서 있었으면 가까운 쪽으로(만일을 위해)
     this.clock += i.dt;
     this.rush = i.remainSec <= R.finalSec;
+    const v = i.vein ?? -1;
+    if (v !== this.veinSeen) { // 광맥이 새로 떴다: 바치는 중이 아니면 하던 일을 접는다(다음 계획이 광맥)
+      this.veinSeen = v;
+      if (this.chase(i) >= 0 && this.cur?.k !== 'act') { this.steps = []; this.cur = null; }
+    }
     if (!this.cur) {
       if (this.steps.length === 0) this.plan(i);
       this.cur = this.steps.shift() ?? { k: 'wait', sec: 0.5 };
@@ -181,7 +189,7 @@ export class Brain {
         this.yaw = Math.atan2(s.ox - this.x, s.oz - this.z);
         s.cd -= i.dt;
         if (s.cd > 0) return { done: false, a: 3 };
-        s.cd = A.swingSec + rr(this.rand, A.swingJitter) * (1.4 - 0.6 * this.p.skill); // 사람 손은 일정하지 않다
+        s.cd = (A.swingSec + rr(this.rand, A.swingJitter) * (1.4 - 0.6 * this.p.skill)) * (i.fever ? RULES.fever.swingMul : 1); // 사람 손은 일정하지 않다 · 신바람이면 빠르게
         s.left--;
         return { done: false, a: 3, act: { t: 'hit', i: s.ore } };
       }
@@ -217,6 +225,8 @@ export class Brain {
 
   private plan(i: BotIn) {
     const mood = i.lead > A.leadEase ? A.easeMul : i.lead < A.leadPush ? A.pushMul : 1; // 앞서면 느긋 · 뒤지면 바짝
+    const vein = this.chase(i);
+    if (vein >= 0) return this.planVein(i, vein); // 반짝 광맥이 먼저
     if (i.churu > 0 && (i.churu >= this.p.carry || this.rush)) return this.planTribute(i);
     if (i.ore >= this.p.carry * T.churuPrice || (this.rush && i.ore >= T.churuPrice)) return this.planBuy();
     if (i.remainSec < A.lastTripSec) return this.planWatch(i); // 이제 캐러 가도 못 바친다 → 냥님 곁에서 응원
@@ -245,6 +255,25 @@ export class Brain {
     if (i.zone === 'village' && this.rand() < (1 - this.p.skill) * A.lostChance) this.steps.push(this.go(this.jit(N.pick, 3)), this.react()); // 초보는 가끔 엉뚱한 데(곡괭이 상점 쪽)를 들른다
     const giveUp = this.rand() < (1 - this.p.skill) * A.quitChance; // 가끔 덜 캐고 떠남
     this.steps.push(this.react(), this.go(stand), { k: 'mine', ore: k, left: giveUp ? 1 : 12, cd: rr(this.rand, [0.15, 0.5]), ox, oz });
+  }
+
+  /** 쫓아갈 반짝 광맥 번호(-1 = 안 쫓음): 마지막 1분·막판 응원 때는 안 감, 진짜 사람이 그 광석 곁에 있으면 비켜 줌 */
+  private chase(i: BotIn): number {
+    const k = i.vein ?? -1, p = k >= 0 ? MAP_POINTS.orePos?.[k] : undefined;
+    if (!p || this.rush || i.remainSec < A.lastTripSec) return -1;
+    return i.humans.some((h) => Math.hypot(h.x - p[0], h.z - p[1]) < A.yieldM) ? -1 : k;
+  }
+
+  /** 반짝 광맥으로 달려가 캐기. 깨져 있으면(금방 다시 생김) 곁에서 잠깐 기다렸다 다시 */
+  private planVein(i: BotIn, k: number) {
+    const [ox, oz] = MAP_POINTS.orePos![k];
+    const dx = MINE_C.x - ox, dz = MINE_C.z - oz, len = Math.hypot(dx, dz) || 1;
+    const stand = { x: ox + (dx / len) * 1.3, z: oz + (dz / len) * 1.3 };
+    if (Math.hypot(stand.x - this.x, stand.z - this.z) > 1.5) {
+      this.steps.push({ k: 'wait', sec: rr(this.rand, this.p.react) * 0.5 }, { k: 'go', pts: route({ x: this.x, z: this.z }, this.jit(stand, 0.3), this.rand, 0.5), run: true });
+    }
+    if (!i.oreUp(k)) { this.steps.push({ k: 'wait', sec: 0.25 }); return; }
+    this.steps.push({ k: 'mine', ore: k, left: 40, cd: rr(this.rand, [0.1, 0.3]), ox, oz });
   }
 
   private planBuy() {

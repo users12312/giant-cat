@@ -211,6 +211,17 @@ export const RULES = {
     afkSec: 120, // 준비한 사람이 이 초 동안 아무것도 안 하면 쉬기로 돌린다(자리 비운 탭 때문에 판이 끝없이 도는 것 방지)
     idleKickSec: 600, // 준비도 안 하고 이 초 동안 아무것도 안 하면 연결을 끊는다(화면을 누르면 다시 접속). 빈 방은 서버가 잠든다
   },
+  // 반짝 광맥(계산 shared/vein.ts · 서버 server/src/roomVein.ts · 화면 lab/mapVein.ts). 판 시작 firstSec 뒤 처음, 그 뒤 everySec 마다
+  // 광석 하나가 lastSec 동안 반짝: 값이 종류와 상관없이 value 로 바뀌고(다이아 40 보다 조금 비쌈 — 입구 쪽 돌이 뽑혀도 똑같이 뛰어갈 만하게), 깨져도 respawnSec 만에 다시 생김. 두 팀은 같은 번호. 혼자 모드는 화면을 연 때부터 셈
+  vein: {
+    firstSec: 25, everySec: 35, lastSec: 15,
+    value: { stone: 30, copper: 45, gold: 45, diamond: 45 }, respawnSec: 0.4, // 돌은 2번에 깨져서 조금 낮게(한 번 칠 때 버는 값이 같게)
+    botEvery: 3, // AI 는 무리 안 번호(0부터)가 이 수로 나눠떨어지는 사람만 광맥으로 달려감(약 1/3)
+  },
+  // 신바람(계산 shared/fever.ts · 막대 src/ui/fever.ts · 연결 lab/mapFever.ts). 한 번 칠 때마다 지난 타격 뒤 지난 시간(최대 gapCapSec)÷fillSec 만큼 참
+  // → fillSec 동안 끊기지 않고 캐면 가득. graceSec 넘게 안 치면 초당 decayPerSec 씩 줄어듦. 가득 차면 feverSec 동안 치는 간격 × swingMul,
+  // 받는 값 × valueMul(반짝 광맥과 곱함). 끝나면 0부터. 신바람 중엔 휘두르는 동작도 1/swingMul 배 빠르게(내려치는 순간이 다음 휘두르기 전에 오게)
+  fever: { fillSec: 18, gapCapSec: 3, graceSec: 4, decayPerSec: 0.15, feverSec: 8, swingMul: 0.5, valueMul: 1.25 },
   // 마을 둘레를 한 바퀴 도는 꼬마 기차(lasttrain.kr). 위치는 시계로만 계산(shared/train.ts) → 서버·폰 메시지 0개.
   // 선로는 늘 벽이고 건널목 2곳(남쪽 큰길·광산 입구 앞)만 뚫려 있다. 건널목은 기차가 오기 warnSec 전 ~ 꼬리가 지나고 clearSec 뒤까지 닫힌다
   train: {

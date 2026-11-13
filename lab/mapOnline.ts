@@ -53,6 +53,10 @@ export interface OnlineCtx {
   outfit: { fromServer(o: OutfitId): void; other(m: Miner, o: OutfitId): void };
   /** 타격 반응(mapFeel): 깨짐 '+N'·사기·곡괭이·털 소리 */
   feel: MapFeel;
+  /** 반짝 광맥(mapVein): 서버가 알린 광석·끝 시각(서버 ms, off = 서버 - 내 시계) */
+  vein: { set(i: number, end: number, off: number): void; clear(): void };
+  /** 신바람(mapFever): 캐기 응답에 실린 게이지로 맞춤 */
+  fever: { fromServer(g: number, fe: number | undefined, off: number): void };
 }
 
 export interface Online {
@@ -198,6 +202,7 @@ export function createOnline(c: OnlineCtx): Online {
     }
     if (m.cat) takeCat(m.cat);
     if (m.round) c.onRound(m.round, clockOff ?? 0);
+    if (m.vein) c.vein.set(m.vein.i, m.vein.end, clockOff ?? 0); else c.vein.clear(); // 판 중간에 들어옴: 지금 광맥
     for (const o of m.ores) setOre(o.i, o.hp, o.back);
     c.furs.clear();
     for (const f of m.furs) c.furs.put(f.id, f.x, f.z, furSize());
@@ -225,9 +230,11 @@ export function createOnline(c: OnlineCtx): Online {
   });
   net.on('fix', (m) => { c.pos.x = m.x; c.pos.z = m.z; }); // 서버가 인정 못 한 이동 → 그 자리로
   net.on('wallet', (m) => { todayFed = m.todayFed; applyWallet(m.w, true); });
-  net.on('hp', (m) => { const n = oreNodes.get(m.i); if (n) n.hp = m.hp; });
+  const takeFever = (g?: number, fe?: number) => { if (g !== undefined) c.fever.fromServer(g, fe, clockOff ?? 0); }; // 신바람 게이지를 서버 값으로
+  net.on('hp', (m) => { const n = oreNodes.get(m.i); if (n) n.hp = m.hp; takeFever(m.g, m.fe); });
   net.on('ore', (m) => setOre(m.i, m.hp, m.back));
-  net.on('mined', (m) => { const z = oreZones.get(m.i); if (z) c.feel.broke(z, m.got); else c.toast(`+${m.got} 광석`); }); // 깨짐 소리 + 광석 자리 '+N'
+  net.on('mined', (m) => { takeFever(m.g, m.fe); const z = oreZones.get(m.i); if (z) c.feel.broke(z, m.got); else c.toast(`+${m.got} 광석`); }); // 깨짐 소리 + 광석 자리 '+N'
+  net.on('vein', (m) => c.vein.set(m.i, m.end, clockOff ?? 0)); // 반짝 광맥 시작(끝은 시각으로 셈)
   net.on('fed', (m) => {
     const mine = m.n === myN;
     if (mine) c.onMyFed?.(Math.max(0, Math.floor(m.count)));

@@ -26,6 +26,12 @@ export abstract class RoomBase extends DurableObject<Env> {
   protected send(ws: WebSocket, m: ServerMsg) { this.sendText(ws, JSON.stringify(m)); }
   protected sendText(ws: WebSocket, s: string) { try { ws.send(s); } catch { /* 닫히는 중 */ } }
 
+  /** 방 전체(두 팀 모두)에게 보내기 */
+  protected bcastAll(m: ServerMsg) {
+    const s = JSON.stringify(m);
+    for (const ws of this.players.keys()) this.sendText(ws, s);
+  }
+
   /** 한 팀에게만 보내기(except 는 빼고) */
   protected bcast(team: TeamId, m: ServerMsg, except?: WebSocket) {
     const s = JSON.stringify(m);

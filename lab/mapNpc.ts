@@ -6,6 +6,7 @@ import type { MinerLod } from '../src/miner/lod';
 import { MINE } from '../src/world/mine/index';
 import { RULES } from '../shared/rules';
 import { trainWait } from '../shared/train';
+import { veinChaser } from '../shared/vein';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
 import { MAP, Zone, Blocker } from './mapWorld';
 import type { MineArea } from './mapMine';
@@ -17,6 +18,7 @@ interface Npc {
   step: Step; wait: number; speed: number;
   ore: number; face: number; inMine: boolean; // 캐는 광석 번호·그쪽 보는 방향·굴 안에 있나
   held: boolean; // 닫힌 건널목 앞에서 기다리는 중
+  vein: boolean; // 반짝 광맥으로 가는(캐는) 중: 더 오래·더 빨리 캔다
 }
 
 const HATS = [0xf0b030, 0x7fc4ff, 0xff8fa3, 0x9be08a, 0xffa85c, 0xc9a2ff];
@@ -42,8 +44,8 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
   const tunnelEnd = () => wp(0, -36); // 갱도 끝(큰 동굴 어귀)
 
   /** 광석 하나를 골라 목표(광석 옆 1.3m, 동굴 가운데 쪽)와 바라볼 방향을 정한다 */
-  function chooseOre(n: Npc) {
-    n.ore = Math.floor(Math.random() * mine.oreSpots.length);
+  function chooseOre(n: Npc, want = -1) {
+    n.ore = want >= 0 ? want : Math.floor(Math.random() * mine.oreSpots.length);
     const p = mine.oreSpots[n.ore].pos;
     const dx = -p.x, dz = MINE.CZ - p.z, len = Math.hypot(dx, dz) || 1;
     n.target = wp(p.x + (dx / len) * 1.3, p.z + (dz / len) * 1.3);
@@ -57,14 +59,14 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
     const pos = new THREE.Vector3(rnd(RULES.train.west + 5, RULES.train.east - 5), 0, rnd(-4 * 1.6, RULES.train.south - 5)); // 고리 선로 안쪽에서 시작
     scene.add(m.root);
     lod?.track(m, HATS[i % HATS.length]);
-    const n: Npc = { m, pos, target: pos.clone(), route: [], step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false, held: false };
+    const n: Npc = { m, pos, target: pos.clone(), route: [], step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false, held: false, vein: false };
     if (n.step === 'mine') { chooseOre(n); n.pos.copy(n.target); n.inMine = true; n.m.root.rotation.y = n.face; } // 처음부터 굴 안에서 캐는 중
     else pick(n);
     npcs.push(n);
   }
 
   function pick(n: Npc) {
-    n.route = [];
+    n.route = []; n.vein = false;
     // 옷: 냥님께 갈 때는 집사 정장, 광산 갈 때는 광부복(사람과 같은 규칙. 시험용이라 옷장은 안 들름)
     n.m.setOutfit(n.step === 'toCat' || n.step === 'throw' ? 'butler' : 'miner');
     if (n.step === 'toMine') { chooseOre(n); n.route = [front(), door(), tunnelEnd()]; }
@@ -79,6 +81,18 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
     /** hide: 굴 안쪽을 안 그릴 때 굴 속 광부도 숨김 · far: lod 가 없을 때만, 이 거리보다 먼 광부는 안 그림(0 = 끔) */
     /** 시험용: NPC 자리와 건널목 앞에서 기다리는 중인지(tools/train-npc.mjs) */
     list: () => npcs.map((n) => ({ x: n.pos.x, z: n.pos.z, held: n.held })),
+    /** 반짝 광맥이 떴다(i = 광석 번호, -1 = 끝남): 번호로 정해 둔 약 1/3 만 하던 일을 접고 그 광석으로(서버 AI 와 같은 규칙) */
+    setVein(i: number) {
+      if (i < 0) return; // 끝나면 하던 대로 마저 캐고 떠남
+      npcs.forEach((n, k) => {
+        if (!veinChaser(k)) return;
+        const inside = n.inMine && (n.step === 'mine' || n.step === 'toMine');
+        n.step = 'toMine'; n.m.setOutfit('miner'); n.held = false;
+        chooseOre(n, i);
+        n.route = inside ? [] : [front(), door(), tunnelEnd()];
+        n.vein = true;
+      });
+    },
     /** trainNow = 기차 시계(ms). 주면 닫힌 건널목 앞에서 기다린다 */
     update(dt: number, blockers: Blocker[], hide?: { cave: boolean; far: number; cam: THREE.Vector3 }, trainNow?: number) {
       for (const n of npcs) {
@@ -93,7 +107,7 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
           if (arrived) {
             if (!last) n.route.shift();
             else {
-              n.step = steps[(steps.indexOf(n.step) + 1) % 6]; n.wait = n.step === 'mine' ? rnd(2, 4) : rnd(0.6, 1.5);
+              n.step = steps[(steps.indexOf(n.step) + 1) % 6]; n.wait = n.step === 'mine' ? (n.vein ? rnd(6, 9) : rnd(2, 4)) : rnd(0.6, 1.5);
               if (n.step === 'mine') { n.inMine = true; n.m.root.rotation.y = n.face; }
             }
           } else {
@@ -111,7 +125,7 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
         } else {
           n.m.setWalk(0);
           n.wait -= dt;
-          if (n.step === 'mine' && Math.random() < dt * 1.6) n.m.swing();
+          if (n.step === 'mine' && Math.random() < dt * (n.vein ? 3.2 : 1.6)) n.m.swing(undefined, n.vein ? 2 : 1); // 광맥에선 신바람처럼 빠르게
           if (n.step === 'throw' && Math.random() < dt * 5) { onThrow(n.pos); n.m.root.rotation.y = Math.atan2(MAP.catPos.x - n.pos.x, MAP.catPos.z - n.pos.z); }
           if (n.wait <= 0) { n.step = steps[(steps.indexOf(n.step) + 1) % 6]; pick(n); }
         }

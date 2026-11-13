@@ -22,8 +22,8 @@ export interface Miner {
   setHairColor(index: number): void;
   /** 걷는 빠르기: 0 가만히, 1 걷기, 1 초과는 달리기(1.6 = 달리기 자세 다 됨, 그 위는 발만 더 빨리) */
   setWalk(v: number): void;
-  /** 곡괭이 휘두르기. 내려치는 순간에 onImpact */
-  swing(onImpact?: () => void): void;
+  /** 곡괭이 휘두르기. 내려치는 순간에 onImpact. rate = 동작 빠르기 배율(신바람 때 2) */
+  swing(onImpact?: () => void, rate?: number): void;
   /** 깡충(돌 받을 때·밥 줄 때 등 작은 기쁨) */
   hop(): void;
   /** 0(낮)~1(밤): 이마 랜턴(집사 옷은 허리 등불)이 빛난다 */
@@ -100,7 +100,7 @@ export function createMiner(hatColor = 0xf0b030): Miner {
 
   // 상태
   let t = random() * 10, phase = 0, walk = 0, walkTarget = 0, landing = 0, hopT = 1, prevCos = 1;
-  let swingT = 1, impact: (() => void) | undefined, impacted = true;
+  let swingT = 1, swingRate = 1, impact: (() => void) | undefined, impacted = true;
   const from = REST.slice(), pose = REST.slice();
   let blinkIn = 1 + random() * 3, blinkT = 1, idleT = 0, lookIn = 2 + random() * 3;
   let lookYaw = 0, lookYawT = 0, lookTilt = 0, lookTiltT = 0, lean = 0;
@@ -135,10 +135,10 @@ export function createMiner(hatColor = 0xf0b030): Miner {
       hair = h; body.material = hatMaterial(hat, hair, pickTier);
     },
     setWalk: (v) => { walkTarget = max(0, v); },
-    swing(onImpact) {
+    swing(onImpact, rate = 1) {
       // 이전 곡괭이질 중간이면 지금 자세에서 이어서 시작(튀지 않게)
       for (let i = 0; i < CH; i++) from[i] = pose[i];
-      swingT = 0; impact = onImpact; impacted = false;
+      swingT = 0; swingRate = Math.max(0.1, rate); impact = onImpact; impacted = false;
     },
     hop() { hopT = 0; },
     setNight(n) {
@@ -169,7 +169,7 @@ export function createMiner(hatColor = 0xf0b030): Miner {
       }
       let swinging = false;
       if (swingT < 1) {
-        swingT = min(1, swingT + dt / SWING_SEC);
+        swingT = min(1, swingT + (dt * swingRate) / SWING_SEC);
         swingPose(swingT); swinging = true;
         if (swingT >= HIT_K && !impacted) { impacted = true; landing = max(landing, 0.55); impact?.(); }
       } else for (let i = 0; i < CH; i++) pose[i] += (REST[i] - pose[i]) * (1 - exp(-10 * dt));

@@ -4,7 +4,7 @@
 // 확인하는 것: ① 팀 섞기(연결 유지 + 준비 유지) ② 같은 아이디 이어받기(판 유지) ③ 혼자 끊겼다 돌아오기(자동으로 다시 시작)
 //             ④ 자리 비움 → 쉬기 → 대기실 ⑤ 오래 쉬면 연결 끊기(4006)
 const base = process.argv[2] || 'http://127.0.0.1:8787';
-const PV = process.env.PV || 7; // shared/protocol.ts PROTOCOL_VERSION
+const PV = process.env.PV || 8; // shared/protocol.ts PROTOCOL_VERSION
 const t0 = Date.now();
 const log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s]`, ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

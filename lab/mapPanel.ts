@@ -45,6 +45,8 @@ export interface FrameInfo {
   goal?: number;
   /** 팀 대결: 이번 판에 내가 바친 츄르(있으면 냥님 카드가 '이번 판' 줄로) */
   roundFed?: number;
+  /** 광석 값 배율(반짝 광맥 × 신바람). 없으면 1 */
+  oreMul?: (index: number) => number;
 }
 export interface MapPanel {
   update(f: FrameInfo): void;
@@ -163,7 +165,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
   }
 
   /** 가까이 간 광석 머리 위: 남은 타격 고리 + 종류·값 */
-  function oreTag(z: Zone, camera: THREE.Camera) {
+  function oreTag(z: Zone, camera: THREE.Camera, mul = 1) {
     const o = z.ore;
     if (!o || o.respawn > 0) { tag.set(null); return; }
     const power = pickaxeSpec(c.st.pick).power;
@@ -172,7 +174,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
     tag.set({
       x: (v3.x * 0.5 + 0.5) * innerWidth, y: (-v3.y * 0.5 + 0.5) * innerHeight,
       hits: Math.ceil(Math.max(0, o.hp) / power), maxHits: Math.ceil(oreHp(o.type) / power),
-      name: ORE_NAME[o.type], value: ORE_VALUE[o.type] * power,
+      name: ORE_NAME[o.type], value: Math.round(ORE_VALUE[o.type] * power * mul),
     });
   }
 
@@ -183,7 +185,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
       const k = f.near?.kind;
       panel.show(k === 'snack' ? snackView() : k === 'pickaxe' ? pickView() : k === 'cat' ? catView(f.eating, todayFed)
         : k === 'wardrobe' ? wardrobeView() : null);
-      if (k === 'ore' && f.near) oreTag(f.near, f.camera); else tag.set(null);
+      if (k === 'ore' && f.near) oreTag(f.near, f.camera, f.near.ore ? f.oreMul?.(f.near.ore.index) : 1); else tag.set(null);
       bar.update({
         ore: c.st.coins, churu: c.st.snacks, fur: c.st.fur, pick: c.st.pick,
         size: f.size, stage: f.growth.stageIndex, eaten: f.growth.mass - GROWTH.M0, todayFed,

@@ -8,6 +8,7 @@
 //   &room=r3 (친구 방) · &newid=1 (저장된 신분증 버리고 새로 받기). 온라인에서는 npc·size·evolve·at·spot 설정은 무시된다. ?online 이 없으면 혼자 시험 모드.
 // 처음 30초 안내는 mapGuide.ts (guide=1 다시 보기 · guide=0 끄기), 🏆 명예의 전당은 mapHall.ts, 하루 무늬는 mapCoat.ts (day=2026-11-06 날짜 바꾸기 · coatKing=1 왕냥에도 입히기 시험).
 // 옷(집사 옷장에서 정장 입기 · 광산에선 광부복 · 조공은 정장만)은 mapOutfit.ts.
+import { veinMulOf } from '../shared/vein';
 import * as THREE from 'three';
 import { Cat, CatAction } from '../src/cat/cat';
 import { createCatLod, CatLod, enableShadowLayer } from '../src/cat/catLod';
@@ -22,7 +23,7 @@ import { RULES, pickaxeSpec, catBodyRadius, viewFov } from '../shared/rules';
 import { createToasts } from '../src/ui/toast';
 import { createMapShop } from './mapShop';
 import { createMapPanel } from './mapPanel';
-import { buildWorld, fadeSigns, MAP, K, ORE_VALUE, oreHp, Zone } from './mapWorld';
+import { buildWorld, fadeSigns, MAP, K, oreHp, Zone } from './mapWorld';
 import { createNpcs, pushOut, groundY } from './mapNpc';
 import { createCameraRig, CAM_ZOOM0 } from './mapCamera';
 import { createFurSet } from './mapFur';
@@ -34,6 +35,9 @@ import { createMapOutfit } from './mapOutfit';
 import { createMapRun } from './mapRun';
 import { createMapInput, createMover } from './mapInput';
 import { createMapFeel } from './mapFeel';
+import { createMapVein } from './mapVein'; // 반짝 광맥 빛기둥·깜빡임·알림
+import { createMapFever } from './mapFever'; // 신바람 막대
+import { oreGain, oreRespawnSec } from '../shared/vein';
 import { createTrain } from './mapTrain';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
@@ -174,6 +178,8 @@ const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, M
 // ── 타격 반응(mapFeel.ts): 소리·진동·화면 떨림·떠오르는 '+N'. 온라인은 서버 메시지로 같은 함수를 부른다
 const feel = createMapFeel(document.getElementById('ui')!, area);
 const voice = createCatVoice();
+const vein = createMapVein({ scene, zones, area, toast, online: ONLINE, onChange: (i) => npcs.setVein(i) }); // 온라인은 서버가 알린 광석
+const fever = createMapFever(document.getElementById('ui')!, ONLINE);
 // ── 온라인 연결 (?online=1)
 const roundBar = createRoundBar(document.body, (v) => online?.ready(v));
 let myFed = 0;
@@ -181,9 +187,9 @@ if (ONLINE) {
   online = createOnline({
     scene, zones, area, furs, me, pos, st, minerScale: MS, lod: minerLod,
     room: q.get('room') ?? undefined, newId: q.has('newid'),
-    say: emotes.say, toast, throwSnack, catSize: () => shownSize, outfit, feel,
+    say: emotes.say, toast, throwSnack, catSize: () => shownSize, outfit, feel, vein, fever,
     onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; if (v.day) dayCoat.setServerDay(v.day); roundBar.setSizes(v.size, v.rivalSize ?? v.size); }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감), 무늬는 서버 날짜
-    onRound: (r, off) => { roundBar.setRound(r, off); if (r.phase === 'count') { shownSize = currentSize(growth); myFed = 0; } }, // 새 판 시작이면 냥님이 바로 1배로
+    onRound: (r, off) => { roundBar.setRound(r, off); if (r.phase !== 'play') vein.clear(); if (r.phase === 'count') { shownSize = currentSize(growth); myFed = 0; fever.reset(); } }, // 새 판 시작이면 냥님이 바로 1배로, 신바람도 처음부터
     onMyFed: (n) => roundBar.setMyFed(myFed += n), // 이번 판에 내가 바친 츄르(결과 카드)
   });
 }
@@ -208,18 +214,23 @@ function act() {
   if (!near) return;
   if (near.kind === 'ore' && near.ore && near.ore.respawn <= 0 && swingCd <= 0) {
     const { power, swingSec } = pickaxeSpec(st.pick); // 단계별 캐기 힘·치는 간격 (shared/rules.ts)
-    swingCd = swingSec;
+    const fm = fever.swingMul(); // 신바람이면 간격·동작 모두 절반
+    swingCd = swingSec * fm;
     const zone = near, ore = near.ore, ores = area.mine.ores;
     mover.face(Math.atan2(zone.pos.x - pos.x, zone.pos.z - pos.z)); // 광석 쪽으로 몸 돌리기
     online?.noteSwing();
     me.swing(() => {
-      // 온라인: 내려치는 순간 서버에 "쳤다"만 보낸다. 체력·광석 값·깨짐은 서버가 정해 알려 준다(mapOnline 'mined' → feel.broke)
+      // 온라인: 내려치는 순간 서버에 "쳤다"만 보낸다. 체력·광석 값·깨짐·신바람은 서버가 정해 알려 준다(mapOnline 'mined' → feel.broke)
       if (online) online.hit(ore.index); else ore.hp -= power;
+      fever.hit(); // 게이지(온라인은 미리 그리기만)
       feel.hit(zone);
       ores.setScale(ore.index, 0.85);
       setTimeout(() => { if (ore.respawn <= 0) ores.setScale(ore.index, 1); }, 80); // 다 캐서 숨은 광석은 다시 키우지 않는다
-      if (!online && ore.hp <= 0) { st.coins += ORE_VALUE[ore.type] * power; ore.respawn = T.ore.respawnSec; ores.setVisible(ore.index, false); feel.broke(zone, ORE_VALUE[ore.type] * power); }
-    });
+      if (!online && ore.hp <= 0) { // 혼자 모드: 서버와 같은 식(shared/vein.ts)
+        const v = vein.isOn(ore.index), got = oreGain(ore.type, power, v, fever.on());
+        st.coins += got; ore.respawn = oreRespawnSec(v); ores.setVisible(ore.index, false); feel.broke(zone, got);
+      }
+    }, 1 / fm);
   } else if (near.kind === 'snack') shop.buy(0); // 기본 = [전부] 사기
   else if (near.kind === 'cat') shop.tribute(0); // 기본 = [전부] 바치기(한 번에 town.tributeMax 개까지)
   else if (near.kind === 'pickaxe') shop.upgrade();
@@ -279,6 +290,7 @@ renderer.setAnimationLoop(() => {
   btn.textContent = near ? near.label : '·';
   btn.classList.toggle('on', !!near);
   { const lb = near && near.kind === 'ore' ? near.label : ''; if (lb !== chipLabel) { chipLabel = lb; chipText.textContent = lb; chip.classList.toggle('on', lb !== ''); } } // PC 'F 캐기' 칩: 광석만(가게·조공은 행동 카드에 글쇠 표시)
+  vein.update(dt); fever.update(near?.kind === 'ore'); // 반짝 광맥 빛기둥·깜빡임 · 신바람 막대(광석 앞에서만)
   for (const z of zones) if (z.ore && z.ore.respawn > 0) { z.ore.respawn -= dt; if (z.ore.respawn <= 0) { z.ore.hp = oreHp(z.ore.type); area.mine.ores.setVisible(z.ore.index, true); } }
 
   // 털 줍기
@@ -397,6 +409,7 @@ renderer.setAnimationLoop(() => {
   minerLod.update(camera.position); // 카메라 자리가 정해진 뒤에 광부 단계 나누기
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   panel.update({ near, camera, size: shownSize, growth, goal: ONLINE ? RULES.round.targetSize : undefined, roundFed: ONLINE ? myFed : undefined, eating: eatTimer > 0,
+    oreMul: (i) => (vein.isOn(i) ? veinMulOf(i) : 1) * (fever.on() ? RULES.fever.valueMul : 1), // 광석 고리의 값 = 받을 값
     debug: q.has('stats') ? `먹은 양 ${Math.round(growth.mass - GROWTH.M0)} · ${dayCoat.label()}\n삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : null }); // ?stats=1: 지난 프레임 값
   renderer.render(scene, camera);
 });

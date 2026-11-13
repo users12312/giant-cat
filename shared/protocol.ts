@@ -5,7 +5,7 @@
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
 import type { Phase, TeamId } from './round';
 
-export const PROTOCOL_VERSION = 7; // 7: 기차가 마을 둘레 고리를 돎(선로 벽·건널목 판정이 바뀌어 옛 폰은 새로고침) / 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
+export const PROTOCOL_VERSION = 8; // 8: 반짝 광맥('vein' 메시지 · welcome.vein) + 신바람(hp·mined 의 g·fe) / 7: 기차가 마을 둘레 고리를 돎(선로 벽·건널목 판정이 바뀌어 옛 폰은 새로고침) / 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {
@@ -60,6 +60,9 @@ export type PosRow = [n: number, x10: number, z10: number, yaw8: number, a: Anim
 /** 광석 상태. back = 다시 생기는 시각(서버 ms, 0 이면 지금 있음) */
 export interface OreView { i: number; hp: number; back: number }
 
+/** 반짝 광맥: i 번 광석이 end(서버 ms)까지 반짝(값이 rules.vein.value 로 바뀜). 두 팀 같은 번호 */
+export interface VeinView { i: number; end: number }
+
 /** 바닥에 떨어진 털 */
 export interface FurView { id: number; x: number; z: number }
 
@@ -108,6 +111,7 @@ export type ServerMsg =
       miners: MinerInfo[]; ores: OreView[]; furs: FurView[];
       cat: CatView | null;
       team: TeamId; round: RoundMsg | null; // 팀 대결: 내 팀 · 지금 판 상태. 판 사이에 팀이 바뀌면 같은 연결로 welcome 이 한 번 더 온다(세상을 통째로 다시 받음)
+      vein: VeinView | null; // 지금 반짝이는 광맥(판 중간에 들어온 사람용. 없으면 null)
     }
   | { t: 'join'; m: MinerInfo }
   | { t: 'leave'; n: number }
@@ -115,9 +119,10 @@ export type ServerMsg =
   | { t: 'zone'; n: number; zone: ZoneId; x: number; z: number } // n 번이 구역을 옮김(방 전체에 한 번, 본인 포함). x·z = 마지막 위치. 내 구역과 다르면 화면에서 숨김
   | { t: 'fix'; x: number; z: number } // 서버가 인정 못 한 이동 → 이 자리로 돌아가기
   | { t: 'wallet'; w: Wallet; todayFed: number } // 내 지갑이 바뀜
-  | { t: 'hp'; i: number; hp: number } // 내가 친 광석의 남은 체력(나에게만)
+  | { t: 'hp'; i: number; hp: number; g?: number; fe?: number } // 내가 친 광석의 남은 체력(나에게만). g = 신바람 게이지 0~100, fe = 신바람 끝 시각(서버 ms, 신바람일 때만)
   | { t: 'ore'; i: number; hp: number; back: number } // 광석이 깨짐/다시 생김(방 전체)
-  | { t: 'mined'; i: number; got: number } // 내가 깨서 받은 값(나에게만)
+  | { t: 'mined'; i: number; got: number; g?: number; fe?: number } // 내가 깨서 받은 값(나에게만). g·fe 는 'hp' 와 같음
+  | { t: 'vein'; i: number; end: number } // 반짝 광맥 시작(방 전체에 한 번. 끝은 end 시각으로 폰이 셈)
   | { t: 'fed'; n: number; count: number } // 같은 방 누가 츄르를 바침(날아가는 연출용)
   | { t: 'cat'; c: CatView } // 3초마다 최신 고양이
   | { t: 'fur'; f: FurView[] } // 털이 떨어짐
