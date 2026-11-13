@@ -5,6 +5,7 @@ import { createMiner, Miner } from '../src/miner/miner';
 import type { MinerLod } from '../src/miner/lod';
 import { MINE } from '../src/world/mine/index';
 import { RULES } from '../shared/rules';
+import { trainWait } from '../shared/train';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
 import { MAP, Zone, Blocker } from './mapWorld';
 import type { MineArea } from './mapMine';
@@ -15,11 +16,12 @@ interface Npc {
   route: THREE.Vector3[]; // 목표 가기 전에 차례로 거칠 길목 점(세계)
   step: Step; wait: number; speed: number;
   ore: number; face: number; inMine: boolean; // 캐는 광석 번호·그쪽 보는 방향·굴 안에 있나
+  held: boolean; // 닫힌 건널목 앞에서 기다리는 중
 }
 
 const HATS = [0xf0b030, 0x7fc4ff, 0xff8fa3, 0x9be08a, 0xffa85c, 0xc9a2ff];
 const _d = new THREE.Vector3();
-const _l = { x: 0, z: 0 };
+const _l = { x: 0, z: 0 }, _f = { x: 0, z: 0 };
 
 export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], minerScale: number,
   onThrow: (from: THREE.Vector3) => void, area: MineArea,
@@ -35,7 +37,7 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
 
   /** 광산 로컬 점 → 세계 점 */
   const wp = (lx: number, lz: number) => { const w = area.toWorld(lx, lz); return new THREE.Vector3(w.x, 0, w.z); };
-  const front = () => wp(rnd(0, 1.5), 6); // 입구 바깥 앞(레일 쪽 광차를 피해 오른쪽)
+  const front = () => wp(rnd(0, 1.5), 9.5); // 입구 바깥 앞, 광산 건널목 마을 쪽(레일 쪽 광차를 피해 오른쪽)
   const door = () => wp(0, 0); // 입구
   const tunnelEnd = () => wp(0, -36); // 갱도 끝(큰 동굴 어귀)
 
@@ -52,10 +54,10 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
   for (let i = 0; i < count; i++) {
     const m = createMiner(HATS[i % HATS.length]);
     m.root.scale.setScalar(minerScale);
-    const pos = new THREE.Vector3(rnd(-MAP.halfW + 2, MAP.halfW - 2), 0, rnd(-4 * 1.6, MAP.south - 3));
+    const pos = new THREE.Vector3(rnd(RULES.train.west + 5, RULES.train.east - 5), 0, rnd(-4 * 1.6, RULES.train.south - 5)); // 고리 선로 안쪽에서 시작
     scene.add(m.root);
     lod?.track(m, HATS[i % HATS.length]);
-    const n: Npc = { m, pos, target: pos.clone(), route: [], step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false };
+    const n: Npc = { m, pos, target: pos.clone(), route: [], step: steps[Math.floor(Math.random() * 6)], wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false, held: false };
     if (n.step === 'mine') { chooseOre(n); n.pos.copy(n.target); n.inMine = true; n.m.root.rotation.y = n.face; } // 처음부터 굴 안에서 캐는 중
     else pick(n);
     npcs.push(n);
@@ -75,10 +77,14 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
 
   return {
     /** hide: 굴 안쪽을 안 그릴 때 굴 속 광부도 숨김 · far: lod 가 없을 때만, 이 거리보다 먼 광부는 안 그림(0 = 끔) */
-    update(dt: number, blockers: Blocker[], hide?: { cave: boolean; far: number; cam: THREE.Vector3 }) {
+    /** 시험용: NPC 자리와 건널목 앞에서 기다리는 중인지(tools/train-npc.mjs) */
+    list: () => npcs.map((n) => ({ x: n.pos.x, z: n.pos.z, held: n.held })),
+    /** trainNow = 기차 시계(ms). 주면 닫힌 건널목 앞에서 기다린다 */
+    update(dt: number, blockers: Blocker[], hide?: { cave: boolean; far: number; cam: THREE.Vector3 }, trainNow?: number) {
       for (const n of npcs) {
         const moving = n.step === 'toMine' || n.step === 'toShop' || n.step === 'toCat';
         if (moving) {
+          n.held = false;
           const last = n.route.length === 0;
           const goal = last ? n.target : n.route[0];
           _d.copy(goal).sub(n.pos); _d.y = 0;
@@ -92,12 +98,16 @@ export function createNpcs(scene: THREE.Scene, count: number, zones: Zone[], min
             }
           } else {
             _d.multiplyScalar(Math.min(dist, n.speed * dt) / dist);
-            n.pos.add(_d);
-            n.m.root.rotation.y = Math.atan2(_d.x, _d.z);
-            pushOut(n.pos, blockers, 0.5);
-            area.constrain(n.pos, 0.5); // 굴 벽·산·입구 소품(광산 로컬)
+            n.held = trainNow !== undefined && trainWait(trainNow, n.pos.x, n.pos.z, n.pos.x + _d.x, n.pos.z + _d.z, _f);
+            if (n.held) n.m.root.rotation.y = Math.atan2(_f.x - n.pos.x, _f.z - n.pos.z); // 닫힌 건널목 앞에서 철길 쪽을 보며 기다림
+            else {
+              n.pos.add(_d);
+              n.m.root.rotation.y = Math.atan2(_d.x, _d.z);
+              pushOut(n.pos, blockers, 0.5);
+              area.constrain(n.pos, 0.5); // 굴 벽·산·입구 소품(광산 로컬)
+            }
           }
-          n.m.setWalk(arrived && last ? 0 : 1.4);
+          n.m.setWalk((arrived && last) || n.held ? 0 : 1.4);
         } else {
           n.m.setWalk(0);
           n.wait -= dt;

@@ -5,7 +5,7 @@
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
 import type { Phase, TeamId } from './round';
 
-export const PROTOCOL_VERSION = 6; // 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
+export const PROTOCOL_VERSION = 7; // 7: 기차가 마을 둘레 고리를 돎(선로 벽·건널목 판정이 바뀌어 옛 폰은 새로고침) / 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {

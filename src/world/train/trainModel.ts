@@ -1,5 +1,6 @@
 // 꼬마 기차 모델(코드로 만든 저폴리, 상점과 같은 방식): 증기기관차(굴뚝에 고양이 귀·앞에 발바닥) + 탄수차 + 객차 3칸.
 // 앞(머리) = +x, 몸은 -x 쪽으로 약 26m(shared/rules.ts train.len). 몸체 solid 1번 + 창문 불빛 glow 1번 = 그리기 2번, 삼각형 약 3천.
+// 칸마다 뼈 하나(skinIndex)를 넣어 두어 lab/mapTrain.ts 가 고리 선로의 곡선을 따라 칸을 하나씩 꺾는다.
 import * as THREE from 'three';
 import { Kit, M, rng, cyl, box, ball } from '../shops/kit';
 import { bakeLook } from '../town/look';
@@ -97,5 +98,30 @@ export function buildTrain(): { solid: THREE.BufferGeometry; glow: THREE.BufferG
   k.add(cyl(0.16, 0.16, 0.06, 8), 0xffe39a, M([endX - 0.14, 4.45, 0.5], 1, R90), 0);
 
   const solid = k.build(); bakeLook(solid, 1.4);
-  return { solid, glow: g.build(), chimneyX: chX, chimneyY: chY + 0.6 };
+  const glow = g.build();
+  skinByCar(solid); skinByCar(glow);
+  return { solid, glow, chimneyX: chX, chimneyY: chY + 0.6 };
+}
+
+/**
+ * 칸 5개(기관차·탄수차·객차 3)가 곡선을 따라 따로 꺾이도록 칸마다 뼈 하나(뼈대 그림 1번 그대로).
+ * a·b = 앞·뒤 바퀴 자리(기차 x). 칸은 선로 위 두 점을 잇는 방향을 보고, 두 점 가운데에 놓인다
+ */
+export const CARS = [
+  { a: -0.9, b: -6.0 }, { a: -9.2, b: -10.8 }, { a: -12.7, b: -15.7 }, { a: -17.7, b: -20.7 }, { a: -22.7, b: -25.7 },
+] as const;
+const CAR_EDGE = [-8.42, -11.75, -16.75, -21.75]; // 칸 사이 경계(연결 고리는 뒤 칸에)
+
+/** 삼각형 가운데 x 로 어느 칸인지 정해 뼈 번호·무게를 넣는다(합친 도형은 꼭짓점이 삼각형마다 따로라 칸 경계가 깔끔) */
+function skinByCar(geo: THREE.BufferGeometry) {
+  const pos = geo.attributes.position, n = pos.count;
+  const idx = new Uint16Array(n * 4), wt = new Float32Array(n * 4);
+  for (let i = 0; i < n; i += 3) {
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    let car = 0;
+    while (car < CAR_EDGE.length && cx <= CAR_EDGE[car]) car++;
+    for (let v = i; v < i + 3; v++) { idx[v * 4] = car; wt[v * 4] = 1; }
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wt, 4));
 }

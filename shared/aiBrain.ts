@@ -5,7 +5,7 @@
 // 숫자는 shared/rules.ts ai 표. 강화학습은 쓰지 않는다(최적 행동은 기계 같아서). 공개 뒤 실제 사람 기록으로 이 표를 다듬는다.
 import { RULES } from './rules';
 import { MAP_POINTS, zoneOf } from './mapPoints';
-import { trainAt, trainBlocked } from './train';
+import { trainWait, trainBotPush, trackNear } from './train';
 import type { Anim, OutfitId, ZoneId } from './protocol';
 
 const A = RULES.ai, T = RULES.town, R = RULES.round;
@@ -16,12 +16,12 @@ const N: Record<string, Pt> = {
   north: { x: 0, z: -12.5 }, dais: { x: 0, z: -24 }, ward: { x: 8.2, z: -9 },
   pn: { x: 0, z: 3 }, pw: { x: -5.4, z: 11 }, pe: { x: 5.4, z: 11 }, ps: { x: 0, z: 19 },
   d: { x: 0, z: 23 }, shop: { x: 17, z: 12.5 }, e: { x: 0, z: 31 }, f: { x: 0, z: 43 }, pick: { x: -14, z: 37.5 },
-  g: { x: -19.8, z: 17.6 }, front: { x: -26, z: 17.6 }, door: { x: -30.8, z: 17.6 }, tend: { x: -66.8, z: 17.6 },
-  gate: { x: 0, z: 57 }, gateS: { x: 0, z: 64.4 }, bench: { x: -9, z: 13 }, bench2: { x: 9, z: 13 },
+  g: { x: -19.8, z: 17.6 }, front: { x: -21.6, z: 17.6 }, door: { x: -30.8, z: 17.6 }, tend: { x: -66.8, z: 17.6 }, // front~door 사이에 광산 건널목
+  gate: { x: 0, z: 57 }, bench: { x: -9, z: 13 }, bench2: { x: 9, z: 13 },
 };
 const EDGES: [string, string][] = [
   ['north', 'dais'], ['north', 'ward'], ['north', 'pn'], ['pn', 'pw'], ['pn', 'pe'], ['pw', 'ps'], ['pe', 'ps'], ['ps', 'd'],
-  ['d', 'shop'], ['d', 'e'], ['e', 'f'], ['e', 'g'], ['g', 'front'], ['front', 'door'], ['door', 'tend'], ['f', 'pick'], ['f', 'gate'], ['gate', 'gateS'],
+  ['d', 'shop'], ['d', 'e'], ['e', 'f'], ['e', 'g'], ['g', 'front'], ['front', 'door'], ['door', 'tend'], ['f', 'pick'], ['f', 'gate'],
   ['pw', 'bench'], ['pe', 'bench2'],
 ];
 const ADJ = new Map<string, [string, number][]>();
@@ -62,6 +62,7 @@ export function makeRng(seed: number) {
 const rr = (r: () => number, [a, b]: readonly [number, number]) => a + r() * (b - a);
 const pickOf = <V>(r: () => number, list: readonly V[]): V => list[Math.floor(r() * list.length)];
 const MINE_C = { x: -30.8 - 49.5, z: 17.6 }; // 동굴 가운데(세계)
+const _face: Pt = { x: 0, z: 0 }; // 건널목 앞에서 기다릴 때 볼 곳
 /** 감정 번호(shared/protocol.ts EMOTES 순서) */
 const EM = { heart: 0, thumbs: 1, wow: 2, laugh: 3, sleepy: 4, clap: 5, paw: 6, star: 7 } as const;
 
@@ -131,6 +132,8 @@ export class Brain {
 
   tick(i: BotIn): BotOut {
     this.x = i.x; this.z = i.z; // 서버가 정한 자리를 따름
+    const p = { x: this.x, z: this.z };
+    if (trainBotPush(i.now, p)) { this.x = p.x; this.z = p.z; } // 닫힌 건널목 위에 서 있었으면 가까운 쪽으로(만일을 위해)
     this.clock += i.dt;
     this.rush = i.remainSec <= R.finalSec;
     if (!this.cur) {
@@ -189,14 +192,15 @@ export class Brain {
   private walk(i: BotIn, s: { pts: Pt[]; run: boolean }): { done: boolean; a: Anim } {
     const p = s.pts[0];
     if (!p) return { done: true, a: 0 };
-    if (this.pauseT > 0) { this.pauseT -= i.dt; if (this.rand() < i.dt * 0.8) this.yaw += (this.rand() - 0.5) * 1.6; return { done: false, a: 0 }; }
-    if (!this.rush && this.rand() < A.pauseChance * (1.3 - this.p.skill) * i.dt) { this.pauseT = rr(this.rand, A.pauseSec); return { done: false, a: 0 }; } // 멈칫
+    const onTrack = Math.abs(trackNear(this.x, this.z)?.d ?? 99) < RULES.train.barrierDz + 1; // 선로 위에서는 멈칫하지 않고 건너간다
+    if (this.pauseT > 0 && !onTrack) { this.pauseT -= i.dt; if (this.rand() < i.dt * 0.8) this.yaw += (this.rand() - 0.5) * 1.6; return { done: false, a: 0 }; }
+    if (!this.rush && !onTrack && this.rand() < A.pauseChance * (1.3 - this.p.skill) * i.dt) { this.pauseT = rr(this.rand, A.pauseSec); return { done: false, a: 0 }; } // 멈칫
     const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz);
     const v = (s.run ? T.moveSpeed * T.runMul * A.runShare : T.moveSpeed) * this.speedK;
     const step = Math.min(d, v * i.dt);
     const nx = this.x + (dx / (d || 1)) * step, nz = this.z + (dz / (d || 1)) * step;
-    if (trainBlocked(i.now, nx, nz, 2.2) || (trainAt(i.now).alarm && Math.abs(nz - RULES.train.z) < 3.2 && Math.abs(nx) < 3.4)) { // 기차·차단기 앞에서 기다림
-      this.yaw = Math.atan2(0, RULES.train.z - this.z); return { done: false, a: 0 }; // 철길 쪽을 봄(yaw = atan2(dx, dz))
+    if (trainWait(i.now, this.x, this.z, nx, nz, _face)) { // 닫혔거나 곧 닫힐 건널목 앞에서 기다림
+      this.yaw = Math.atan2(_face.x - this.x, _face.z - this.z); return { done: false, a: 0 }; // 건널목 쪽을 봄(yaw = atan2(dx, dz))
     }
     if (zoneOf(nx, nz) === null) { s.pts.shift(); return { done: s.pts.length === 0, a: 0 }; } // 맵 밖이면 그 점은 포기
     this.x = nx; this.z = nz;

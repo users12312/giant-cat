@@ -70,7 +70,7 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   // ── 빽빽하게: 큰길 양옆 낮은 돌담+꽃 상자(집 샛길·우물 자리는 비움), 광장 둘레 꽃 덤불·꽃 통, 집 앞 꽃 통
   const gaps = [57, 52.5, 48, 46, 34.5, 29.5];
   for (let z = 62, i = 0; z > 22; z -= 3.4, i++) {
-    if (gaps.some((q) => Math.abs(z - q) < 1.9) || Math.abs(z - RULES.train.z) < 3.6) continue; // 집 샛길 자리·철길 자리는 비움
+    if (gaps.some((q) => Math.abs(z - q) < 1.9) || Math.abs(z - RULES.train.south) < 3.6) continue; // 집 샛길 자리·철길 자리는 비움
     for (const sx of [-1, 1]) {
       wallSeg(s, sx * 3.7, z, Math.PI / 2, 3.3);
       if ((i + (sx > 0 ? 1 : 0)) % 2 === 0) flowerBox(s, sx * 3.7, 0.62, z, Math.PI / 2, i);
@@ -104,9 +104,9 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   cr(H.d, -4.4, 2.0, 0, 0.8, 0.2);
   cart(s, rand, ...hAd(H.d, -4.8, -1.2), 1.4, g); railStub(s, H.d.x - 4.8, H.d.z - 1.2, 1.4 + Math.PI / 2, 3.2);
   logs(s, ...hAd(H.c, 4.0, 2.5), -0.4);
-  cart(s, rand, -24, 22.5, 0.5, g); cart(s, rand, -26.5, 14, -0.4, g);
+  cart(s, rand, -22.6, 23.2, 0.5, g); cart(s, rand, -23.0, 9.0, -0.4, g); // 고리 선로(서쪽 변 x -26) 안쪽
   // 광산 느낌: 광산 길가 레일 토막·곡괭이 걸이·버팀 광석 더미·광산 등
-  railStub(s, -24, 22.5, 0.5 + Math.PI / 2, 3.6); railStub(s, -26.5, 14, -0.4 + Math.PI / 2, 3);
+  railStub(s, -22.6, 23.2, 0.5 + Math.PI / 2, 3.2); railStub(s, -23.0, 9.0, -0.4 + Math.PI / 2, 2.6);
   pickRack(s, -15.5, 22.8, -0.55); blockers.push({ x: -15.5, z: 22.8, r: 1.0 });
   orePile(s, g, -21.5, 11.2, 0.2, rand); blockers.push({ x: -21.5, z: 11.2, r: 1.2 });
   mineLamp(s, g, -21.5, 19.2, 0); mineLamp(s, g, -21.5, 12.8, Math.PI); mineLamp(s, g, 4.2, 34, Math.PI);
@@ -115,7 +115,7 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   well(s, 11, 46); blockers.push({ x: 11, z: 46, r: 1.4 });
   bench(s, -9, -14, Math.PI); bench(s, 9, -14, Math.PI); bench(s, -12, 8, Math.PI / 2); bench(s, 12, 8, -Math.PI / 2);
   signpost(s, 5.2, 31, 0.15);
-  for (const [x, z, k] of [[-28, 52, 1], [-27, 5, 1.2], [30, -20, 1.3], [-28, -40, 1.4]] as const) rocks(s, rand, x, z, k);
+  for (const [x, z, k] of [[-26.5, 56.5, 1], [-22.5, 4, 1.2], [23.5, -20, 1.3], [-23, -40, 1.4]] as const) rocks(s, rand, x, z, k); // 고리 선로 안쪽
 
   s.tag = '나무';
   // ── 나무·덤불: 울타리 바깥은 숲, 안쪽은 덤불 줄 + 집 곁 나무 몇 그루
@@ -124,7 +124,7 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
     if (Math.abs(x) < 8) continue;
     pine(s, rand, x + rand() * 3, north + 1.5 + rand() * 3, 1.3 + rand() * 0.5, true);
   }
-  for (const [x, z] of [[-24, 62], [26, -30], [-27, -22], [-26, 28]] as const) { roundTree(s, rand, x, z, 1.1, 7); blockers.push({ x, z, r: 0.9 }); }
+  for (const [x, z] of [[-23.5, 58], [22.8, -30], [-22.6, -22], [-22.6, 28]] as const) { roundTree(s, rand, x, z, 1.1, 7); blockers.push({ x, z, r: 0.9 }); } // 고리 선로 안쪽
   for (let z = south - 1.5; z > -3 * K; z -= 13) bush(s, rand, halfW - 0.2 - rand() * 0.6, z + rand(), 0.9 + rand() * 0.4); // 동쪽 울타리 안쪽 덤불
   for (let x = -halfW + 2; x < halfW; x += 13) if (Math.abs(x) > gate + 1) bush(s, rand, x + rand(), south - 0.4 - rand() * 0.5, 0.9 + rand() * 0.4);
   for (const h of [H.a, H.c, H.d]) for (let i = 0; i < 2; i++) bush(s, rand, h.x + (rand() - 0.5) * 9, h.z + (h.z > 20 * K ? 3.6 : -3.6) + rand(), 0.8 + rand() * 0.4);

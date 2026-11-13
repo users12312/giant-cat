@@ -91,7 +91,7 @@ quality.onChange((ql) => { // 느려서 화질을 내림: 픽셀 비율 · 그�
 });
 
 const { zones, blockers, area, flags } = buildWorld(scene);
-if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camera, get lod() { return minerLod; } } }); // 시험: 삼각형 분해 측정용
+if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camera, get lod() { return minerLod; }, get npcs() { return npcs.list(); }, get trainNow() { return train.now(); } } }); // 시험: 삼각형 분해 측정용 · NPC 자리·기차 시계(tools/train-npc.mjs)
 // 마을 장면(굴 깊이 들어가면 끔) · 굴 안쪽 모양(굴에서 멀면 끔): 안 보이는 것은 그리지 않아 삼각형을 아낀다
 const townObjs = scene.children.filter((c) => !(c as THREE.Light).isLight && c !== sun.target && c !== area.mine.group);
 const mineInner = area.mine.group.getObjectByName('mine-inner')!;
@@ -163,8 +163,9 @@ const outfit = createMapOutfit({ scene, ui: document.getElementById('ui')!, me, 
 // 사기·조공·곡괭이(mapShop.ts): 기본 행동과 행동 카드 단추가 같이 쓴다. 온라인이면 서버에 보내기만
 const shop = createMapShop({ st, me, pos, online: () => online, toast, throwSnack, suit: () => outfit.wear() === 'butler', needSuit: () => outfit.needSuit() });
 
-// 기차(mapTrain.ts): 시계로만 움직임. 온라인은 서버 시각에 맞춘 시계, ?train=now 는 곧 기차가 오게 시계를 당김(혼자 시험용)
-const trainShift = !ONLINE && q.get('train') === 'now' ? RULES.train.periodSec * 1000 - (Date.now() % (RULES.train.periodSec * 1000)) : 0;
+// 기차(mapTrain.ts): 시계로만 움직임. 온라인은 서버 시각에 맞춘 시계. 혼자 시험: ?train=now 는 곧 출발, ?train=33 은 주기 안 33초부터(시계를 당김)
+const trainQ = q.get('train'), trainT = trainQ === 'now' ? 0 : Number(trainQ);
+const trainShift = !ONLINE && trainQ !== null && Number.isFinite(trainT) ? trainT * 1000 - (Date.now() % (RULES.train.periodSec * 1000)) : 0;
 const train = createTrain(scene, renderer, () => Date.now() + trainShift + (online?.clockOffset() ?? 0));
 const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부는 거리별로 단순하게(그림자는 모두 한꺼번에)
 // ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
@@ -350,7 +351,7 @@ renderer.setAnimationLoop(() => {
   cat.setDetail(fullOn = quality.fullCat && catFrac > (fullOn ? 0.1 : 0.14));
   cat.update(dt);
   voice.update(dt, Math.max(0, Math.hypot(pos.x - catCenter.x, pos.z - catCenter.z) - CAT_LEN * shownSize * 0.5), shownSize, growth.stageIndex);
-  npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : shownSize > 25 ? 45 : 75, cam: camera.position });
+  npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : shownSize > 25 ? 45 : 75, cam: camera.position }, train.now()); // NPC 도 닫힌 건널목 앞에서 기다림
 
   // 카메라: 고정 각도로 나를 따라감
   input.update(dt); // Q·E 시점
@@ -385,7 +386,7 @@ renderer.setAnimationLoop(() => {
   if (skyT >= 0) { skyT -= dt; if (skyT < 0) throwSnack(pos, true, massFromSize(GROWTH.stageSizes[GROWTH.stageSizes.length - 1]) - growth.mass + 1); } // ?sky=1
   if (sky.maybeBreak(growth.stageIndex, shownSize)) eatTimer = 0; // 하늘 뚫기 연출(글씨는 mapSky 가 큼직하게)
   if (!TOP) sky.update(dt, camera, shownSize, CAT_LEN * shownSize, headZ(shownSize), catCenter.x, CAT_Y);
-  train.update(dt, pos);
+  train.update(dt, { x: catCenter.x, z: catCenter.z, r: catBodyRadius(shownSize) }); // 거대 냥님 몸 속 칸은 숨김
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
   feel.update(dt, camera); // 떨림 값(다음 프레임에 더함)·떠오르는 '+N' 자리
   outfit.update(dt, near, camera); // 연기·옷 바꾸기·광산 자동 광부복·옷장 화살표

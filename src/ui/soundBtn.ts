@@ -1,5 +1,5 @@
 // 소리 켜기·끄기 단추(🏆 명예의 전당 단추 옆, 같은 크기). PC 는 M 키.
-// 끄기는 src/audio/sfx.ts 의 toggleMute 만 부른다(저장 키 'giant-cat-mute'). 기차 소리(trainSfx.ts)는 소리 낼 때마다 같은 키를 읽어서 함께 꺼진다.
+// 끄기는 src/audio/sfx.ts 의 toggleMute 만 부른다(저장 키 'giant-cat-mute').
 // 자리는 부르는 쪽(hall.ts place)이 정한다. 이 파일은 단추 모양과 누르기만.
 import './theme';
 import { createSfx, type Sfx } from '../audio/sfx';

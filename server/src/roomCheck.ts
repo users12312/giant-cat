@@ -2,7 +2,7 @@
 // 폰에서 온 값은 믿지 않는다. 여기서 통과한 것만 방이 처리한다.
 import { RULES, catBodyRadius } from '../../shared/rules';
 import { MAP_POINTS, inBox, zoneOf } from '../../shared/mapPoints';
-import { trainBlocked } from '../../shared/train';
+import { trainMoveOk } from '../../shared/train';
 import { ANIM_MAX, EMOTES, OUTFITS, type Anim, type ClientMsg, type Nick, type OutfitId } from '../../shared/protocol';
 
 const T = RULES.town;
@@ -92,10 +92,11 @@ export const dist = (ax: number, az: number, bx: number, bz: number) => Math.hyp
  * 이동 확인: 걸을 수 있는 곳이고, 지난 위치에서 너무 멀리 가지 않았나.
  * 오래 서 있다 움직여도 한 번에 5초 치 이상은 못 간다(순간 이동 막기).
  * 속도 한도는 달리기 속도(moveSpeed × runMul) 기준. 걷다 달리기를 켜는 순간도 있어서 동작 값(a)과 상관없이 같은 한도.
+ * 기차 선로: 지난 위치 → 새 위치 선분이 선로를 넘으면 열린 건널목이어야 한다(선분으로 봐서 빨리 달려도 못 뚫음, shared/train.ts).
  */
 export function moveOk(px: number, pz: number, lastAt: number, x: number, z: number, now: number): boolean {
   if (!zoneOf(x, z)) return false;
-  if (trainBlocked(now, x, z, -RULES.train.marginServer)) return false; // 기차 몸체·내려온 차단기 안(시계 오차 여유로 안쪽만 본다)
+  if (!trainMoveOk(px, pz, x, z, now)) return false; // 선로 벽·닫힌 건널목(시계 오차 여유는 서버가 닫힌 시간을 줄여서 봄)
   const sec = Math.min(5, Math.max(0, (now - lastAt) / 1000) + N.lagSec);
   return dist(px, pz, x, z) <= T.moveSpeed * T.runMul * N.speedSlack * sec + 0.5;
 }
