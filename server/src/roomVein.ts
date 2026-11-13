@@ -23,9 +23,11 @@ export class RoomVein {
     const s = veinSlot(c.startedAt, now, c.scale);
     if (s && s.k > this.k) {
       this.k = s.k;
-      if (now < s.end) { // 늦게 깨어나 이미 지난 칸은 건너뜀
+      // 늦게 깨어나 이미 지난 칸, 판 끝 시각에(이후에) 시작하는 칸은 건너뜀 — 마지막 칸은 판 끝(480초)과 같은 시각에 시작해서,
+      // 판 끝 알람보다 AI 틱이 먼저 오면 판이 끝나는 순간 '유령 광맥'이 알려지던 것. 끝도 판 끝을 넘지 않게
+      if (now < s.end && c.endsAt - s.from > 1) { // 1ms = 소수 오차 여유
         this.i = pickVeinOre(this.i, Math.random); // 직전과 다른 것
-        this.end = s.end;
+        this.end = Math.min(s.end, c.endsAt);
         this.send({ t: 'vein', i: this.i, end: this.end });
       }
     }
