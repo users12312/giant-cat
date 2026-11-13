@@ -3,6 +3,9 @@
   "outputDirectory": "dist",
   "trailingSlash": true,
   "build": { "env": { "VITE_ONLINE": "1", "VITE_SERVER": "https://bigcat-server.bigcat-server.workers.dev" } },
+  "redirects": [
+    { "source": "/(.*)", "has": [{ "type": "host", "value": "www.lasttrain.kr" }], "destination": "https://lasttrain.kr/$1", "permanent": true }
+  ],
   "headers": [
     { "source": "/(.*)", "headers": [
       { "key": "X-Content-Type-Options", "value": "nosniff" },
