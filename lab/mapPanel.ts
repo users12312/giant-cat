@@ -84,7 +84,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
     return {
       kind: 'snack', title: '진상품 가게', icon: GC_ICONS.churu,
       rows: [
-        { icon: GC_ICONS.churu, label: '츄르 1개', value: `광석 ${price}`, half: true },
+        { icon: GC_ICONS.churu, label: '1개', value: `광석 ${price}`, half: true }, // 츄르 그림 + '1개' (폰 반 칸 폭에 한 줄로 들어가게)
         { icon: GC_ICONS.ore, label: '내 광석', value: st.coins.toLocaleString('ko-KR'), half: true },
       ],
       buttons,

@@ -20,12 +20,14 @@ const STYLE_ID = 'gd-style';
 const CSS = `
 .gd-bubble{position:fixed;left:12px;right:132px;bottom:30px;max-width:380px;box-sizing:border-box;padding:10px 12px 10px 14px;border-radius:var(--gc-r-panel);
   background:var(--gc-cream);color:var(--gc-wood);border:3px solid var(--gc-wood);box-shadow:var(--gc-panel-shadow);z-index:7;pointer-events:none;font-family:var(--gc-font);font-weight:400;
-  animation:gc-up var(--gc-t-up) ease-out}
+  word-break:keep-all;overflow-wrap:break-word;animation:gc-up var(--gc-t-up) ease-out}
 .gd-bubble::after{content:"";position:absolute;right:-12px;bottom:22px;border:9px solid transparent;border-left-color:var(--gc-wood);border-right:0}
 .gd-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .gd-step{font-size:13px;color:var(--gc-cream);background:var(--gc-orange);border-radius:var(--gc-r-chip);padding:2px 9px}
-.gd-skip{pointer-events:auto;min-width:76px;min-height:40px;margin:-6px -4px -6px 0;padding:0 10px;border:0;border-radius:var(--gc-r-btn);background:color-mix(in srgb,var(--gc-wood) 10%,transparent);color:var(--gc-wood);
-  font:400 14px var(--gc-font);cursor:pointer;touch-action:manipulation}
+.gd-skip{position:relative;flex:none;pointer-events:auto;min-height:32px;padding:0 12px;border:2px solid var(--gc-wood);border-radius:var(--gc-r-chip);background:var(--gc-cream);color:var(--gc-wood);
+  box-shadow:0 3px 0 var(--gc-wood-dark);font:400 14px var(--gc-font);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.gd-skip::after{content:"";position:absolute;inset:-8px -6px}
+.gd-skip:active{transform:translateY(2px);box-shadow:0 1px 0 var(--gc-wood-dark)}
 .gd-text{margin-top:4px;font-size:17px;line-height:1.35}
 .gd-hint{margin-top:2px;font-family:var(--gc-font-small);font-size:13px;line-height:1.35;color:var(--gc-wood-soft)}
 .gd-run{margin-top:4px;font-family:var(--gc-font-small);font-size:12px;color:var(--gc-wood-soft)}

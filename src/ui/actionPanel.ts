@@ -5,6 +5,7 @@
 // PC: 카드 위에서 누른 것은 캔버스로 가지 않으므로 카메라 끌기·이동이 되지 않는다. 휠(확대)도 여기서 막는다.
 // 폰: 카드 몸통은 터치를 통과시키고(카드 위에서도 조이스틱이 생김) 단추만 받는다.
 import { uiZoom } from './theme';
+import { onDeviceChange } from './device';
 
 export interface PanelRow {
   icon?: string;
@@ -56,15 +57,16 @@ const CSS = `
 .ap-head{display:flex;align-items:center;gap:var(--gc-s2);font-size:19px}
 .ap-head i{display:block;flex:none;width:28px;height:28px}
 .ap-rows{display:grid;grid-template-columns:1fr 1fr;gap:var(--gc-s1) var(--gc-s3)}
-.ap-row{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--gc-s1);font-size:15px;min-width:0}
+.ap-row{grid-column:1/-1;display:flex;align-items:center;gap:0 var(--gc-s1);font-size:15px;min-width:0}
+.ap-row.bar{flex-wrap:wrap}
 .ap-row.half{grid-column:auto}
 .ap-row i{display:block;flex:none;width:20px;height:20px}
-.ap-l{font-family:var(--gc-font-small);color:var(--gc-wood-soft);font-size:13px}
-.ap-v{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ap-l{min-width:0;font-family:var(--gc-font-small);color:var(--gc-wood-soft);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ap-v{flex:none;margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ap-row.warn .ap-v{color:var(--gc-red)}
 .ap-bar{flex:0 0 100%;height:8px;margin-top:2px;border:2px solid var(--gc-wood);border-radius:var(--gc-r-chip);background:var(--gc-track);overflow:hidden;box-sizing:content-box}
 .ap-bar>span{display:block;height:100%;width:0;background:var(--gc-gold)}
-.ap-note{font-family:var(--gc-font-small);font-size:13px;color:var(--gc-wood-soft)}
+.ap-note{font-family:var(--gc-font-small);font-size:13px;line-height:1.35;color:var(--gc-wood-soft);word-break:keep-all}
 .ap-btns{display:flex;gap:var(--gc-s2)}
 .ap-btn{flex:1 1 0;min-width:0;min-height:52px;padding:var(--gc-s1) var(--gc-s1) 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:17px;line-height:1.1}
 .ap-btn.primary{flex-grow:1.4}
@@ -86,7 +88,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 }
 
 interface RowRef { root: HTMLElement; l: HTMLElement; v: HTMLElement; fill: HTMLElement | null; icon: HTMLElement | null }
-interface BtnRef { root: HTMLButtonElement; label: HTMLElement; sub: HTMLElement; kbd: HTMLElement | null }
+/** fit = 마지막으로 폭을 잰 '못 누르는 이유' 글자, tight = 그 글자가 단추에 안 들어감 */
+interface BtnRef { root: HTMLButtonElement; label: HTMLElement; sub: HTMLElement; kbd: HTMLElement | null; fit: string; tight: boolean }
 
 /**
  * ui = 화면 덮개(#ui). onPress(id) = 켜진 단추를 누름, onBlocked(why) = 회색 단추를 누름(짧은 이유를 알림으로)
@@ -132,7 +135,7 @@ export function createActionPanel(ui: HTMLElement, onPress: (id: string) => void
     rowsEl.replaceChildren();
     btnsEl.replaceChildren();
     rows = v.rows.map((r) => {
-      const root = el('div', 'ap-row' + (r.half ? ' half' : ''));
+      const root = el('div', 'ap-row' + (r.half ? ' half' : '') + (r.bar !== undefined ? ' bar' : '')); // 막대가 있는 줄만 두 줄(글자 줄 + 막대)
       const ic = r.icon ? el('i') : null;
       const l = el('span', 'ap-l'), val = el('b', 'ap-v');
       if (ic) root.appendChild(ic);
@@ -151,9 +154,14 @@ export function createActionPanel(ui: HTMLElement, onPress: (id: string) => void
       root.append(label, sub);
       root.addEventListener('click', () => { root.blur(); press(i); }); // blur: 스페이스가 이 단추를 또 누르지 않게
       btnsEl.appendChild(root);
-      return { root, label, sub, kbd };
+      return { root, label, sub, kbd, fit: '', tight: false };
     });
   }
+  /** 화면 크기·기기·글꼴이 바뀌면 단추 폭이 바뀌므로 이유 글자를 다음 그리기 때 다시 잰다 */
+  const refit = () => { for (const b of btns) b.fit = '\u0000'; };
+  addEventListener('resize', refit);
+  onDeviceChange(refit);
+  document.fonts?.addEventListener?.('loadingdone', refit);
 
   const text = (n: HTMLElement, s: string) => { if (n.textContent !== s) n.textContent = s; };
 
@@ -173,12 +181,21 @@ export function createActionPanel(ui: HTMLElement, onPress: (id: string) => void
     v.buttons.forEach((b, i) => {
       const ref = btns[i];
       text(ref.label, b.label);
-      const sub = b.off ? (b.why ?? '') : (b.sub ?? '');
+      // 못 누르는 이유가 단추 폭에 안 들어가면(폰의 작은 단추) 잘린 글자 대신 값(sub, 예: '광석 25')을 보인다.
+      // 이유 전체는 누르면 알림으로 나오고 화면 낭독기에도 읽힌다. 재기는 이유 글자가 바뀔 때·화면 크기가 바뀔 때만
+      const why = b.off ? (b.why ?? '') : '';
+      if (why !== ref.fit) {
+        ref.fit = why;
+        ref.tight = false;
+        if (why && b.sub) { text(ref.sub, why); ref.sub.hidden = false; ref.tight = ref.sub.scrollWidth > ref.sub.clientWidth + 1; }
+      }
+      const sub = b.off ? (ref.tight && b.sub ? b.sub : why) : (b.sub ?? '');
       text(ref.sub, sub);
       ref.sub.hidden = !sub;
       ref.root.classList.toggle('off', !!b.off);
       ref.root.setAttribute('aria-disabled', b.off ? 'true' : 'false');
-      ref.root.setAttribute('aria-label', b.label + (sub ? ` (${sub})` : ''));
+      const said = b.off ? why : sub;
+      ref.root.setAttribute('aria-label', b.label + (said ? ` (${said})` : ''));
     });
   }
 

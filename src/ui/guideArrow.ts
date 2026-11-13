@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import './theme';
+import { uiZoom } from './theme';
 
 /**
  * 다음 목표 지점을 가리키는 화면 HUD
@@ -37,6 +37,7 @@ const CSS = `
   text-align: center;
   animation: guide-bounce 1s ease-in-out infinite;
 }
+.guide-pin, .guide-arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
 
 .guide-marker-label {
   background: var(--gc-cream);
@@ -56,27 +57,25 @@ const CSS = `
   text-shadow: 0 1px 0 var(--gc-cream);
 }
 
-.guide-arrow {
-  position: absolute;
-  width: 60px;
-  height: 60px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
+/* 화면 밖 표시: 글자 알약이 가운데, 주황 세모가 알약 가장자리 바깥에서 목표 쪽을 가리킨다(자리·각도는 아래 update 가 정함) */
 .guide-arrow-icon {
+  position: absolute;
+  left: -12px;
+  top: -8px;
   width: 0;
   height: 0;
   border-left: 12px solid transparent;
   border-right: 12px solid transparent;
   border-bottom: 16px solid var(--gc-orange);
+  transform-origin: 12px 8px;
   filter: drop-shadow(0 2px 0 var(--gc-wood));
 }
 
 .guide-arrow-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
   background: var(--gc-cream);
   color: var(--gc-wood);
   border: 2px solid var(--gc-wood);
@@ -110,7 +109,8 @@ export function createGuide(root: HTMLElement): Guide {
   // 화살표 노드는 처음에 한 번만 만들고, 자리는 transform 으로만 옮긴다(배치 다시 계산 안 함)
   // 표시: 자리 잡는 껍데기(pin) 안에 튕기는 .guide-marker (튕김 애니메이션이 transform 을 쓰므로 껍데기를 따로 둠)
   const pin = document.createElement('div');
-  pin.style.cssText = 'position:absolute;left:0;top:0;display:none';
+  pin.className = 'guide-pin';
+  pin.style.display = 'none';
   const marker = document.createElement('div');
   marker.className = 'guide-marker';
   marker.style.left = '0px'; marker.style.top = '0px';
@@ -123,7 +123,7 @@ export function createGuide(root: HTMLElement): Guide {
   // 화면 밖 화살표
   const arrow = document.createElement('div');
   arrow.className = 'guide-arrow';
-  arrow.style.left = '0px'; arrow.style.top = '0px'; arrow.style.display = 'none';
+  arrow.style.display = 'none';
   const arrowIcon = document.createElement('div');
   arrowIcon.className = 'guide-arrow-icon';
   const arrowLabel = document.createElement('div');
@@ -134,6 +134,7 @@ export function createGuide(root: HTMLElement): Guide {
   // 지난번에 쓴 값(같으면 다시 쓰지 않음)
   let shown: 'none' | 'marker' | 'arrow' = 'none';
   const last = { pin: '', mLabel: '', mDist: '', arrow: '', aLabel: '', aRot: '' };
+  let labelHalf = { w: 30, h: 13 }; // 화면 밖 알약 반 크기(글자가 바뀔 때 잼, 확대 전 px)
   function show(s: typeof shown) {
     if (s === shown) return;
     shown = s;
@@ -141,7 +142,9 @@ export function createGuide(root: HTMLElement): Guide {
     arrow.style.display = s === 'arrow' ? '' : 'none';
   }
   function setText(el: HTMLElement, key: 'mLabel' | 'mDist' | 'aLabel', v: string) {
-    if (last[key] !== v) { last[key] = v; el.textContent = v; }
+    if (last[key] === v) return;
+    last[key] = v; el.textContent = v;
+    if (key === 'aLabel') labelHalf = { w: el.offsetWidth / 2 || 30, h: el.offsetHeight / 2 || 13 };
   }
   
   const targets = new Map<string, GuideTarget>();
@@ -186,53 +189,47 @@ export function createGuide(root: HTMLElement): Guide {
     const screenX = (tempVec.x * 0.5 + 0.5) * screenWidth;
     const screenY = (-tempVec.y * 0.5 + 0.5) * screenHeight;
     
-    // Check if target is on screen and in front of camera
-    const isOnScreen = 
-      tempVec.z < 1 &&
+    // 화면 안 + 카메라 앞(가까운 면 뒤쪽 -1 ~ 먼 면 1)이면 목표 위 표시
+    const isOnScreen =
+      tempVec.z > -1 && tempVec.z < 1 &&
       screenX >= 0 && screenX <= screenWidth &&
       screenY >= 0 && screenY <= screenHeight;
-    
+    const z = uiZoom(); // PC 는 다른 HUD 처럼 키운다(폰 1)
+
     if (isOnScreen) {
       // 목표 위에 튕기는 표시
       show('marker');
-      const tf = `translate(${Math.round(screenX)}px, ${Math.round(screenY)}px)`;
+      const tf = `translate(${Math.round(screenX)}px, ${Math.round(screenY)}px) scale(${z})`;
       if (last.pin !== tf) { last.pin = tf; pin.style.transform = tf; }
       setText(markerLabel, 'mLabel', target.label);
       setText(markerDist, 'mDist', distanceText);
     } else {
-      // 화면 가장자리 화살표
+      // 화면 밖: 땅 위 나침반 방향(카메라 앞 = 화면 위, 뒤 = 화면 아래). 카메라가 위·아래로 기울어도(거대 냥님 올려다보기) 방향이 뒤집히지 않는다
       show('arrow');
-      const dirToTarget = _dir.subVectors(target.pos, playerPos).normalize();
-      const cameraRight = _right.set(1, 0, 0).applyQuaternion(camera.quaternion);
-      const cameraUp = _up.set(0, 1, 0).applyQuaternion(camera.quaternion);
-      
-      // Project direction onto camera plane
-      const rightAmount = dirToTarget.dot(cameraRight);
-      const upAmount = dirToTarget.dot(cameraUp);
-      
-      tempVec2.set(rightAmount, upAmount).normalize();
-      
-      // Calculate angle
-      const angle = Math.atan2(tempVec2.x, tempVec2.y);
-      
-      // Clamp to screen edges with margin
-      const margin = 50;
-      const maxX = screenWidth - margin;
-      const maxY = screenHeight - margin;
-      
-      let arrowX = screenWidth / 2 + tempVec2.x * screenWidth * 0.4;
-      let arrowY = screenHeight / 2 - tempVec2.y * screenHeight * 0.4;
-      
-      arrowX = Math.max(margin, Math.min(maxX, arrowX));
-      arrowY = Math.max(margin, Math.min(maxY, arrowY));
-      
-      // left/top 대신 앞에 translate 를 붙인다(같은 자리, 배치 다시 계산 없음)
-      const a = Math.round(angle * 1000) / 1000;
-      const tf = `translate(${Math.round(arrowX)}px, ${Math.round(arrowY)}px) translate(-50%, -50%) rotate(${a}rad)`;
-      if (last.arrow !== tf) { last.arrow = tf; arrow.style.transform = tf; }
-      const rot = `rotate(${-a}rad)`;
-      if (last.aRot !== rot) { last.aRot = rot; arrowLabel.style.transform = rot; }
       setText(arrowLabel, 'aLabel', target.label);
+      const right = _right.set(1, 0, 0).applyQuaternion(camera.quaternion).setY(0);
+      if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+      right.normalize();
+      const fwd = _up.set(right.z, 0, -right.x); // 오른쪽에서 90도 = 땅 위 앞쪽
+      const d = _dir.subVectors(target.pos, playerPos).setY(0);
+      tempVec2.set(d.dot(right), d.dot(fwd));
+      if (tempVec2.lengthSq() < 1e-6) tempVec2.set(0, 1);
+      tempVec2.normalize();
+      const angle = Math.atan2(tempVec2.x, tempVec2.y); // 0 = 위, 시계 방향
+
+      // 화면 가운데를 둘러싼 타원 위(위쪽 30% · 아래쪽 25% · 좌우 38%): 위 HUD·아래 행동 카드와 덜 겹치게. 가장자리 여백 안으로
+      const margin = 56 * z;
+      const ax = screenWidth / 2 + tempVec2.x * screenWidth * 0.38;
+      const ay = screenHeight / 2 - tempVec2.y * screenHeight * (tempVec2.y > 0 ? 0.3 : 0.25);
+      const arrowX = Math.max(margin, Math.min(screenWidth - margin, ax));
+      const arrowY = Math.max(margin, Math.min(screenHeight - margin, ay));
+
+      const tf = `translate(${Math.round(arrowX)}px, ${Math.round(arrowY)}px) scale(${z})`;
+      if (last.arrow !== tf) { last.arrow = tf; arrow.style.transform = tf; }
+      // 세모: 알약 가장자리 바로 바깥 6px 에서 목표 쪽을 가리킴(알약 = 양끝이 반원인 막대, 세모 중심은 밑변에서 8px)
+      const r = Math.round(Math.max(0, labelHalf.w - labelHalf.h) * Math.abs(Math.sin(angle)) + labelHalf.h + 14);
+      const rot = `rotate(${Math.round(angle * 1000) / 1000}rad) translateY(-${r}px)`;
+      if (last.aRot !== rot) { last.aRot = rot; arrowIcon.style.transform = rot; }
     }
   }
 

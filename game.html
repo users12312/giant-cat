@@ -29,11 +29,21 @@
     /* PC 모드(src/ui/device.ts 가 body 에 pc 를 붙임): 폰용 단추·조이스틱은 숨김 */
     body.pc #act, body.pc .joy { display: none !important; }
     body.pc #keychip.on { display: flex; }
-    body.pc #help { left: auto; right: 10px; }
+    /* 감정 줄(가운데, 반 폭 약 168px × --gc-zoom)과 안 겹치게 오른쪽 남은 폭 안에서 줄바꿈. 1280 노트북에서 겹치던 것. 아주 좁은 PC 창이면 숨김 */
+    body.pc #help { left: auto; right: 10px; max-width: calc(50% - 168px * var(--gc-zoom, 1) - 24px); box-sizing: border-box; border-radius: 14px; word-break: keep-all; }
+    @media (max-width: 899px) { body.pc #help { display: none; } }
     body.pc .h-pc { display: inline; }
     body.pc .h-touch { display: none; }
     body.touch #help { display: none; } /* 폰: 조이스틱·단추가 있으니 조작 글자는 PC 에만(안내·행동 카드와 겹침 방지) */
-    .clean #hud, .clean #act, .clean #help { display: none; }
+    /* 불러오는 동안(냥님 모델을 받는 몇 초, 정보 상자 #hud 가 아직 비어 있음): 빈 하늘 화면에 발바닥 + 한 줄. 상자가 채워지면 저절로 사라짐(JS 없음).
+       테마 변수가 아직 없을 수 있어 색은 직접 적는다(크림 #FFF4DE · 나무 #8A5A33 · 주황 #F08A3C) */
+    #load { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #8A5A33; font: 400 18px 'Jua', 'Malgun Gothic', sans-serif; pointer-events: none; }
+    #load svg { width: 64px; height: 64px; filter: drop-shadow(0 4px 0 rgba(92, 58, 31, .35)); animation: load-bob 1.2s ease-in-out infinite; }
+    @keyframes load-bob { 50% { transform: translateY(-8px); } }
+    @media (prefers-reduced-motion: reduce) { #load svg { animation: none; } }
+    #hud:empty ~ #load { display: flex; }
+    #hud:empty ~ #help { display: none; }
+    .clean #hud, .clean #act, .clean #help, .clean #load { display: none !important; }
     .clean #keychip { display: none !important; }
   </style>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -45,6 +55,7 @@
   <button id="act">·</button>
   <div id="keychip"><kbd>F</kbd><span id="keychip-t"></span></div>
   <div id="help"><span class="h-touch">왼쪽 엄지로 걷기 · 오른쪽을 끌어서 둘러보기 · 큰 단추로 행동</span><span class="h-pc">걷기 WASD · 달리기 Shift · 시점 끌기/Q·E · 확대 휠 · 행동 F · 준비 R · 감정 1~8 · 소리 M</span></div>
+  <div id="load" role="status"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#FFF4DE"/><g fill="#F08A3C" stroke="#8A5A33" stroke-width="2"><ellipse cx="32" cy="42" rx="13" ry="10"/><ellipse cx="17" cy="28" rx="5" ry="7"/><ellipse cx="27" cy="19" rx="5" ry="7"/><ellipse cx="38" cy="19" rx="5" ry="7"/><ellipse cx="48" cy="28" rx="5" ry="7"/></g></svg><span>불러오는 중…</span></div>
   <script type="module" src="/lab/mapLab.ts"></script>
 </body>
 </html>

@@ -92,7 +92,7 @@ export function buildWorld(scene: THREE.Scene) {
   world.add(altar.root);
   const flags: Flag[] = altar.flagObjs.map((obj, a) => ({ obj, ang: Math.PI * 0.15 + (a / 7) * Math.PI * 0.7 }));
   zones.push({ kind: 'cat', pos: new THREE.Vector3(B.catPos.x, 0, B.catPos.z + B.daisR + 2.5), r: 4.5, label: '바치기' }); // 위치·크기는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮김
-  sign(world, '냥님 앞마당', 0, 1.6, B.catPos.z + B.daisR + 3.6, 0.8);
+  sign(world, '냥님 앞마당', 0, 3.4, B.catPos.z + B.daisR + 3.6, 0.8); // 높이 3.4: 남쪽(광장)에서 볼 때 분수 고양이 석상 머리 위로 비켜 뜨게
 
   // 배율 적용
   for (const z of zones) { z.pos.multiplyScalar(K); z.r *= K; }
@@ -147,15 +147,39 @@ export function fadeSigns(camera: THREE.Camera) {
   }
 }
 
-/** 떠 있는 글자판(항상 카메라를 봄) */
+// 글자판 모양: 화면 UI 와 같은 크림 알약 + 나무 갈색 테두리 + 금색 안쪽 선 + Jua 글자(docs/UI-디자인-방향.md)
+const SIGN_H = 128, SIGN_FONT = `60px Jua, "Malgun Gothic", sans-serif`;
+
+/** 글자 길이에 맞춘 알약을 그린다. 돌려주는 값 = 가로/세로 비율 */
+function drawSign(cv: HTMLCanvasElement, text: string): number {
+  let g = cv.getContext('2d')!;
+  g.font = SIGN_FONT;
+  const w = Math.ceil(g.measureText(text).width) + 104;
+  cv.width = w; cv.height = SIGN_H; // 크기를 바꾸면 그리기 설정이 지워지므로 다시 정한다
+  g = cv.getContext('2d')!;
+  const pill = (inset: number) => { g.beginPath(); g.roundRect(inset, 14 + inset, w - inset * 2, 100 - inset * 2, 50 - inset); };
+  g.fillStyle = '#5c3a1f'; g.beginPath(); g.roundRect(4, 22, w - 8, 100, 48); g.fill(); // 아래 두께(나무판 그림자)
+  g.fillStyle = '#8A5A33'; pill(4); g.fill();
+  g.fillStyle = '#FFF4DE'; pill(11); g.fill();
+  g.strokeStyle = '#F2B544'; g.lineWidth = 3; pill(15); g.stroke();
+  g.fillStyle = '#8A5A33'; g.font = SIGN_FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, w / 2, 66);
+  return w / SIGN_H;
+}
+
+/** 떠 있는 글자판(항상 카메라를 봄). 세로 크기 = scale(m), 가로는 글자 길이에 맞춤. Jua 글꼴이 늦게 오면 받은 뒤 다시 그린다 */
 export function sign(scene: THREE.Object3D, text: string, x: number, y: number, z: number, scale = 1) {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
-  const g = cv.getContext('2d')!;
-  g.fillStyle = 'rgba(42,47,69,0.85)'; g.beginPath(); g.roundRect(4, 14, 504, 100, 50); g.fill();
-  g.fillStyle = '#fff'; g.font = 'bold 60px system-ui, "Malgun Gothic"'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, 256, 66);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
-  sp.scale.set(4 * scale, 1 * scale, 1); sp.position.set(x, y, z); sp.renderOrder = 10; scene.add(sp);
+  const cv = document.createElement('canvas');
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, toneMapped: false }));
+  const paint = () => {
+    sp.scale.set(drawSign(cv, text) * scale, scale, 1);
+    tex.dispose(); tex.needsUpdate = true; // 캔버스 크기가 바뀌었을 수 있어 새로 올린다
+  };
+  paint();
+  document.fonts?.load(SIGN_FONT, text).then((f) => { if (f.length) paint(); }).catch(() => { /* 기본 글꼴로 둔다 */ });
+  sp.position.set(x, y, z); sp.renderOrder = 10; scene.add(sp);
   signs.push(sp);
   return sp;
 }

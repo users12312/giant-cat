@@ -120,8 +120,9 @@ export function lantern(solid: Kit, glow: Kit, x: number, y: number, z: number, 
   if (hang > 0) solid.add(box(0.03, hang + 0.1, 0.03), 0x3a3a3a, M([0, 0.77 + hang / 2, 0]), 0);
   solid.pop();
   glow.push(M([x, y, z], s));
-  glow.add(box(0.27, 0.42, 0.27), 0xffc76a, M([0, 0.28, 0]), 0);
-    glow.pop();
+  // 불빛 상자: 아래(불꽃 쪽)는 밝은 노랑, 위(뚜껑 밑)는 진한 주황으로 꼭짓점 색을 나눠 납작한 네모로 안 보이게(삼각형 그대로)
+  glow.add(box(0.27, 0.42, 0.27), (p) => (p.y < 0 ? 0xffdf8f : 0xf29a46), M([0, 0.28, 0]), 0);
+  glow.pop();
 }
 
 /** 나무통(쇠 띠 2줄). 바닥 = y */

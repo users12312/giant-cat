@@ -56,6 +56,7 @@ const RB_CSS = `
   border-radius:var(--gc-r-chip);font-size:15px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rb-wm{text-align:center;overflow:hidden;text-overflow:ellipsis}
 .rb-sm{display:inline-flex;align-items:center;justify-content:center;gap:var(--gc-s1);height:30px;box-sizing:border-box;padding:0 var(--gc-s3);font-size:15px;line-height:1;white-space:nowrap;pointer-events:auto}
+.rb-sm::after{content:"";position:absolute;inset:-7px -4px} /* 30px 작은 단추: 누르는 자리만 44px 쯤으로(모양 그대로) */
 .rb-sm.rest{background:var(--gc-cream);color:var(--gc-wood);text-shadow:none;border:2px solid var(--gc-wood);box-shadow:0 3px 0 var(--gc-wood-dark)}
 .rb-sm.rest:active{box-shadow:0 1px 0 var(--gc-wood-dark)}
 .rb-join{display:flex;align-items:center;justify-content:center;gap:var(--gc-s2);height:40px;box-sizing:border-box;font-size:18px;pointer-events:auto}
