@@ -60,12 +60,12 @@ const crumbs = (trail) => ld({ '@context': 'https://schema.org', '@type': 'Bread
 
 /** 머리띠(나무 판)·바닥(짙은 나무). 첫 화면(index.html)도 같은 모양을 손으로 옮겨 쓴다 */
 const topBar = (active = '') => `<header class="top"><div class="wrap">
-  <a class="logo" href="/"><img src="/favicon.svg" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
+  <a class="logo" href="/"><img src="/favicon-96.png" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
   <nav aria-label="주 메뉴">${NAV.map(([u, n]) => `<a href="${u}"${active === u ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
   <a class="play" href="/game.html">게임 시작</a>
 </div></header>`;
 const footBar = () => `<footer class="foot"><div class="wrap">
-  <a class="logo" href="/"><img src="/favicon.svg" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
+  <a class="logo" href="/"><img src="/favicon-96.png" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
   <nav aria-label="바닥 메뉴">${FOOT.map(([u, n]) => `<a href="${u}">${n}</a>`).join('')}</nav>
   <p>${esc(CFG.tagline)} · 무료 3D 웹 게임${CFG.contactEmail ? ` · 문의 <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>` : ''} · © 2026 ${esc(CFG.operator)}</p>
 </div></footer>`;
@@ -87,7 +87,6 @@ function layout({ url, title, description, body, banner = '', side = '', type = 
 <meta name="theme-color" content="#fff4de" />
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/png" href="/favicon-96.png" sizes="96x96" />
-<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="alternate" type="application/rss+xml" title="${esc(CFG.name)} 개발 일지" href="/rss.xml" />
 <link rel="stylesheet" href="/site/jua.css" /><link rel="stylesheet" href="/site/site.css" />
