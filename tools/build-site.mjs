@@ -85,7 +85,10 @@ function layout({ url, title, description, body, banner = '', side = '', type = 
 <meta property="og:title" content="${esc(title)}" /><meta property="og:description" content="${esc(description)}" /><meta property="og:url" content="${abs(url)}" /><meta property="og:image" content="${img}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#fff4de" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" href="/favicon-96.png" sizes="96x96" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="alternate" type="application/rss+xml" title="${esc(CFG.name)} 개발 일지" href="/rss.xml" />
 <link rel="stylesheet" href="/site/jua.css" /><link rel="stylesheet" href="/site/site.css" />
 ${headExtra()}
