@@ -6,7 +6,7 @@
   <title>빅캣</title>
   <style>
     /* 색·글꼴·둥글기·층은 src/ui/theme.css 변수(--gc-*). 지갑 줄(#hud)·행동 단추(#act)·알림 모양은 src/ui/statusBar·actButton·toast 가 넣는다 */
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; font-family: 'Jua', 'Malgun Gothic', sans-serif; touch-action: none; user-select: none; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; font-family: 'Jua', 'Malgun Gothic', sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
     #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     /* #ui 는 absolute(fixed 가 아님): 안의 상자들 층(z)이 body 의 다른 상자와 한 표로 비교되게(fixed 면 따로 묶여 창이 HUD 아래로 깔림) */
     #ui { position: absolute; inset: 0; pointer-events: none; }
@@ -41,6 +41,7 @@
   <button id="act">·</button>
   <div id="keychip"><kbd>F</kbd><span id="keychip-t"></span></div>
   <div id="load" role="status"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#FFF6E3"/><g fill="#FFC94A" stroke="#4A2A14" stroke-width="2.4"><ellipse cx="32" cy="42" rx="13" ry="10"/><ellipse cx="17" cy="28" rx="5" ry="7"/><ellipse cx="27" cy="19" rx="5" ry="7"/><ellipse cx="38" cy="19" rx="5" ry="7"/><ellipse cx="48" cy="28" rx="5" ry="7"/></g></svg><b>빅캣</b><span>냥님을 데려오는 중…</span><small>먼저 12배에 닿는 팀이 이겨요</small></div>
+  <script type="module" src="/src/ui/noZoom.ts"></script>
   <script type="module" src="/lab/mapLab.ts"></script>
 </body>
 </html>
