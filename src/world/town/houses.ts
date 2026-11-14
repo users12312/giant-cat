@@ -62,7 +62,7 @@ function chimney(s: Kit, cx: number, cz: number, base: number, top: number) {
 /** 박공지붕 목조 오두막. 지붕 능선은 앞뒤(z) 방향, 앞 박공에 문 */
 export function cottage(s: Kit, g: Kit, o: Cottage) {
   const { w, d, h, rh } = o, y0 = 0.45, yt = y0 + h, fl = o.flowers ?? [0xf4a3b5, 0xfff1a8, 0xffffff];
-  s.push(M([o.x, 0, o.z], 1, [0, o.rot, 0]));
+  s.push(M([o.x, 0, o.z], 1, [0, o.rot, 0])); g.push(M([o.x, 0, o.z], 1, [0, o.rot, 0]));
   s.add(box(w + 0.35, y0, d + 0.35), STONE, M([0, y0 / 2, 0]));
   s.add(box(w, h, d), o.wall, M([0, y0 + h / 2, 0]), 0.02);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) s.add(box(0.22, h + 0.05, 0.22), TIM, M([sx * w / 2, y0 + h / 2, sz * d / 2]), 0.02);
@@ -94,7 +94,7 @@ export function cottage(s: Kit, g: Kit, o: Cottage) {
   if (o.ears) ears(s, 0, yt + rh, d / 2 + 0.3, Math.min(0.9, w * 0.13));
   planterBarrels(s, w / 2 + 0.7, d / 2 - 0.2, fl);
   if (o.lamp) lantern(s, g, 1.0, y0 + 1.2, d / 2 + 0.25, 0.75, 0);
-  s.pop();
+  s.pop(); g.pop();
 }
 
 /** 집 옆 통 화분 둘(꽃 덤불) */
@@ -111,7 +111,7 @@ export interface Round { x: number; z: number; rot: number; r: number; h: number
 /** 둥근 집: 원통 벽 + 원뿔 지붕 + 지붕 위 고양이 귀 */
 export function roundCottage(s: Kit, g: Kit, o: Round) {
   const { r, h } = o, y0 = 0.45, yt = y0 + h, ch = 2.5;
-  s.push(M([o.x, 0, o.z], 1, [0, o.rot, 0]));
+  s.push(M([o.x, 0, o.z], 1, [0, o.rot, 0])); g.push(M([o.x, 0, o.z], 1, [0, o.rot, 0]));
   s.add(cyl(r + 0.2, r + 0.28, y0, 10), STONE, M([0, y0 / 2, 0]));
   s.add(cyl(r, r, h, 10), o.wall, M([0, y0 + h / 2, 0]), 0.02);
   for (const t of [0.04, 0.9]) s.add(cyl(r + 0.04, r + 0.04, 0.16, 10, true), TIM, M([0, y0 + h * t + 0.04, 0]), 0);
@@ -125,12 +125,12 @@ export function roundCottage(s: Kit, g: Kit, o: Round) {
   ears(s, 0, yt + ch * 0.4, r * 0.7, 0.95, 1.15);
   planterBarrels(s, r + 0.6, r * 0.7, [0xf4a3b5, 0xfff1a8, 0xffffff]);
   door(s, 0, y0, r - 0.05);
-  s.push(M([0, 0, 0], 1, [0, 0.95, 0]));
+  s.push(M([0, 0, 0], 1, [0, 0.95, 0])); g.push(M([0, 0, 0], 1, [0, 0.95, 0]));
   frontWindow(s, g, 0, y0 + h * 0.58, r - 0.05, o.accent, [0xf4a3b5, 0xfff1a8]);
-  s.pop(); s.push(M([0, 0, 0], 1, [0, -0.95, 0]));
+  s.pop(); g.pop(); s.push(M([0, 0, 0], 1, [0, -0.95, 0])); g.push(M([0, 0, 0], 1, [0, -0.95, 0]));
   frontWindow(s, g, 0, y0 + h * 0.58, r - 0.05, o.accent, [0xfff1a8, 0xffffff]);
-  s.pop();
+  s.pop(); g.pop();
   chimney(s, -r * 0.45, -r * 0.2, yt + 0.2, yt + 2.0);
   lantern(s, g, 1.0, y0 + 1.2, r + 0.1, 0.75, 0);
-  s.pop();
+  s.pop(); g.pop();
 }
