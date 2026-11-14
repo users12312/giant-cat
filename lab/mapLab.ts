@@ -35,6 +35,8 @@ import { createMapOutfit } from './mapOutfit';
 import { createMapRun } from './mapRun';
 import { createMapInput, createMover } from './mapInput';
 import { createMapFeel } from './mapFeel';
+import { createTributeFeel } from './mapTributeFeel';
+import { createFootsteps } from './mapFootstep';
 import { createMapVein } from './mapVein'; // 반짝 광맥 빛기둥·깜빡임·알림
 import { createMapFever } from './mapFever'; // 신바람 막대
 import { oreGain, oreRespawnSec } from '../shared/vein';
@@ -151,7 +153,7 @@ interface Fly { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number
 const flies: Fly[] = [];
 /** 팀 team 냥님에게 츄르 하나를 날림(기본 = 우리 팀). food 를 주면 그 양만큼 먹임(시험용). 없으면 츄르 1개 몫 */
 function throwSnack(from: THREE.Vector3, mine: boolean, food?: number, team: TeamId = myTeam) {
-  const m = new THREE.Mesh(snackGeo, snackMat); scene.add(m);
+  const m = new THREE.Mesh(snackGeo, snackMat); m.scale.setScalar(0.5); scene.add(m);
   const f = catSpot(team, 1).face;
   const to = catOf(team)?.snackTarget() ?? new THREE.Vector3(f.x, CAT_Y + 1, f.z); // 입 둘레(거대하면 큰 밥그릇 안)
   flies.push({ m, from: from.clone().setY(from.y + 1.4), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine, team, food });
@@ -168,7 +170,7 @@ const emotes = createMapEmotes(scene, document.getElementById('ui')!, document.g
 const outfit = createMapOutfit({ scene, ui: document.getElementById('ui')!, me, minerH: MINER_H, pos, area, zones, online: () => online, toast,
   guideTarget: () => guide?.target ?? null });
 // 사기·조공·곡괭이(mapShop.ts): 기본 행동과 행동 카드 단추가 같이 쓴다. 온라인이면 서버에 보내기만
-const shop = createMapShop({ st, me, pos, online: () => online, toast, throwSnack, suit: () => outfit.wear() === 'butler', needSuit: () => outfit.needSuit() });
+const shop = createMapShop({ st, me, pos, online: () => online, toast, throwSnack, paid: (n) => feel.paid(n), suit: () => outfit.wear() === 'butler', needSuit: () => outfit.needSuit() });
 
 // 기차(mapTrain.ts): 시계로만 움직임. 온라인은 서버 시각에 맞춘 시계. 혼자 시험: ?train=now 는 곧 출발, ?train=33 은 주기 안 33초부터(시계를 당김)
 const trainQ = q.get('train'), trainT = trainQ === 'now' ? 0 : Number(trainQ);
@@ -181,7 +183,9 @@ const npcCat = (t: TeamId) => catOf(t) ?? { face: () => catSpot(t, 1).face, cent
 const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), MS, (p, t) => throwSnack(p, false, undefined, t), area, npcCat, emotes.say, minerLod);
 
 // ── 타격 반응(mapFeel.ts): 소리·진동·화면 떨림·떠오르는 '+N'. 온라인은 서버 메시지로 같은 함수를 부른다
-const feel = createMapFeel(document.getElementById('ui')!, area);
+const feel = createMapFeel(document.getElementById('ui')!, scene, zones, area, me.root);
+const tribFx = createTributeFeel(feel.fx); // 조공: 츄르 뿅 · 입에 닿으면 부스러기·꿀꺽·몸 꿀렁(mapTributeFeel.ts)
+const steps = createFootsteps(scene, area, me); // 내 발소리·발밑 먼지(mapFootstep.ts)
 const vein = createMapVein({ scene, zones, area, toast, online: ONLINE, onChange: (i) => npcs.setVein(i) }); // 온라인은 서버가 알린 광석
 const fever = createMapFever(document.getElementById('ui')!, ONLINE);
 // ── 온라인 연결 (?online=1)
@@ -234,9 +238,7 @@ function act() {
       // 온라인: 내려치는 순간 서버에 "쳤다"만 보낸다. 체력·광석 값·깨짐·신바람은 서버가 정해 알려 준다(mapOnline 'mined' → feel.broke)
       if (online) online.hit(ore.index); else ore.hp -= power;
       fever.hit(); // 게이지(온라인은 미리 그리기만)
-      feel.hit(zone);
-      ores.setScale(ore.index, 0.85);
-      setTimeout(() => { if (ore.respawn <= 0) ores.setScale(ore.index, 1); }, 80); // 다 캐서 숨은 광석은 다시 키우지 않는다
+      feel.hit(zone); // 소리·떨림·멈칫·광석 찌그러짐·파편(금 간 모양은 체력을 보고 mapOreFx 가)
       if (!online && ore.hp <= 0) { // 혼자 모드: 서버와 같은 식(shared/vein.ts)
         const v = vein.isOn(ore.index), got = oreGain(ore.type, power, v, fever.on());
         st.coins += got; ore.respawn = oreRespawnSec(v); ores.setVisible(ore.index, false); feel.broke(zone, got);
@@ -282,7 +284,8 @@ renderer.setAnimationLoop(() => {
   pushOut(pos, bodies, 0.5); // 두 냥님 몸 막힘 원(서버와 같은 식 catSpot)
   train.push(pos); // 기차 몸체·내려온 차단기는 막힘(안이면 밀려남)
   me.root.position.copy(pos).setY(groundY(pos, area));
-  me.update(dt); swingCd -= dt;
+  me.update(feel.frozen ? 0 : dt); swingCd -= dt; // 맞는 순간 아주 짧게 멈칫
+  steps.update(dt, pos, T.moveSpeed);
   online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y, run); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
 
   // 굴 그리기 정리: 입구에서 멀면 굴 안쪽을 끄고, 굴 깊이(입구에서 12m↑) 들어가면 마을을 끈다(위에서 보기는 전부 켬)
@@ -316,14 +319,16 @@ renderer.setAnimationLoop(() => {
   }
 
   // 날아가는 먹이 → 도착하면 성장
+  tribFx.update(dt);
   for (let i = flies.length - 1; i >= 0; i--) {
     const f = flies[i]; f.t += dt / f.dur;
     const t = Math.min(f.t, 1);
     f.m.position.lerpVectors(f.from, f.to, t); f.m.position.y += Math.sin(t * Math.PI) * (myCat.giant.bowlMode ? 5 : 2.5 + myCat.size);
-    f.m.rotation.x += dt * 12;
+    f.m.rotation.x += dt * 12; f.m.scale.setScalar(tribFx.snackScale(t)); // 손을 떠날 때 '뿅'
     if (f.t >= 1) {
       scene.remove(f.m); flies.splice(i, 1);
       const ours = f.team === myTeam;
+      tribFx.land(f.to, catOf(f.team), f.mine, ours); // 부스러기·꿀꺽·몸 꿀렁(내 것만 진하게)
       if (!ONLINE) { // 온라인에서는 먹는 연출만. 크기는 서버가 계산한 값(cat 메시지), 털도 서버가 떨어뜨린다
         const food = f.food ?? GROWTH.foodValue.churu * T.feedMul * BOOST * (f.mine ? 1 : 0.3);
         if (ours) growth = applyFood(growth, food); else rivalGrowth = applyFood(rivalGrowth, food);

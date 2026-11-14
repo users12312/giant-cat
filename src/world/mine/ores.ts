@@ -20,6 +20,9 @@ const GEM: Record<OreType, number[]> = {
   diamond: [0x63eeff, 0xb4fbff],
 };
 
+/** 파편 색(lab/mapOreFx.ts): 바위 몸통 색 · 박힌 덩이·수정 색 */
+export const oreColors = (t: OreType) => ({ rock: ROCK[t][0], gem: GEM[t][0] });
+
 function build(type: OreType) {
   const b = new Bag();
   const ico0 = new THREE.IcosahedronGeometry(1, 0), ico1 = new THREE.IcosahedronGeometry(1, 1);
@@ -91,12 +94,19 @@ export function createOreField(spots: { pos: THREE.Vector3; type: OreType }[]) {
     slot.push({ type: s.type, i, base });
   });
   for (const t of ORE_TYPES) { meshes[t].instanceMatrix.needsUpdate = true; meshes[t].computeBoundingSphere(); }
-  const tmp = new THREE.Matrix4(), sc = new THREE.Matrix4();
+  const tmp = new THREE.Matrix4(), sc = new THREE.Matrix4(), rot = new THREE.Matrix4(), eu = new THREE.Euler();
   function setScale(k: number, s: number) {
     const o = slot[k];
     tmp.copy(o.base).multiply(sc.makeScale(s, s, s));
     meshes[o.type].setMatrixAt(o.i, tmp);
     meshes[o.type].instanceMatrix.needsUpdate = true;
   }
-  return { group, meshes, setScale, setVisible: (k: number, v: boolean) => setScale(k, v ? 1 : 0) };
+  /** 맞을 때·금 갈 때 모양: 옆으로 sxz·위로 sy 배, 바닥을 축으로 tx·tz(라디안) 기울기(lab/mapOreFx.ts) */
+  function setPose(k: number, sxz: number, sy: number, tx: number, tz: number) {
+    const o = slot[k];
+    tmp.copy(o.base).multiply(rot.makeRotationFromEuler(eu.set(tx, 0, tz))).multiply(sc.makeScale(sxz, sy, sxz));
+    meshes[o.type].setMatrixAt(o.i, tmp);
+    meshes[o.type].instanceMatrix.needsUpdate = true;
+  }
+  return { group, meshes, setScale, setPose, setVisible: (k: number, v: boolean) => setScale(k, v ? 1 : 0) };
 }

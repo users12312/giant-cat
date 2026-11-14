@@ -171,7 +171,7 @@ export function createOnline(c: OnlineCtx): Online {
     st.coins = w.ore; st.snacks = w.churu; st.fur = w.fur; st.pick = w.pick;
     if (w.pick !== oldPick) c.me.setPickTier(pickaxeSpec(w.pick).headTier);
     if (!announce) return;
-    if (w.churu > oldChuru) { c.me.hop(); c.toast(`츄르 ${w.churu - oldChuru}개 샀다`); c.feel.coin(); }
+    if (w.churu > oldChuru) { c.me.hop(); c.toast(`츄르 ${w.churu - oldChuru}개 샀다`); c.feel.bought(w.churu - oldChuru); }
     if (w.fur > oldFur) { c.toast(`냥님 털 +${w.fur - oldFur}`); c.feel.fur(); }
     if (w.pick > oldPick) { c.me.hop(); c.toast(`곡괭이 ${w.pick}단계!`); c.feel.upgrade(); }
   }
@@ -256,6 +256,7 @@ export function createOnline(c: OnlineCtx): Online {
     if (!from) return;
     const team: TeamId = mine ? myTeam : o!.team; // 던진 사람 팀의 냥님에게
     const k = Math.min(T.tributeMax, Math.max(1, Math.floor(m.count)));
+    if (mine) c.feel.paid(k); // 지갑 츄르 칸에서 츄르가 빠져나감
     for (let i = 0; i < k; i++) setTimeout(() => c.throwSnack(from, mine, team), i * 70);
   });
   net.on('cat', (m) => takeCat(m.c));

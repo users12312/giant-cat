@@ -1,30 +1,32 @@
-// 새 광부 '말랑이'(blob) 모양: 크림색 젤리빈 몸 + 점 눈 둘 + 짧은 팔다리 + 머리 뒤 팀 색 두건(참고그림/캐릭터-후보-덮개.png).
-// 모두 코드로 만든 매끈한 도형(부드러운 법선)이고, 뼈 있는 도형 하나로 합쳐 한 명 = 그리기 1번.
-// 단위: 몸 키 1(발바닥 y=0, 앞 +z). blob.ts 가 0.35 배로 줄여 옛 광부(키 0.35)와 같은 크기로 쓴다.
-// 옷: 광부복 = 팀 색 둥근 안전모 + 곡괭이 / 정장 = 나비넥타이 + 하얀 깃. 두건은 두 옷 모두 팀 색.
+// 새 광부 '말랑이'(blob) 모양: 크림색 조약돌 몸 + 점 눈 둘 + 짧은 팔·아주 작은 발 + 정수리에서 등으로 넘어가는 팀 색 물방울 덮개
+// (참고그림/캐릭터-후보-덮개.png). 모두 코드로 만든 매끈한 도형(부드러운 법선)이고, 뼈 있는 도형 하나로 합쳐 한 명 = 그리기 1번.
+// 단위: 몸 키 1(발바닥 y=0, 앞 +z). blob.ts 가 줄여서 옛 광부와 비슷한 크기로 쓴다.
+// 옷: 광부복 = 곡괭이 / 정장 = 나비넥타이 + 하얀 깃. 안전모는 없다: 덮개 하나가 곧 팀 색 표시.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-/** 칠 종류: 0 보통(꼭짓점 색) · 1 팀 색을 곱함 · 2 안전모 등(밤에 빛남) · 5 곡괭이 머리(등급 색을 곱함) */
+/** 칠 종류: 0 보통(꼭짓점 색) · 1 팀 색을 곱함 · 2 밤에 빛남(지금은 안 씀) · 5 곡괭이 머리(등급 색을 곱함) */
 export const BK = { body: 0, team: 1, lamp: 2, pick: 5 } as const;
 
 /** 뼈 번호와 묶을 때 자세의 관절 자리(몸 키 1 기준) */
 export const BB = { root: 0, foot0: 1, foot1: 2, body: 3, top: 4, eyes: 5, hood: 6, arm0: 7, arm1: 8, grip: 9 } as const;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export const JOINT = [
-  V(0, 0, 0), V(0.125, 0.05, 0.03), V(-0.125, 0.05, 0.03), V(0, 0.12, 0), V(0, 0.55, 0),
-  V(0, 0.745, 0.2), V(0, 0.9, -0.12), V(0.27, 0.5, 0), V(-0.27, 0.5, 0), V(-0.3, 0.3, 0.02),
+  V(0, 0, 0), V(0.12, 0.05, 0.03), V(-0.12, 0.05, 0.03), V(0, 0.12, 0), V(0, 0.55, 0),
+  V(0, 0.72, 0.19), V(0, 0.9, -0.16), V(0.285, 0.47, 0), V(-0.285, 0.47, 0), V(-0.33, 0.25, 0.03),
 ];
 export const PARENT = [-1, 0, 0, 0, 3, 4, 4, 3, 3, 8];
 
-export const COL = { cream: 0xfdf3e3, creamD: 0xf0dfc4, eye: 0x4a3b3a, wood: 0xa8754a, collar: 0xfffbf3, tie: 0x2e2a35, lamp: 0xfff1b8, white: 0xffffff };
+export const COL = { cream: 0xfdf3e3, creamD: 0xf0dfc4, eye: 0x3b2722, wood: 0xa8754a, collar: 0xfffbf3, tie: 0x2e2a35, white: 0xffffff };
 
-// ── 몸 옆모습(반지름 r, 높이 y): 아래는 살짝 평평, 위는 둥근 머리
+// ── 몸 옆모습(반지름 r, 높이 y): 아래가 넓고 위로 갈수록 좁아지는 조약돌, 바닥은 살짝 평평
 const BODY: [number, number][] = [
-  [0, 0.055], [0.16, 0.062], [0.245, 0.1], [0.284, 0.17], [0.297, 0.33],
-  [0.29, 0.56], [0.28, 0.69], [0.26, 0.795], [0.228, 0.872], [0.172, 0.938], [0.092, 0.982], [0, 0.997],
+  [0, 0.05], [0.17, 0.058], [0.262, 0.096], [0.306, 0.165], [0.318, 0.26], [0.311, 0.37],
+  [0.295, 0.5], [0.273, 0.63], [0.249, 0.74], [0.219, 0.84], [0.176, 0.918], [0.105, 0.974], [0, 0.997],
 ];
-const BODY_Z = 0.88; // 앞뒤로 조금 납작
+const BODY_Z = 0.85; // 앞뒤로 조금 납작
+const BELLY = 0.08; // 배가 앞으로 나온 정도
+const belly = (y: number) => 1 + BELLY * Math.exp(-(((y - 0.34) / 0.2) ** 2));
 /** 몸 반지름(높이 y에서, 옆모습 선을 따라) */
 export function bodyR(y: number) {
   for (let i = 1; i < BODY.length; i++) if (y <= BODY[i][1]) {
@@ -33,6 +35,8 @@ export function bodyR(y: number) {
   }
   return 0;
 }
+/** 몸 앞면까지 깊이(배 볼록 포함) */
+const bodyFront = (y: number) => bodyR(y) * BODY_Z * belly(y);
 
 /** 돌림 도형(위·아래 끝은 한 점으로 모임, 이음매 없음 → 법선이 매끈) */
 function lathe(prof: [number, number][], radial: number, sz = 1): THREE.BufferGeometry {
@@ -51,18 +55,6 @@ function lathe(prof: [number, number][], radial: number, sz = 1): THREE.BufferGe
     idx.push(a, b, c, b, d, c);
   }
   for (let j = 0; j < radial; j++) idx.push(top, ring(n - 2, j), ring(n - 2, j + 1));
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  return g;
-}
-
-/** 고리(단면이 닫힌 도넛 모양, 끝 점 없음): 안전모 챙 */
-function ringTube(prof: [number, number][], radial: number) {
-  const pos: number[] = [], idx: number[] = [], n = prof.length;
-  for (const [r, y] of prof) for (let j = 0; j < radial; j++) { const a = (j / radial) * Math.PI * 2; pos.push(Math.sin(a) * r, y, Math.cos(a) * r); }
-  const v = (i: number, j: number) => (i % n) * radial + (j % radial);
-  for (let i = 0; i < n; i++) for (let j = 0; j < radial; j++) idx.push(v(i, j), v(i, j + 1), v(i + 1, j), v(i, j + 1), v(i + 1, j + 1), v(i + 1, j));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
@@ -100,14 +92,11 @@ const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max
 const M = (p: THREE.Vector3, r: [number, number, number] = [0, 0, 0], s: [number, number, number] = [1, 1, 1]) =>
   new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), V(...s));
 
-/** 몸: 아래·옆을 아주 살짝 어둡게 구운 크림색, 배는 앞으로 조금 볼록. 아래 뼈(body) ↔ 위 뼈(top)를 높이로 섞어 휘게 */
+/** 몸: 아래를 아주 살짝 어둡게 구운 크림색, 배는 앞으로 볼록. 아래 뼈(body) ↔ 위 뼈(top)를 높이로 섞어 휘게 */
 function body() {
-  const g = lathe(BODY, 13, BODY_Z), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), z = p.getZ(i);
-    if (z > 0) p.setZ(i, z * (1 + 0.07 * Math.exp(-(((y - 0.33) / 0.2) ** 2))));
-  }
-  return finish(g, (q) => (_c.set(COL.cream).lerp(new THREE.Color(COL.creamD), 1 - sm(0.06, 0.32, q.y)), _c.getHex()), BK.body,
+  const g = lathe(BODY, 14, BODY_Z), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z > 0) p.setZ(i, z * belly(p.getY(i))); }
+  return finish(g, (q) => (_c.set(COL.cream).lerp(new THREE.Color(COL.creamD), 1 - sm(0.05, 0.3, q.y)), _c.getHex()), BK.body,
     (q) => [BB.body, BB.top, sm(0.3, 0.75, q.y)]);
 }
 
@@ -119,94 +108,66 @@ function toSurface(c: THREE.Vector3, d: THREE.Vector3) {
   return a;
 }
 
-/** 두건(팀 색) = 머리 뒤에 얹힌 도톰한 잎사귀(등 → 정수리, 가장자리는 두께 0 으로 몸에 매끈하게 붙음)
- *  + 뒤-위로 솟은 둥근 물방울 꼭지(아래 반은 잎·머리 속에 묻힘, 같은 색이라 이음매가 안 보임) */
-export const HOOD = { a0: -30, a1: 94, w: 1.05, T: 0.065, tip: [0.012, 0.92, -0.17], tipS: [0.185, 0.23, 0.165], tipR: [-0.85, 0, 0.18] };
+/** 덮개(팀 색): 머리 위에 엎어 놓은 물방울. 공 하나를 머리 겉면을 따라 휘게 감싼 닫힌 도형이라 이음매·모서리가 없다.
+ *  길이 방향 v: 0 = 이마 위 뾰족한 끝 → 1 = 등 가운데 둥근 끝. 아래로 갈수록 넓고 두꺼워지며 끝이 등에서 살짝 들린다.
+ *  a0·a1 = 시작·끝 각도(위에서 뒤로, 라디안) · W = 옆으로 감싸는 각 · T = 두께 · lift = 몸에서 뜬 정도 · flare = 끝이 뒤로 들리는 정도 */
+export const HOOD = { a0: -0.3, a1: 1.95, W: 1.05, T: 0.1, lift: 0.03, flare: 0.05 };
+const HOOD_C = V(0, 0.6, 0);
 function hood() {
-  const H = HOOD, C = V(0, 0.64, -0.02), NU = 6, NV = 9;
-  const pos: number[] = [], idx: number[] = [];
+  const H = HOOD, g = ball(14, 10), p = g.attributes.position;
   const d = new THREE.Vector3(), P = new THREE.Vector3();
-  const pt = (u: number, v: number) => {
-    const cu0 = Math.sqrt(Math.max(0, 1 - u * u));
-    const al = THREE.MathUtils.degToRad(H.a0 + (H.a1 - H.a0) * v + 24 * (1 - cu0) * (1 - v)); // 등(아래, 양옆은 둥글게 올라감) → 정수리
-    const sv = Math.sin(Math.PI * v);
-    const be = u * H.w * (0.82 + 0.18 * sv) * (1 - 0.88 * v ** 2.5); // 아래는 넓은 달걀, 위로 갈수록 좁아짐
-    d.set(Math.sin(be) * Math.cos(al), Math.sin(al), -Math.cos(be) * Math.cos(al)).normalize();
-    const thick = H.T * Math.sqrt(Math.max(0, 1 - u * u)) * sv ** 0.45;
-    P.copy(C).addScaledVector(d, toSurface(C, d) + thick);
-    pos.push(P.x, P.y, P.z);
-  };
-  for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) pt(i / NU * 2 - 1, j / NV);
-  const id = (i: number, j: number) => j * (NU + 1) + i;
-  for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
-    const a = id(i, j), b = id(i + 1, j), c = id(i, j + 1), e = id(i + 1, j + 1);
-    idx.push(a, c, b, b, c, e);
+  for (let i = 0; i < p.count; i++) {
+    const a = p.getX(i), b = p.getY(i), c = p.getZ(i);
+    const v = (1 - b) / 2;
+    const k = 1 - 0.58 * (1 - v) ** 2; // 정수리 쪽이 좁은 물방울
+    const al = H.a0 + (H.a1 - H.a0) * v, be = -a * H.W * k; // 옆(-a): 거울상이 되지 않게 해 면의 앞뒤(감기는 방향)를 지킨다
+    d.set(Math.sin(be), Math.cos(be) * Math.cos(al), -Math.cos(be) * Math.sin(al));
+    // 안쪽 면(c<0)은 몸 겉면에 거의 붙고, 바깥 면(c>0)은 볼록하게 솟음
+    const th = c > 0 ? 1.85 * c : 0.4 * c;
+    const off = H.lift + H.T * k * th + H.flare * v ** 3;
+    P.copy(HOOD_C).addScaledVector(d, toSurface(HOOD_C, d) + off);
+    p.setXYZ(i, P.x, P.y, P.z);
   }
-  const leaf = new THREE.BufferGeometry();
-  leaf.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  leaf.setIndex(idx);
-  // 꼭지: 위로 갈수록 가늘어지는 물방울
-  const tip = ball(7, 5), tp = tip.attributes.position;
-  for (let i = 0; i < tp.count; i++) {
-    const y = tp.getY(i), k = 1 - 0.6 * ((y + 1) / 2) ** 2.4;
-    tp.setXYZ(i, tp.getX(i) * k, y, tp.getZ(i) * k);
-  }
-  tip.applyMatrix4(M(V(...(H.tip as [number, number, number])), H.tipR as [number, number, number], H.tipS as [number, number, number]));
-  const hj = JOINT[BB.hood];
-  const paint = (q: THREE.Vector3) => (_c.set(COL.white).multiplyScalar(0.84 + 0.16 * sm(0.55, 1.05, q.y)), _c.getHex());
-  const bone = (q: THREE.Vector3): [number, number, number] => [BB.top, BB.hood, sm(0.88, 1.06, q.y + (hj.z - q.z) * 0.5)];
-  return [finish(leaf, paint, BK.team, bone), finish(tip, paint, BK.team, bone)];
+  const vOf = (q: THREE.Vector3) => Math.min(1, Math.max(0, (Math.atan2(-(q.z - HOOD_C.z), q.y - HOOD_C.y) - H.a0) / (H.a1 - H.a0)));
+  const paint = (q: THREE.Vector3) => (_c.set(COL.white).multiplyScalar(0.94 - 0.2 * sm(0.2, 1, vOf(q))), _c.getHex());
+  const bone = (q: THREE.Vector3): [number, number, number] => [BB.top, BB.hood, sm(0.22, 0.7, vOf(q))];
+  return finish(g, paint, BK.team, bone);
 }
 
-/** 점 눈 둘(살짝 세로로 긴 동그라미) — 눈 뼈(깜빡임) */
+/** 점 눈 둘(세로로 살짝 긴 동그라미, 넓게 떨어짐) — 눈 뼈(깜빡임) */
 function eyes() {
   const gs: THREE.BufferGeometry[] = [];
-  const y = 0.745, r = bodyR(y), rz = r * BODY_Z;
+  const y = JOINT[BB.eyes].y, r = bodyR(y), rz = bodyFront(y);
   for (const sx of [-1, 1]) {
-    const x = sx * 0.112, z = rz * Math.sqrt(1 - (x / r) ** 2) * 1.0;
-    const nrm = V(x / (r * r), 0.18, z / (rz * rz)).normalize();
+    const x = sx * 0.13, z = rz * Math.sqrt(1 - (x / r) ** 2);
+    const nrm = V(x / (r * r), 0.15, z / (rz * rz)).normalize();
     const g = new THREE.CircleGeometry(1, 8);
-    g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z).addScaledVector(nrm, 0.004),
-      new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), nrm), V(0.0175, 0.026, 1)));
+    g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z).addScaledVector(nrm, 0.005),
+      new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), nrm), V(0.02, 0.03, 1)));
     g.deleteAttribute('uv'); g.deleteAttribute('normal');
     gs.push(g);
   }
-  const g = mergeGeometries(gs)!;
-  return finish(g, COL.eye, BK.body, BB.eyes);
+  return finish(mergeGeometries(gs)!, COL.eye, BK.body, BB.eyes);
 }
 
-/** 팔: 어깨에 매달린 짧은 콩. sx = +1 왼팔(빈손) / -1 오른팔(곡괭이) */
+/** 팔: 몸 옆에 붙은 짧은 덩어리. sx = +1 왼팔(빈손) / -1 오른팔(곡괭이) */
 function arm(sx: number) {
-  const g = ball(6, 4);
-  g.applyMatrix4(M(V(sx * 0.272, 0.4, 0.0), [0, 0, sx * 0.22], [0.068, 0.125, 0.072]));
-  return finish(g, (q) => (_c.set(COL.cream).lerp(new THREE.Color(COL.creamD), sm(0.45, 0.3, q.y) * 0.5), _c.getHex()), BK.body, sx > 0 ? BB.arm0 : BB.arm1);
+  const g = ball(7, 5);
+  g.applyMatrix4(M(V(sx * 0.3, 0.37, 0.01), [0, 0, sx * 0.2], [0.074, 0.125, 0.08]));
+  return finish(g, (q) => (_c.set(COL.cream).lerp(new THREE.Color(COL.creamD), sm(0.42, 0.26, q.y) * 0.5), _c.getHex()), BK.body, sx > 0 ? BB.arm0 : BB.arm1);
 }
 
-/** 발: 바닥이 평평한 작은 콩 */
+/** 발: 바닥이 평평한 아주 작은 콩 */
 function foot(sx: number) {
   const g = ball(5, 4), p = g.attributes.position;
-  g.applyMatrix4(M(V(sx * 0.125, 0.04, 0.035), [0, 0, 0], [0.085, 0.062, 0.1]));
+  g.applyMatrix4(M(V(sx * 0.12, 0.04, 0.035), [0, 0, 0], [0.07, 0.056, 0.085]));
   for (let i = 0; i < p.count; i++) p.setY(i, Math.max(0.004, p.getY(i)));
   return finish(g, COL.creamD, BK.body, sx > 0 ? BB.foot0 : BB.foot1);
 }
 
-/** 안전모(팀 색 둥근 반구 + 챙 + 앞 등) — 위 뼈에 */
-function hardHat() {
-  // 반구: 아래 끝 점(머리 속) → 테두리 → 30°·60° → 꼭대기
-  const d = lathe([[0, 0.05], [1, 0], [0.87, 0.5], [0.5, 0.87], [0, 1]], 10);
-  const brim = ringTube([[0.88, 0.03], [1.26, -0.03], [0.9, -0.07]], 10);
-  const at = M(V(0, 0.915, 0.02), [0.1, 0, 0], [0.21, 0.19, 0.205]);
-  d.applyMatrix4(at); brim.applyMatrix4(at);
-  const lamp = new THREE.CylinderGeometry(0.032, 0.036, 0.03, 6, 1);
-  lamp.deleteAttribute('uv'); lamp.deleteAttribute('normal');
-  lamp.applyMatrix4(M(V(0, 1.0, 0.2), [Math.PI / 2 + 0.6, 0, 0]));
-  return [finish(d, (q) => (_c.set(COL.white).multiplyScalar(0.9 + 0.1 * sm(0.9, 1.08, q.y)), _c.getHex()), BK.team, BB.top),
-    finish(brim, 0xdedede, BK.team, BB.top), finish(lamp.toNonIndexed(), COL.lamp, BK.lamp, BB.top)];
-}
-
-/** 곡괭이: 손(grip 뼈)에서 위로 자루, 끝에 양쪽으로 뾰족한 머리(등급 색) */
+/** 곡괭이: 손(grip 뼈)에서 위로 자루, 끝에 양쪽으로 뾰족한 머리(등급 색). 몸에 비해 과하지 않게 0.8 배 */
 function pickaxe() {
-  const G = JOINT[BB.grip];
+  const G = JOINT[BB.grip], S = 0.8;
   const handle = new THREE.CylinderGeometry(0.019, 0.023, 0.5, 5, 1, true);
   handle.deleteAttribute('uv'); handle.deleteAttribute('normal');
   handle.translate(0, 0.17, 0);
@@ -220,13 +181,13 @@ function pickaxe() {
   const knot = ball(5, 3); knot.applyMatrix4(M(V(0, 0.41, 0), [0, 0, 0], [0.045, 0.045, 0.05]));
   const hg = mergeGeometries([...head.map((h) => h.toNonIndexed()), knot.toNonIndexed()])!;
   const out = [finish(handle, COL.wood, BK.body, BB.grip), finish(hg, 0xffffff, BK.pick, BB.grip)];
-  for (const g of out) g.translate(G.x, G.y, G.z);
+  for (const g of out) { g.scale(S, S, S); g.translate(G.x, G.y, G.z); }
   return out;
 }
 
-/** 정장: 하얀 셔츠 앞판(가슴 위 둥근 판) + 검은 나비넥타이(세모 날개 둘 + 매듭) — 몸 뼈에 */
+/** 정장: 하얀 깃 끝 둘 + 검은 나비넥타이(세모 날개 둘 + 매듭) — 몸 뼈에 */
 function bowTie() {
-  const y = 0.45, z = bodyR(y) * BODY_Z * 1.04;
+  const y = 0.5, z = bodyFront(y) + 0.008;
   const gs: THREE.BufferGeometry[] = [];
   for (const s of [-1, 1]) {
     const w = new THREE.ConeGeometry(0.042, 0.075, 6, 1);
@@ -236,7 +197,6 @@ function bowTie() {
   }
   const knot = ball(6, 4); knot.applyMatrix4(M(V(0, y, z + 0.006), [0, 0, 0], [0.022, 0.026, 0.02]));
   gs.push(knot.toNonIndexed());
-  // 하얀 깃 끝 둘: 넥타이 뒤에서 아래-바깥으로 접힌 작은 세모
   const cs: THREE.BufferGeometry[] = [];
   for (const s of [-1, 1]) {
     const c = new THREE.ConeGeometry(0.04, 0.085, 4, 1);
@@ -250,14 +210,14 @@ function bowTie() {
 function merge(gs: THREE.BufferGeometry[]) {
   const all = gs.map((g) => (g.index ? g.toNonIndexed() : g));
   const g = mergeGeometries(all)!;
-  g.boundingSphere = new THREE.Sphere(V(0, 0.5, 0), 1.1);
+  g.boundingSphere = new THREE.Sphere(V(0, 0.5, -0.05), 1.1);
   return g;
 }
 
 /** 옷 두 벌의 도형(같은 뼈대). 삼각형 수도 같이 돌려준다 */
 export function buildBlobGeos() {
-  const base = () => [body(), ...hood(), eyes(), arm(1), arm(-1), foot(1), foot(-1)];
-  const miner = merge([...base(), ...hardHat(), ...pickaxe()]);
+  const base = () => [body(), hood(), eyes(), arm(1), arm(-1), foot(1), foot(-1)];
+  const miner = merge([...base(), ...pickaxe()]);
   const butler = merge([...base(), ...bowTie()]);
   const tris = (g: THREE.BufferGeometry) => g.attributes.position.count / 3;
   return { miner, butler, tris: { miner: tris(miner), butler: tris(butler) } };

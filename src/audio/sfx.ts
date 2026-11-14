@@ -27,6 +27,10 @@ export interface Sfx {
   step(surface: 'dirt' | 'stone' | 'wood', volume?: number): void;
   pickaxeHit(ore: 'stone' | 'copper' | 'gold' | 'diamond', volume?: number): void;
   oreBreak(ore: 'stone' | 'copper' | 'gold' | 'diamond', volume?: number): void;
+  oreCrack(stage: number, volume?: number): void;
+  footstep(ground: 'grass' | 'road' | 'mine', volume?: number, pitch?: number): void;
+  gulp(volume?: number, pitch?: number): void;
+  tick(pitch?: number, volume?: number): void;
   coin(volume?: number): void;
   throwTreat(volume?: number): void;
   catEat(volume?: number): void;
@@ -230,16 +234,27 @@ export function createSfx(): Sfx {
     playNoise(0.08, freq, 1, 0.15 * volume);
   }
 
+  const HIT_FREQ = { stone: 800, copper: 1000, gold: 1400, diamond: 1800 };
   function pickaxeHit(ore: 'stone' | 'copper' | 'gold' | 'diamond', volume = 1) {
     unlock();
-    const freqs = { stone: 800, copper: 1000, gold: 1400, diamond: 1800 };
-    const freq = freqs[ore];
-    playTone(freq, 0.06, 'triangle', 0.2 * volume);
+    playTone(HIT_FREQ[ore], 0.06, 'triangle', 0.2 * volume);
+    playNoise(0.03, 3200, 1.1, 0.1 * volume); // 딱: 부딪히는 첫 소리
+    playTone(150, 0.06, 'sine', 0.16 * volume); // 툭: 무게
+  }
+
+  /** 금이 한 단계 더 감: 짧은 바스락 세 번(2단계는 낮은 삐걱 하나 더) */
+  function oreCrack(stage: number, volume = 1) {
+    unlock();
+    for (let k = 0; k < 3; k++) setTimeout(() => playNoise(0.025, rnd(2800, 4400), 2, 0.08 * volume), k * 18 + rnd(0, 6));
+    if (stage >= 2) playTone(190, 0.08, 'triangle', 0.1 * volume);
   }
 
   function oreBreak(ore: 'stone' | 'copper' | 'gold' | 'diamond', volume = 1) {
     unlock();
     playNoise(0.15, 400, 0.5, 0.12 * volume);
+    playNoise(0.22, 240, 0.7, 0.14 * volume); // 와르르: 낮게 무너지는 소리
+    playTone(HIT_FREQ[ore] * 1.5, 0.12, 'triangle', 0.16 * volume); // 맞을 때보다 한 단 높게
+    playTone(90, 0.12, 'sine', 0.2 * volume);
     if (ore === 'gold') {
       setTimeout(() => playTone(1200, 0.1, 'sine', 0.15 * volume), 50);
     } else if (ore === 'diamond') {
@@ -378,6 +393,45 @@ export function createSfx(): Sfx {
     }, t);
   }
 
+  /** 발소리: 풀(사각) · 길(톡 + 낮은 쿵) · 광산(자갈 두 번). pitch 로 걸음마다 조금씩 다르게 */
+  function footstep(ground: 'grass' | 'road' | 'mine', volume = 1, pitch = 1) {
+    unlock();
+    if (ground === 'grass') playNoise(0.06, 650 * pitch, 0.6, 0.07 * volume);
+    else if (ground === 'road') { playNoise(0.035, 1500 * pitch, 1.2, 0.07 * volume); playTone(110 * pitch, 0.04, 'sine', 0.07 * volume); }
+    else { playNoise(0.03, 2200 * pitch, 0.8, 0.055 * volume); setTimeout(() => playNoise(0.03, 3100 * pitch, 0.8, 0.04 * volume), 22); }
+  }
+
+  /** 아래로 미끄러지는 음 하나(꿀꺽·톡) */
+  function sweep(f0: number, f1: number, dur: number, volume: number) {
+    limitVoices();
+    const c = getCtx();
+    const osc = c.createOscillator(), gain = c.createGain();
+    osc.type = 'sine';
+    osc.connect(gain); gain.connect(masterGain!);
+    const now = c.currentTime;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f1, now + dur);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.start(now); osc.stop(now + dur);
+    activeNodes.push(osc);
+    setTimeout(() => { const i = activeNodes.indexOf(osc); if (i >= 0) activeNodes.splice(i, 1); }, dur * 1000 + 100);
+  }
+
+  /** 냥님이 츄르를 꿀꺽 삼킴(pitch 가 높을수록 작고 귀엽게) */
+  function gulp(volume = 1, pitch = 1) {
+    unlock();
+    sweep(300 * pitch, 120 * pitch, 0.12, 0.26 * volume);
+    setTimeout(() => sweep(900 * pitch, 1300 * pitch, 0.05, 0.08 * volume), 90); // 끝에 작은 '뽁'
+  }
+
+  /** 지갑 칸에 조각이 닿음: 짧은 톡 */
+  function tick(pitch = 1, volume = 1) {
+    unlock();
+    sweep(1700 * pitch, 2300 * pitch, 0.045, 0.07 * volume);
+  }
+
   function uiTap(volume = 1) {
     unlock();
     playTone(1000, 0.03, 'sine', 0.1 * volume);
@@ -409,7 +463,11 @@ export function createSfx(): Sfx {
     isMuted,
     step,
     pickaxeHit,
+    oreCrack,
     oreBreak,
+    footstep,
+    gulp,
+    tick,
     coin,
     throwTreat,
     catEat,

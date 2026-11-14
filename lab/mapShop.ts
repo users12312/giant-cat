@@ -19,6 +19,8 @@ export interface ShopCtx {
   online(): Online | null;
   toast(s: string): void;
   throwSnack(from: THREE.Vector3, mine: boolean): void;
+  /** 혼자 모드 조공 연출(지갑 츄르 칸 → 내 광부). 온라인은 서버 'fed' 를 받은 mapOnline 이 부름 */
+  paid?(n: number): void;
   /** 집사 정장을 입었나(조공은 정장만, mapOutfit) */
   suit(): boolean;
   /** 정장 없이 조공하려 함: 알림 + 옷장 화살표 */
@@ -52,7 +54,7 @@ export function createMapShop(c: ShopCtx): MapShop {
       if (n <= 0) { c.toast('바칠 츄르가 없어요'); return; }
       const on = c.online();
       if (on) { on.tribute(n); on.noteTribute(); c.me.hop(); return; } // 날아가는 츄르는 서버가 "누가 바쳤다(fed)"고 알려 줄 때 보인다
-      st.snacks -= n; fed += n;
+      st.snacks -= n; fed += n; c.paid?.(n);
       for (let i = 0; i < n; i++) setTimeout(() => c.throwSnack(c.pos, true), i * 70);
       c.me.hop();
     },

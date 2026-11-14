@@ -29,6 +29,8 @@ export interface Miner {
   /** 0(낮)~1(밤): 이마 랜턴(집사 옷은 허리 등불)이 빛난다 */
   setNight(n: number): void;
   update(dt: number): void;
+  /** 발이 땅에 닿는 순간마다 부름(run 0 걷기 ~ 1 달리기). 내 광부 발소리·먼지(lab/mapFootstep.ts) */
+  onStep(cb: ((run: number) => void) | null): void;
   /** 꾸미기 자리: head(모자 위, 고양이 귀 머리띠 등) / back(가방 위) — 여기에 물건을 add 하면 같이 움직인다 */
   slots: { head: THREE.Group; back: THREE.Group };
   /** 멀리서 그릴 때(lod.ts) 몸·그림자를 끄고 켠다. root 는 그대로(말풍선 자리·위치용) */
@@ -101,6 +103,7 @@ export function createMiner(hatColor = 0xf0b030): Miner {
   // 상태
   let t = random() * 10, phase = 0, walk = 0, walkTarget = 0, landing = 0, hopT = 1, prevCos = 1;
   let swingT = 1, swingRate = 1, impact: (() => void) | undefined, impacted = true;
+  let stepCb: ((run: number) => void) | null = null;
   const from = REST.slice(), pose = REST.slice();
   let blinkIn = 1 + random() * 3, blinkT = 1, idleT = 0, lookIn = 2 + random() * 3;
   let lookYaw = 0, lookYawT = 0, lookTilt = 0, lookTiltT = 0, lean = 0;
@@ -141,6 +144,7 @@ export function createMiner(hatColor = 0xf0b030): Miner {
       swingT = 0; swingRate = Math.max(0.1, rate); impact = onImpact; impacted = false;
     },
     hop() { hopT = 0; },
+    onStep(cb) { stepCb = cb; },
     setNight(n) {
       kit.lamp.value.setRGB(0.6 + n * 2, 0.5 + n * 1.7, 0.25 + n * 1);
       kit.amb.value = 0.22 * (1 - n * 0.6); // 랜턴은 밤에 더 밝게, 몸 스스로 밝기는 줄인다
@@ -153,7 +157,7 @@ export function createMiner(hatColor = 0xf0b030): Miner {
       const w = min(1, walk), run = THREE.MathUtils.clamp((walk - 1) / 0.6, 0, 1);
       phase += dt * (15 * w + 6 * run + 15 * max(0, walk - 1.6)); // 1.6 넘으면(빠른 달리기) 발을 더 빨리
       const s = sin(phase), c = cos(phase);
-      if (w > 0.3 && (c > 0) !== (prevCos > 0)) landing = max(landing, 0.6 + run * 0.4); // 발이 땅에 닿는 순간
+      if (w > 0.3 && (c > 0) !== (prevCos > 0)) { landing = max(landing, 0.6 + run * 0.4); stepCb?.(run); } // 발이 땅에 닿는 순간
       prevCos = c;
       landing = max(0, landing - dt * 7);
 

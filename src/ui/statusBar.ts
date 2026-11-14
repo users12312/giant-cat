@@ -77,7 +77,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 }
 const fmt = (v: number) => Math.floor(v).toLocaleString('ko-KR');
 
-interface Chip { el: HTMLElement; n: HTMLElement; v: number }
+interface Chip { el: HTMLElement; n: HTMLElement; v: number; hold: number }
+/** 지갑 칸 이름(data-k). lab/mapFeel.ts 가 칸 자리를 찾아 조각을 날린다 */
+export type WalletKey = 'ore' | 'churu' | 'fur' | 'pick';
+/** 지갑 칸 연출 요청(window 이벤트 'gc:wallet'): hold = 이 ms 동안 오른 값을 아직 안 보임(날아오는 조각이 닿을 때 오름), pop = 칸만 통 */
+export interface WalletFx { k: WalletKey; hold?: number; pop?: boolean }
 
 /** host = 지갑 줄 자리(#hud). 안을 비우고 새로 그린다 */
 export function createStatusBar(host: HTMLElement): StatusBar {
@@ -93,8 +97,9 @@ export function createStatusBar(host: HTMLElement): StatusBar {
 
   // ── 지갑 줄
   const strip = el('div', 'sb-strip gc-panel');
-  const chip = (icon: string, label: string, unit = ''): Chip => {
+  const chip = (k: WalletKey, icon: string, label: string, unit = ''): Chip => {
     const c = el('div', 'sb-chip');
+    c.dataset.k = k;
     c.setAttribute('aria-label', label);
     c.title = label;
     c.innerHTML = `<i class="sb-i">${icon}</i>`;
@@ -102,9 +107,17 @@ export function createStatusBar(host: HTMLElement): StatusBar {
     c.appendChild(n);
     if (unit) c.appendChild(el('small', 'sb-u', unit));
     strip.appendChild(c);
-    return { el: c, n, v: NaN };
+    return { el: c, n, v: NaN, hold: 0 };
   };
-  const cOre = chip(GC_ICONS.ore, '광석'), cChuru = chip(GC_ICONS.churu, '츄르'), cFur = chip(GC_ICONS.fur, '털'), cPick = chip(GC_ICONS.pickaxe, '곡괭이', '단계');
+  const cOre = chip('ore', GC_ICONS.ore, '광석'), cChuru = chip('churu', GC_ICONS.churu, '츄르'), cFur = chip('fur', GC_ICONS.fur, '털'), cPick = chip('pick', GC_ICONS.pickaxe, '곡괭이', '단계');
+  const chips: Record<WalletKey, Chip> = { ore: cOre, churu: cChuru, fur: cFur, pick: cPick };
+  const bump = (c: Chip) => { c.el.classList.remove('gc-bump'); void c.el.offsetWidth; c.el.classList.add('gc-bump'); }; // 다시 시작
+  addEventListener('gc:wallet', (e) => {
+    const d = (e as CustomEvent<WalletFx>).detail, c = d && chips[d.k];
+    if (!c) return;
+    if (d.hold) c.hold = performance.now() + d.hold;
+    if (d.pop) bump(c);
+  });
   const badEl = el('div', 'sb-bad'); // 접속 문제 한 줄
   badEl.hidden = true;
   badEl.setAttribute('role', 'alert');
@@ -154,13 +167,12 @@ export function createStatusBar(host: HTMLElement): StatusBar {
   const quietUntil = performance.now() + RULES.ui.floatQuietSec * 1000;
   function setChip(c: Chip, v: number) {
     if (v === c.v) return;
+    if (v > c.v && performance.now() < c.hold) return; // 날아오는 조각이 아직 안 닿음: 닿을 때 오른다
     const old = c.v;
     c.v = v;
     c.n.textContent = fmt(v);
     if (!(v > old) || performance.now() < quietUntil) return; // 처음 값·줄어든 값은 조용히
-    c.el.classList.remove('gc-bump');
-    void c.el.offsetWidth; // 애니메이션 다시 시작
-    c.el.classList.add('gc-bump');
+    bump(c);
     const f = el('span', 'sb-float', `+${fmt(v - old)}`);
     c.el.appendChild(f);
     setTimeout(() => f.remove(), 900); // 떠오름(theme.css --gc-t-rise 0.8초)이 끝난 뒤

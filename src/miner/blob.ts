@@ -1,5 +1,5 @@
 // 새 광부 '말랑이'(blob) 시험판: 옛 꼬마 광부(miner.ts)와 같은 약속(Miner)을 지켜서 나중에 바꿔 끼우기 쉽게 만든다. 아직 게임에는 안 씀.
-// 모양 blobShape.ts(약 700 삼각형, 그리기 1번 + 바닥 그림자 1번). 재질은 src/world/soft.ts 의 부드러운 음영(감싸는 빛·솜털빛).
+// 모양 blobShape.ts(약 850 삼각형, 안전모 없이 팀 색 덮개 하나, 그리기 1번 + 바닥 그림자 1번). 재질은 src/world/soft.ts 의 부드러운 음영(감싸는 빛·솜털빛).
 // 동작은 모두 코드: 숨쉬기·깜빡임·두리번 / 뒤뚱 걷기 / 달리기(앞으로 기울고 통통) / 멈출 때 출렁 / 곡괭이질(예비 동작→내려치기→튕김)
 // / 기쁨 깡충 / 던지기(조공). 찌그러짐·늘어남은 용수철(스프링)이라 착지·타격 뒤에 젤리처럼 흔들리다 멈춘다.
 import * as THREE from 'three';
@@ -89,8 +89,9 @@ const TOSS: Keys = [
 ];
 const TOSS_SEC = 0.55, TOSS_REL = 0.56;
 const HOP_SEC = 0.62;
+const HEAD_Y = 1.04; // 머리 위 자리(덮개 꼭대기 바로 위). 안전모가 없어져 두 옷이 같다
 
-export function createBlob(teamColor = 0xf08a3c): Blob {
+export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
   const G = blobGeos();
   const root = new THREE.Group();
   const inner = new THREE.Group(); inner.scale.setScalar(U); root.add(inner);
@@ -109,8 +110,8 @@ export function createBlob(teamColor = 0xf08a3c): Blob {
   mesh.boundingSphere = G.miner.boundingSphere!.clone();
   const [rootB, foot0, foot1, bodyB, top, eyes, hoodB, arm0, arm1, grip] = bones;
   const J = JOINT;
-  const headSlot = new THREE.Group(); headSlot.position.set(0, 1.08 - J[BB.top].y, 0); top.add(headSlot);
-  const back = new THREE.Group(); back.position.set(0, 0.42, -0.26); bodyB.add(back);
+  const headSlot = new THREE.Group(); headSlot.position.set(0, HEAD_Y - J[BB.top].y, 0); top.add(headSlot);
+  const back = new THREE.Group(); back.position.set(0, 0.36, -0.3); bodyB.add(back);
   const lodPose = { leg: 0, a0: 0, a1: -0.3, gx: 0, gy: 0, z0: 0, z1: 0, y: 0 };
 
   // 상태
@@ -119,6 +120,7 @@ export function createBlob(teamColor = 0xf08a3c): Blob {
   let rest = REST_MINER, act: Keys | null = null, actT = 1, actSec = 1, actK = 1, actCb: (() => void) | undefined, actDone = true;
   const from = rest.slice(), pose = rest.slice();
   let hopT = 1, hopLanded = true;
+  let stepCb: ((run: number) => void) | null = null;
   let blinkIn = 1 + random() * 3, blinkT = 1, lookIn = 2 + random() * 3, lookYaw = 0, lookYawT = 0, lookTilt = 0, lookTiltT = 0;
 
   function keyPose(k: number) {
@@ -147,7 +149,6 @@ export function createBlob(teamColor = 0xf08a3c): Blob {
       wear = o === 'butler' ? 'butler' : 'miner';
       mesh.geometry = wear === 'butler' ? G.butler : G.miner;
       rest = wear === 'butler' ? REST_BUTLER : REST_MINER;
-      headSlot.position.y = (wear === 'butler' ? 1.0 : 1.08) - J[BB.top].y;
     },
     outfit: () => wear,
     setHairColor() { /* 말랑이는 머리카락이 없다(약속만 지킴) */ },
@@ -155,6 +156,7 @@ export function createBlob(teamColor = 0xf08a3c): Blob {
     swing(onImpact, rate = 1) { start(SWING, SWING_SEC, SWING_HIT, onImpact, rate); },
     toss(onRelease, rate = 1) { start(TOSS, TOSS_SEC, TOSS_REL, onRelease, rate); },
     hop() { hopT = 0; hopLanded = false; },
+    onStep(cb) { stepCb = cb; },
     setNight(n) { lampU.value.setRGB(0.25 + n * 1.6, 0.22 + n * 1.4, 0.12 + n * 0.7); },
     update(dt) {
       dt = min(dt, 0.1); t += dt;
@@ -163,7 +165,7 @@ export function createBlob(teamColor = 0xf08a3c): Blob {
       // 걸음: 짧은 다리라 빠른 종종걸음. 1.6 넘으면 발만 더 빨리
       phase += dt * (10.5 * w + 5 * run + 8 * max(0, walk - 1.6));
       const s = sin(phase), c = cos(phase);
-      if (w > 0.25 && (s > 0) !== (prevSin > 0)) squash.v -= (1.1 + run * 1.4) * w; // 발이 땅에 닿을 때 꾹
+      if (w > 0.25 && (s > 0) !== (prevSin > 0)) { squash.v -= (1.35 + run * 1.6) * w; hood.v -= 0.8 * w; stepCb?.(run); } // 발이 땅에 닿을 때 꾹(덮개도 톡)
       prevSin = s;
       // 멈출 때: 달리던 기울기가 용수철이라 앞으로 쏠렸다 돌아옴 + 한 번 출렁
       if (wasMoving > 0.6 && walkT < 0.05) { squash.v -= 1.6 * wasMoving; hood.v += 3 * wasMoving; }
@@ -189,7 +191,7 @@ export function createBlob(teamColor = 0xf08a3c): Blob {
         else if (hopT < land) {
           const u = (hopT - crouch) / (land - crouch);
           hopY = sin(u * PI) * 0.34; hopS = 0.13 * (1 - u) * (1 - u) + 0.04 * u * u; hopArms = sin(u * PI);
-        } else if (!hopLanded) { hopLanded = true; squash.v -= 4.2; hood.v -= 4; }
+        } else if (!hopLanded) { hopLanded = true; squash.v -= 5; hood.v -= 4; }
       }
 
       // ── 용수철 갱신
@@ -242,7 +244,8 @@ export function createBlob(teamColor = 0xf08a3c): Blob {
       top.rotation.x = (lean.x + pose[2]) * 0.4 + abs(c) * 0.03 * w;
       top.rotation.y = lookYaw - bodyB.rotation.y * 0.6;
       top.rotation.z = lookTilt - rollS.x * 0.5;
-      hoodB.rotation.x = hood.x;
+      // 덮개 아래 끝: + 면 등에서 뒤로 들림(달리면 바람에 펄럭). 몸 속으로 파고들지 않게 안쪽은 조금만
+      hoodB.rotation.x = min(0.32, max(-0.06, -hood.x * 0.6));
 
       // ── 눈 깜빡임(가끔 두 번)
       blinkIn -= dt;

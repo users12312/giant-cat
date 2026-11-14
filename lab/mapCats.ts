@@ -14,6 +14,7 @@ import type { TeamId } from '../shared/round';
 import type { CoatDesign } from '../shared/coat';
 import { K, type Flag, type Zone } from './mapWorld';
 import { createGiant, type Giant } from './mapGiant';
+import { TRIBUTE_FX } from './mapTributeFeel';
 import { createEvolution } from './mapEvolve';
 import { createShadowFit } from './mapShadow';
 import { createCatVoice } from './mapCatVoice';
@@ -163,6 +164,8 @@ export interface CatSlot {
   snackTarget(): THREE.Vector3;
   /** 먹이 하나가 닿음(mine = 내가 바친 것) */
   fed(mine: boolean): void;
+  /** 꿀꺽: 몸이 한 번 꿀렁 부풀었다 돌아옴(mapTributeFeel). strong 이 아니면 쉬고 있을 때만 */
+  gulp(force: number, strong: boolean): void;
   /** 먹기 그만(하늘 뚫기) */
   stopEat(): void;
   /** 왕냥 모델을 뒤에서 받기 시작(mine 만) */
@@ -211,6 +214,7 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
   o.scene.add(cat.root);
 
   let eatTimer = 0, idleTimer = 6, fullOn = false, kingAsked = false, seen = true;
+  let gS = 0, gV = 0; // 꿀꺽 몸 스프링(부푼 몫·빠르기)
   const frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), sphere = new THREE.Sphere();
 
   function mouth() {
@@ -248,6 +252,7 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
       return mouth().add(new THREE.Vector3(place.fz * a + place.fx * b, 0, -place.fx * a + place.fz * b));
     },
     fed(m) { eatTimer = 1.5; voice?.fed(m); },
+    gulp(force, strong) { if (strong || (Math.abs(gS) < 0.008 && Math.abs(gV) < 0.05)) gV += force; },
     stopEat() { eatTimer = 0; },
     // 왕냥 모델(약 2MB)은 왕냥 한 단계 전(통통냥)부터 뒤에서 받는다: 폰 데이터를 아끼고, 진화는 다 오기 전엔 미룸
     askKing() {
@@ -272,6 +277,13 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
       const mul = evo ? evo.update(dt) : 1; // 연출 중 크기 배율(아니면 1)
       if (curModel === 'adult') { cat.setShape('thin', want.thin); cat.setShape('chubby', want.chubby); cat.setShape('fluffy', want.fluffy); }
       cat.setScale(size * Math.max(mul, 0.001));
+      if (gS !== 0 || gV !== 0) { // 꿀꺽 스프링: 옆으로 가장 많이, 위·앞뒤로 조금 부풂
+        const G = TRIBUTE_FX, h = Math.min(dt, 0.05) / 2;
+        for (let i = 0; i < 2; i++) { gV += (-G.gulpK * gS - G.gulpC * gV) * h; gS += gV * h; }
+        if (gS > G.gulpMax) { gS = G.gulpMax; gV = Math.min(gV, 0); }
+        if (Math.abs(gS) < 1e-4 && Math.abs(gV) < 1e-3) gS = gV = 0;
+        cat.root.scale.x *= 1 + gS; cat.root.scale.y *= 1 + gS * 0.6; cat.root.scale.z *= 1 + gS * 0.35;
+      }
       place3(); // 몸 가운데(앞발 고정, 뒤로 자람)·입 자리·모델 자리
       if (decor) { topY = fitCushion(decor, center, place, size); updateFlags(decor.flags, CAT_LEN * size, center); } // 방석은 몸을 따라, 깃발은 몸에 닿으면 비킴
       giant.update(size, dt, performance.now() / 1000, cat.current(), { head, fx: place.fx, fz: place.fz });
