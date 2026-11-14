@@ -3,7 +3,7 @@
 // 성장 계산은 shared/growth.ts 를 그대로 쓴다(고양이 서버에 보내지 않고 방 안에서 계산).
 import { RULES } from '../../shared/rules';
 import { MAP_POINTS } from '../../shared/mapPoints';
-import { applyFood, currentSize, feedsToNextStage, newGrowthState, GROWTH, type CatGrowthState } from '../../shared/growth';
+import { applyFood, currentSize, feedsToNextStage, massFromSize, newGrowthState, sizeFromMass, stageOfSize, GROWTH, type CatGrowthState } from '../../shared/growth';
 import type { CatView, FurView, OreView, ServerMsg } from '../../shared/protocol';
 import type { TeamCat, TeamId } from '../../shared/round';
 import { BotCrowd, type CrowdApi } from './roomBots';
@@ -63,9 +63,12 @@ export class TeamState {
   get size(): number { return currentSize(this.growth); }
   get cat(): TeamCat { return { mass: this.growth.mass, size: this.size }; }
 
-  /** 츄르 n 개를 factor 배율로 먹임(조공 한 번) */
-  feed(n: number, factor: number) {
-    this.growth = applyFood(this.growth, n * factor * GROWTH.foodValue.churu * T.feedMul);
+  /** 츄르 n 개를 factor 배율로 먹임(조공 한 번). cap = 이 크기(배)에서 멈춤(자유 시간. 이미 넘었으면 그대로, 줄지 않음) */
+  feed(n: number, factor: number, cap = Infinity) {
+    const g = applyFood(this.growth, n * factor * GROWTH.foodValue.churu * T.feedMul);
+    if (currentSize(g) <= cap) { this.growth = g; return; }
+    const mass = Math.max(this.growth.mass, massFromSize(cap));
+    this.growth = { mass, stageIndex: Math.max(this.growth.stageIndex, stageOfSize(sizeFromMass(mass))) };
   }
 
   /** 폰에 보내는 우리 팀 냥님 상태. base = 고양이 서버가 준 날짜·순위·접속자 등(없으면 기본값) */

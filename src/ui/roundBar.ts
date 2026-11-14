@@ -1,9 +1,10 @@
 // 팀 대결 판 표시. 값은 서버 'round'(단계가 바뀔 때)·'cat'(크기, 초당 1번 이하) 메시지, 혼자 모드는 mapLab 이 주는 두 냥님 크기. 사이 시간은 여기서 센다.
 //  ① 맨 위 대결 띠(duelBar.ts): 주황은 왼쪽·파랑은 오른쪽에서 가운데(목표)로. 가운데 알약 = 시계(혼자 모드는 목표 12배)
-//  ② 아래 엄지 구역 판 시트: lobby = 팀 인원 + 큰 금색 '준비!' · 준비함/wait = 곧 시작 N초 + 쉬기 · 구경 중(play) = 참가하기
+//  ② 아래 판 시트: lobby(자유 시간) = 맨 아래 얇은 한 줄 '자유 시간 · 마음껏 캐고 키워요' + 금색 '대결 시작'(= 준비. 엄지 구역을 비움)
+//     · 준비함/wait = 곧 시작 N초 + 쉬기 · 구경 중(play) = 참가하기. 판이 시작되면(count→play) '대결 시작! 모두 처음부터예요' 알림
 //  ③ 가운데 3·2·1 큰 숫자  ④ 결과(resultScreen.ts: 위 리본 + 아래 시트)
 //  알림(마지막 1분 · 역전 · 목표 가까움)은 알림 한 체계(toast.ts)의 '중요' 모양으로 띄운다.
-// body class: rs-open(판 시트가 보임, 높이 --gc-rs-h: 안내 말풍선이 그 위로) · rb-busy(3·2·1 또는 결과)
+// body class: rs-open(판 시트가 보임, 높이 --gc-rs-h: 안내 말풍선이 그 위로) · rf-open(자유 시간 한 줄만 보임, 높이 --gc-rs-h) · rb-busy(3·2·1 또는 결과)
 // 주의: body 에 붙이는 class 이름은 이 파일 요소 class(rb-sheet 등)와 절대 같게 하지 않는다(같으면 그 규칙이 body 에 걸린다).
 // 시계는 끝 시각이 있는 단계에서만, 초가 바뀌는 순간에만 돈다. 글자·class 는 바뀐 것만 고친다.
 import './theme';
@@ -46,18 +47,26 @@ body.ap-open .rb-sheet{display:none}
 .rb-team i{display:block;width:26px;height:28px}
 .rb-team small{padding:0 6px;border:2px solid var(--gc-ink);border-radius:var(--gc-r-chip);background:var(--gc-gold);font-size:var(--gc-fs-s);line-height:18px}
 .rb-vs{font-size:var(--gc-fs-s);color:var(--gc-ink-sub)}
-.rb-note{font-size:var(--gc-fs-s);line-height:1.3;color:var(--gc-ink-sub);text-align:center}
-.rb-go{display:flex;align-items:center;justify-content:center;gap:var(--gc-s2);height:56px;font-size:20px;pointer-events:auto;animation:rb-breath 1.6s ease-in-out 3}
 .rb-sm{flex:none;display:flex;align-items:center;justify-content:center;gap:var(--gc-s2);min-width:88px;height:44px;padding:0 var(--gc-s3);font-size:var(--gc-fs-b);pointer-events:auto}
 .rb-sheet [hidden]{display:none!important}
-@keyframes rb-breath{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.rb-sheet.rb-free{bottom:calc(6px + env(safe-area-inset-bottom));padding:var(--gc-s1) var(--gc-s1) var(--gc-s1) var(--gc-s3);border-radius:var(--gc-r-chip)}
+.rb-free .rb-line{min-height:0}
+.rb-fm{display:flex;flex-direction:column;line-height:1.15}
+.rb-fm b{font-weight:400;font-size:var(--gc-fs-b)}
+.rb-fm small{font-size:var(--gc-fs-s);color:var(--gc-ink-sub);white-space:nowrap}
+.rb-free .rb-sm{min-width:0;height:38px;animation:rb-breath 1.6s ease-in-out 3}
+@keyframes rb-breath{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
 body.pc .rb-sheet{left:0;right:0;width:360px;margin:0 auto;bottom:90px}
+body.pc .rb-sheet.rb-free{width:max-content;max-width:none}
+body.pc .rb-fm{flex-direction:row;align-items:baseline;gap:var(--gc-s2)}
+body.pc .rb-fm small{font-size:var(--gc-fs-b)}
+body.pc .rb-fm b::after{content:' ·';color:var(--gc-ink-sub)}
 .rb-big{position:fixed;left:0;right:0;top:26vh;z-index:var(--gc-z-sheet);display:none;text-align:center;pointer-events:none;font-family:var(--gc-font);font-weight:400;
   font-size:120px;line-height:1;color:var(--gc-gold);-webkit-text-stroke:10px var(--gc-ink);paint-order:stroke fill;text-shadow:0 8px 0 rgba(74,42,20,.3)}
 .rb-big.on{display:block;animation:rb-count .5s var(--gc-ease-pop)}
 @keyframes rb-count{0%{transform:scale(1.6);opacity:0}100%{transform:none;opacity:1}}
 body.pc .rb-big{font-size:140px}
-@media (prefers-reduced-motion:reduce){.rb-go,.rb-big.on{animation:none}}
+@media (prefers-reduced-motion:reduce){.rb-free .rb-sm,.rb-big.on{animation:none}}
 .clean .rb-sheet,.clean .rb-big{display:none!important}
 `;
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -92,8 +101,10 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
   const sheet = el('div', 'rb-sheet gc-panel');
   sheet.setAttribute('role', 'group');
   const line = el('div', 'rb-line'), msg = el('span', 'rb-msg'), smT = el('span');
+  const fm = el('span', 'rb-msg rb-fm'); // 자유 시간 글(폰은 두 줄로 쌓고, PC 는 한 줄)
+  fm.append(el('b', '', '자유 시간'), el('small', '', '마음껏 캐고 키워요'));
   const sm = button('rb-sm', smT);
-  line.append(msg, sm);
+  line.append(msg, fm, sm);
   const teams = el('div', 'rb-teams');
   const teamEl = (t: Team) => {
     const d = el('span', 'rb-team'), ic = el('i'), n = el('b'), me = el('small', '', '우리');
@@ -103,10 +114,7 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
   };
   const T0 = teamEl(0), T1 = teamEl(1);
   teams.append(T0.d, el('span', 'rb-vs', 'vs'), T1.d);
-  const goT = el('span', '', '준비!');
-  const go = button('rb-go', goT);
-  const note = el('div', 'rb-note', '빈자리는 AI 친구가 채워요');
-  sheet.append(line, teams, go, note);
+  sheet.append(line, teams);
   // ③ 3·2·1
   const big = el('div', 'rb-big');
   big.setAttribute('aria-live', 'assertive');
@@ -119,7 +127,7 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
   const said = new Map<string, number>();
   const left = () => (r ? Math.max(0, (r.endsAt - (Date.now() + off)) / 1000) : 0);
 
-  for (const b of [go, sm, res.btn]) b.addEventListener('click', () => { b.blur(); if (r) onReady(!r.ready); });
+  for (const b of [sm, res.btn]) b.addEventListener('click', () => { b.blur(); if (r) onReady(!r.ready); });
   // R 키: Ctrl·Meta·Alt 조합(새로고침 등)·키 반복·글 쓰는 칸이면 무시
   addEventListener('keydown', (e) => {
     if (e.code !== 'KeyR' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
@@ -151,8 +159,9 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
 
   /** 판 시트 높이를 알려 줌(zoom 전 px): 안내 말풍선이 그 위로 비켜 선다 */
   function tellSheet() {
-    const on = sheet.classList.contains('on') && !body.classList.contains('ap-open');
-    tog(body, 'rs-open', on);
+    const on = sheet.classList.contains('on') && !body.classList.contains('ap-open'), free = sheet.classList.contains('rb-free');
+    tog(body, 'rs-open', on && !free); // 자유 시간 한 줄은 rf-open: 안내를 줄이거나 조이스틱 안내를 숨기지 않고 말풍선만 그 위로
+    tog(body, 'rf-open', on && free);
     if (!on) return;
     const v = `${Math.round(sheet.getBoundingClientRect().height / uiZoom())}px`;
     if (v !== rsH) { rsH = v; body.style.setProperty('--gc-rs-h', v); }
@@ -164,20 +173,23 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
     const resOn = ph === 'result' || ph === 'next';
     tog(body, 'rb-busy', ph === 'count' || resOn);
     // ① 가운데 알약
-    bar.setCenter(ph === 'play' ? mmss(t) : ph === 'count' ? mmss(R.playSec) : ph === 'lobby' || ph === 'wait' ? '대기' : '끝', `${r.target}배`);
+    bar.setCenter(ph === 'play' ? mmss(t) : ph === 'count' ? mmss(R.playSec) : ph === 'lobby' && !rdy ? '자유' : ph === 'lobby' || ph === 'wait' ? '대기' : '끝', `${r.target}배`);
     // ② 판 시트
-    const goOn = ph === 'lobby' && !rdy;
+    const freeOn = ph === 'lobby' && !rdy; // 자유 시간: 얇은 한 줄 + '대결 시작'
     const waitOn = ph === 'wait' || (ph === 'lobby' && rdy);
     const joinOn = !rdy && (ph === 'play' || ph === 'count');
-    tog(sheet, 'on', goOn || waitOn || joinOn);
+    tog(sheet, 'on', freeOn || waitOn || joinOn);
+    tog(sheet, 'rb-free', freeOn);
     const anyone = r.members[0] + r.members[1] > 0; // 아무도 준비 안 한 대기실은 '0명 vs 0명' 대신 인원 줄을 숨김
-    hide(go, !goOn); hide(note, !goOn); hide(teams, !(goOn || waitOn) || !anyone); hide(line, goOn);
-    if (goOn || waitOn) {
+    hide(teams, !waitOn || !anyone); hide(msg, freeOn); hide(fm, !freeOn);
+    if (waitOn) {
       const mine = r.team;
       txt(T0.n, `${r.members[0]}명`); txt(T1.n, `${r.members[1]}명`);
       hide(T0.me, mine !== 0); hide(T1.me, mine !== 1);
     }
-    if (waitOn) {
+    if (freeOn) {
+      txt(smT, '대결 시작'); tog(sm, 'sub', false);
+    } else if (waitOn) {
       txt(msg, ph === 'wait' ? `곧 시작 ${Math.ceil(t)}초` : '다른 사람을 기다려요');
       txt(smT, rdy ? '쉬기' : '준비!'); tog(sm, 'sub', rdy);
     } else if (joinOn) {
@@ -202,7 +214,7 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
       win: (r.win ?? -1) as 0 | 1 | -1, mine: r.team, byTarget: !!r.byTarget, target: r.target,
       mvp: r.mvp ? nickText(r.mvp) : null, myFed, nextSec: ph === 'result' ? t + R.nextSec : t, ready: rdy,
     } : null);
-    act = goOn ? go : waitOn || joinOn ? sm : resOn ? res.btn : null;
+    act = freeOn || waitOn || joinOn ? sm : resOn ? res.btn : null;
     tellSheet();
   }
 
@@ -228,6 +240,7 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
         roundNo = m.round; lead = 0; nearDone = false; fresh = true; prevLeft = -1; said.clear();
         if (myFed !== null) myFed = 0;
       }
+      if (r?.phase === 'count' && m.phase === 'play') say('대결 시작! 모두 처음부터예요', true); // 자유 시간에 모은 것은 판에 안 넘어감
       r = m; off = serverOff;
       team = m.team; bar.setMine(team); bar.setTarget(m.target);
       own = m.sizes[m.team]; rival = m.sizes[m.team === 0 ? 1 : 0];

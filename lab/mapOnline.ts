@@ -101,8 +101,8 @@ interface Other { m: Miner; tx: number; tz: number; tyaw: number; a: Anim; cd: n
 
 const NO_TEXT: Record<NoReason, string> = {
   far: '너무 멀어요', poor: '광석이 모자라요', gone: '이미 없어요', max: '최대예요', wait: '잠깐만요',
-  suit: '정장을 입어야 조공할 수 있어요', round: '지금은 판이 진행 중이 아니에요', notready: '준비를 눌러야 참여해요',
-  afk: '한참 쉬어서 구경으로 바꿨어요. 준비를 누르면 다시 참여해요',
+  suit: '정장을 입어야 조공할 수 있어요', round: '곧 대결이 시작돼요. 잠깐만 기다려요', notready: '참가하기를 누르면 대결에 함께해요',
+  afk: '한참 쉬어서 대결에서 빠졌어요',
 };
 function noText(why: NoReason, what: ClientMsg['t']): string {
   if (why === 'far' && what === 'outfit') return '정장은 집사 옷장 앞에서 입어요';

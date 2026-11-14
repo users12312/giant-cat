@@ -2,6 +2,7 @@
 // 접속·판 시계·저장·팀 섞기는 room.ts(RoomDO 가 이 클래스를 이어받는다). 지갑만 만지는 계산은 roomActs.ts.
 // 한 맵 대결(프로토콜 9): 광석은 방에 하나(this.ores). 이동·옷·광석·조공 연출·감정은 방 전체에, 털은 자기 팀에만 알린다.
 // 판 중 검사: 판(play)이고 판 끝 시각 전(ctl.live)이며 준비한 사람만 캐고·사고·바치고·줍고·올린다.
+// 자유 시간(lobby, ctl.free)에는 누구나 같은 검사(거리·속도·쿨다운·지갑)로 한다. wait·count·result·next 에는 아무도 못 한다.
 import { RoomBase } from './roomBase';
 import type { Att } from './roomAtt';
 import { RoundCtl } from './roomRound';
@@ -18,7 +19,7 @@ import type { ClientMsg, OutfitId } from '../../shared/protocol';
 
 const T = RULES.town;
 const N = RULES.net;
-/** 판 중에 준비한 사람만 할 수 있는 행동 */
+/** 판 중에는 준비한 사람만, 자유 시간에는 누구나 할 수 있는 행동 */
 const PLAY_ONLY = new Set<ClientMsg['t']>(['hit', 'buy', 'tribute', 'pick', 'upgrade']);
 
 export abstract class RoomPlay extends RoomBase {
@@ -34,7 +35,7 @@ export abstract class RoomPlay extends RoomBase {
 
   /** 'ready' 를 뺀 메시지 하나 처리 */
   protected act(ws: WebSocket, a: Att, m: ClientMsg, now: number) {
-    if (PLAY_ONLY.has(m.t) && (!this.ctl.live(now) || !a.ready)) { this.no(ws, this.ctl.live(now) ? 'notready' : 'round', m.t); return; }
+    if (PLAY_ONLY.has(m.t) && !this.ctl.free && (!this.ctl.live(now) || !a.ready)) { this.no(ws, this.ctl.live(now) ? 'notready' : 'round', m.t); return; }
     switch (m.t) {
       case 'move': this.onMove(ws, a, m, now); break;
       case 'hit': this.onHit(ws, a, m.i, now); break;

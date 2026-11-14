@@ -1,9 +1,11 @@
 // 방 서버 경우별 확인(내 컴퓨터 wrangler dev 에서만, 접속 1~3개짜리 — 부하 시험 아님).
 // 서버를 시간 줄여서 켠 뒤 돌린다:  cd server && npx wrangler dev --local --port 8787 --var ROUND_SCALE:0.1
 // 사용: node tools/room-cases.mjs [주소]      (전체 3~4분. 끝에 통과/실패 요약)
-// 확인하는 것: ① 팀 섞기(연결 유지 + 준비 유지) ⑥ 한 맵 대결(상대 팀 위치·광석 알림이 옴 · 상대 냥님 조공은 'far' · 털은 자기 팀만)
+// 확인하는 것: ⑦ 자유 시간(준비 없이 캐기·조공 → 냥님 자람 → 목표에서 멈춤 → 대결 시작 때 초기화 → 판 뒤 대기실은 1배) ① 팀 섞기(연결 유지 + 준비 유지) ⑥ 한 맵 대결(상대 팀 위치·광석 알림이 옴 · 상대 냥님 조공은 'far' · 털은 자기 팀만)
 //             ② 같은 아이디 이어받기(판 유지) ③ 혼자 끊겼다 돌아오기(자동으로 다시 시작) ④ 자리 비움 → 쉬기 → 대기실 ⑤ 오래 쉬면 연결 끊기(4006)
 import oreFile from '../shared/mineOres.json' with { type: 'json' };
+import { RULES } from '../shared/rules.ts'; // Node 22.6 이상(타입 지우기)
+import { GROWTH, massFromSize } from '../shared/growth.ts';
 
 const base = process.argv[2] || 'http://127.0.0.1:8787';
 const PV = process.env.PV || 9; // shared/protocol.ts PROTOCOL_VERSION
@@ -11,6 +13,11 @@ const ORE_POS = oreFile.ores; // 광석 세계 좌표(공용)
 // 자리(shared/mapPoints.ts 에서 옮겨 적음 — 이 파일은 .mjs 라 TS 를 못 불러옴): 팀별 조공 자리(얼굴 앞) · 광산 입구 · 갱도 끝
 const FACE = [{ x: -38, z: -10 }, { x: 38, z: -10 }];
 const MINE_PATH = [[0, -28], [0, -36], [0, -70]];
+const SPOT = { x: -1.9, z: -93.4 }; // 광산 안쪽, 광석 셋(다이아 13·14, 금 20) 사이(tools/vein-cheat.mjs 와 같은 자리)
+const NEAR = ORE_POS.map((p, i) => [i, Math.hypot(p[0] - SPOT.x, p[1] - SPOT.z)]).filter(([, d]) => d < RULES.town.ore.reach + RULES.net.reachSlack - 0.4).map(([i]) => i);
+const R = RULES.round, TARGET = R.targetSize;
+// 자유 시간에 1배 → 목표까지 필요한 츄르(+여유 4). 대기실 팀 인원은 0 → teamMin 으로 셈(shared/round.ts feedFactor)
+const NEED_CHURU = Math.ceil((massFromSize(TARGET) - GROWTH.M0) / (GROWTH.foodValue.churu * RULES.town.feedMul * R.feedMul * (R.baseTeam / R.teamMin))) + 4;
 const FUR_TEAM = (id) => (id >= 1_000_000 ? 1 : 0); // 털 번호: 팀 1 은 100만부터(server/src/roomTeam.ts)
 const t0 = Date.now();
 const log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s]`, ...a);
@@ -37,6 +44,9 @@ function connect(tk, name, keep = true) {
       for (const o of m.ores) p.ores[o.i] = o.back;
     }
     if (m.t === 'round') p.round = m.r;
+    if (m.t === 'welcome') { p.w = m.wallet; p.fed = m.todayFed; p.cat = m.cat; }
+    if (m.t === 'wallet') { p.w = m.w; p.fed = m.todayFed; }
+    if (m.t === 'cat') p.cat = m.c;
     if (m.t === 'fix') { p.x = m.x; p.z = m.z; }
     if (m.t === 'ore') p.ores[m.i] = m.back;
   };
@@ -63,6 +73,51 @@ function connect(tk, name, keep = true) {
   return p;
 }
 const phase = (p) => p.round?.phase;
+
+// ───────── ⑦ 자유 시간(lobby): 준비 없이 캐기·사기·조공 → 냥님이 자람 → 목표 배수에서 멈춤(승패 없음)
+//            → 대결 시작(count) 때 냥님·지갑 처음부터 → 판이 끝나 대기실로 오면 1배
+{
+  const p = connect(await newToken(), 'f');
+  await p.until(() => p.welcomes.length > 0, 5000);
+  check('⑦ 빈 방은 자유 시간(lobby)부터', phase(p) === 'lobby', phase(p));
+  for (const [x, z] of [...MINE_PATH, [SPOT.x, SPOT.z]]) await p.walk(x, z);
+  const from = p.msgs.length, wantOre = Math.ceil(NEED_CHURU * RULES.town.churuPrice);
+  const end = Date.now() + 150000;
+  while (Date.now() < end && (p.w?.ore ?? 0) < wantOre) { // 가까운 광석(다이아 둘·금 하나)을 돌아가며 친다
+    const i = NEAR.find((k) => !p.ores[k] || p.ores[k] <= Date.now());
+    if (i === undefined) { await sleep(100); continue; }
+    p.send({ t: 'hit', i }); await sleep(345);
+  }
+  const lobbyNo = p.msgs.slice(from).filter((m) => m.t === 'no' && m.what === 'hit' && (m.why === 'round' || m.why === 'notready')).length;
+  check('⑦ 자유 시간에 캐기 성공(준비 없이)', p.msgs.slice(from).some((m) => m.t === 'mined') && lobbyNo === 0, `광석 ${p.w?.ore}/${wantOre} · 판 거절 ${lobbyNo}`);
+  for (const [x, z] of [[0, -70], [0, -36], [0, -28], [0, 0]]) await p.walk(x, z);
+  p.send({ t: 'buy', n: 0 }); await sleep(400);
+  await p.walk(-15, -4); p.send({ t: 'outfit', o: 'butler' }); await sleep(300);
+  await p.walk(FACE[p.team].x + (p.team === 0 ? 2 : -2), FACE[p.team].z);
+  log('츄르', p.w?.churu, '냥님', p.cat?.size);
+  p.send({ t: 'tribute', n: 1 }); await sleep(1300);
+  check('⑦ 자유 시간 조공으로 냥님이 자람', (p.cat?.size ?? 1) > 1, `크기 ${p.cat?.size}`);
+  for (let k = 0; k < 40 && (p.cat?.size ?? 1) < TARGET - 1e-3 && (p.w?.churu ?? 0) > 0; k++) { p.send({ t: 'tribute', n: RULES.town.tributeMax }); await sleep(900); }
+  await sleep(1300);
+  const s1 = p.cat?.size, c1 = p.w?.churu, f1 = p.fed;
+  p.send({ t: 'tribute', n: 1 }); await sleep(1300);
+  check('⑦ 목표 배수에서 멈춤(넘지 않음 · 승패 없음 · 계속 lobby)', Math.abs(s1 - TARGET) < 1e-3 && Math.abs(p.cat.size - TARGET) < 1e-3 && phase(p) === 'lobby' && !p.msgs.some((m) => m.t === 'round' && m.r.win !== undefined), `크기 ${s1} → ${p.cat?.size} · ${phase(p)}`);
+  check('⑦ 다 큰 뒤에도 조공은 받음(츄르 줄고 오늘 바친 수 늚)', c1 - p.w.churu === 1 && p.fed === f1 + 1, `츄르 ${c1}→${p.w?.churu} 오늘 ${f1}→${p.fed}`);
+  p.send({ t: 'ready', v: true });
+  const counted = await p.until(() => ['count', 'play'].includes(phase(p)), 8000);
+  await sleep(600);
+  const w = p.w ?? {};
+  check('⑦ 대결 시작 때 냥님 1배 · 지갑 처음부터', counted && p.round.sizes[0] === 1 && p.round.sizes[1] === 1 && p.cat.size === 1 && w.ore === 0 && w.churu === 0 && w.fur === 0 && w.pick === 1,
+    `${phase(p)} 크기 ${p.round?.sizes} 우리 ${p.cat?.size} 지갑 ${JSON.stringify(w)}`);
+  const ended = await p.until(() => phase(p) === 'result', 80000);
+  const big = p.round?.sizes;
+  p.send({ t: 'ready', v: false });
+  const back = await p.until(() => phase(p) === 'lobby', 3000);
+  await sleep(600);
+  check('⑦ 대결이 끝나 대기실로 오면 두 냥님 1배', ended && back && p.round.sizes[0] === 1 && p.round.sizes[1] === 1 && p.cat.size === 1, `판 끝 크기 ${big} → ${p.round?.sizes} · 우리 ${p.cat?.size}`);
+  p.close();
+  await sleep(4000);
+}
 
 // ───────── ① 세 사람: 둘째 판 시작 때 팀 섞기 — 끊기지 않고 welcome 을 한 번 더 받고, 준비는 그대로
 {

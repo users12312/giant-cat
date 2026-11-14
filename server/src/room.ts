@@ -1,5 +1,6 @@
 // 방 서버(방마다 하나, 최대 16명). 한 맵 대결: 두 팀이 같은 마을·광산에서 서로 보이며 각자 냥님을 키워 8분 안에 더 크게(목표 12배) 키운 팀이 이긴다. 판은 반복된다.
 // 대기실(lobby)에서 준비한 사람이 생기면 카운트다운 → 판 → 결과 → 다음 판(준비한 사람은 자동 참가). 설계: docs/팀대결-설계.md · docs/한맵-계획.md
+// 대기실 = 자유 시간: 누구나 캐고 바쳐 냥님을 키운다(목표 크기에서 멈춤, 승패·AI·광맥 없음). 판이 시작되면(count) 냥님·지갑은 처음부터, 판에서 대기실로 돌아오면 냥님 1배부터.
 // 서버 시간 아끼기: 판 단계는 알람 한 번으로 넘기고, 준비한 사람이 없으면 대기실로 돌아가 잠든다(웹소켓 Hibernation). 자리 비운 사람은 쉬기 → 오래면 연결 끊기.
 // 파일 나눔: 행동 처리 roomPlay(이 클래스의 부모) · 판 시계 roomRound · 팀(냥님·털·AI)·공용 광석 roomTeam · 사람 정보 roomAtt · 지갑 계산 roomActs · 위치 중계 roomPos · 고양이 서버 보고 roomLink
 // 받는 사람: 방 전체 = join·leave·zone·outfit·ore·fed·emote·vein·round, 자기 팀 = fur·furGone·cat (shared/protocol.ts 주석)
@@ -284,12 +285,16 @@ export class RoomDO extends RoomPlay {
     void this.persist();
   }
 
-  /** 준비한 사람이 없다(AI 만 남음): 대기실로 바로 초기화 — 냥님·광석·AI 모두 처음으로 */
+  /**
+   * 준비한 사람이 없다(AI 만 남음): 대기실(자유 시간)로. 판을 거쳐 왔으면 냥님·광석·털을 처음으로(새 자유 시간은 1배부터).
+   * 판이 시작되기 전(wait)에 준비를 모두 거뒀으면 자유 시간에 키운 냥님·광석은 그대로 둔다
+   */
   private toLobby(now: number) {
+    const fresh = this.ctl.phase !== 'wait';
     this.ctl.toLobby();
     this.snapDirty = true;
-    for (const m of resetOres(this.ores)) this.bcastAll(m);
-    for (const t of this.teams) { t.bots.stop(); for (const m of t.reset()) this.bcast(t.id, m); }
+    if (fresh) for (const m of resetOres(this.ores)) this.bcastAll(m);
+    for (const t of this.teams) { t.bots.stop(); if (fresh) for (const m of t.reset()) this.bcast(t.id, m); }
     this.fillBots();
     this.sendCats(now);
     this.bcastRound(now);
@@ -320,13 +325,13 @@ export class RoomDO extends RoomPlay {
     if (this.ctl.live(now)) this.feedTeam(team, n, R.aiShare, now);
   }
 
-  /** 한 팀 냥님에게 츄르 n 개 반영. 목표 크기에 닿으면 판 끝 */
+  /** 한 팀 냥님에게 츄르 n 개 반영. 판 중: 목표 크기에 닿으면 판 끝 · 자유 시간: 목표 크기에서 멈추고 승패 없음(마지막 1분 배율도 없음) */
   protected feedTeam(team: TeamId, n: number, share: number, now: number) {
-    const mine = this.teams[team], rival = this.teams[team === 0 ? 1 : 0];
-    mine.feed(n * share, feedFactor(this.members(team), mine.cat, rival.cat, this.ctl.remainSec(now)));
+    const mine = this.teams[team], rival = this.teams[team === 0 ? 1 : 0], free = this.ctl.free;
+    mine.feed(n * share, feedFactor(this.members(team), mine.cat, rival.cat, free ? Infinity : this.ctl.remainSec(now)), free ? R.targetSize : Infinity);
     this.snapDirty = true;
     this.markCat();
-    if (reached(this.teams[0].cat, this.teams[1].cat) !== null) { this.finish(now, true); this.bcastRound(now); }
+    if (!free && reached(this.teams[0].cat, this.teams[1].cat) !== null) { this.finish(now, true); this.bcastRound(now); }
   }
 
   // ───────── 냥님 상태·판 상태 알리기

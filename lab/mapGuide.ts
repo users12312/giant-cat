@@ -36,6 +36,7 @@ const CSS = `
 .gd-short{display:none;flex:1;min-width:0;font-size:var(--gc-fs-b);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.touch.ap-open .gd-bubble{bottom:calc(34px + var(--gc-ap-h, 150px) + 12px + env(safe-area-inset-bottom))}
 body.touch.rs-open .gd-bubble{bottom:calc(34px + var(--gc-rs-h, 150px) + 12px + env(safe-area-inset-bottom))}
+body.touch.rf-open:not(.ap-open) .gd-bubble{bottom:calc(6px + var(--gc-rs-h, 46px) + 10px + env(safe-area-inset-bottom))}
 body.touch:is(.ap-open,.rs-open) .gd-short{display:block}
 body.touch:is(.ap-open,.rs-open) :is(.gd-text,.gd-hint,.gd-run){display:none}
 body.pc .gd-bubble{right:auto;width:340px;bottom:14px}

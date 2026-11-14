@@ -50,7 +50,7 @@ const HELP_PC: [string, string][] = [
   ['둘러보기', '마우스 끌기 · <kbd>Q</kbd><kbd>E</kbd> · 확대 휠'],
   ['행동', '<kbd>F</kbd> 또는 <kbd>Space</kbd> · 광석 클릭'],
   ['가게 단추', '<kbd>Z</kbd><kbd>X</kbd> (카드에 적힌 글쇠)'],
-  ['판 준비', '<kbd>R</kbd>'],
+  ['대결 시작', '<kbd>R</kbd>'],
   ['감정', '<kbd>1</kbd> ~ <kbd>8</kbd>'],
   ['소리 · 조작법', '<kbd>M</kbd> · <kbd>H</kbd>'],
 ];

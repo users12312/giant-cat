@@ -16,6 +16,8 @@ export class RoundCtl {
 
   get idle(): boolean { return !this.active; }
   get playing(): boolean { return this.active && this.phase === 'play'; }
+  /** 자유 시간(대기실): 판이 없어도 누구나 캐고·사고·바쳐서 냥님을 키운다(목표 크기에서 멈춤, 승패 없음). AI·반짝 광맥은 쉰다 */
+  get free(): boolean { return this.active && this.phase === 'lobby'; }
   /** 판 중이고 판 끝 시각 전인가. 끝 시각 ~ 알람 사이(알람이 조금 늦게 옴)의 캐기·사기·조공을 받지 않으려고 */
   live(now: number): boolean { return this.playing && now < this.endsAt; }
 
