@@ -4,6 +4,7 @@
 // 끝에 "이 속도면 목표까지 몇 분" 과 "판 길이 6·7·8분이 되려면 feedMul 대략 얼마" 를 출력한다(뒤진 팀 응원·마지막 1분 배율은 빼고 셈 → 대략).
 // 사용: server/node_modules/.bin/esbuild tools/round-sim.ts --bundle --platform=node --format=esm --outfile=<임시>/round-sim.mjs && node <임시>/round-sim.mjs [판수] [팀인원]
 import { TeamState, newOres } from '../server/src/roomTeam';
+import { settleOre } from '../server/src/roomClaim';
 import { RULES } from '../shared/rules';
 import { GROWTH, foodNeededForSize } from '../shared/growth';
 import { feedFactor, reached, winner } from '../shared/round';
@@ -30,6 +31,7 @@ for (let r = 0; r < rounds; r++) {
     usedNumbers: () => new Set<number>(),
     humans: () => [], schedulePos: () => {},
     remainSec: () => Math.max(0, (end - vt) / 1000), lead: () => teams[t].size / teams[t === 0 ? 1 : 0].size,
+    oreBroke: (i, _n, now) => { settleOre(ores[i], i, now, false, (n) => teams[0].bots.claimant(n) ?? teams[1].bots.claimant(n)); }, // 서버와 같은 광석 다툼·연속·대박
   }, ores, r * 2 + t + 1);
   function feed(t: 0 | 1, n: number) {
     if (done) return;

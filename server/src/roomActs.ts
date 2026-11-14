@@ -3,8 +3,9 @@ import { RULES, pickaxeSpec, pickaxeUpgradeCost } from '../../shared/rules';
 import { MAP_POINTS } from '../../shared/mapPoints';
 import type { NoReason, Wallet } from '../../shared/protocol';
 import { nearSpot, nearOre } from './roomCheck';
-import { feverHit, feverOn, feverSwingMul, feverWire, type FeverState } from '../../shared/fever';
-import { oreGain, oreRespawnSec } from '../../shared/vein';
+import { feverHit, feverSwingMul, feverWire, type FeverState } from '../../shared/fever';
+import { cutOre, reviveOre, type ClaimOre } from './roomClaim';
+import type { TeamId } from '../../shared/round';
 
 const T = RULES.town;
 
@@ -36,32 +37,25 @@ export function upgradePick(a: Who): NoReason | null {
   return null;
 }
 
-interface OreLike { hp: number; back: number }
-interface Miner { x: number; z: number; w: Wallet; hitAt: number; dirty: boolean; furMin: number; furCnt: number; fv: FeverState }
+interface Miner { n: number; team: TeamId; x: number; z: number; w: Wallet; hitAt: number; dirty: boolean; furMin: number; furCnt: number; fv: FeverState }
 
 /**
- * 광석 치기. no = 안 됨 이유 · hp = 아직 안 깨짐(남은 체력) · got/back = 깨짐(받은 값 · 다시 생기는 시각) · fv = 신바람 게이지(응답에 실음).
- * vein = 이 광석이 지금 반짝 광맥인가(값 ×5, 금방 다시 생김). 치는 간격 검사는 신바람일 때만 절반까지 허용
+ * 광석 치기(검사 + 깎기). no = 안 됨 이유 · hp·d = 아직 안 깨짐(남은 체력 · 두 팀이 깎은 양) · broke = 이번에 깨짐(받을 사람·값은 방이 roomClaim.settleOre 로)
+ * fv = 신바람 게이지(응답에 실음). 치는 간격 검사는 신바람일 때만 절반까지 허용
  */
-export function mineHit(ores: OreLike[], a: Miner, i: number, now: number, vein: boolean): { no?: NoReason; hp?: number; got?: number; back?: number; fv?: { g: number; fe?: number } } {
+export function mineHit(ores: ClaimOre[], a: Miner, i: number, now: number): { no?: NoReason; hp?: number; d?: [number, number]; broke?: boolean; fv?: { g: number; fe?: number } } {
   const ore = ores[i];
   if (!ore) return {};
   const pk = pickaxeSpec(a.w.pick);
   if (now - a.hitAt < pk.swingSec * feverSwingMul(a.fv, now) * RULES.net.cooldownSlack * 1000) return {}; // 이보다 빠른 치기는 조용히 무시
   if (ore.back > now) return { no: 'gone' };
-  if (ore.back !== 0) { ore.back = 0; ore.hp = T.ore.hp[MAP_POINTS.ores[i]]; } // 다시 생김
+  if (ore.back !== 0) reviveOre(ore, i); // 다시 생김
   if (!nearOre(a.x, a.z, i)) return { no: 'far' };
   a.hitAt = now;
   feverHit(a.fv, now);
   const fv = feverWire(a.fv, now);
-  ore.hp -= pk.power;
-  if (ore.hp > 0) return { hp: ore.hp, fv };
-  const got = oreGain(MAP_POINTS.ores[i], pk.power, vein, feverOn(a.fv, now));
-  a.w.ore = Math.min(T.walletMax.ore, a.w.ore + got);
-  a.dirty = true;
-  ore.hp = 0;
-  ore.back = now + oreRespawnSec(vein) * 1000;
-  return { got, back: ore.back, fv };
+  if (cutOre(ore, a.n, a.team, pk.power)) return { broke: true, fv };
+  return { hp: ore.hp, d: [ore.tl.team[0], ore.tl.team[1]], fv };
 }
 
 /** 털 줍기(성공하면 털 목록에서 지움) */

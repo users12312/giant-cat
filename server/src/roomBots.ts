@@ -11,10 +11,12 @@ import type { MinerInfo, OutfitId, PosRow, ServerMsg, ZoneId } from '../../share
 import { Brain, makeRng, rollPersona, type BotAct, type Pt } from '../../shared/aiBrain';
 import { catFace, nearCatFace, nearOre, nearSpot, nearWardrobe, q10, yaw8 } from './roomCheck';
 import { feverHit, feverOn, feverSwingMul, newFever, type FeverState } from '../../shared/fever';
-import { oreGain, oreRespawnSec, veinChaser } from '../../shared/vein';
+import { veinChaser } from '../../shared/vein';
+import { newStreak, type Streak } from '../../shared/oreClaim';
+import { cutOre, reviveOre, type Claimant, type ClaimOre } from './roomClaim';
 
 const A = RULES.ai, T = RULES.town;
-export interface OreState { hp: number; back: number }
+export type OreState = ClaimOre;
 
 /** 방이 AI 무리에게 빌려 주는 것 */
 export interface CrowdApi {
@@ -30,6 +32,7 @@ export interface CrowdApi {
   remainSec(): number; // 판이 남은 초(판 중이 아니면 0)
   lead(): number; // 우리 냥님 크기 ÷ 상대 냥님 크기
   vein?(): number; // 지금 반짝 광맥 광석 번호(-1 = 없음). 없으면 광맥 없음(시험용 가짜 방)
+  oreBroke(i: number, lastN: number, now: number): void; // i 번 광석이 lastN 번 타격에 깨짐 → 방이 받을 사람을 정하고 알림(roomClaim.settleOre)
 }
 
 interface Bot {
@@ -39,6 +42,7 @@ interface Bot {
   brain: Brain; on: boolean; until: number; // on 이면 접속 중, until = 접속 끝(또는 다음 접속) 시각
   hitAt: number; tribAt: number; emoteAt: number; moved: boolean;
   fv: FeverState; // 신바람(사람과 같은 식)
+  st: Streak; // 연속 채굴(사람과 같은 식)
 }
 
 
@@ -57,6 +61,9 @@ export class BotCrowd {
   /** 지금 나와 있는 AI 수 */
   get onCount(): number { return this.bots.filter((b) => b.on).length; }
 
+  /** 광석을 받을 수 있는 n 번 AI(나와 있을 때만) */
+  claimant(n: number): Claimant | null { return this.bots.find((b) => b.on && b.n === n) ?? null; }
+
   /** 접속해 있는 AI 정보(새로 들어온 사람의 welcome 에 섞는다) */
   infos(): MinerInfo[] { return this.bots.filter((b) => b.on).map(info); }
 
@@ -71,7 +78,7 @@ export class BotCrowd {
   /** 새 판: 지갑·옷·두뇌를 처음 상태로, 자리는 우리 팀 시작 지점 근처로 */
   newRound(now: number) {
     for (const b of this.bots) {
-      b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.hitAt = 0; b.tribAt = 0; b.fv = newFever();
+      b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.hitAt = 0; b.tribAt = 0; b.fv = newFever(); b.st = newStreak();
       if (!b.on) continue;
       const r = makeRng(b.n * 17 + (now % 9973));
       this.place(b, r);
@@ -125,7 +132,7 @@ export class BotCrowd {
       n: this.base + i, nick, team: this.api.team, outfit: 'miner', zone: 'village',
       x: 0, z: 0, yaw: 0, a: 0, w: { ore: 0, churu: 0, fur: 0, pick: 1 },
       brain: new Brain(rollPersona(rnd), Math.floor(rnd() * 1e9), TEAM_POINTS[this.api.team].spawn), on: false, until: 0, hitAt: 0, tribAt: 0, emoteAt: 0, moved: false,
-      fv: newFever(),
+      fv: newFever(), st: newStreak(),
     };
     this.bots.push(b);
     return b;
@@ -142,7 +149,7 @@ export class BotCrowd {
     b.on = true; b.outfit = 'miner'; b.a = 0;
     this.place(b, r);
     b.yaw = Math.PI * r();
-    b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.fv = newFever();
+    b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.fv = newFever(); b.st = newStreak();
     b.brain = new Brain(b.brain.p, Math.floor(r() * 1e9), { x: b.x, z: b.z });
     b.moved = true;
     this.api.broadcast({ t: 'join', m: info(b) });
@@ -220,19 +227,15 @@ export class BotCrowd {
         this.api.broadcast({ t: 'fed', n: b.n, count: n });
         break;
       }
-      case 'hit': { // 공용 광석: 마지막에 깬 쪽이 값을 받는다(사람 roomActs.mineHit 와 같은 식)
+      case 'hit': { // 공용 광석: 사람 roomActs.mineHit 와 같은 검사·깎기. 깨지면 방이 더 많이 깎은 팀에게 준다(roomClaim)
         const o = this.api.ores[a.i];
         if (!o || o.back > now || !nearOre(b.x, b.z, a.i)) return;
         const pk = pickaxeSpec(b.w.pick);
         if (now - b.hitAt < pk.swingSec * feverSwingMul(b.fv, now) * RULES.net.cooldownSlack * 1000) return; // 사람과 같은 검사(신바람이면 절반)
-        if (o.back !== 0) { o.back = 0; o.hp = T.ore.hp[MAP_POINTS.ores[a.i]]; } // 다시 생김
-        b.hitAt = now; o.hp -= pk.power;
+        if (o.back !== 0) reviveOre(o, a.i); // 다시 생김
+        b.hitAt = now;
         feverHit(b.fv, now);
-        if (o.hp > 0) return;
-        const vein = this.api.vein?.() === a.i; // 반짝 광맥은 누가 캐든 같은 혜택
-        b.w.ore = Math.min(T.walletMax.ore, b.w.ore + oreGain(MAP_POINTS.ores[a.i], pk.power, vein, feverOn(b.fv, now)));
-        o.hp = 0; o.back = now + oreRespawnSec(vein) * 1000;
-        this.api.broadcast({ t: 'ore', i: a.i, hp: 0, back: o.back });
+        if (cutOre(o, b.n, b.team, pk.power)) this.api.oreBroke(a.i, b.n, now);
         break;
       }
     }

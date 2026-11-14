@@ -8,6 +8,7 @@ import { savePlayers, type PlayerSave } from './db';
 import type { Bucket } from './roomCheck';
 import type { FeederRow, RoomReport } from './cat';
 import { newFever, type FeverState } from '../../shared/fever';
+import { newStreak, type Streak } from '../../shared/oreClaim';
 
 const N = RULES.net;
 export const STARTER = (): Wallet => ({ ore: 0, churu: 0, fur: 0, pick: 1 });
@@ -26,6 +27,7 @@ export interface Att extends PlayerSave, Bucket {
   furMin: number; furCnt: number; // 털 줍기 1분 창(시작 시각, 개수)
   rfed: number; // 이번 판에 바친 츄르(MVP·팀 섞기용. 저장 안 함)
   fv: FeverState; // 신바람 게이지(shared/fever.ts. 판마다 처음부터, 저장 안 함)
+  st?: Streak; // 연속 채굴(shared/oreClaim.ts. 판마다 처음부터, 저장 안 함. 옛 attachment 에는 없을 수 있어 방이 채움)
   saveAt: number; dirty: boolean; // D1 저장이 필요한가
   fedDirty: boolean; // 고양이 서버에 아직 안 알린 조공이 있나
 }
@@ -41,7 +43,7 @@ export function makeAtt(o: { pid: string; team: TeamId; n: number; nick: Nick; c
     id: pid, nick, color, w: carry ? { ...carry.w } : STARTER(),
     day, fed: base.day === day ? base.fed : 0, total: base.total,
     tok: N.msgBurst, tokAt: now, strikes: 0,
-    n, team, ready: carry?.ready ?? false, rfed: carry?.rfed ?? 0, fv: carry?.fv ? { ...carry.fv } : newFever(),
+    n, team, ready: carry?.ready ?? false, rfed: carry?.rfed ?? 0, fv: carry?.fv ? { ...carry.fv } : newFever(), st: carry?.st ? { ...carry.st } : newStreak(),
     x: carry ? carry.x : sp.x, z: carry ? carry.z : sp.z, yaw: 0, a: 0,
     zone: carry ? carry.zone : 'village', outfit: carry?.outfit ?? 'miner', mt: now,
     hitAt: 0, tribAt: 0, emoteAt: 0, furMin: now, furCnt: 0,
@@ -83,7 +85,7 @@ export function freeNumber(players: Iterable<Att>): number {
 
 /** 새 판 시작: 지갑·옷·자리를 처음으로(위치는 자기 팀 시작 지점 근처) */
 export function resetForRound(a: Att, now: number): void {
-  a.w = STARTER(); a.rfed = 0; a.hitAt = 0; a.tribAt = 0; a.furCnt = 0; a.fv = newFever();
+  a.w = STARTER(); a.rfed = 0; a.hitAt = 0; a.tribAt = 0; a.furCnt = 0; a.fv = newFever(); a.st = newStreak();
   toSpawn(a, now);
 }
 

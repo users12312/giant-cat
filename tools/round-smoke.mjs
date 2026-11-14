@@ -1,10 +1,10 @@
 // 팀 대결 서버 연기 시험(내 컴퓨터 wrangler dev 에서만): 1명이 접속해 판이 흐르는 걸 지켜보고, 판 중에 캐기→사기→정장→조공까지 한다.
-// 사용: node tools/round-smoke.mjs [주소] [초]   (PV=9 기본, shared/protocol.ts PROTOCOL_VERSION)  ※ 서버에 부하를 주는 시험이 아니라 접속 1개짜리 확인이다.
+// 사용: node tools/round-smoke.mjs [주소] [초]   (PV=10 기본, shared/protocol.ts PROTOCOL_VERSION)  ※ 서버에 부하를 주는 시험이 아니라 접속 1개짜리 확인이다.
 const base = process.argv[2] || 'http://127.0.0.1:8787';
 const secs = Number(process.argv[3] || 60);
 const id = await (await fetch(base + '/id', { method: 'POST' })).json();
 const tk = id.tk ?? id.token ?? Object.values(id)[0];
-const ws = new WebSocket(base.replace('http', 'ws') + `/ws?v=${process.env.PV || 9}&tk=${encodeURIComponent(tk)}&nick=1-1&c=0`);
+const ws = new WebSocket(base.replace('http', 'ws') + `/ws?v=${process.env.PV || 10}&tk=${encodeURIComponent(tk)}&nick=1-1&c=0`);
 const seen = {}, t0 = Date.now(), log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s]`, ...a);
 let me = 0, wallet = null, team = 0, phase = '';
 const mates = new Map();

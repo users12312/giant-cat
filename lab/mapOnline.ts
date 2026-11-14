@@ -81,6 +81,8 @@ export interface Online {
   /** 털 줍기를 서버에 물어본다(mapFur.update 의 ask) */
   askPick(id: number): void;
   noteSwing(): void;
+  /** i 번 광석을 두 팀이 깎은 양(팀 번호 순, 내가 친 응답 'hp' 에서). 모르면 null → 광석 고리가 두 팀 비율을 보임 */
+  oreShare(i: number): [number, number] | null;
   /** 서버 시계 - 내 시계(ms). 아직 모르면 0. 기차 시간표를 서버와 맞출 때 쓴다 */
   clockOffset(): number;
   noteTribute(): void;
@@ -243,9 +245,20 @@ export function createOnline(c: OnlineCtx): Online {
   net.on('fix', (m) => { c.pos.x = m.x; c.pos.z = m.z; }); // 서버가 인정 못 한 이동 → 그 자리로
   net.on('wallet', (m) => { todayFed = m.todayFed; applyWallet(m.w, true); });
   const takeFever = (g?: number, fe?: number) => { if (g !== undefined) c.fever.fromServer(g, fe, clockOff ?? 0); }; // 신바람 게이지를 서버 값으로
-  net.on('hp', (m) => { const n = oreNodes.get(m.i); if (n) n.hp = m.hp; takeFever(m.g, m.fe); });
-  net.on('ore', (m) => setOre(m.i, m.hp, m.back));
-  net.on('mined', (m) => { takeFever(m.g, m.fe); const z = oreZones.get(m.i); if (z) c.feel.broke(z, m.got); else c.toast(`+${m.got} 광석`); }); // 깨짐 소리 + 광석 자리 '+N'
+  const shares = new Map<number, [number, number]>(); // 광석 번호 → 두 팀이 깎은 양(광석 고리 표시용)
+  net.on('hp', (m) => { const n = oreNodes.get(m.i); if (n) n.hp = m.hp; if (m.d) shares.set(m.i, m.d); takeFever(m.g, m.fe); });
+  net.on('ore', (m) => { shares.delete(m.i); setOre(m.i, m.hp, m.back); });
+  net.on('mined', (m) => { // 깨짐 소리 + 광석 자리 '+N'(연속·대박이면 알림·소리 높이·연출 크기)
+    takeFever(m.g, m.fe);
+    const z = oreZones.get(m.i), o = { k: m.k, jackpot: m.j === 1 };
+    if (z) c.feel.broke(z, m.got, o); else { c.toast(`+${m.got} 광석`); c.feel.claimNote(o); }
+  });
+  net.on('lost', (m) => { // 내가 마지막에 쳤지만 다른 사람이 가져감: 깨짐만(+N 없이), 상대 팀이면 짧은 알림
+    takeFever(m.g, m.fe);
+    const z = oreZones.get(m.i);
+    if (z) c.feel.broke(z, 0);
+    if (m.w !== myTeam) c.toast('상대 팀이 더 많이 깎았어요');
+  });
   net.on('vein', (m) => c.vein.set(m.i, m.end, clockOff ?? 0)); // 반짝 광맥 시작(끝은 시각으로 셈)
   net.on('fed', (m) => {
     const mine = m.n === myN;
@@ -354,6 +367,7 @@ export function createOnline(c: OnlineCtx): Online {
     askPick: (id) => { net.send({ t: 'pick', id }); },
     clockOffset: () => clockOff ?? 0,
     noteSwing: () => { swingT = ACT_SEC; },
+    oreShare: (i) => shares.get(i) ?? null,
     noteTribute: () => { tribT = ACT_SEC; },
     view() {
       // 알림은 금방 사라지므로 접속 문제는 여기 계속 보이게

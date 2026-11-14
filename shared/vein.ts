@@ -31,9 +31,9 @@ export function pickVeinOre(prev: number, rnd: () => number): number {
   return (prev + 1) % MAP_POINTS.ores.length;
 }
 
-/** 광석 하나 깨서 받는 값 = (반짝 광맥이면 vein.value, 아니면 원래 값) × 곡괭이 힘 × (신바람 fever.valueMul). 정수로 */
-export function oreGain(type: OreType, power: number, vein: boolean, fever: boolean): number {
-  return Math.round((vein ? V.value[type] : RULES.town.ore.value[type]) * power * (fever ? RULES.fever.valueMul : 1));
+/** 광석 하나 깨서 받는 값 = (반짝 광맥이면 vein.value, 아니면 원래 값) × 곡괭이 힘 × (신바람 fever.valueMul) × mul(연속·대박, shared/oreClaim.ts). 정수로 */
+export function oreGain(type: OreType, power: number, vein: boolean, fever: boolean, mul = 1): number {
+  return Math.round((vein ? V.value[type] : RULES.town.ore.value[type]) * power * (fever ? RULES.fever.valueMul : 1) * mul);
 }
 
 /** 깨진 뒤 다시 생기는 시간(초) */

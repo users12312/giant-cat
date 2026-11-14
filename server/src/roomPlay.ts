@@ -12,6 +12,9 @@ import { newOres, type Ore, type TeamState } from './roomTeam';
 import { zoneRows, type PosRelay } from './roomPos';
 import { buyChuru, upgradePick, mineHit, pickFur } from './roomActs';
 import { moveOk, nearCatFace, nearWardrobe } from './roomCheck';
+import { settleOre, type Claimant } from './roomClaim';
+import { newStreak } from '../../shared/oreClaim';
+import { feverWire } from '../../shared/fever';
 import { RULES } from '../../shared/rules';
 import { zoneOf } from '../../shared/mapPoints';
 import type { TeamId } from '../../shared/round';
@@ -65,15 +68,35 @@ export abstract class RoomPlay extends RoomBase {
     this.pos.mark(ws);
   }
 
-  /** 공용 광석 치기. 마지막에 깬 사람이 값을 받고(상대 팀이 깎아 둔 것도), 깨짐은 방 전체에 */
+  /** 공용 광석 치기. 깨지면 oreBroke 가 받을 사람을 정한다(상대 팀이 더 많이 깎아 둔 광석은 마지막에 쳐도 상대 팀 것) */
   private onHit(ws: WebSocket, a: Att, i: number, now: number) {
-    const r = mineHit(this.ores, a, i, now, this.vein.on(i, now)); // 값·신바람은 서버가 계산(roomActs)
+    const r = mineHit(this.ores, a, i, now); // 검사·깎기·신바람은 서버가 계산(roomActs)
     if (r.no) return this.no(ws, r.no, 'hit');
-    if (r.hp !== undefined) this.send(ws, { t: 'hp', i, hp: r.hp, ...r.fv });
-    if (r.got === undefined) return;
-    this.send(ws, { t: 'mined', i, got: r.got, ...r.fv });
-    this.sendWallet(ws, a);
-    this.bcastAll({ t: 'ore', i, hp: 0, back: r.back ?? 0 });
+    if (r.hp !== undefined) this.send(ws, { t: 'hp', i, hp: r.hp, d: r.d, ...r.fv });
+    if (r.broke) this.oreBroke(i, a.n, now);
+  }
+
+  /** 광석을 받을 수 있는 n 번(방의 사람 또는 두 팀 AI). 없으면(나감) null */
+  private claimant(n: number): Claimant | null {
+    for (const a of this.players.values()) if (a.n === n) { a.st ??= newStreak(); return a as Claimant; }
+    return this.teams[0].bots.claimant(n) ?? this.teams[1].bots.claimant(n);
+  }
+
+  /**
+   * i 번 광석이 lastN 번의 타격에 깨짐(사람·AI 같은 길, AI 는 CrowdApi.oreBroke 로 옴): 더 많이 깎은 팀의 가장 많이 깎은 사람이 받는다(roomClaim).
+   * 받은 사람이 사람이면 'mined'+지갑, 마지막에 친 사람이 못 받았으면 'lost'(화면은 상대 팀일 때만 알림). 깨짐은 방 전체에
+   */
+  protected oreBroke(i: number, lastN: number, now: number) {
+    const ore = this.ores[i];
+    if (!ore) return;
+    const c = settleOre(ore, i, now, this.vein.on(i, now), (n) => this.claimant(n));
+    for (const [ws, a] of this.players) {
+      if (c && a.n === c.who.n) {
+        this.send(ws, { t: 'mined', i, got: c.got, k: c.k, ...(c.jp ? { j: 1 as const } : {}), ...feverWire(a.fv, now) });
+        this.sendWallet(ws, a);
+      } else if (a.n === lastN) this.send(ws, { t: 'lost', i, w: c ? c.team : a.team, ...feverWire(a.fv, now) });
+    }
+    this.bcastAll({ t: 'ore', i, hp: 0, back: ore.back });
   }
 
   /** 조공: 우리 팀 냥님 얼굴 앞에서만(상대 냥님 앞은 'far'), 집사 정장만 */

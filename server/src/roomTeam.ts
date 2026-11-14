@@ -9,15 +9,17 @@ import type { TeamCat, TeamId } from '../../shared/round';
 import { BotCrowd, type CrowdApi } from './roomBots';
 import { furView } from './roomMap';
 import { furSpot } from './roomCheck';
+import type { ClaimOre } from './roomClaim';
+import { clearTally, newTally } from '../../shared/oreClaim';
 
 const T = RULES.town;
 
-export interface Ore { hp: number; back: number }
+export type Ore = ClaimOre; // { hp, back, tl(깎인 기록) } — server/src/roomClaim.ts
 export interface Fur { id: number; x: number; z: number; born: number }
 
 // ───────── 방에 하나뿐인 광석 배열(두 팀 공용)
 /** 처음 광석(모두 살아 있음) */
-export function newOres(): Ore[] { return MAP_POINTS.ores.map((t) => ({ hp: T.ore.hp[t], back: 0 })); }
+export function newOres(): Ore[] { return MAP_POINTS.ores.map((t) => ({ hp: T.ore.hp[t], back: 0, tl: newTally() })); }
 
 /** 새 판: 광석을 모두 살린다. 이미 접속한 폰에 알릴 'ore' 메시지(반쯤 깎였거나 깨져 있던 것만)를 돌려준다 → 방 전체에 */
 export function resetOres(ores: Ore[]): ServerMsg[] {
@@ -25,7 +27,7 @@ export function resetOres(ores: Ore[]): ServerMsg[] {
   ores.forEach((o, i) => {
     const full = T.ore.hp[MAP_POINTS.ores[i]];
     if (o.hp !== full || o.back !== 0) out.push({ t: 'ore', i, hp: full, back: 0 });
-    o.hp = full; o.back = 0;
+    o.hp = full; o.back = 0; clearTally(o.tl);
   });
   return out;
 }

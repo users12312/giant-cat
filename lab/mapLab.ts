@@ -40,6 +40,7 @@ import { createFootsteps } from './mapFootstep';
 import { createMapVein } from './mapVein'; // 반짝 광맥 빛기둥·깜빡임·알림
 import { createMapFever } from './mapFever'; // 신바람 막대
 import { oreGain, oreRespawnSec } from '../shared/vein';
+import { claimMul, jackpotRoll, newStreak, streakClaim } from '../shared/oreClaim';
 import { createTrain } from './mapTrain';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
@@ -183,7 +184,7 @@ const npcCat = (t: TeamId) => catOf(t) ?? { face: () => catSpot(t, 1).face, cent
 const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), MS, (p, t) => throwSnack(p, false, undefined, t), area, npcCat, emotes.say, minerLod);
 
 // ── 타격 반응(mapFeel.ts): 소리·진동·화면 떨림·떠오르는 '+N'. 온라인은 서버 메시지로 같은 함수를 부른다
-const feel = createMapFeel(document.getElementById('ui')!, scene, zones, area, me.root);
+const feel = createMapFeel(document.getElementById('ui')!, scene, zones, area, me.root, toast);
 const tribFx = createTributeFeel(feel.fx); // 조공: 츄르 뿅 · 입에 닿으면 부스러기·꿀꺽·몸 꿀렁(mapTributeFeel.ts)
 const steps = createFootsteps(scene, area, me); // 내 발소리·발밑 먼지(mapFootstep.ts)
 const vein = createMapVein({ scene, zones, area, toast, online: ONLINE, onChange: (i) => npcs.setVein(i) }); // 온라인은 서버가 알린 광석
@@ -225,6 +226,8 @@ const mover = createMover(me.root); // 이동 가속·감속 · 몸 부드럽게
 // ── 행동
 let near: Zone | null = null;
 let swingCd = 0;
+const soloStreak = newStreak(); // 혼자 모드 연속 채굴
+const DEMO_SHARE = !ONLINE && q.get('share') ? (q.get('share')!.split(',').map(Number).slice(0, 2) as [number, number]) : null; // 시험: ?share=2,1 광석 고리 두 팀 비율만 흉내
 function act() {
   if (!near) return;
   if (near.kind === 'ore' && near.ore && near.ore.respawn <= 0 && swingCd <= 0) {
@@ -239,9 +242,10 @@ function act() {
       if (online) online.hit(ore.index); else ore.hp -= power;
       fever.hit(); // 게이지(온라인은 미리 그리기만)
       feel.hit(zone); // 소리·떨림·멈칫·광석 찌그러짐·파편(금 간 모양은 체력을 보고 mapOreFx 가)
-      if (!online && ore.hp <= 0) { // 혼자 모드: 서버와 같은 식(shared/vein.ts)
-        const v = vein.isOn(ore.index), got = oreGain(ore.type, power, v, fever.on());
-        st.coins += got; ore.respawn = oreRespawnSec(v); ores.setVisible(ore.index, false); feel.broke(zone, got);
+      if (!online && ore.hp <= 0) { // 혼자 모드: 서버와 같은 식(shared/vein.ts · 연속·대박 shared/oreClaim.ts). 광석은 나 혼자 캐서 다툼 없음
+        const v = vein.isOn(ore.index), k = streakClaim(soloStreak, performance.now()), jackpot = jackpotRoll();
+        const got = oreGain(ore.type, power, v, fever.on(), claimMul(k, jackpot));
+        st.coins += got; ore.respawn = oreRespawnSec(v); ores.setVisible(ore.index, false); feel.broke(zone, got, { k, jackpot });
       }
     }, 1 / fm);
   } else if (near.kind === 'snack') shop.buy(0); // 기본 = [전부] 사기
@@ -390,6 +394,7 @@ renderer.setAnimationLoop(() => {
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   panel.update({ near, camera, size, growth, goal: ONLINE ? RULES.round.targetSize : undefined, roundFed: ONLINE ? myFed : undefined, eating: myCat.eating,
     oreMul: (i) => (vein.isOn(i) ? veinMulOf(i) : 1) * (fever.on() ? RULES.fever.valueMul : 1), // 광석 고리의 값 = 받을 값
+    oreShare: (i) => online?.oreShare(i) ?? DEMO_SHARE, // 두 팀이 깎은 양(온라인)
     debug: q.has('stats') ? `먹은 양 ${Math.round(growth.mass - GROWTH.M0)} · ${dayCoat.label()}\n삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : null }); // ?stats=1: 지난 프레임 값
   renderer.render(scene, camera);
 });

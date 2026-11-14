@@ -1,6 +1,6 @@
 // 반짝 광맥·신바람 속임수 시험(내 컴퓨터 wrangler dev 에서만, 접속 1~2개짜리 — 부하 시험 아님).
 // 서버를 시간 줄여서 켠 뒤 돌린다:  cd server && npx wrangler dev --local --port 8787 --var ROUND_SCALE:0.1
-// 사용: node tools/vein-cheat.mjs [주소]   (PV=9 = shared/protocol.ts PROTOCOL_VERSION, SCALE=0.1 = 서버 ROUND_SCALE)  약 3~4분
+// 사용: node tools/vein-cheat.mjs [주소]   (PV=10 = shared/protocol.ts PROTOCOL_VERSION, SCALE=0.1 = 서버 ROUND_SCALE)  약 3~4분
 // ROUND_SCALE 은 판·광맥 시간표만 줄인다(판 48초, 광맥은 판 시작 2.5초 뒤 처음·3.5초마다·1.5초 동안).
 // 휘두르기 간격·신바람(18초 채움·8초)·다시 생김(2.5초·광맥 0.4초)은 줄지 않는다. 숫자는 shared/rules.ts 에서 읽는다.
 // 확인: ① 신바람 아닐 때 절반 간격·도배 → 받아 준 간격이 휘두르기 × cooldownSlack 아래로 안 내려감
@@ -14,7 +14,7 @@ import { RULES, pickaxeSpec } from '../shared/rules.ts';
 import oreFile from '../shared/mineOres.json' with { type: 'json' };
 
 const base = process.argv[2] || 'http://127.0.0.1:8787';
-const PV = process.env.PV || 9;
+const PV = process.env.PV || 10;
 const SCALE = Number(process.env.SCALE || 0.1);
 const V = RULES.vein, F = RULES.fever, O = RULES.town.ore, NET = RULES.net, PK = pickaxeSpec(1);
 const SWING = PK.swingSec * 1000, MIN_OK = SWING * NET.cooldownSlack, MIN_FEVER = MIN_OK * F.swingMul;
@@ -28,7 +28,9 @@ const t0 = Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, Math.max
 const log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s]`, ...a);
 const results = [];
 const check = (name, ok, extra = '') => { results.push([name, ok, extra]); log(ok ? '통과' : '실패', name, extra); };
-const value = (i, vein, fe) => Math.round((vein ? V.value[TYPE[i]] : O.value[TYPE[i]]) * PK.power * (fe ? F.valueMul : 1));
+// 연속(k)·대박(j) 배수는 shared/oreClaim.ts 와 같은 식(rules.oreClaim 표). 'mined' 의 k·j 로 기대 값을 맞춘다
+const streakMul = (k = 1) => RULES.oreClaim.streak.reduce((m, [at, x]) => (k >= at ? x : m), 1);
+const value = (i, vein, fe, k = 1, j = 0) => Math.round((vein ? V.value[TYPE[i]] : O.value[TYPE[i]]) * PK.power * (fe ? F.valueMul : 1) * streakMul(k) * (j ? RULES.oreClaim.jackpotMul : 1));
 
 async function newToken() {
   const j = await (await fetch(base + '/id', { method: 'POST' })).json();
@@ -57,9 +59,9 @@ function client(tk, tag) {
     if (m.t === 'wallet') c.wallet = m.w;
     if (m.t === 'ore') { c.ores[m.i] = { hp: m.hp, back: m.back ? m.back - c.off : 0 }; c.oreLog.push({ i: m.i, back: m.back - c.off, at: now }); }
     if (m.t === 'vein') c.veins.push({ i: m.i, end: m.end, endL: m.end - c.off, at: now, round: c.roundNo, playStart: c.playStart });
-    if (m.t === 'hp' || m.t === 'mined' || (m.t === 'no' && m.what === 'hit')) {
+    if (m.t === 'hp' || m.t === 'mined' || m.t === 'lost' || (m.t === 'no' && m.what === 'hit')) { // lost = 내가 깼지만 더 많이 깎은 AI 가 가져감
       const r = [...c.hits].reverse().find((h) => h.st === null && h.i === m.i) ?? [...c.hits].reverse().find((h) => h.st === null);
-      if (r) { r.st = m.t === 'no' ? 'no:' + m.why : 'ok'; r.res = now; if (m.t !== 'no') { r.g = m.g; r.fe = m.fe; r.hp = m.hp; r.got = m.got; } }
+      if (r) { r.st = m.t === 'no' ? 'no:' + m.why : 'ok'; r.res = now; if (m.t !== 'no') { r.g = m.g; r.fe = m.fe; r.hp = m.hp; r.got = m.got; r.k = m.k; r.j = m.j; } }
       if (m.fe) c.feL = m.fe - c.off;
       if (m.t === 'hp' && c.ores[m.i]) c.ores[m.i].hp = m.hp;
     }
@@ -236,7 +238,7 @@ async function roundC(c, todo) {
       if (rr && rr.at < v.endL - 20) {
         todo.delete('fake');
         check("⑥ 광맥 광석을 멀리서 치면 'far'", rf.st === 'no:far', rf.st);
-        check('⑥ 광맥 중에 광맥 아닌 광석 → 평소 값', rr.got === value(X, false, rr.fe), `광석 ${X}(${TYPE[X]}) 받음 ${rr.got} 평소 ${value(X, false, rr.fe)} 광맥이었다면 ${value(X, true, rr.fe)}`);
+        check('⑥ 광맥 중에 광맥 아닌 광석 → 평소 값', rr.got === value(X, false, rr.fe, rr.k, rr.j), `광석 ${X}(${TYPE[X]}) 받음 ${rr.got} 평소 ${value(X, false, rr.fe, rr.k, rr.j)} 광맥이었다면 ${value(X, true, rr.fe, rr.k, rr.j)} (연속 ${rr.k} 대박 ${rr.j ? 'O' : 'X'})`);
       }
     } else { // 광맥 광석 옆으로 한 번에 이동
       const p = POS[Vi], dx = SPOT.x - p[0], dz = SPOT.z - p[1], L = Math.hypot(dx, dz) || 1;
@@ -254,7 +256,7 @@ async function roundC(c, todo) {
       const ol = [...c.oreLog].reverse().find((o) => o.i === Vi && o.at >= (rr?.at ?? 0));
       const back = ol ? Math.round(ol.back - rr.at) : NaN;
       if (rr?.got !== undefined) {
-        const inVein = rr.at < v.endL, want = value(Vi, which === 'after' ? false : inVein, rr.fe);
+        const inVein = rr.at < v.endL, want = value(Vi, which === 'after' ? false : inVein, rr.fe, rr.k, rr.j);
         const label = which === 'value' ? '⑥ 광맥 광석 깨기 → 광맥 값' : which === 'after' ? '⑦ 광맥 끝 직후 깨기 → 평소 값' : '⑦ 광맥 끝 직전 깨기 → 광맥 값';
         const okTime = which === 'after' ? !inVein : inVein, wantBack = (which === 'after' ? O.respawnSec : V.respawnSec) * 1000;
         if (okTime) {

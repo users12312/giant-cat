@@ -26,7 +26,8 @@ export const ORE_FX = {
 
 export interface OreFx {
   hit(z: Zone, from: THREE.Vector3): void;
-  broke(z: Zone): void;
+  /** 깨짐. power = 연출 세기(1 = 보통, 대박이면 더 크게: 조각 수·번쩍 크기·멈칫에 곱함) */
+  broke(z: Zone, power?: number): void;
   /** 둘레로 튀는 조각(조공 부스러기 등) */
   burst(p: THREE.Vector3, color: THREE.ColorRepresentation, n: number, speed: number, size: number, floor?: number): void;
   /** 멈칫 중이면 true(광부 동작을 멈춘다) */
@@ -51,7 +52,7 @@ export function createOreFx(scene: THREE.Scene, zones: Zone[], area: MineArea): 
   cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
   const flashMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
   const flash = new THREE.Sprite(flashMat); flash.visible = false; scene.add(flash);
-  let flashT = -1, stopT = 0;
+  let flashT = -1, stopT = 0, flashMul = 1;
 
   const p = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Color();
   const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -83,11 +84,11 @@ export function createOreFx(scene: THREE.Scene, zones: Zone[], area: MineArea): 
       p.set(z.pos.x + out.x * 0.55, groundOf(z) + 0.65, z.pos.z + out.z * 0.55);
       shards(z, p.clone(), out, F.hitShards, false);
     },
-    broke(z) {
+    broke(z, power = 1) {
       if (!z.ore) return;
-      stopT = F.breakStopSec;
+      stopT = F.breakStopSec * power;
       const y0 = groundOf(z);
-      shards(z, p.set(z.pos.x, y0 + 0.55, z.pos.z).clone(), null, F.breakShards, true);
+      shards(z, p.set(z.pos.x, y0 + 0.55, z.pos.z).clone(), null, Math.round(F.breakShards * power), true);
       const s = state.get(z.ore.index);
       if (s) { // 발치 부스러기도 같이 튐
         for (const id of s.pebbles) bits.kick(id, v.set(rnd(-2, 2), rnd(2.5, 4.5), rnd(-2, 2)), rnd(0.3, 0.5), 16);
@@ -95,7 +96,7 @@ export function createOreFx(scene: THREE.Scene, zones: Zone[], area: MineArea): 
       }
       flash.position.set(z.pos.x, y0 + 0.7, z.pos.z);
       flashMat.color.set(oreColors(z.ore.type).gem).lerp(c.set(0xffffff), 0.55);
-      flashT = 0; flash.visible = true;
+      flashT = 0; flash.visible = true; flashMul = power;
     },
     burst(at, color, n, speed, size, floor) {
       for (let i = 0; i < n; i++) {
@@ -141,7 +142,7 @@ export function createOreFx(scene: THREE.Scene, zones: Zone[], area: MineArea): 
       if (flashT >= 0) {
         flashT += dt / F.flashSec;
         if (flashT >= 1) { flashT = -1; flash.visible = false; }
-        else { const k = Math.sin(Math.min(1, flashT * 1.6) * Math.PI * 0.5); flash.scale.setScalar(F.flashM * (0.5 + 0.5 * k)); flashMat.opacity = 1 - flashT * flashT; }
+        else { const k = Math.sin(Math.min(1, flashT * 1.6) * Math.PI * 0.5); flash.scale.setScalar(F.flashM * flashMul * (0.5 + 0.5 * k)); flashMat.opacity = 1 - flashT * flashT; }
       }
     },
   };

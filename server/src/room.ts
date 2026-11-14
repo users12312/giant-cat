@@ -43,6 +43,7 @@ export class RoomDO extends RoomPlay {
       catSize: () => this.teams[t].size,
       playing: () => this.ctl.live(Date.now()),
       addChuru: (n: number) => this.feedAi(t, n),
+      oreBroke: (i: number, n: number, now: number) => this.oreBroke(i, n, now), // AI 가 깬 광석도 사람과 같은 정산(roomPlay)
       usedNumbers: () => new Set(everyone().map((a) => a.n)),
       humans: () => everyone().map((a) => ({ x: a.x, z: a.z })), // 양 팀 사람 모두에게 비켜 준다
       schedulePos: () => this.pos.schedule(),

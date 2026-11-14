@@ -200,7 +200,7 @@ export const RULES = {
     waitSec: 10, countSec: 3, playSec: 480, resultSec: 12, nextSec: 8, // 대기 · 3·2·1 · 진행(최대) · 결과 · 다음 판 기다림
     teamMin: 4, teamMax: 8, // 한 팀 인원(사람+AI). 모자라면 AI 로 채움
     targetSize: 12, // 이 크기에 먼저 닿으면 그 자리에서 승리(12 = 왕냥 진화가 결승선. 한 맵 대결 docs/한맵-계획.md 8장)
-    feedMul: 8.5, // 츄르 가치 배율. 12배 목표에서 AI 만으로 약 6분 30초에 끝나게 맞춘 값(tools/round-sim.ts 가 끝에 후보를 찍어 줌)
+    feedMul: 8.0, // 츄르 가치 배율. 12배 목표에서 AI 만으로 약 6분 25초에 끝나게 맞춘 값(tools/round-sim.ts 가 끝에 후보를 찍어 줌). 11-15 광석 다툼·연속·대박을 넣고 8.5 → 8.0
     baseTeam: 5, // 이 인원일 때 feedMul 그대로, 인원이 다르면 baseTeam ÷ 인원을 곱함
     aiShare: 1, // AI 조공의 성장 반영 몫(사람과 같게)
     underdogRatio: 0.75, underdogMul: 1.25, // 우리 냥님 몸무게가 상대의 이 비율보다 작으면 츄르 가치 ×이 값
@@ -222,6 +222,15 @@ export const RULES = {
   // → fillSec 동안 끊기지 않고 캐면 가득. graceSec 넘게 안 치면 초당 decayPerSec 씩 줄어듦. 가득 차면 feverSec 동안 치는 간격 × swingMul,
   // 받는 값 × valueMul(반짝 광맥과 곱함). 끝나면 0부터. 신바람 중엔 휘두르는 동작도 1/swingMul 배 빠르게(내려치는 순간이 다음 휘두르기 전에 오게)
   fever: { fillSec: 18, gapCapSec: 3, graceSec: 4, decayPerSec: 0.15, feverSec: 8, swingMul: 0.5, valueMul: 1.25 },
+  // 광석 다툼·연속 채굴·대박(계산 shared/oreClaim.ts 한 곳 → 서버 server/src/roomClaim.ts · 혼자 모드 lab/mapLab.ts · 가상 시합 tools/*-sim.ts).
+  // 광석이 깨지면 더 많이 깎은 팀(같으면 마지막에 친 팀)에서 가장 많이 깎은 사람이 가져간다. 가져갈 때마다 연속 +1,
+  // 마지막으로 가져간 뒤 streakSec 안에 다음을 못 가져가면 처음부터. streak 표 = [이 연속부터, 값 ×]. 깨질 때 jackpotChance 확률로 값 ×jackpotMul.
+  // 값 = 광석 값 × 곡괭이 힘 × 신바람 × 반짝 광맥(값 바꿈) × 연속 × 대박 → 마지막에 한 번 반올림
+  oreClaim: {
+    streakSec: 6,
+    streak: [[3, 1.1], [6, 1.2], [10, 1.3]] as readonly (readonly [number, number])[],
+    jackpotChance: 0.07, jackpotMul: 2,
+  },
   // 마을 둘레를 한 바퀴 도는 꼬마 기차(lasttrain.kr). 위치는 시계로만 계산(shared/train.ts) → 서버·폰 메시지 0개.
   // 선로는 늘 벽이고 건널목 2곳(남쪽 큰길·광산 입구 앞)만 뚫려 있다. 건널목은 기차가 오기 warnSec 전 ~ 꼬리가 지나고 clearSec 뒤까지 닫힌다
   train: {

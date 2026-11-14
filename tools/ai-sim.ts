@@ -3,6 +3,7 @@
 // 사용: server/node_modules/.bin/esbuild tools/ai-sim.ts --bundle --platform=node --format=esm --outfile=<임시>/ai-sim.mjs && node <임시>/ai-sim.mjs [분] [팀인원]
 import { BotCrowd } from '../server/src/roomBots';
 import { newOres } from '../server/src/roomTeam';
+import { settleOre } from '../server/src/roomClaim';
 import { zoneOf, WALK } from '../shared/mapPoints';
 import type { ServerMsg } from '../shared/protocol';
 
@@ -19,6 +20,7 @@ const pos = new Map<number, { x: number; z: number; t: number; moved: number }>(
 let maxSpeed = 0, bad = 0, outside = 0, inBackyard = 0;
 const seen = new Set<number>();
 const churu: [number, number] = [0, 0];
+const oreGot: [number, number] = [0, 0], claim = { 받음: 0, 상대팀_가로챔: 0, 대박: 0, 연속3이상: 0 }; // 광석 다툼(roomClaim.settleOre, 서버와 같은 식)
 const fedBy: [number, number] = [0, 0]; // 'fed' 알림 수(보낸 AI 의 팀별)
 const teamOf = new Map<number, 0 | 1>();
 let stuckMax = 0;
@@ -35,6 +37,17 @@ const mk = (team: 0 | 1) => new BotCrowd({
   usedNumbers: () => new Set<number>(),
   humans: () => [{ x: 0, z: -22 }], schedulePos: () => {},
   remainSec: () => 300, lead: () => 1,
+  oreBroke: (i, lastN, now) => {
+    const find = (n: number) => crowds[0].claimant(n) ?? crowds[1].claimant(n);
+    const lastTeam = find(lastN)?.team;
+    const c = settleOre(ores[i], i, now, false, find);
+    count.ore = (count.ore ?? 0) + 1;
+    if (!c) return;
+    claim.받음++; oreGot[c.team] += c.got;
+    if (c.team !== lastTeam) claim.상대팀_가로챔++;
+    if (c.jp) claim.대박++;
+    if (c.k >= 3) claim.연속3이상++;
+  },
 }, 7 + team, 900 + team * 50);
 const crowds = [mk(0), mk(1)];
 
@@ -67,6 +80,6 @@ while (queue.length && vt < end) {
 const stuck = [...pos.entries()].filter(([, p]) => vt - p.moved > 40_000).map(([n, p]) => `${n}@(${p.x},${p.z})`);
 console.log(`가상 ${minutes}분 · 팀마다 AI ${per}명`, {
   메시지: count, 나타난_AI: [...seen].sort(), 최고속도_mps: Math.round(maxSpeed * 10) / 10, 이상한_좌표: bad, 맵_밖: outside, 뒷마당: inBackyard,
-  팀별_조공_츄르: churu, 팀별_fed_알림: fedBy, 깨진_광석상태: ores.filter((o) => o.back > 0).length,
+  팀별_조공_츄르: churu, 팀별_광석값: oreGot, 광석다툼: claim, 팀별_fed_알림: fedBy, 깨진_광석상태: ores.filter((o) => o.back > 0).length,
   가장_오래_멈춤_초: Math.round(stuckMax / 1000), 끼인_AI_40초: stuck,
 });

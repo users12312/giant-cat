@@ -51,6 +51,8 @@ export interface FrameInfo {
   roundFed?: number;
   /** 광석 값 배율(반짝 광맥 × 신바람). 없으면 1 */
   oreMul?: (index: number) => number;
+  /** 광석 번호 → 두 팀이 깎은 양(팀 번호 순, 온라인만). 광석 고리가 두 팀 비율을 팀 색으로 보임 */
+  oreShare?: (index: number) => [number, number] | null;
 }
 export interface MapPanel {
   update(f: FrameInfo): void;
@@ -164,7 +166,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
   }
 
   /** 가까이 간 광석 머리 위: 남은 타격 고리 + 종류·값 */
-  function oreTag(z: Zone, camera: THREE.Camera, mul = 1) {
+  function oreTag(z: Zone, camera: THREE.Camera, mul = 1, share: [number, number] | null = null) {
     const o = z.ore;
     if (!o || o.respawn > 0) { tag.set(null); return; }
     const power = pickaxeSpec(c.st.pick).power;
@@ -173,7 +175,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
     tag.set({
       x: (v3.x * 0.5 + 0.5) * innerWidth, y: (-v3.y * 0.5 + 0.5) * innerHeight,
       hits: Math.ceil(Math.max(0, o.hp) / power), maxHits: Math.ceil(oreHp(o.type) / power),
-      name: ORE_NAME[o.type], value: Math.round(ORE_VALUE[o.type] * power * mul),
+      name: ORE_NAME[o.type], value: Math.round(ORE_VALUE[o.type] * power * mul), share,
     });
   }
 
@@ -188,7 +190,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
       // 큰 행동 단추 = 시트의 주 단추(없으면 구역 이름 그대로, 광석은 '캐기')
       const p = view?.buttons.find((b) => b.primary);
       actBtn.set(!f.near ? null : p ? { label: p.label, sub: p.off ? p.why : p.sub, off: p.off } : { label: f.near.label });
-      if (k === 'ore' && f.near) oreTag(f.near, f.camera, f.near.ore ? f.oreMul?.(f.near.ore.index) : 1); else tag.set(null);
+      if (k === 'ore' && f.near) oreTag(f.near, f.camera, f.near.ore ? f.oreMul?.(f.near.ore.index) : 1, f.near.ore ? f.oreShare?.(f.near.ore.index) ?? null : null); else tag.set(null);
       bar.update({
         ore: c.st.coins, churu: c.st.snacks, fur: c.st.fur, pick: c.st.pick,
         size: f.size, stage: f.growth.stageIndex, eaten: f.growth.mass - GROWTH.M0, todayFed,

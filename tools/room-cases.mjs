@@ -1,14 +1,14 @@
 // 방 서버 경우별 확인(내 컴퓨터 wrangler dev 에서만, 접속 1~3개짜리 — 부하 시험 아님).
 // 서버를 시간 줄여서 켠 뒤 돌린다:  cd server && npx wrangler dev --local --port 8787 --var ROUND_SCALE:0.1
 // 사용: node tools/room-cases.mjs [주소]      (전체 3~4분. 끝에 통과/실패 요약)
-// 확인하는 것: ⑦ 자유 시간(준비 없이 캐기·조공 → 냥님 자람 → 목표에서 멈춤 → 대결 시작 때 초기화 → 판 뒤 대기실은 1배) ① 팀 섞기(연결 유지 + 준비 유지) ⑥ 한 맵 대결(상대 팀 위치·광석 알림이 옴 · 상대 냥님 조공은 'far' · 털은 자기 팀만)
+// 확인하는 것: ⑧ 광석 다툼(더 많이 깎은 팀 · 같으면 마지막에 친 팀 · 팀 안에서 가장 많이 깎은 사람 · 연속 3번째 ×1.1 · 6초 쉬면 풀림 · 대박 1배/2배) ⑦ 자유 시간(준비 없이 캐기·조공 → 냥님 자람 → 목표에서 멈춤 → 대결 시작 때 초기화 → 판 뒤 대기실은 1배) ① 팀 섞기(연결 유지 + 준비 유지) ⑥ 한 맵 대결(상대 팀 위치·광석 알림이 옴 · 상대 냥님 조공은 'far' · 털은 자기 팀만)
 //             ② 같은 아이디 이어받기(판 유지) ③ 혼자 끊겼다 돌아오기(자동으로 다시 시작) ④ 자리 비움 → 쉬기 → 대기실 ⑤ 오래 쉬면 연결 끊기(4006)
 import oreFile from '../shared/mineOres.json' with { type: 'json' };
 import { RULES } from '../shared/rules.ts'; // Node 22.6 이상(타입 지우기)
 import { GROWTH, massFromSize } from '../shared/growth.ts';
 
 const base = process.argv[2] || 'http://127.0.0.1:8787';
-const PV = process.env.PV || 9; // shared/protocol.ts PROTOCOL_VERSION
+const PV = process.env.PV || 10; // shared/protocol.ts PROTOCOL_VERSION
 const ORE_POS = oreFile.ores; // 광석 세계 좌표(공용)
 // 자리(shared/mapPoints.ts 에서 옮겨 적음 — 이 파일은 .mjs 라 TS 를 못 불러옴): 팀별 조공 자리(얼굴 앞) · 광산 입구 · 갱도 끝
 const FACE = [{ x: -38, z: -10 }, { x: 38, z: -10 }];
@@ -16,8 +16,12 @@ const MINE_PATH = [[0, -28], [0, -36], [0, -70]];
 const SPOT = { x: -1.9, z: -93.4 }; // 광산 안쪽, 광석 셋(다이아 13·14, 금 20) 사이(tools/vein-cheat.mjs 와 같은 자리)
 const NEAR = ORE_POS.map((p, i) => [i, Math.hypot(p[0] - SPOT.x, p[1] - SPOT.z)]).filter(([, d]) => d < RULES.town.ore.reach + RULES.net.reachSlack - 0.4).map(([i]) => i);
 const R = RULES.round, TARGET = R.targetSize;
-// 자유 시간에 1배 → 목표까지 필요한 츄르(+여유 4). 대기실 팀 인원은 0 → teamMin 으로 셈(shared/round.ts feedFactor)
-const NEED_CHURU = Math.ceil((massFromSize(TARGET) - GROWTH.M0) / (GROWTH.foodValue.churu * RULES.town.feedMul * R.feedMul * (R.baseTeam / R.teamMin))) + 4;
+// 자유 시간에 1배 → 목표까지 필요한 츄르(+여유: 마지막 한 번에 tributeMax 개까지 넘쳐 먹으므로 tributeMax + 4). 대기실 팀 인원은 0 → teamMin 으로 셈(shared/round.ts feedFactor)
+const NEED_CHURU = Math.ceil((massFromSize(TARGET) - GROWTH.M0) / (GROWTH.foodValue.churu * RULES.town.feedMul * R.feedMul * (R.baseTeam / R.teamMin))) + RULES.town.tributeMax + 4;
+const TYPE = oreFile.types; // 광석 종류(공용 순서)
+// 'mined' 의 기대 값: 광석 값 × 곡괭이 1 × 신바람(fe) × 연속(k, rules.oreClaim.streak) × 대박(j). 서버 shared/oreClaim.ts 와 같은 식
+const streakMul = (k = 1) => RULES.oreClaim.streak.reduce((m, [at, x]) => (k >= at ? x : m), 1);
+const oreValue = (i, m) => Math.round(RULES.town.ore.value[TYPE[i]] * (m.fe ? RULES.fever.valueMul : 1) * streakMul(m.k) * (m.j ? RULES.oreClaim.jackpotMul : 1));
 const FUR_TEAM = (id) => (id >= 1_000_000 ? 1 : 0); // 털 번호: 팀 1 은 100만부터(server/src/roomTeam.ts)
 const t0 = Date.now();
 const log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s]`, ...a);
@@ -116,6 +120,88 @@ const phase = (p) => p.round?.phase;
   await sleep(600);
   check('⑦ 대결이 끝나 대기실로 오면 두 냥님 1배', ended && back && p.round.sizes[0] === 1 && p.round.sizes[1] === 1 && p.cat.size === 1, `판 끝 크기 ${big} → ${p.round?.sizes} · 우리 ${p.cat?.size}`);
   p.close();
+  await sleep(4000);
+}
+
+// ───────── ⑧ 광석 다툼(자유 시간이라 AI·반짝 광맥이 쉼 → 정해진 대로 나옴). 세 사람이 광산 안쪽(금 20 · 다이아 13·14)과 돌 16 에서 친다
+{
+  const ps = [connect(await newToken(), 'x'), connect(await newToken(), 'y'), connect(await newToken(), 'z')];
+  for (const c of ps) await c.until(() => c.welcomes.length > 0, 5000);
+  log('⑧ 세 사람 팀', ps.map((c) => c.team).join(','), ps.map(phase).join(','));
+  const diff = [[0, 1], [0, 2], [1, 2]].find(([a, b]) => ps[a].team !== ps[b].team);
+  const same = [[0, 1], [0, 2], [1, 2]].find(([a, b]) => ps[a].team === ps[b].team);
+  check('⑧ 자유 시간 · 두 팀이 섞임', ps.every((c) => phase(c) === 'lobby') && !!diff && !!same, ps.map((c) => c.team).join(','));
+  if (diff && same) {
+    await Promise.all(ps.map(async (c) => { for (const [x, z] of [...MINE_PATH, [SPOT.x, SPOT.z]]) await c.walk(x, z); }));
+    const live = (c, i) => !c.ores[i] || c.ores[i] <= Date.now();
+    /** 한 번 치고 내 응답(hp·mined·lost·no)을 기다림. 같은 사람 다음 타격까지 휘두르기 간격을 둠 */
+    const strike = async (c, i) => {
+      const from = c.msgs.length;
+      c.send({ t: 'hit', i });
+      await c.until(() => c.msgs.slice(from).some((m) => (['hp', 'mined', 'lost'].includes(m.t) && m.i === i) || (m.t === 'no' && m.what === 'hit')), 1500);
+      await sleep(370);
+      return c.msgs.slice(from);
+    };
+    const since = (c, from, t, i) => c.msgs.slice(from).filter((m) => m.t === t && m.i === i);
+    const mark = () => ps.map((c) => c.msgs.length);
+    const [X, Y] = diff.map((k) => ps[k]), [S1, S2] = same.map((k) => ps[k]), O = ps.find((c) => c.team !== S1.team);
+    const G = 20, D1 = 13, D2 = 14, ST = 16;
+    // A. 금(체력 3): X 2번 → Y 1번(깸). X 팀 2 : Y 팀 1 → X 가 받고 Y 는 'lost'(w = X 팀)
+    await X.until(() => live(X, G), 4000);
+    let f = mark();
+    await strike(X, G); const h2 = (await strike(X, G)).find((m) => m.t === 'hp');
+    await strike(Y, G); await sleep(300);
+    const lostY = since(Y, f[ps.indexOf(Y)], 'lost', G)[0];
+    check('⑧ 더 많이 깎은 팀이 가져감(마지막에 친 상대 팀은 lost)', since(X, f[ps.indexOf(X)], 'mined', G).length === 1 && !!lostY && lostY.w === X.team && since(Y, f[ps.indexOf(Y)], 'mined', G).length === 0,
+      `X 받음 ${since(X, f[ps.indexOf(X)], 'mined', G).length} · Y lost ${JSON.stringify(lostY)}`);
+    check('⑧ hp 에 두 팀 깎은 양(d)', !!h2?.d && h2.d[X.team] === 2 && h2.d[1 - X.team] === 0, JSON.stringify(h2));
+    // B. 다이아 14(체력 3): O 1번 → S1 2번(깸). 고리용 d 에 두 팀이 다 보이고, S1 팀(2)이 가져감
+    await S1.until(() => live(S1, D2), 4000);
+    f = mark();
+    await strike(O, D2); const hb = (await strike(S1, D2)).find((m) => m.t === 'hp'); await strike(S1, D2); await sleep(300);
+    check('⑧ 두 팀이 같이 깎으면 d 에 둘 다', !!hb?.d && hb.d[0] === 1 && hb.d[1] === 1 && since(S1, f[ps.indexOf(S1)], 'mined', D2).length === 1, JSON.stringify(hb));
+    // C. 다이아 13(체력 3): S1 2번 → S2 1번(깸). 같은 팀 안에서 더 많이 깎은 S1 이 받고, S2 는 lost(w = 우리 팀 → 화면은 조용히)
+    await S1.until(() => live(S1, D1), 4000);
+    f = mark();
+    await strike(S1, D1); await strike(S1, D1); await strike(S2, D1); await sleep(300);
+    const lostS2 = since(S2, f[ps.indexOf(S2)], 'lost', D1)[0];
+    check('⑧ 이긴 팀 안에서 가장 많이 깎은 사람이 받음', since(S1, f[ps.indexOf(S1)], 'mined', D1).length === 1 && since(S2, f[ps.indexOf(S2)], 'mined', D1).length === 0 && lostS2?.w === S2.team,
+      `S1 받음 ${since(S1, f[ps.indexOf(S1)], 'mined', D1).length} · S2 lost ${JSON.stringify(lostS2)}`);
+    // D. 돌 16(체력 2): X 1번 → Y 1번(깸). 1:1 같음 → 마지막에 친 Y 팀
+    await Promise.all([X.walk(...ORE_POS[ST]), Y.walk(...ORE_POS[ST])]);
+    await X.until(() => live(X, ST), 4000);
+    f = mark();
+    await strike(X, ST); await strike(Y, ST); await sleep(300);
+    check('⑧ 같은 양이면 마지막에 친 팀이 가져감', since(Y, f[ps.indexOf(Y)], 'mined', ST).length === 1 && since(X, f[ps.indexOf(X)], 'mined', ST).length === 0 && since(X, f[ps.indexOf(X)], 'lost', ST).length === 0,
+      `Y 받음 ${since(Y, f[ps.indexOf(Y)], 'mined', ST).length} · X 받음 ${since(X, f[ps.indexOf(X)], 'mined', ST).length}`);
+    await Promise.all([X.walk(SPOT.x, SPOT.z), Y.walk(SPOT.x, SPOT.z)]); // 돌 16 에서 안쪽 자리로 돌아옴(S1 이 X·Y 중 하나일 수 있음)
+    // E. 연속: S1 이 (6초 넘게 쉰 뒤) 광석 셋을 연달아 → k = 1·2·3, 셋째에 ×1.1 · 다시 6초 넘게 쉬면 k = 1
+    await sleep(RULES.oreClaim.streakSec * 1000 + 500);
+    const breakOne = async (c) => {
+      for (let t = 0; t < 30; t++) {
+        const i = [D1, D2, G].find((k) => live(c, k));
+        if (i === undefined) { await sleep(150); continue; }
+        const from = c.msgs.length;
+        for (let h = 0; h < 4; h++) { const r = await strike(c, i); if (r.some((m) => m.t === 'mined' || m.t === 'lost' || m.t === 'no')) break; }
+        const m = since(c, from, 'mined', i)[0];
+        if (m) return { ...m, i };
+      }
+      return null;
+    };
+    const ks = [];
+    for (let n = 0; n < 3; n++) ks.push(await breakOne(S1));
+    const k3 = ks[2];
+    check('⑧ 연속 1·2·3 · 셋째에 ×' + streakMul(3) + ' 이 붙음', ks.map((m) => m?.k).join() === '1,2,3' && !!k3 && k3.got === oreValue(k3.i, k3),
+      `k ${ks.map((m) => m?.k).join()} · 셋째 광석 ${k3?.i}(${TYPE[k3?.i]}) 받음 ${k3?.got} 기대 ${k3 ? oreValue(k3.i, k3) : '-'} (평소 ${k3 ? oreValue(k3.i, { fe: k3.fe, k: 1, j: k3.j }) : '-'} · 대박 ${k3?.j ? 'O' : 'X'})`);
+    await sleep(RULES.oreClaim.streakSec * 1000 + 500);
+    const k1 = await breakOne(S1);
+    check(`⑧ ${RULES.oreClaim.streakSec}초 넘게 쉬면 연속이 풀림(k = 1)`, k1?.k === 1 && k1.got === oreValue(k1.i, k1), `k ${k1?.k} 받음 ${k1?.got}`);
+    // F. 대박: 받은 값이 모두 (연속·신바람 포함) 1배 또는 2배(j) 식과 맞음
+    const all = ps.flatMap((c) => c.msgs.filter((m) => m.t === 'mined'));
+    const bad = all.filter((m) => m.got !== oreValue(m.i, m));
+    check('⑧ 받은 값이 모두 1배 또는 대박 2배 식과 맞음', all.length >= 6 && bad.length === 0, `받음 ${all.length}번 · 대박 ${all.filter((m) => m.j).length}번 · 어긋남 ${JSON.stringify(bad.slice(0, 3))}`);
+  }
+  for (const c of ps) c.close();
   await sleep(4000);
 }
 

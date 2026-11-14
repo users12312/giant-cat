@@ -5,7 +5,7 @@
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
 import type { Phase, TeamId } from './round';
 
-export const PROTOCOL_VERSION = 9; // 9: 한 맵 대결(두 팀이 한 마을·광산에서 서로 보임). MinerInfo.team · 광석 배열 방 하나 · 아래 '받는 사람' 표 / 8: 반짝 광맥('vein' 메시지 · welcome.vein) + 신바람(hp·mined 의 g·fe) / 7: 기차가 마을 둘레 고리를 돎(선로 벽·건널목 판정이 바뀌어 옛 폰은 새로고침) / 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
+export const PROTOCOL_VERSION = 10; // 10: 광석 다툼('hp'.d 두 팀 깎은 양 · 'mined'.k 연속·j 대박 · 'lost' 새 메시지 — 더 많이 깎은 팀이 가져감, shared/oreClaim.ts) / 9: 한 맵 대결(두 팀이 한 마을·광산에서 서로 보임). MinerInfo.team · 광석 배열 방 하나 · 아래 '받는 사람' 표 / 8: 반짝 광맥('vein' 메시지 · welcome.vein) + 신바람(hp·mined 의 g·fe) / 7: 기차가 마을 둘레 고리를 돎(선로 벽·건널목 판정이 바뀌어 옛 폰은 새로고침) / 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {
@@ -107,7 +107,7 @@ export type ClientMsg =
 //   방 전체(두 팀 모두) = join · leave · zone · outfit · ore · fed · emote · vein · round
 //   같은 구역(마을/광산) 사람만, 팀 구분 없이 = pos
 //   자기 팀만 = fur · furGone · cat(우리 냥님 + rivalSize) · reset
-//   나에게만 = welcome · fix · wallet · hp · mined · no
+//   나에게만 = welcome · fix · wallet · hp · mined · lost · no
 //   welcome.miners = 방 안 모든 사람 + 두 팀 AI(team 으로 구분) · welcome.ores = 방에 하나뿐인 광석 배열 · welcome.furs = 우리 팀 털만
 //   'fed' 의 n 으로 MinerInfo.team 을 보면 어느 냥님에게 날아가는 츄르인지 안다. 상대 냥님에게는 조공할 수 없다(서버가 'far')
 export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit' | 'round' | 'notready' | 'afk'; // suit = 정장이 아니라 조공 못 함 · round = 지금은 판 진행 중이 아님 · afk = 한참 가만히 있어서 쉬기로 바뀜
@@ -127,9 +127,10 @@ export type ServerMsg =
   | { t: 'zone'; n: number; zone: ZoneId; x: number; z: number } // n 번이 구역을 옮김(방 전체에 한 번, 본인 포함). x·z = 마지막 위치. 내 구역과 다르면 화면에서 숨김
   | { t: 'fix'; x: number; z: number } // 서버가 인정 못 한 이동 → 이 자리로 돌아가기
   | { t: 'wallet'; w: Wallet; todayFed: number } // 내 지갑이 바뀜
-  | { t: 'hp'; i: number; hp: number; g?: number; fe?: number } // 내가 친 광석의 남은 체력(나에게만). g = 신바람 게이지 0~100, fe = 신바람 끝 시각(서버 ms, 신바람일 때만)
-  | { t: 'ore'; i: number; hp: number; back: number } // 광석이 깨짐/다시 생김(방 전체. 광석은 두 팀이 같이 씀 — 마지막에 깬 사람이 값을 받음)
-  | { t: 'mined'; i: number; got: number; g?: number; fe?: number } // 내가 깨서 받은 값(나에게만). g·fe 는 'hp' 와 같음
+  | { t: 'hp'; i: number; hp: number; d?: [number, number]; g?: number; fe?: number } // 내가 친 광석의 남은 체력(나에게만). d = 두 팀이 지금까지 깎은 양(팀 번호 순) · g = 신바람 게이지 0~100, fe = 신바람 끝 시각(서버 ms, 신바람일 때만)
+  | { t: 'ore'; i: number; hp: number; back: number } // 광석이 깨짐/다시 생김(방 전체. 광석은 두 팀이 같이 씀 — 더 많이 깎은 팀의 가장 많이 깎은 사람이 받음)
+  | { t: 'mined'; i: number; got: number; k: number; j?: 1; g?: number; fe?: number } // i 번 광석을 내가 가져감(나에게만. 마지막 타격이 남이어도 내가 가장 많이 깎았으면). k = 연속 수 · j = 대박 · g·fe 는 'hp' 와 같음
+  | { t: 'lost'; i: number; w: TeamId; g?: number; fe?: number } // 내가 마지막에 쳐서 깼지만 w 팀(의 다른 사람)이 가져감(나에게만). g·fe 는 'hp' 와 같음
   | { t: 'vein'; i: number; end: number } // 반짝 광맥 시작(방 전체에 한 번. 끝은 end 시각으로 폰이 셈)
   | { t: 'fed'; n: number; count: number } // 같은 방 누가 츄르를 바침(방 전체, 날아가는 연출용. n 의 팀 냥님에게)
   | { t: 'cat'; c: CatView } // 우리 팀 냥님 최신 상태(자기 팀만)

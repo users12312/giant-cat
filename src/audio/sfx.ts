@@ -26,7 +26,7 @@ export interface Sfx {
   isMuted(): boolean;
   step(surface: 'dirt' | 'stone' | 'wood', volume?: number): void;
   pickaxeHit(ore: 'stone' | 'copper' | 'gold' | 'diamond', volume?: number): void;
-  oreBreak(ore: 'stone' | 'copper' | 'gold' | 'diamond', volume?: number): void;
+  oreBreak(ore: 'stone' | 'copper' | 'gold' | 'diamond', volume?: number, pitch?: number): void; // pitch = 음 높이 배(연속 채굴일수록 조금씩 높게)
   oreCrack(stage: number, volume?: number): void;
   footstep(ground: 'grass' | 'road' | 'mine', volume?: number, pitch?: number): void;
   gulp(volume?: number, pitch?: number): void;
@@ -249,17 +249,17 @@ export function createSfx(): Sfx {
     if (stage >= 2) playTone(190, 0.08, 'triangle', 0.1 * volume);
   }
 
-  function oreBreak(ore: 'stone' | 'copper' | 'gold' | 'diamond', volume = 1) {
+  function oreBreak(ore: 'stone' | 'copper' | 'gold' | 'diamond', volume = 1, pitch = 1) {
     unlock();
-    playNoise(0.15, 400, 0.5, 0.12 * volume);
-    playNoise(0.22, 240, 0.7, 0.14 * volume); // 와르르: 낮게 무너지는 소리
-    playTone(HIT_FREQ[ore] * 1.5, 0.12, 'triangle', 0.16 * volume); // 맞을 때보다 한 단 높게
-    playTone(90, 0.12, 'sine', 0.2 * volume);
+    playNoise(0.15, 400 * pitch, 0.5, 0.12 * volume);
+    playNoise(0.22, 240 * pitch, 0.7, 0.14 * volume); // 와르르: 낮게 무너지는 소리
+    playTone(HIT_FREQ[ore] * 1.5 * pitch, 0.12, 'triangle', 0.16 * volume); // 맞을 때보다 한 단 높게
+    playTone(90 * pitch, 0.12, 'sine', 0.2 * volume);
     if (ore === 'gold') {
-      setTimeout(() => playTone(1200, 0.1, 'sine', 0.15 * volume), 50);
+      setTimeout(() => playTone(1200 * pitch, 0.1, 'sine', 0.15 * volume), 50);
     } else if (ore === 'diamond') {
-      setTimeout(() => playTone(2000, 0.12, 'sine', 0.18 * volume), 50);
-      setTimeout(() => playTone(2400, 0.1, 'sine', 0.15 * volume), 100);
+      setTimeout(() => playTone(2000 * pitch, 0.12, 'sine', 0.18 * volume), 50);
+      setTimeout(() => playTone(2400 * pitch, 0.1, 'sine', 0.15 * volume), 100);
     }
   }
 
