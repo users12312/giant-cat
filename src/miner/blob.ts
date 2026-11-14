@@ -1,7 +1,7 @@
 // 새 광부 '말랑이'(blob) 시험판: 옛 꼬마 광부(miner.ts)와 같은 약속(Miner)을 지켜서 나중에 바꿔 끼우기 쉽게 만든다. 아직 게임에는 안 씀.
-// 모양 blobShape.ts(약 850 삼각형, 안전모 없이 팀 색 덮개 하나, 그리기 1번 + 바닥 그림자 1번). 재질은 src/world/soft.ts 의 부드러운 음영(감싸는 빛·솜털빛).
-// 동작은 모두 코드: 숨쉬기·깜빡임·두리번 / 뒤뚱 걷기 / 달리기(앞으로 기울고 통통) / 멈출 때 출렁 / 곡괭이질(예비 동작→내려치기→튕김)
-// / 기쁨 깡충 / 던지기(조공). 찌그러짐·늘어남은 용수철(스프링)이라 착지·타격 뒤에 젤리처럼 흔들리다 멈춘다.
+// 모양 blobShape.ts(고양이 느낌 둥근 생물, 1000 삼각형 이하, 팀 색은 머리 위~등 털 얼룩, 그리기 1번 + 바닥 그림자 1번). 재질은 src/world/soft.ts 의 부드러운 음영.
+// 동작은 모두 코드: 숨쉬기·깜빡임·두리번 / 뒤뚱 걷기(꼬리 살랑) / 달리기(앞으로 기울고 통통, 꼬리 크게·귀 뒤로) / 멈출 때 출렁 / 곡괭이질
+// / 기쁨 깡충 / 던지기(조공). 찌그러짐은 용수철이라 착지·타격 뒤에 젤리처럼 흔들리고, 귀·꼬리는 한 박자 늦게 통 튄다.
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { Miner, Outfit } from './miner';
@@ -30,23 +30,30 @@ export function blobMaterial(team: number, pick = 0) {
   const pk = Math.min(PICK_HEAD.length - 1, Math.max(0, Math.floor(pick) || 0)), key = `${team}/${pk}`;
   let m = mats.get(key);
   if (m) return m;
-  const uTeam = { value: new THREE.Color(team) }, uPick = { value: new THREE.Color(PICK_HEAD[pk]) };
+  const uTeam = { value: furColor(team) }, uPick = { value: new THREE.Color(PICK_HEAD[pk]) };
   const lm = new THREE.MeshLambertMaterial({ vertexColors: true });
   lm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTeam, uPick, uLamp: lampU });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKind;\nvarying float vKind;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvKind = aKind;');
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\nattribute vec2 aTeam;\nvarying float vKind;\nvarying vec2 vTeam;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvKind = aKind; vTeam = aTeam;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uTeam;\nuniform vec3 uPick;\nuniform vec3 uLamp;\nvarying float vKind;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uTeam;\nuniform vec3 uPick;\nuniform vec3 uLamp;\nvarying float vKind;\nvarying vec2 vTeam;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-if (vKind > 0.5 && vKind < 1.5) diffuseColor.rgb *= uTeam; else if (vKind > 4.5) diffuseColor.rgb *= uPick;`)
+diffuseColor.rgb = mix(diffuseColor.rgb, uTeam * vTeam.y, vTeam.x); // 팀 색 털 얼룩(경계는 꼭짓점 사이로 부드럽게 섞임)
+if (vKind > 4.5) diffuseColor.rgb *= uPick;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vKind > 1.5 && vKind < 2.5) totalEmissiveRadiance += uLamp;');
   };
-  lm.customProgramCacheKey = () => 'blob-v1';
+  lm.customProgramCacheKey = () => 'blob-v2';
   m = soften(lm, { wrap: 0.65, rim: 0.2, pastel: 0, grain: GRAIN, grainScale: 46 });
   mats.set(key, m);
   return m;
+}
+/** 팀 색을 털빛으로: 아주 조금 가라앉힘(주황·파랑은 한눈에 구분되게 거의 그대로) */
+function furColor(team: number) {
+  const c = new THREE.Color(team), hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  return c.setHSL(hsl.h, hsl.s * 0.85, hsl.l * 0.95);
 }
 /** 결(섬유 잡음) 세기: 시험장 ?grain=0 으로 끄고 비교 */
 const GRAIN = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('grain') ?? 0.07) : 0.07;
@@ -89,7 +96,7 @@ const TOSS: Keys = [
 ];
 const TOSS_SEC = 0.55, TOSS_REL = 0.56;
 const HOP_SEC = 0.62;
-const HEAD_Y = 1.04; // 머리 위 자리(덮개 꼭대기 바로 위). 안전모가 없어져 두 옷이 같다
+const HEAD_Y = 1.1; // 머리 위 자리(귀 끝 바로 위). 안전모가 없어 두 옷이 같다
 
 export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
   const G = blobGeos();
@@ -108,15 +115,15 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
   mesh.add(bones[BB.root]); inner.add(mesh);
   mesh.bind(new THREE.Skeleton(bones));
   mesh.boundingSphere = G.miner.boundingSphere!.clone();
-  const [rootB, foot0, foot1, bodyB, top, eyes, hoodB, arm0, arm1, grip] = bones;
+  const [rootB, foot0, foot1, bodyB, top, eyes, ear0, ear1, arm0, arm1, grip, tail0, tail1] = bones;
   const J = JOINT;
   const headSlot = new THREE.Group(); headSlot.position.set(0, HEAD_Y - J[BB.top].y, 0); top.add(headSlot);
-  const back = new THREE.Group(); back.position.set(0, 0.36, -0.3); bodyB.add(back);
+  const back = new THREE.Group(); back.position.set(0, 0.36, -0.25); bodyB.add(back);
   const lodPose = { leg: 0, a0: 0, a1: -0.3, gx: 0, gy: 0, z0: 0, z1: 0, y: 0 };
 
   // 상태
   let t = random() * 10, phase = 0, walk = 0, walkT = 0, prevSin = 0, prevY = 0, wasMoving = 0;
-  const lean = sp(), squash = sp(), hood = sp(), rollS = sp();
+  const lean = sp(), squash = sp(), flop = sp(), rollS = sp(); // flop: 귀·꼬리가 한 박자 늦게 따라오는 용수철
   let rest = REST_MINER, act: Keys | null = null, actT = 1, actSec = 1, actK = 1, actCb: (() => void) | undefined, actDone = true;
   const from = rest.slice(), pose = rest.slice();
   let hopT = 1, hopLanded = true;
@@ -165,10 +172,10 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
       // 걸음: 짧은 다리라 빠른 종종걸음. 1.6 넘으면 발만 더 빨리
       phase += dt * (10.5 * w + 5 * run + 8 * max(0, walk - 1.6));
       const s = sin(phase), c = cos(phase);
-      if (w > 0.25 && (s > 0) !== (prevSin > 0)) { squash.v -= (1.35 + run * 1.6) * w; hood.v -= 0.8 * w; stepCb?.(run); } // 발이 땅에 닿을 때 꾹(덮개도 톡)
+      if (w > 0.25 && (s > 0) !== (prevSin > 0)) { squash.v -= (1.35 + run * 1.6) * w; flop.v -= 0.8 * w; stepCb?.(run); } // 발이 땅에 닿을 때 꾹(귀·꼬리도 톡)
       prevSin = s;
       // 멈출 때: 달리던 기울기가 용수철이라 앞으로 쏠렸다 돌아옴 + 한 번 출렁
-      if (wasMoving > 0.6 && walkT < 0.05) { squash.v -= 1.6 * wasMoving; hood.v += 3 * wasMoving; }
+      if (wasMoving > 0.6 && walkT < 0.05) { squash.v -= 1.6 * wasMoving; flop.v += 3 * wasMoving; }
       wasMoving = walkT < 0.05 ? 0 : max(wasMoving, w + run);
 
       // ── 손동작(곡괭이질·던지기)
@@ -177,7 +184,7 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
         actT = min(1, actT + dt / actSec); keyPose(actT); acting = true;
         if (!actDone && actT >= actK) {
           actDone = true; actCb?.();
-          if (act === SWING) { squash.v -= 3.2; hood.v -= 5; lean.v += 1.5; } else { hood.v += 4; }
+          if (act === SWING) { squash.v -= 3.2; flop.v -= 5; lean.v += 1.5; } else { flop.v += 4; }
         }
         if (actT >= 1) act = null;
       } else for (let i = 0; i < CH; i++) pose[i] += (rest[i] - pose[i]) * (1 - exp(-10 * dt));
@@ -191,7 +198,7 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
         else if (hopT < land) {
           const u = (hopT - crouch) / (land - crouch);
           hopY = sin(u * PI) * 0.34; hopS = 0.13 * (1 - u) * (1 - u) + 0.04 * u * u; hopArms = sin(u * PI);
-        } else if (!hopLanded) { hopLanded = true; squash.v -= 5; hood.v -= 4; }
+        } else if (!hopLanded) { hopLanded = true; squash.v -= 5; flop.v -= 4; }
       }
 
       // ── 용수철 갱신
@@ -201,7 +208,7 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
       step(rollS, s * 0.1 * w * (1 - run * 0.4), 120, 14, dt);
       const bob = abs(s) * (0.035 + run * 0.05) * w;
       const y = bob + hopY, vy = (y - prevY) / max(dt, 1e-3); prevY = y;
-      step(hood, -0.3 * run - 0.05 * w + vy * -0.08, 90, 6, dt);
+      step(flop, -0.3 * run - 0.05 * w + vy * -0.08, 90, 6, dt);
 
       // ── 몸 전체: 찌그러짐·늘어남(부피 유지)
       const sy = max(0.6, 1 + squash.x + pose[3] + hopS);
@@ -244,8 +251,16 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
       top.rotation.x = (lean.x + pose[2]) * 0.4 + abs(c) * 0.03 * w;
       top.rotation.y = lookYaw - bodyB.rotation.y * 0.6;
       top.rotation.z = lookTilt - rollS.x * 0.5;
-      // 덮개 아래 끝: + 면 등에서 뒤로 들림(달리면 바람에 펄럭). 몸 속으로 파고들지 않게 안쪽은 조금만
-      hoodB.rotation.x = min(0.32, max(-0.06, -hood.x * 0.6));
+      // 귀: 달리면 뒤로 눕고, 착지·타격 땐 한 박자 늦게 앞뒤로 통(뿌리가 머리 속이라 조금 움직여도 안 떨어져 보임)
+      const fl = max(-0.45, min(0.35, flop.x * 0.75));
+      ear0.rotation.x = fl; ear1.rotation.x = fl * 0.9;
+      ear0.rotation.z = -0.06 * run + fl * 0.15; ear1.rotation.z = 0.06 * run - fl * 0.15;
+      // 꼬리: 걸으면 걸음 반 박자로 좌우 살랑(달리면 크게), 가만히 있으면 천천히. 끝 마디는 늦게 따라옴. 착지 땐 아래로 통
+      const wagA = (0.28 + 0.3 * run) * w, idleA = 0.14 * (1 - w), hp = phase * 0.5, it = t * 1.4;
+      tail0.rotation.y = sin(hp) * wagA + sin(it) * idleA;
+      tail1.rotation.y = sin(hp - 0.9) * wagA * 0.9 + sin(it - 0.8) * idleA * 1.2;
+      tail0.rotation.x = max(-0.4, min(0.4, flop.x * 0.6)) + 0.12 * run;
+      tail1.rotation.x = max(-0.4, min(0.4, flop.x * 0.4));
 
       // ── 눈 깜빡임(가끔 두 번)
       blinkIn -= dt;

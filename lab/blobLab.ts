@@ -11,7 +11,7 @@ import { buildWorld } from './mapWorld';
 import { createSky } from './mapSky';
 
 const q = new URLSearchParams(location.search);
-const TEAM = RULES.duel.teamHat; // 팀 색(주황·파랑): 말랑이 덮개도 게임 값 그대로
+const TEAM = RULES.duel.teamHat; // 팀 색(주황·파랑): 말랑이 털 얼룩도 게임 값(살짝 가라앉혀 씀)
 const OLD_HAT = RULES.duel.teamHat;
 const MS = 1.4 / RULES.miner.height; // 게임 광부 키 1.4m (mapLab MINER_H)
 type Act = 'idle' | 'walk' | 'run' | 'stop' | 'swing' | 'hop' | 'toss';
