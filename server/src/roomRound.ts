@@ -16,6 +16,8 @@ export class RoundCtl {
 
   get idle(): boolean { return !this.active; }
   get playing(): boolean { return this.active && this.phase === 'play'; }
+  /** 판 중이고 판 끝 시각 전인가. 끝 시각 ~ 알람 사이(알람이 조금 늦게 옴)의 캐기·사기·조공을 받지 않으려고 */
+  live(now: number): boolean { return this.playing && now < this.endsAt; }
 
   /** 사람이 처음 들어왔다: 대기실부터 */
   open() { this.active = true; this.toLobby(); }

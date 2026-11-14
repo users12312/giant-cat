@@ -1,6 +1,7 @@
 // 처음 30초 안내: ① 광산에서 광석 캐기 → ② 진상품 가게에서 츄르 사기 → ③ 집사 옷장에서 정장 입기 → ④ 냥님 얼굴 앞에서 조공 → 끝.
 // 말풍선(왼쪽 아래) + 가야 할 곳을 가리키는 화살표(src/ui/guideArrow.ts). 각 단계는 실제로 해야 넘어간다(지갑 값·입은 옷을 본다).
 // ④ 에서 정장을 벗으면(광산에 들어가는 등) ③ 으로 돌아간다(조공은 정장만 되므로).
+// 한 맵 대결: 옷장은 가게 줄 양쪽에 두 채 — 화살표는 지금 내 자리에서 가까운 쪽. 냥님 앞 = 우리 팀 조공 자리('cat' 구역, mapLab 이 우리 냥님에 맞춰 옮김).
 // 처음 온 사람(브라우저에 기억)에게만 보인다. ?guide=1 이면 항상 다시, ?guide=0 이면 안 보임. 건너뛰기 단추 있음.
 import * as THREE from 'three';
 import { createGuide, type GuideTarget } from '../src/ui/guideArrow';
@@ -73,8 +74,10 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   if (c.mode === '0' || (c.mode !== '1' && seen())) return null;
   const shop = c.zones.find((z) => z.kind === 'snack');
   const cat = c.zones.find((z) => z.kind === 'cat');
-  const ward = c.zones.find((z) => z.kind === 'wardrobe');
-  if (!shop || !cat || !ward) return null;
+  const wards = c.zones.filter((z) => z.kind === 'wardrobe');
+  if (!shop || !cat || wards.length === 0) return null;
+  /** 내 자리에서 가까운 옷장 */
+  const nearWard = () => wards.reduce((a, b) => (Math.hypot(b.pos.x - c.pos.x, b.pos.z - c.pos.z) < Math.hypot(a.pos.x - c.pos.x, a.pos.z - c.pos.z) ? b : a));
   const ores = c.zones.filter((z) => z.kind === 'ore' && z.ore);
 
   if (!document.getElementById(STYLE_ID)) {
@@ -90,7 +93,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   const tMine: GuideTarget = { id: 'mine', label: '광산', pos: new THREE.Vector3() };
   const tShop: GuideTarget = { id: 'shop', label: '진상품 가게', pos: new THREE.Vector3() };
   const tCat: GuideTarget = { id: 'cat', label: '냥님 앞', pos: new THREE.Vector3() };
-  const tWard: GuideTarget = { id: 'wardrobe', label: '집사 옷장', pos: new THREE.Vector3(ward.pos.x, 3, ward.pos.z) };
+  const tWard: GuideTarget = { id: 'wardrobe', label: '집사 옷장', pos: new THREE.Vector3() };
   arrow.setTargets([tMine, tShop, tWard, tCat]);
   let target: string | null = null;
   const point = (id: string | null) => { target = id; arrow.setActive(id); };
@@ -195,6 +198,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
         say('2/4', '츄르 사기', '진상품 가게에서 츄르를 사요', pc ? '가게 앞 카드에서 F 키(전부 사기)나 단추를 눌러요' : '가게 앞에 서면 아래 카드에서 골라 사요');
         point('shop');
       } else if (idx === 2) {
+        const w = nearWard(); tWard.pos.set(w.pos.x, 3, w.pos.z);
         say('3/4', '정장 입기', '집사 옷장에서 정장을 입어요', pc ? '냥님께는 정장을 입고 가요. 옷장 앞에서 F 키를 눌러요' : "냥님께는 정장을 입고 가요. 아래 카드에서 '정장 입기'를 눌러요");
         point('wardrobe');
       } else {

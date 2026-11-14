@@ -15,10 +15,11 @@ export async function runBots(minutes: number) {
   const ores: OreState[] = MAP_POINTS.ores.map((t) => ({ hp: RULES.town.ore.hp[t], back: 0 }));
   let ore = 0, churu = 0;
   const crowd = new BotCrowd({
+    team: 0,
     broadcast: (m: ServerMsg) => { if (m.t === 'ore') ore++; },
     ores, catSize: () => 1.3, playing: () => true,
     addChuru: (n) => { churu += n; },
-    usedNumbers: () => new Set<number>(), usedColors: () => new Set<number>(),
+    usedNumbers: () => new Set<number>(),
     humans: () => [{ x: 0, z: -22 }], schedulePos: () => {},
     remainSec: () => 300, lead: () => 1,
   }, 7);

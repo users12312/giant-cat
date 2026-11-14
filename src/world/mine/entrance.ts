@@ -110,7 +110,7 @@ export function buildEntrance(out: Bag, B: Bags, blockers: Blocker[]) {
   out.add(new THREE.CircleGeometry(1, 22).rotateX(-Math.PI / 2), 0xc49a6c, mat([0, 0.03, 4.2], [8.5, 1, 5.5]));
   out.add(new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2), 0xb68c60, mat([-1.5, 0.045, 3.2], [3.2, 1, 3.6]));
   for (let i = 0; i < 10; i++) boulder(out, 0x9b968f, V((hash(i, 8) - 0.5) * 11, 0.08, 2 + hash(i, 9) * 6), 0.12 + hash(i) * 0.12, 700 + i, [1, 0.6, 1], 0);
-  // 왼쪽: 상자 더미·통, 오른쪽: 통·울타리
+  // 왼쪽: 상자 더미·통, 오른쪽: 통(울타리는 한 맵 대결에서 곡괭이 상점 자리라 뺌)
   const ob: Bags = { ...B, s: out };
   crate(ob, V(-5.0, 0, 1.3), 1.15, 0.1, 'gray', 21);
   crate(ob, V(-5.2, 1.15, 1.1), 0.95, -0.2, 'gray', 22);
@@ -118,10 +118,7 @@ export function buildEntrance(out: Bag, B: Bags, blockers: Blocker[]) {
   barrel(ob, V(-4.0, 0, 2.9), 1.05, 'gray', 24);
   barrel(ob, V(4.4, 0, 1.6), 1.0, 'gray', 25);
   barrel(ob, V(5.3, 0, 2.6), 0.95, false, 26);
-  for (let i = 0; i < 3; i++) box(out, WOOD, [6.4 + i * 1.5, 0.75, 1.9 - i * 0.55], [0.25, 1.5, 0.25]);
-  for (const y of [0.55, 1.15]) out.add(geo.BOX, WOOD_L, mat([7.15, y, 1.35], [3.2, 0.2, 0.12], [0, 0.35, 0]));
-  blockers.push({ x: -5.3, z: 1.4, r: 1.0 }, { x: -6.6, z: 2.4, r: 0.8 }, { x: -4.0, z: 2.9, r: 0.55 }, { x: 4.4, z: 1.6, r: 0.55 }, { x: 5.3, z: 2.6, r: 0.55 },
-    { x: 6.4, z: 1.9, r: 0.3 }, { x: 7.9, z: 1.35, r: 0.3 }, { x: 9.4, z: 0.8, r: 0.3 });
+  blockers.push({ x: -5.3, z: 1.4, r: 1.0 }, { x: -6.6, z: 2.4, r: 0.8 }, { x: -4.0, z: 2.9, r: 0.55 }, { x: 4.4, z: 1.6, r: 0.55 }, { x: 5.3, z: 2.6, r: 0.55 });
   // 입구 바로 안 레일 위 광차
   cart({ ...B, s: out }, V(MINE.RAIL_X, 0, -0.6), 0, 'mix', 27);
   blockers.push({ x: MINE.RAIL_X, z: -0.6, r: 1.0 });

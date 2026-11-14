@@ -5,6 +5,9 @@
 import { coatForDay, gameDayKst, type CoatDesign } from '../shared/coat';
 import type { CatLod } from '../src/cat/catLod';
 
+/** 무늬를 받을 것(냥님 모델 또는 팀 색을 곱해 넘기는 포장) */
+export type CoatTarget = Pick<CatLod, 'setCoat'>;
+
 // coat.ts 의 무늬 순서는 2026-01-01 부터 센다(그 전 날짜는 계산이 깨짐). 위쪽 끝은 너무 먼 날짜가 계산을 오래 붙잡지 않게 막는다
 const DAY_MIN = Date.UTC(2026, 0, 1), DAY_MAX = Date.UTC(2099, 11, 31);
 const CHECK_SEC = 30; // 혼자 모드: 새벽 4시가 지났는지 이만큼마다 확인
@@ -24,8 +27,8 @@ export interface DayCoat {
   /** 지금 입고 있는 날짜 */
   readonly day: string;
   readonly design: CoatDesign;
-  /** 냥님 모델을 등록: 지금 무늬를 바로 입히고, 날짜가 바뀌면 다시 입힌다. king = 왕냥 모델인가 */
-  add(cat: CatLod, king: boolean): void;
+  /** 냥님 모델을 등록: 지금 무늬를 바로 입히고, 날짜가 바뀌면 다시 입힌다. king = 왕냥 모델인가. 팀 색을 곱해 입히려고 setCoat 만 받는다(mapCats) */
+  add(cat: CoatTarget, king: boolean): void;
   /** 서버가 알려 준 날짜(?day 로 고정했으면 무시) */
   setServerDay(day: string): void;
   /** 매 프레임: 혼자 모드에서 날이 바뀌었는지 가끔 확인 */
@@ -41,9 +44,9 @@ export function createDayCoat(rawDay: string | null, kingOn: boolean): DayCoat {
   let day = forced ?? todayKst();
   let design = coatForDay(day);
   let fromServer = false, chk = CHECK_SEC;
-  const list: { cat: CatLod; king: boolean }[] = [];
+  const list: { cat: CoatTarget; king: boolean }[] = [];
 
-  const paint = (e: { cat: CatLod; king: boolean }) => { if (!e.king || kingOn) e.cat.setCoat(design); };
+  const paint = (e: { cat: CoatTarget; king: boolean }) => { if (!e.king || kingOn) e.cat.setCoat(design); };
   function change(d: string) {
     if (d === day) return;
     day = d; design = coatForDay(d);

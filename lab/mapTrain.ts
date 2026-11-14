@@ -21,7 +21,11 @@ export interface TrainView {
   now(): number;
 }
 
+/** 기차가 꺼졌을 때(RULES.train.on = false, 한 맵 대결): 선로·기차·건널목·차단기를 만들지도 그리지도 않고, 막힘도 없다 */
+const trainOff = (now: () => number): TrainView => ({ now, update() { /* 없음 */ }, push: () => false });
+
 export function createTrain(scene: THREE.Scene, renderer: THREE.WebGLRenderer, now: () => number): TrainView {
+  if (!R.on) return trainOff(now);
   renderer.localClippingEnabled = true;
   // 산 속(서쪽 산 밑단 너머 이면서 들어가는 입구 면 너머)만 잘라서 숨김. 두 면을 다 넘은 곳만 자른다(clipIntersection)
   const P = PORTAL_IN;

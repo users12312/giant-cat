@@ -34,17 +34,17 @@ function peak(pos: number[], col: number[], cx: number, cz: number, r: number, h
 
 export interface Backdrop { mesh: THREE.Mesh; tris: number }
 
-/** 서쪽은 능선(mapMine)이 맡으므로 북·동·남쪽만. 안쪽 걷는 땅은 x ±30, z -75~66 */
+/** 한 맵 대결: 걷는 땅 x ±40 · z -40~56, 냥님 뒷마당 언덕 x ±40~±98, 숲은 그 바깥 약 30m. 먼 산·언덕은 그보다 바깥에만 */
 export function buildBackdrop(): Backdrop {
   const pos: number[] = [], col: number[] = [];
   // 북쪽 3겹: 가까운 산(진하게) → 먼 산(하늘색으로 옅게)
-  [[-120, -128, 56, 40, 0], [-62, -134, 62, 46, 0], [8, -138, 66, 44, 0], [72, -132, 60, 42, 0], [128, -126, 56, 38, 0]]
+  [[-120, -140, 56, 40, 0], [-62, -146, 62, 46, 0], [8, -150, 66, 44, 0], [72, -144, 60, 42, 0], [128, -138, 56, 38, 0]]
     .forEach(([x, z, r, h], i) => peak(pos, col, x, z, r, h, 0.55, 10 + i, 0.05));
-  [[-150, -182, 85, 78], [-60, -190, 90, 92], [30, -186, 92, 86], [120, -180, 86, 80], [190, -176, 80, 72]]
+  [[-150, -192, 85, 78], [-60, -200, 90, 92], [30, -196, 92, 86], [120, -190, 86, 80], [190, -186, 80, 72]]
     .forEach(([x, z, r, h], i) => peak(pos, col, x, z, r, h, 0.6, 30 + i, 0.4));
-  [[-100, -245, 120, 120], [40, -250, 130, 130], [160, -240, 110, 110]].forEach(([x, z, r, h], i) => peak(pos, col, x, z, r, h, 0.6, 50 + i, 0.62));
-  // 동·남쪽 낮은 언덕
-  [[110, -40, 46, 17], [118, 20, 50, 20], [112, 78, 44, 16], [70, 135, 50, 18], [-10, 150, 56, 20], [-80, 145, 50, 17]]
+  [[-100, -255, 120, 120], [40, -260, 130, 130], [160, -250, 110, 110]].forEach(([x, z, r, h], i) => peak(pos, col, x, z, r, h, 0.6, 50 + i, 0.62));
+  // 동·서·남쪽 낮은 언덕(뒷마당 언덕·숲 바깥)
+  [[178, -40, 46, 17], [184, 25, 50, 20], [170, 88, 44, 16], [70, 160, 50, 18], [-10, 172, 56, 20], [-80, 160, 50, 17], [-178, -40, 46, 17], [-184, 25, 50, 20], [-170, 88, 44, 16]]
     .forEach(([x, z, r, h], i) => peak(pos, col, x, z, r, h, 0.8, 70 + i, 0.12));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -55,10 +55,9 @@ export function buildBackdrop(): Backdrop {
   const put = (x0: number, x1: number, z0: number, z1: number, n: number, s0: number) => {
     for (let i = 0; i < n; i++) pine(k, rand, x0 + rand() * (x1 - x0), z0 + rand() * (z1 - z0), s0 * (0.8 + rand() * 0.7), true);
   };
-  put(-60, 100, -108, -82, 22, 1.8);
-  put(36, 80, -80, 72, 22, 1.6);
-  put(-26, 80, 74, 104, 14, 1.6);
-  put(-75, -33, 72, 100, 6, 1.6);
+  put(-150, -35, -128, -100, 14, 1.8); put(35, 150, -128, -100, 14, 1.8); // 북쪽(광산 산 뒤는 비움)
+  put(128, 168, -100, 100, 16, 1.6); put(-168, -128, -100, 100, 16, 1.6); // 동·서
+  put(-120, 120, 104, 136, 16, 1.6); // 남쪽
   const tris = (pos.length / 9) + k.stats['기타'] ;
   const merged = mergeGeometries([g.toNonIndexed(), k.build()], false)!;
   const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));

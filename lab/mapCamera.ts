@@ -1,18 +1,23 @@
-// 맵 시험장 따라가기 카메라 + 냥님이 커질 때 뒤로 물러나기(계획 5단계).
-// 냥님 가까이(앞마당)에 있으면 냥님 머리 꼭대기가 화면 위쪽에 들어올 만큼 거리·높이를 늘리고, 멀어지면 원래 거리로 돌아온다.
+// 맵 시험장 따라가기 카메라 + 냥님이 커질 때 뒤로 물러나기(계획 5단계) + 냥님 앞에 서면 냥님 쪽으로 돌려 주기.
+// 냥님 가까이(단 앞)에 있으면 냥님 머리 꼭대기가 화면 위쪽에 들어올 만큼 거리·높이를 늘리고, 멀어지면 원래 거리로 돌아온다.
+// 한 맵 대결: 냥님이 둘(서쪽·동쪽)이라 mapLab 이 가까운 쪽 냥님을 넘긴다. 냥님은 앞발 고정·뒤로 자라므로 머리는 몸 가운데(center) 기준.
 // 사용자가 휠·두 손가락으로 바꾼 확대 값(zoom)은 '후퇴 배율'에 곱해서 그대로 유지한다. 광산 안에서는 후퇴하지 않는다.
 import * as THREE from 'three';
 import { RULES } from '../shared/rules';
-import { MAP } from './mapWorld';
+import type { CatPlace } from './mapCats';
 
 const CFG = RULES.camera;
 /** 기본 따라가기 거리(m). mapLab 의 zoom 기본값 */
 export const CAM_ZOOM0 = CFG.refZoom;
 const DIST_MAX = 320; // 카메라 먼 면(400)과 안개 안쪽으로 제한
-// 앉은 냥님의 머리 위치 추정(몸길이 L 기준, 방석 윗면에서): 꼭대기 높이·앞뒤(+z = 남쪽, 얼굴이 보는 쪽). 모델 실제 모양과 다르면 여기만 고친다
+// 앉은 냥님의 머리 위치 추정(몸길이 L 기준, 방석 윗면에서): 꼭대기 높이·앞뒤(+ = 얼굴이 보는 쪽). 모델 실제 모양과 다르면 여기만 고친다
 const HEAD_TOP = 0.85, HEAD_Z = 0.3;
+const NEAR_M = 8; // 얼굴 앞(조공 자리 가운데)에서 이 거리(또는 조공 자리 반지름 + 2) 안이면 후퇴를 다 씀. 단의 걷는 쪽 깊이쯤
+const ASSIST_K = 1.6; // 냥님 쪽으로 돌리는 빠르기(1/초)
+const ASSIST_QUIET = 1.2; // 사용자가 시점을 돌린 뒤 이 초 동안은 돌려 주지 않음
 
 const smooth01 = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 export interface CamInput {
   /** 내 광부 머리 높이 점(세계 좌표) */
@@ -25,6 +30,12 @@ export interface CamInput {
   catLen: number;
   /** 방석 윗면 높이(냥님이 앉은 바닥) */
   catY: number;
+  /** 냥님 슬롯 자리(얼굴 앞, 고정)·방향(mapCats.ts) */
+  cat: CatPlace;
+  /** 냥님 몸 가운데(크기 따라 뒤로 물러남) */
+  center: { x: number; z: number };
+  /** 조공 자리 반지름(m) */
+  faceR: number;
   /** 광산 안·입구 문턱이면 true (후퇴 안 함) */
   inMine: boolean;
   /** 굴 안에서 카메라가 벽 밖으로 안 나가게 고치는 함수(선택) */
@@ -49,14 +60,14 @@ export interface CameraRig {
 export function createCameraRig(): CameraRig {
   let pull = 1;
   const probe = new THREE.PerspectiveCamera(); // 후퇴 배율을 찾을 때 써 보는 가짜 카메라
-  const pt = new THREE.Vector3();
+  const pt = new THREE.Vector3(), pv = new THREE.Vector3();
 
   /** 거리 배율 p 일 때 냥님 머리 꼭대기가 화면 위쪽 한도 안에 들어오나 (뒤에 있어 안 보이면 맞춘 것으로 친다) */
   function fits(p: number, i: CamInput) {
     place(probe, i.head, i.yaw, CFG.refZoom * p);
     probe.updateMatrixWorld();
-    pt.set(MAP.catPos.x, i.catY + i.catLen * HEAD_TOP, MAP.catPos.z + i.catLen * HEAD_Z);
-    if (pt.clone().applyMatrix4(probe.matrixWorldInverse).z > -0.1) return true; // 카메라 뒤
+    pt.set(i.center.x + i.cat.fx * (i.catLen * HEAD_Z), i.catY + i.catLen * HEAD_TOP, i.center.z + i.cat.fz * (i.catLen * HEAD_Z));
+    if (pv.copy(pt).applyMatrix4(probe.matrixWorldInverse).z > -0.1) return true; // 카메라 뒤
     return pt.project(probe).y <= CFG.faceTopNdc;
   }
 
@@ -75,14 +86,36 @@ export function createCameraRig(): CameraRig {
   return {
     get pull() { return pull; },
     update(dt, cam, i) {
-      // 가까움 정도: 앞마당(단·냥님 몸 둘레) 안이면 1, 가장자리에서 fadeM 만큼 멀어지면 0
-      const d = Math.hypot(i.head.x - MAP.catPos.x, i.head.z - MAP.catPos.z);
-      const inner = Math.max(MAP.daisR, i.catLen * 0.6);
+      // 가까움 정도: 얼굴 앞(단의 걷는 쪽) 안이면 1, 거기서 fadeM 만큼 멀어지면 0
+      const d = Math.hypot(i.head.x - i.cat.x, i.head.z - i.cat.z);
+      const inner = Math.max(NEAR_M, i.faceR + 2);
       const w = i.inMine ? 0 : 1 - smooth01((d - inner) / CFG.fadeM);
       const solved = w > 0.001 ? solve(cam, i) : 1;
       const target = 1 + (solved - 1) * w;
       pull += (target - pull) * (1 - Math.exp(-CFG.smooth * dt));
       place(cam, i.head, i.yaw, Math.min(i.zoom * pull, DIST_MAX), i.fit);
+    },
+  };
+}
+
+/**
+ * 냥님 쪽으로 시점 돌려 주기: 조공 자리에 멈춰 서면(조이스틱·키를 놓았을 때만) 카메라가 냥님 몸 쪽을 보도록 천천히 돈다.
+ * 냥님이 서쪽·동쪽에 있어 처음 시점(북쪽)으로는 옆에 있기 때문. 돌린 만큼은 사용자가 돌린 것처럼 남는다(이동 방향도 같이).
+ * 사용자가 시점을 막 돌렸으면(ASSIST_QUIET 초) 손대지 않는다.
+ */
+export function createYawAssist() {
+  let off = 0, lastUser = NaN, quiet = 0;
+  return {
+    /** 사용자 시점에 더할 값(라디안) */
+    get off() { return off; },
+    /** userYaw = 사용자 시점, moving = 움직이는 중, look = 바라볼 점(없으면 null = 돌리지 않음) */
+    update(dt: number, userYaw: number, moving: boolean, me: { x: number; z: number }, look: { x: number; z: number } | null) {
+      if (userYaw !== lastUser) { lastUser = userYaw; quiet = 0; } else quiet += dt;
+      if (!look || moving || quiet < ASSIST_QUIET) return;
+      const dx = look.x - me.x, dz = look.z - me.z;
+      if (dx * dx + dz * dz < 1) return;
+      const want = Math.atan2(-dx, -dz); // 카메라 앞 = (-sin yaw, -cos yaw)
+      off += angleDiff(want, userYaw + off) * (1 - Math.exp(-ASSIST_K * dt));
     },
   };
 }

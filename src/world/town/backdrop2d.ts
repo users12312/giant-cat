@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 const DEG = Math.PI / 180;
-const CENTER = { x: 0, z: -5 }; // 걷는 땅 가운데(x ±30, z -75~66)
+const CENTER = { x: 0, z: 8 }; // 걷는 땅 가운데(한 맵 대결: x ±40, z -40~56)
 const HAZE_LO = 0xdfe6d0; // 아래쪽 안개빛(땅 안개 mapLook 과 같은 색)
 const HAZE_HI = 0xbfe3f2; // 위쪽 안개빛(하늘 지평선색)
 const FADE = 0.1; // 이어지지 않는 끝은 이 비율만큼 서서히 투명하게

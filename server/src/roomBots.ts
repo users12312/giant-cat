@@ -1,9 +1,12 @@
 // 방 안의 AI 플레이어 무리(shared/aiBrain.ts 두뇌를 서버 방에서 돌린다). 폰에는 진짜 사람과 똑같이 보인다.
 // 팀 대결: 팀마다 무리 하나. 몇 명이 나와 있을지는 방이 setTarget(n) 으로 알려 준다(사람이 늘면 줄고, 모자라면 채움).
+// 한 맵 대결(프로토콜 9): 두 무리가 방의 광석 배열 하나를 같이 쓰고, 알림(join·leave·zone·outfit·ore·fed·emote)은 방 전체로 간다(방이 broadcast 를 그렇게 묶음).
+//   조공은 자기 팀 냥님에게만, 사람에게 비켜 주기는 양 팀 사람 모두에게.
 // 원칙: ① 들어오는 웹소켓 메시지 0개(방 안에서 혼자 계산) ② 진짜 사람의 움직임이 activeSec 넘게 없으면 모두 나가고 멈춤
 //       ③ 진짜 사람과 같은 규칙 검사(가게·옷장·냥님 앞·광석 거리) ④ 명예의 전당·'전국 N명'에는 안 들어간다(여기 목록은 방의 players 와 따로)
 import { RULES, pickaxeSpec } from '../../shared/rules';
-import { MAP_POINTS, zoneOf } from '../../shared/mapPoints';
+import { MAP_POINTS, TEAM_POINTS, zoneOf } from '../../shared/mapPoints';
+import type { TeamId } from '../../shared/round';
 import type { MinerInfo, OutfitId, PosRow, ServerMsg, ZoneId } from '../../shared/protocol';
 import { Brain, makeRng, rollPersona, type BotAct, type Pt } from '../../shared/aiBrain';
 import { catFace, nearCatFace, nearOre, nearSpot, nearWardrobe, q10, yaw8 } from './roomCheck';
@@ -15,14 +18,14 @@ export interface OreState { hp: number; back: number }
 
 /** 방이 AI 무리에게 빌려 주는 것 */
 export interface CrowdApi {
-  broadcast(m: ServerMsg): void;
-  ores: OreState[];
+  team: TeamId; // 이 무리의 팀(시작 자리·조공할 냥님·안전모 색)
+  broadcast(m: ServerMsg): void; // 방 전체에 보내기
+  ores: OreState[]; // 방의 공용 광석 배열(두 무리가 같은 것)
   catSize(): number; // 이 팀 냥님 크기(조공 자리 계산용)
   playing(): boolean; // 판이 진행 중일 때만 일한다(아니면 제자리)
   addChuru(n: number): void; // AI 가 바친 츄르(성장 반영 배율은 방이 곱함)
-  usedNumbers(): Set<number>;
-  usedColors(): Set<number>;
-  humans(): Pt[];
+  usedNumbers(): Set<number>; // 방 안 사람 번호(두 팀 모두)
+  humans(): Pt[]; // 방 안 진짜 사람 자리(두 팀 모두) — 비켜 주기·인사
   schedulePos(): void; // 위치 중계 예약
   remainSec(): number; // 판이 남은 초(판 중이 아니면 0)
   lead(): number; // 우리 냥님 크기 ÷ 상대 냥님 크기
@@ -30,7 +33,7 @@ export interface CrowdApi {
 }
 
 interface Bot {
-  n: number; nick: [number, number]; color: number; outfit: OutfitId; zone: ZoneId;
+  n: number; nick: [number, number]; team: TeamId; outfit: OutfitId; zone: ZoneId;
   x: number; z: number; yaw: number; a: 0 | 1 | 2 | 3 | 4;
   w: { ore: number; churu: number; fur: number; pick: number };
   brain: Brain; on: boolean; until: number; // on 이면 접속 중, until = 접속 끝(또는 다음 접속) 시각
@@ -49,9 +52,9 @@ export class BotCrowd {
   constructor(private api: CrowdApi, private seed = 1, private base = 900) {}
 
   get running(): boolean { return this.timer !== null; }
-  /** 지금 나와 있는 AI 수 */
   /** 채우기로 정해진 AI 수(곧 이만큼 나옴) */
   get targetCount(): number { return this.target; }
+  /** 지금 나와 있는 AI 수 */
   get onCount(): number { return this.bots.filter((b) => b.on).length; }
 
   /** 접속해 있는 AI 정보(새로 들어온 사람의 welcome 에 섞는다) */
@@ -65,20 +68,21 @@ export class BotCrowd {
   /** 나와 있어야 할 AI 수(팀 인원 맞추기). 줄면 바로 나가고, 늘면 몇 초 간격으로 들어온다 */
   setTarget(n: number) { this.target = Math.max(0, Math.min(RULES.round.teamMax, Math.floor(n))); }
 
-  /** 새 판: 지갑·옷·두뇌를 처음 상태로, 자리는 시작 지점 근처로 */
+  /** 새 판: 지갑·옷·두뇌를 처음 상태로, 자리는 우리 팀 시작 지점 근처로 */
   newRound(now: number) {
     for (const b of this.bots) {
       b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.hitAt = 0; b.tribAt = 0; b.fv = newFever();
       if (!b.on) continue;
-      const sp = MAP_POINTS.spawn, r = makeRng(b.n * 17 + (now % 9973));
-      b.x = sp.x + (r() - 0.5) * 8; b.z = sp.z + (r() - 0.5) * 4; b.zone = 'village'; b.a = 0; b.moved = true;
+      const r = makeRng(b.n * 17 + (now % 9973));
+      this.place(b, r);
+      b.a = 0; b.moved = true;
       if (b.outfit !== 'miner') this.setOutfit(b, 'miner');
       b.brain = new Brain(b.brain.p, Math.floor(r() * 1e9), { x: b.x, z: b.z });
     }
     this.api.schedulePos();
   }
 
-  /** 같은 팀 진짜 사람이 감정을 띄웠다 → 가까운 AI 가 가끔 답한다 */
+  /** 진짜 사람(어느 팀이든)이 감정을 띄웠다 → 가까운 AI 가 가끔 답한다 */
   hear(x: number, z: number, e: number) { for (const b of this.bots) if (b.on) b.brain.hear(x, z, e); }
 
   /** 진짜 사람이 움직였다/들어왔다: 멈춰 있었으면 깨운다 */
@@ -106,15 +110,21 @@ export class BotCrowd {
     this.timer = setTimeout(() => this.loop(), 1000 / A.tickHz);
   }
 
+  /** 우리 팀 시작 지점 근처에 세운다(사람처럼 처음 자리 근처에 나타남) */
+  private place(b: Bot, r: () => number) {
+    const sp = TEAM_POINTS[this.api.team].spawn;
+    b.x = sp.x + (r() - 0.5) * 8; b.z = sp.z + (r() - 0.5) * 4; b.zone = 'village';
+  }
+
   private make(i: number, now: number): Bot {
     const rnd = makeRng(this.seed * 7919 + (now % 1000) + i);
     const word = () => Math.floor(rnd() * A.nickPool);
     let nick: [number, number] = [word(), word()]; // 사람처럼 저마다 다른 이름(같은 무리 안에서 안 겹치게 몇 번 다시 뽑음)
     for (let k = 0; k < 8 && this.bots.some((o) => o.nick[0] === nick[0] || o.nick[1] === nick[1]); k++) nick = [word(), word()];
     const b: Bot = {
-      n: this.base + i, nick, color: Math.floor(rnd() * RULES.net.colors), outfit: 'miner', zone: 'village',
+      n: this.base + i, nick, team: this.api.team, outfit: 'miner', zone: 'village',
       x: 0, z: 0, yaw: 0, a: 0, w: { ore: 0, churu: 0, fur: 0, pick: 1 },
-      brain: new Brain(rollPersona(rnd), Math.floor(rnd() * 1e9), MAP_POINTS.spawn), on: false, until: 0, hitAt: 0, tribAt: 0, emoteAt: 0, moved: false,
+      brain: new Brain(rollPersona(rnd), Math.floor(rnd() * 1e9), TEAM_POINTS[this.api.team].spawn), on: false, until: 0, hitAt: 0, tribAt: 0, emoteAt: 0, moved: false,
       fv: newFever(),
     };
     this.bots.push(b);
@@ -128,13 +138,10 @@ export class BotCrowd {
   }
 
   private join(b: Bot, now: number) {
-    const sp = MAP_POINTS.spawn, r = makeRng(b.n * 31 + (now % 9973));
-    b.on = true; b.zone = 'village'; b.outfit = 'miner'; b.a = 0;
-    b.x = sp.x + (r() - 0.5) * 8; b.z = sp.z + (r() - 0.5) * 4; b.yaw = Math.PI * r(); // 사람처럼 처음 자리 근처에 나타남
-    const used = this.api.usedColors(); // 사람 색 + 이미 나와 있는 AI 색
-    for (const o of this.bots) if (o.on && o !== b) used.add(o.color);
-    const free = [...Array(RULES.net.colors).keys()].filter((c) => !used.has(c));
-    b.color = used.has(b.color) && free.length ? free[b.n % free.length] : b.color;
+    const r = makeRng(b.n * 31 + (now % 9973));
+    b.on = true; b.outfit = 'miner'; b.a = 0;
+    this.place(b, r);
+    b.yaw = Math.PI * r();
     b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.fv = newFever();
     b.brain = new Brain(b.brain.p, Math.floor(r() * 1e9), { x: b.x, z: b.z });
     b.moved = true;
@@ -168,9 +175,9 @@ export class BotCrowd {
   }
 
   private step(b: Bot, now: number, dt: number) {
-    const size = this.api.catSize(), face = catFace(size);
+    const size = this.api.catSize(), face = catFace(b.team, size);
     const out = b.brain.tick({
-      now, dt, x: b.x, z: b.z, zone: b.zone, outfit: b.outfit, ore: b.w.ore, churu: b.w.churu,
+      now, dt, x: b.x, z: b.z, zone: b.zone, outfit: b.outfit, ore: b.w.ore, churu: b.w.churu, team: b.team,
       catFace: zoneOf(face.x, face.z) === 'village' ? face : null,
       oreUp: (i) => { const o = this.api.ores[i]; return !!o && !(o.back > now); },
       humans: this.api.humans(), remainSec: this.api.remainSec(), lead: this.api.lead(),
@@ -204,8 +211,8 @@ export class BotCrowd {
         if (n > 0) { b.w.ore -= n * T.churuPrice; b.w.churu += n; }
         break;
       }
-      case 'tribute': {
-        if (!this.api.playing() || now - b.tribAt < T.tributeSec * 1000 || b.outfit !== 'butler' || !nearCatFace(b.x, b.z, size)) return;
+      case 'tribute': { // 우리 팀 냥님 얼굴 앞에서만(사람과 같은 검사)
+        if (!this.api.playing() || now - b.tribAt < T.tributeSec * 1000 || b.outfit !== 'butler' || !nearCatFace(b.team, b.x, b.z, size)) return;
         const n = Math.min(a.n, b.w.churu);
         if (n <= 0) return;
         b.tribAt = now; b.w.churu -= n;
@@ -213,7 +220,7 @@ export class BotCrowd {
         this.api.broadcast({ t: 'fed', n: b.n, count: n });
         break;
       }
-      case 'hit': {
+      case 'hit': { // 공용 광석: 마지막에 깬 쪽이 값을 받는다(사람 roomActs.mineHit 와 같은 식)
         const o = this.api.ores[a.i];
         if (!o || o.back > now || !nearOre(b.x, b.z, a.i)) return;
         const pk = pickaxeSpec(b.w.pick);
@@ -233,5 +240,5 @@ export class BotCrowd {
 }
 
 export function info(b: Bot): MinerInfo {
-  return { n: b.n, nick: b.nick, color: b.color, zone: b.zone, outfit: b.outfit, x: b.x, z: b.z, yaw: b.yaw, a: b.a };
+  return { n: b.n, nick: b.nick, team: b.team, color: RULES.duel.hatIndex[b.team], zone: b.zone, outfit: b.outfit, x: b.x, z: b.z, yaw: b.yaw, a: b.a };
 }

@@ -1,4 +1,5 @@
-// 팀 대결에서 한 팀이 가진 것(냥님 성장·광석·털·AI 무리). 방(room.ts)이 팀마다 하나씩 만든다.
+// 한 팀이 가진 것(냥님 성장·털·AI 무리). 방(room.ts)이 팀마다 하나씩 만든다.
+// 한 맵 대결(프로토콜 9): 광석은 팀 것이 아니라 방에 하나(newOres) — 두 팀 AI 무리가 같은 배열을 본다. 털은 자기 팀 단에만, 자기 팀만 줍는다.
 // 성장 계산은 shared/growth.ts 를 그대로 쓴다(고양이 서버에 보내지 않고 방 안에서 계산).
 import { RULES } from '../../shared/rules';
 import { MAP_POINTS } from '../../shared/mapPoints';
@@ -14,26 +15,46 @@ const T = RULES.town;
 export interface Ore { hp: number; back: number }
 export interface Fur { id: number; x: number; z: number; born: number }
 
+// ───────── 방에 하나뿐인 광석 배열(두 팀 공용)
+/** 처음 광석(모두 살아 있음) */
+export function newOres(): Ore[] { return MAP_POINTS.ores.map((t) => ({ hp: T.ore.hp[t], back: 0 })); }
+
+/** 새 판: 광석을 모두 살린다. 이미 접속한 폰에 알릴 'ore' 메시지(반쯤 깎였거나 깨져 있던 것만)를 돌려준다 → 방 전체에 */
+export function resetOres(ores: Ore[]): ServerMsg[] {
+  const out: ServerMsg[] = [];
+  ores.forEach((o, i) => {
+    const full = T.ore.hp[MAP_POINTS.ores[i]];
+    if (o.hp !== full || o.back !== 0) out.push({ t: 'ore', i, hp: full, back: 0 });
+    o.hp = full; o.back = 0;
+  });
+  return out;
+}
+
+/** welcome 에 싣는 광석 상태 */
+export function oreViews(ores: Ore[], now: number): OreView[] {
+  return ores.map((o, i) => ({
+    i,
+    hp: o.back !== 0 && o.back <= now ? T.ore.hp[MAP_POINTS.ores[i]] : o.hp,
+    back: o.back > now ? o.back : 0,
+  }));
+}
+
 export class TeamState {
   growth: CatGrowthState = newGrowthState();
-  ores: Ore[] = MAP_POINTS.ores.map((t) => ({ hp: T.ore.hp[t], back: 0 }));
   furs = new Map<number, Fur>();
-  furSeq = 1;
+  furSeq: number; // 털 번호: 팀 1 은 100만부터(두 팀 털 번호가 안 겹치게)
   bots: BotCrowd;
 
-  constructor(readonly id: TeamId, api: Omit<CrowdApi, 'ores'>, seed = id + 1) {
-    this.bots = new BotCrowd({ ...api, ores: this.ores }, seed, 900 + id * 50);
+  /** api = 방이 AI 무리에게 빌려 주는 것(광석·팀 번호는 여기서 넣음). ores = 방의 공용 광석 배열 */
+  constructor(readonly id: TeamId, api: Omit<CrowdApi, 'ores' | 'team'>, ores: Ore[], seed = id + 1) {
+    this.furSeq = 1 + id * 1_000_000;
+    this.bots = new BotCrowd({ ...api, ores, team: id }, seed, 900 + id * 50);
   }
 
-  /** 새 판: 냥님 1배로, 광석 모두 살리고, 바닥 털 치우기. 이미 접속해 있는 폰에 알릴 메시지(달라진 광석·사라진 털)를 돌려준다 */
+  /** 새 판: 냥님 1배로, 바닥 털 치우기. 이미 접속해 있는 우리 팀 폰에 알릴 메시지(사라진 털)를 돌려준다 */
   reset(): ServerMsg[] {
     const out: ServerMsg[] = [];
     this.growth = newGrowthState();
-    this.ores.forEach((o, i) => {
-      const full = T.ore.hp[MAP_POINTS.ores[i]];
-      if (o.hp !== full || o.back !== 0) out.push({ t: 'ore', i, hp: full, back: 0 }); // 반쯤 깎였거나 깨져 있던 것만
-      o.hp = full; o.back = 0;
-    });
     for (const id of this.furs.keys()) out.push({ t: 'furGone', id, by: 0 });
     this.furs.clear();
     return out;
@@ -67,21 +88,13 @@ export class TeamState {
     };
   }
 
-  oreViews(now: number): OreView[] {
-    return this.ores.map((o, i) => ({
-      i,
-      hp: o.back !== 0 && o.back <= now ? T.ore.hp[MAP_POINTS.ores[i]] : o.hp,
-      back: o.back > now ? o.back : 0,
-    }));
-  }
-
   furViews(): FurView[] { return [...this.furs.values()].map(furView); }
 
-  /** 털 떨어뜨리기. 만든 털 목록을 돌려준다(방이 팀에게 알림) */
+  /** 털 떨어뜨리기(우리 팀 단 앞에). 만든 털 목록을 돌려준다(방이 우리 팀에게만 알림) */
   dropFur(n: number, now: number): FurView[] {
     const list: FurView[] = [];
     for (let k = 0; k < n && this.furs.size < T.fur.maxOnGround; k++) {
-      const p = furSpot(this.size, Math.random);
+      const p = furSpot(this.id, this.size, Math.random);
       const f: Fur = { id: this.furSeq++, x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, born: now };
       this.furs.set(f.id, f);
       list.push(furView(f));

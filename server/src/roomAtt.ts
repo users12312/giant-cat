@@ -1,6 +1,6 @@
 // 방(room.ts)이 소켓마다 붙여 두는 광부 정보와 그걸 만드는 도구(500줄 제한 때문에 분리).
 import { RULES } from '../../shared/rules';
-import { MAP_POINTS } from '../../shared/mapPoints';
+import { TEAM_POINTS } from '../../shared/mapPoints';
 import type { TeamId } from '../../shared/round';
 import type { Anim, Nick, OutfitId, Wallet, ZoneId } from '../../shared/protocol';
 import { toSave } from './roomMap';
@@ -30,9 +30,12 @@ export interface Att extends PlayerSave, Bucket {
   fedDirty: boolean; // 고양이 서버에 아직 안 알린 조공이 있나
 }
 
-/** 새로 들어온(또는 이어받은) 사람. 지갑은 판마다 처음부터라 이어받아도 같은 지갑(carry)만 쓴다 */
+/**
+ * 새로 들어온(또는 이어받은) 사람. 지갑은 판마다 처음부터라 이어받아도 같은 지갑(carry)만 쓴다.
+ * color = 그 사람이 고른 색(D1 에 저장만). 화면에 보내는 안전모 색은 팀 색(roomMap.info)
+ */
 export function makeAtt(o: { pid: string; team: TeamId; n: number; nick: Nick; color: number; day: string; saved: PlayerSave | null; carry: Att | null; now: number }): Att {
-  const { pid, team, n, nick, color, day, saved, carry, now } = o, sp = MAP_POINTS.spawn;
+  const { pid, team, n, nick, color, day, saved, carry, now } = o, sp = TEAM_POINTS[team].spawn;
   const base: PlayerSave = saved ?? { id: pid, nick, color, w: STARTER(), day, fed: 0, total: 0 };
   return {
     id: pid, nick, color, w: carry ? { ...carry.w } : STARTER(),
@@ -78,18 +81,14 @@ export function freeNumber(players: Iterable<Att>): number {
   return 1000 + Math.floor(Math.random() * 1000);
 }
 
-/** 안전모 색: 원하는 색이 같은 팀에서 안 쓰이면 그대로, 쓰이면 비어 있는 첫 색, 다 찼으면 번호로 돌려 씀 */
-export function freeColor(teamMates: Iterable<Att>, want: number, n: number): number {
-  const used = new Set<number>();
-  for (const a of teamMates) used.add(a.color);
-  if (!used.has(want)) return want;
-  for (let c = 0; c < N.colors; c++) if (!used.has(c)) return c;
-  return n % N.colors;
+/** 새 판 시작: 지갑·옷·자리를 처음으로(위치는 자기 팀 시작 지점 근처) */
+export function resetForRound(a: Att, now: number): void {
+  a.w = STARTER(); a.rfed = 0; a.hitAt = 0; a.tribAt = 0; a.furCnt = 0; a.fv = newFever();
+  toSpawn(a, now);
 }
 
-/** 새 판 시작: 지갑·옷·자리를 처음으로(위치는 시작 지점 근처) */
-export function resetForRound(a: Att, now: number): void {
-  const sp = MAP_POINTS.spawn;
-  a.w = STARTER(); a.rfed = 0; a.hitAt = 0; a.tribAt = 0; a.furCnt = 0; a.fv = newFever();
-  a.x = sp.x + (Math.random() - 0.5) * 6; a.z = sp.z; a.zone = 'village'; a.mt = now;
+/** 자기 팀(a.team) 시작 지점 근처로 옮긴다(새 판·팀 바꾸기) */
+export function toSpawn(a: Att, now: number): void {
+  const sp = TEAM_POINTS[a.team].spawn;
+  a.x = sp.x + (Math.random() - 0.5) * 6; a.z = sp.z + (Math.random() - 0.5) * 3; a.zone = 'village'; a.mt = now;
 }

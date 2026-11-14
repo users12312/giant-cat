@@ -1,15 +1,17 @@
-// 서버가 거리 검사에 쓰는 맵 자리(세계 좌표, m). 폰과 서버가 같이 쓴다.
-// 지금 값은 lab/mapWorld.ts(맵 배율 K = 2.2)의 배치를 손으로 옮겨 적은 것이다.
-// 맵이 바뀌면 여기만 고친다. 광산 범위(mine)는 아직 대충.
+// 맵 자리(세계 좌표, m). 폰(화면)과 서버(거리 검사)·AI 가 같이 쓴다. 맵이 바뀌면 여기만 고친다(한 맵 대결 배치 = docs/한맵-계획.md 1·8장).
+// 좌표: +x 동쪽, -z 북쪽. 거울선 x = 0: 서쪽 = 주황 팀(0), 동쪽 = 파랑 팀(1). 북쪽 가운데 = 광산(공용), 가운데 = 가게 한 줄 + 분수 광장(공용).
+// 팀 자리는 팀 0 만 손으로 적고 팀 1 은 x → -x 거울 복사로 만든다(두 번 적지 않는다). 거울이 아닌 것은 곡괭이 상점뿐(광산 입구 동쪽 옆). 진상품 가게는 거울선 위, 옷장은 양쪽에 한 채씩.
 // 광석 세계 좌표(orePos)는 손으로 적지 않는다: `node tools/dump-ores.ts` 가 shared/mineOres.json 을 뽑고, 여기서 읽는다.
-// 좌표: +x 동쪽, -z 북쪽(고양이 쪽). 광산은 서쪽 경계선 밖으로 이어진 굴이다(같은 좌표계).
 import oreFile from './mineOres.json';
+import { RULES, catBodyRadius } from './rules';
+import type { TeamId } from './round';
 
 export type OreType = 'stone' | 'copper' | 'gold' | 'diamond';
 
 /**
  * 광석 순서와 종류. src/world/mine/interior.ts 의 oreSpots() 순서와 같아야 한다(폰은 이 번호로 "몇 번 광석을 쳤다"를 보냄).
  * 벽 15개(돌4·구리4·금4·다이아3) + 바닥 6개(돌2·구리2·금2). tools/dump-ores.ts 가 순서가 같은지 확인한다.
+ * 한 맵 대결: 방 하나에 광석 배열 하나(두 팀이 같은 광석을 나눠 캔다).
  */
 const ORE_LIST: OreType[] = [
   'stone', 'stone', 'stone', 'stone',
@@ -34,31 +36,135 @@ function loadOrePos(): [number, number][] | null {
   return out;
 }
 
+/** 점 */
+export interface XZ { x: number; z: number }
 /** 네모 범위 */
 export interface Box { minX: number; maxX: number; minZ: number; maxZ: number }
 /** 동그란 자리 */
 export interface Spot { x: number; z: number; r: number }
 
+/** 걷는 땅(마을). 이 밖(x ±40 바깥)은 냥님 자리라 걷지 못한다 */
+export const WALK: Box = { minX: -40, maxX: 40, minZ: -40, maxZ: 56 };
+
+/**
+ * 광산(공용). 입구는 걷는 땅 북쪽, 남쪽(+z, 마을 쪽)을 보고, 굴은 북쪽(-z)으로 뻗는다.
+ * lab/mapMineXf.ts 가 rot·door 로 광산 로컬 ↔ 세계를 바꾼다(로컬 +z = 바깥 = 세계 +z, 회전 0).
+ */
+export const MINE = {
+  door: { x: 0, z: -34 } as XZ, // 입구(갱도가 땅과 만나는 곳)
+  rot: 0, // 광산 모델 rotation.y (예전 서쪽 입구는 π/2)
+  center: { x: 0, z: -83.5 } as XZ, // 동굴 가운데(로컬 z -49.5)
+  /** 입구 ~ 걷는 땅 북쪽 끝 사이 갱도(걷는 땅과 겹침). 여기부터 '광산' 구역이다(위치는 같은 구역 사람에게만 감) */
+  mouth: { minX: -4.5, maxX: 4.5, minZ: -40, maxZ: -34 } as Box,
+  /** 굴 안(대충 크게 잡음). 광석은 모두 이 안에 있어야 한다(dump-ores 가 확인) */
+  box: { minX: -38, maxX: 38, minZ: -124, maxZ: -40 } as Box,
+};
+
+/** 공용 가게 하나: at = 건물 가운데, rot = 모델 rotation.y(0 = 앞(계산대)이 남쪽), counter = 계산대 앞 서는 자리, r = 서버가 보는 반지름(계산대 기준, 여유 net.reachSlack 은 따로) */
+export interface Shop { at: XZ; rot: number; counter: XZ; r: number }
+
+/**
+ * 가게(공용). 11-14 고침: 옷장이 동쪽 한 채뿐이면 주황 팀이 매 바퀴 더 멀리 돌아 파랑이 83% 이겼다(round-sim).
+ * → 한 바퀴에 꼭 들르는 진상품 가게는 거울선(x 0) 위에, 옷장은 양쪽에 한 채씩(거울), 가끔 가는 곡괭이 상점은 광산 입구 옆에.
+ * 옷장은 어느 팀이든 아무 쪽이나 쓸 수 있다(가까운 쪽을 쓰면 된다).
+ */
+export const SHOPS: { snack: Shop; pickaxe: Shop; wardrobes: readonly [Shop, Shop] } = {
+  snack: { at: { x: 0, z: -6 }, rot: 0, counter: { x: 0, z: 0.2 }, r: 5 }, // 진상품 가게(츄르 사기). 가게 줄 가운데. 계산대 = 깡통 앞 6.2m
+  pickaxe: { at: { x: 11, z: -31 }, rot: 0, counter: { x: 11.5, z: -26.95 }, r: 4.5 }, // 곡괭이 상점. 광산 입구 동쪽 옆, 남쪽을 봄
+  wardrobes: [
+    { at: { x: -15, z: -6 }, rot: 0, counter: { x: -15, z: -4 }, r: 3.5 }, // 집사 옷장 서쪽(주황 쪽). 계산대 = 앞 2m
+    { at: { x: 15, z: -6 }, rot: 0, counter: { x: 15, z: -4 }, r: 3.5 }, // 집사 옷장 동쪽(파랑 쪽) = 서쪽의 거울
+  ],
+};
+
+/** (x, z) 에서 가까운 옷장 */
+export function nearWardrobe(x: number, z: number): Shop {
+  const [a, b] = SHOPS.wardrobes;
+  return Math.hypot(a.counter.x - x, a.counter.z - z) <= Math.hypot(b.counter.x - x, b.counter.z - z) ? a : b;
+}
+
+/** 분수 광장 가운데(지금 자리 그대로, src/world/town/village.ts). r 은 대충 */
+export const PLAZA: Spot = { x: 0, z: 11, r: 9 };
+
+/**
+ * 팀 하나의 자리. 팀 0(주황·서쪽)만 손으로 적고 팀 1(파랑·동쪽)은 mirrorTeam 으로 만든다.
+ * 냥님은 앞발(얼굴) 자리를 고정하고 뒤(바깥쪽)로 자란다: 몸 가운데 = face - dir × (몸길이 × 크기 × 0.5 + tributeZone.ahead). 크기별 값은 catSpot().
+ */
+export interface TeamPoints {
+  team: TeamId;
+  side: -1 | 1; // x 부호(서 -1 · 동 +1)
+  face: XZ; // 얼굴 앞 = 조공 자리 가운데. 판 내내 같은 곳
+  dir: XZ; // 냥님이 바라보는 쪽(길이 1). 주황 (1, 0) = 동쪽(광장 쪽)
+  yaw: number; // 냥님 모델 rotation.y (앞 = +z 인 모델 기준. 주황 +π/2, 파랑 -π/2). AI·광부의 yaw = atan2(dx, dz) 와 같은 약속
+  body1: XZ; // 1배일 때 몸 가운데(방석 가운데)
+  dais: Spot; // 돌 단(가운데·반지름 rules.duel.daisR). 걷는 땅 쪽 앞 반원만 보임
+  spawn: XZ; // 처음·새 판 나타나는 자리(서버가 ±3m 흩뿌림)
+  fur: Box; // 털이 떨어질 수 있는 네모(걷는 땅 안, 단 앞부분). 실제로는 이 안 & 단 원 안 & 몸 막힘 원 밖(server roomCheck.furSpot)
+  backyard: Box; // 냥님 뒷마당(걷지 못함). 12배 몸·방석이 들어가는 빈 풀밭 — 나무·깃발은 이 바깥에
+}
+
+const T = RULES.town;
+/** 크기 size 에서 몸 가운데 ~ 얼굴(조공 자리 가운데) 거리(m) */
+export const faceGap = (size: number) => T.catLength * size * 0.5 + T.tributeZone.ahead;
+
+/** 팀 0(주황·서쪽). 여기 숫자만 손으로 적는다 */
+function orangePoints(): TeamPoints {
+  const face = { x: -38, z: -10 }, dir = { x: 1, z: 0 };
+  const dais = { x: -44, z: -10, r: RULES.duel.daisR };
+  const F = T.fur, inR = dais.r - F.edgeGap;
+  return {
+    team: 0, side: -1, face, dir, yaw: Math.PI / 2,
+    body1: { x: face.x - dir.x * faceGap(1), z: face.z - dir.z * faceGap(1) },
+    dais,
+    spawn: { x: -28, z: -4 },
+    fur: { minX: WALK.minX + F.mapMargin, maxX: dais.x + inR, minZ: dais.z - inR, maxZ: dais.z + inR },
+    backyard: { minX: -85, maxX: WALK.minX, minZ: -40, maxZ: 20 },
+  };
+}
+
+const mx = (p: XZ): XZ => ({ x: -p.x, z: p.z });
+const mBox = (b: Box): Box => ({ minX: -b.maxX, maxX: -b.minX, minZ: b.minZ, maxZ: b.maxZ });
+
+/** x → -x 거울 복사(팀 0 → 팀 1). 방향은 x 성분만 뒤집고, yaw 는 부호를 뒤집는다(sin 이 뒤집힘) */
+export function mirrorTeam(p: TeamPoints): TeamPoints {
+  return {
+    team: p.team === 0 ? 1 : 0, side: p.side === -1 ? 1 : -1,
+    face: mx(p.face), dir: { x: -p.dir.x, z: p.dir.z }, yaw: -p.yaw, body1: mx(p.body1),
+    dais: { ...mx(p.dais), r: p.dais.r }, spawn: mx(p.spawn), fur: mBox(p.fur), backyard: mBox(p.backyard),
+  };
+}
+
+/** 팀 번호 순 자리. [0] = 주황·서쪽, [1] = 파랑·동쪽(= [0] 의 거울) */
+export const TEAM_POINTS: readonly [TeamPoints, TeamPoints] = (() => { const o = orangePoints(); return [o, mirrorTeam(o)] as const; })();
+
+/** 크기별 냥님 자리 */
+export interface CatSpot {
+  body: Spot; // 몸 가운데(방석 가운데) + 몸 막힘 원 반지름(rules catBodyRadius). 사람·AI 는 이 원 안에 못 들어간다
+  face: Spot; // 조공 자리: 가운데는 고정(TEAM_POINTS.face), 반지름은 크기에 따라 넓어짐(tributeZone.base + 크기 × perSize)
+  yaw: number; // 모델 rotation.y
+  dir: XZ; // 바라보는 쪽
+}
+
+/** 팀 team 냥님이 크기 size 일 때의 자리. 서버 검사(조공·털)와 화면(모델 자리·밀어내기)이 같이 쓴다 */
+export function catSpot(team: TeamId, size: number): CatSpot {
+  const p = TEAM_POINTS[team], g = faceGap(size);
+  return {
+    body: { x: p.face.x - p.dir.x * g, z: p.face.z - p.dir.z * g, r: catBodyRadius(size) },
+    face: { x: p.face.x, z: p.face.z, r: T.tributeZone.base + size * T.tributeZone.perSize },
+    yaw: p.yaw, dir: p.dir,
+  };
+}
+
+/** 예전 이름으로 쓰던 곳을 위한 묶음(서버 검사·AI 는 위 SHOPS·WALK·MINE 을 바로 써도 된다) */
 export const MAP_POINTS = {
-  /** 마을(걸을 수 있는 곳). lab: halfW 30.8, north -74.8(+1), south 66(-0.5) */
-  village: { minX: -30.8, maxX: 30.8, minZ: -73.8, maxZ: 65.5 } as Box,
-  /** 광산 굴 안(대충 크게 잡음, 확인 필요). 입구는 (-30.8, 17.6), 굴은 서쪽으로 */
-  mine: { minX: -120, maxX: -26, minZ: -20, maxZ: 55 } as Box,
-  /** 고양이(방석 가운데). 조공 자리는 여기서 남쪽(+z)으로 크기에 따라 나온다 */
-  cat: { x: 0, z: -35.2 },
-  /** 고양이 앞마당 단(둥근 단)의 반지름. lab/mapWorld.ts B.daisR 9 × K 2.2. 서버가 털을 이 안쪽에만 떨어뜨림 */
-  daisR: 19.8,
-  /** 처음 나타나는 자리 */
-  spawn: { x: 0, z: -23.1 },
-  /** 진상품 가게(츄르 사기). 지금은 가게 가운데 + 넉넉한 반지름. 계산대 자리로 바꾸면 더 정확 */
-  snackShop: { x: 20.9, z: 11, r: 8 } as Spot,
-  /** 곡괭이 상점. 위와 같음 */
-  pickaxeShop: { x: -18.7, z: 37.4, r: 8 } as Spot,
-  /**
-   * 집사 옷장(앞마당 계단 앞 동쪽 옆). 정장은 여기서만 입는다. lab/mapWorld.ts 가 이 값으로 옷장을 놓는다(손으로 옮겨 적지 않음).
-   * x·z = 옷장 가운데, rot = 앞(+z)이 보는 방향(라디안, 서쪽 길 쪽), r = 서버가 보는 넉넉한 반지름(가운데 기준)
-   */
-  wardrobe: { x: 11, z: -9.5, r: 5.5, rot: -Math.PI / 2 + 0.5 } as Spot & { rot: number }, // 앞이 남서쪽(길·카메라 쪽)
+  /** 마을(걸을 수 있는 곳) = WALK */
+  village: WALK,
+  /** 광산 굴 안 = MINE.box (입구 갱도 MINE.mouth 는 zoneOf 가 따로 봄) */
+  mine: MINE.box,
+  /** 진상품 가게 계산대(서버 거리 검사) */
+  snackShop: { ...SHOPS.snack.counter, r: SHOPS.snack.r } as Spot,
+  /** 곡괭이 상점 계산대 */
+  pickaxeShop: { ...SHOPS.pickaxe.counter, r: SHOPS.pickaxe.r } as Spot,
   /** 광석 종류(번호 = 폰이 보내는 hit 의 i) */
   ores: ORE_LIST,
   /** 광석 세계 좌표 [x, z] (ores 와 같은 순서). null 이면 서버는 "광산 안에 있나"만 본다 */
@@ -70,9 +176,10 @@ export function inBox(b: Box, x: number, z: number): boolean {
   return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
 }
 
-/** 마을인지 광산인지(둘 다 아니면 null) */
+/** 마을인지 광산인지(둘 다 아니면 null = 갈 수 없는 곳). 입구 갱도(mouth)는 걷는 땅과 겹치지만 광산으로 친다 */
 export function zoneOf(x: number, z: number): 'village' | 'mine' | null {
-  if (inBox(MAP_POINTS.village, x, z)) return 'village';
-  if (inBox(MAP_POINTS.mine, x, z)) return 'mine';
+  if (inBox(MINE.mouth, x, z)) return 'mine';
+  if (inBox(WALK, x, z)) return 'village';
+  if (inBox(MINE.box, x, z)) return 'mine';
   return null;
 }

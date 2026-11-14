@@ -1,16 +1,16 @@
 // 팀 대결 서버 연기 시험(내 컴퓨터 wrangler dev 에서만): 1명이 접속해 판이 흐르는 걸 지켜보고, 판 중에 캐기→사기→정장→조공까지 한다.
-// 사용: node tools/round-smoke.mjs [주소] [초]   (PV=8 기본, shared/protocol.ts PROTOCOL_VERSION)  ※ 서버에 부하를 주는 시험이 아니라 접속 1개짜리 확인이다.
+// 사용: node tools/round-smoke.mjs [주소] [초]   (PV=9 기본, shared/protocol.ts PROTOCOL_VERSION)  ※ 서버에 부하를 주는 시험이 아니라 접속 1개짜리 확인이다.
 const base = process.argv[2] || 'http://127.0.0.1:8787';
 const secs = Number(process.argv[3] || 60);
 const id = await (await fetch(base + '/id', { method: 'POST' })).json();
 const tk = id.tk ?? id.token ?? Object.values(id)[0];
-const ws = new WebSocket(base.replace('http', 'ws') + `/ws?v=${process.env.PV || 8}&tk=${encodeURIComponent(tk)}&nick=1-1&c=0`);
+const ws = new WebSocket(base.replace('http', 'ws') + `/ws?v=${process.env.PV || 9}&tk=${encodeURIComponent(tk)}&nick=1-1&c=0`);
 const seen = {}, t0 = Date.now(), log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s]`, ...a);
 let me = 0, wallet = null, team = 0, phase = '';
 const mates = new Map();
 ws.onmessage = (e) => {
   const m = JSON.parse(e.data); seen[m.t] = (seen[m.t] || 0) + 1;
-  if (m.t === 'welcome') { me = m.me; wallet = m.wallet; team = m.team; for (const x of m.miners) mates.set(x.n, x); log('welcome 팀', m.team, '같은 팀', m.miners.length, '명', 'phase', m.round?.phase, 'sizes', m.round?.sizes); }
+  if (m.t === 'welcome') { me = m.me; wallet = m.wallet; team = m.team; for (const x of m.miners) mates.set(x.n, x); log('welcome 팀', m.team, '방 안', m.miners.length, '명(팀별', [0, 1].map((t) => m.miners.filter((x) => x.team === t).length).join(':') + ')', 'phase', m.round?.phase, 'sizes', m.round?.sizes); }
   if (m.t === 'join') { mates.set(m.m.n, m.m); log('join', m.m.n, m.m.nick); }
   if (m.t === 'leave') { mates.delete(m.n); log('leave', m.n); }
   if (m.t === 'round') { phase = m.r.phase; log('round', m.r.phase, '#' + m.r.round, 'sizes', m.r.sizes, 'members', m.r.members, m.r.win !== undefined ? `win=${m.r.win} byTarget=${m.r.byTarget}` : ''); }

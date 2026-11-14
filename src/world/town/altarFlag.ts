@@ -1,4 +1,4 @@
-// 앞마당 깃발: 나무 기둥 + 가로대에 걸린 제비꼬리 천(살짝 물결, 양면 고양이 얼굴 무늬). 인스턴싱 2벌(색 2가지)
+// 단 옆 깃발: 나무 기둥 + 가로대에 걸린 제비꼬리 천(살짝 물결, 양면 고양이 얼굴 무늬). 색 한 벌마다 인스턴싱 1번(한 맵 대결은 팀 색 한 벌)
 import * as THREE from 'three';
 import { Kit, M, rng, box, cyl, ball } from '../shops/kit';
 import { AC } from './altarProps';
@@ -43,14 +43,18 @@ function flagGeo(cloth: number, trim: number, emblem: number) {
   return k.build();
 }
 
-/** 깃발 묶음(Group) 위치를 따라 가는 인스턴스 메시 2개. 위치가 바뀌었을 때만 행렬을 새로 쓴다 */
-export function createFlagMeshes(objs: THREE.Group[]) {
+/**
+ * 깃발 묶음(Group) 위치를 따라 가는 인스턴스 메시(색 한 벌마다 하나, 깃발은 번갈아 나눔). 위치가 바뀌었을 때만 행렬을 새로 쓴다.
+ * variants = [천, 테두리, 무늬] 색 묶음들, yaw = 천이 보는 방향 돌림(0 = 천이 ±z 를 봄)
+ */
+export function createFlagMeshes(objs: THREE.Group[], variants: [number, number, number][] = [[AC.red, AC.gold, AC.cream], [AC.teal, AC.gold, AC.cream]], yaw = 0) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
-  const variants: [number, number, number][] = [[AC.red, AC.gold, AC.cream], [AC.teal, AC.gold, AC.cream]];
   const meshes: THREE.InstancedMesh[] = [];
+  const rot = new THREE.Matrix4().makeRotationY(yaw);
   let tris = 0;
   variants.forEach((v, vi) => {
-    const mine = objs.filter((_, i) => i % 2 === vi);
+    const mine = objs.filter((_, i) => i % variants.length === vi);
+    if (!mine.length) return;
     const geo = flagGeo(...v);
     const mesh = new THREE.InstancedMesh(geo, mat, mine.length);
     mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'altarFlags' + vi;
@@ -60,7 +64,7 @@ export function createFlagMeshes(objs: THREE.Group[]) {
       mine.forEach((o, i) => {
         if (last[i * 2] === o.position.x && last[i * 2 + 1] === o.position.z) return;
         last[i * 2] = o.position.x; last[i * 2 + 1] = o.position.z; dirty = true;
-        mesh.setMatrixAt(i, m4.makeTranslation(o.position.x, 0, o.position.z));
+        mesh.setMatrixAt(i, m4.makeTranslation(o.position.x, 0, o.position.z).multiply(rot));
       });
       if (dirty) mesh.instanceMatrix.needsUpdate = true;
     };

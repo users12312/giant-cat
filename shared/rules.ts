@@ -199,8 +199,8 @@ export const RULES = {
     enabled: true,
     waitSec: 10, countSec: 3, playSec: 480, resultSec: 12, nextSec: 8, // 대기 · 3·2·1 · 진행(최대) · 결과 · 다음 판 기다림
     teamMin: 4, teamMax: 8, // 한 팀 인원(사람+AI). 모자라면 AI 로 채움
-    targetSize: 5, // 이 크기에 먼저 닿으면 그 자리에서 승리(6=통통 끝. 12 로 올리면 왕냥 진화가 결승선)
-    feedMul: 2.2, // 츄르 가치 배율. 새 AI 두뇌 기준 AI 만 4~8명이면 약 7분에 목표 도달(마지막 1분이 승부처가 되게). 시뮬 tools/round-sim.ts 로 맞춤
+    targetSize: 12, // 이 크기에 먼저 닿으면 그 자리에서 승리(12 = 왕냥 진화가 결승선. 한 맵 대결 docs/한맵-계획.md 8장)
+    feedMul: 8.5, // 츄르 가치 배율. 12배 목표에서 AI 만으로 약 6분 30초에 끝나게 맞춘 값(tools/round-sim.ts 가 끝에 후보를 찍어 줌)
     baseTeam: 5, // 이 인원일 때 feedMul 그대로, 인원이 다르면 baseTeam ÷ 인원을 곱함
     aiShare: 1, // AI 조공의 성장 반영 몫(사람과 같게)
     underdogRatio: 0.75, underdogMul: 1.25, // 우리 냥님 몸무게가 상대의 이 비율보다 작으면 츄르 가치 ×이 값
@@ -225,6 +225,7 @@ export const RULES = {
   // 마을 둘레를 한 바퀴 도는 꼬마 기차(lasttrain.kr). 위치는 시계로만 계산(shared/train.ts) → 서버·폰 메시지 0개.
   // 선로는 늘 벽이고 건널목 2곳(남쪽 큰길·광산 입구 앞)만 뚫려 있다. 건널목은 기차가 오기 warnSec 전 ~ 꼬리가 지나고 clearSec 뒤까지 닫힌다
   train: {
+    on: false as boolean, // 한 맵 대결에서는 기차를 끈다(코드는 남김). false 면 shared/train.ts 의 막힘·기다림 판정이 모두 '없음'
     periodSec: 120, // 몇 초마다 한 바퀴 도나(시각 0 기준, 모두 같은 시간표). 한 바퀴(약 47초) 뒤 나머지는 서쪽 산 속에서 쉰다
     speed: 8, // 달리는 속도(m/초). 광부 걷기 11 · 달리기 18.7 보다 느리다
     warnSec: 3, // 머리가 건널목에 닿기 이 초 전부터 경보등·차단기
@@ -246,10 +247,17 @@ export const RULES = {
     serverSlackSec: 0.6, // 서버는 건널목 닫힌 시간을 앞뒤로 이만큼 줄여서 본다(시계 오차·전송 지연 여유)
     botLookSec: 2, // AI 는 건널목이 이 초 안에 닫히면 들어가지 않고 앞에서 기다린다
   },
+  // 한 맵 대결(docs/한맵-계획.md): 서쪽 주황 팀 · 동쪽 파랑 팀이 같은 마을·광산에서 각자 냥님을 키운다. 자리(좌표)는 shared/mapPoints.ts TEAM_POINTS
+  duel: {
+    teamHat: [0xffa85c, 0x7fc4ff], // 팀 안전모 색(팀 번호 순: 0 주황 · 1 파랑). 화면은 MinerInfo.team 으로 이 색을 쓴다
+    hatIndex: [4, 1], // 서버가 MinerInfo.color 에 넣는 안전모 색 번호(lab/mapOnline.ts HATS 에서 teamHat 과 같은 색). 폰이 보낸 색은 무시
+    rivalCoatSat: 0.35, // 상대(파랑) 냥님 털 채도(coatShader uSat, 1 = 그대로). 회색 줄무늬 느낌 — 사진 보고 맞춤
+    daisR: 13.2, // 냥님 돌 단 반지름(m). 앞쪽 반원만 보이고 뒤는 풀밭(뒷마당)으로 이어짐. 털은 이 단의 걷는 땅 쪽에만 떨어진다
+  },
   outfit: {
     puffSec: 0.5, // 뿅 연기 길이(초)
     swapAt: 0.15, // 연기가 퍼진 뒤 이 초에 옷이 바뀜(연기에 가려서)
-    reach: 3, // 옷장 앞(계산대 자리)에서 이 거리 안이면 옷장 카드가 뜸(m). 서버는 mapPoints.wardrobe.r 로 넉넉히 봄
+    reach: 3, // 옷장 앞(계산대 자리)에서 이 거리 안이면 옷장 카드가 뜸(m). 서버는 mapPoints SHOPS.wardrobes 의 r 로 넉넉히 봄
     hintSec: 15, // 정장 없이 조공 자리에 가면 옷장 쪽 화살표를 이만큼 보여 줌(정장을 입으면 바로 꺼짐)
   },
   // 처음 30초 안내 (lab/mapGuide.ts)
@@ -271,6 +279,7 @@ export const RULES = {
     strikeMax: 60, // 한도 넘은 메시지가 이만큼 쌓이면 연결을 끊음
     speedSlack: 1.3, // 이동 속도 검사 여유(배)
     lagSec: 0.4, // 이동 검사에 더해 주는 지연 여유(초)
+    moveBankSec: 1.5, // 이동 '저축' 상한(초): 오래 서 있다 움직여도 한 번에 이 초 치(+ lagSec)까지만 갈 수 있다(가만히 있다 순간 이동 막기)
     reachSlack: 1.5, // 거리 검사 여유(m). 폰 화면과 서버 위치가 조금 다를 수 있어서
     cooldownSlack: 0.8, // 휘두르기 간격 검사 여유(0.8 = 20% 빨라도 봐줌)
     emoteSec: EMOTE_COOLDOWN_SEC, // 감정 표현 사이 최소 간격(위 상수. 폰 쪽 값은 emote.cooldownSec)

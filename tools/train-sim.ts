@@ -5,6 +5,8 @@
 import { RULES } from '../shared/rules';
 import { CROSSINGS, LOOP, VISIBLE, RUN_SEC, pathAt, trackNear, trainMoveOk, trainPush, periodT } from '../shared/train';
 
+if (!RULES.train.on) { console.log('기차 꺼짐(rules.train.on = false) — 시험할 것 없음'); process.exit(0); } // 한 맵 대결에서는 기차를 끈다
+
 const R = RULES.train, P = R.periodSec * 1000;
 const rand = (() => { let a = 12345; return () => { a = (a * 1103515245 + 12345) >>> 0; return a / 4294967296; }; })();
 let fails = 0;

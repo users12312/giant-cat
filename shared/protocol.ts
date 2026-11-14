@@ -5,7 +5,7 @@
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
 import type { Phase, TeamId } from './round';
 
-export const PROTOCOL_VERSION = 8; // 8: 반짝 광맥('vein' 메시지 · welcome.vein) + 신바람(hp·mined 의 g·fe) / 7: 기차가 마을 둘레 고리를 돎(선로 벽·건널목 판정이 바뀌어 옛 폰은 새로고침) / 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
+export const PROTOCOL_VERSION = 9; // 9: 한 맵 대결(두 팀이 한 마을·광산에서 서로 보임). MinerInfo.team · 광석 배열 방 하나 · 아래 '받는 사람' 표 / 8: 반짝 광맥('vein' 메시지 · welcome.vein) + 신바람(hp·mined 의 g·fe) / 7: 기차가 마을 둘레 고리를 돎(선로 벽·건널목 판정이 바뀌어 옛 폰은 새로고침) / 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {
@@ -44,11 +44,12 @@ export type ZoneId = 'village' | 'mine';
 export const OUTFITS = ['miner', 'butler'] as const;
 export type OutfitId = typeof OUTFITS[number];
 
-/** 같은 방 광부 한 명 */
+/** 같은 방 광부 한 명(사람·AI 똑같은 모양). 팀이 바뀌면 바뀐 MinerInfo 로 'join' 이 다시 온다(같은 n 을 갈아 끼우면 됨) */
 export interface MinerInfo {
-  n: number; // 방 안 번호(짧게 보내려고)
+  n: number; // 방 안 번호(짧게 보내려고. 방 전체에서 겹치지 않음)
   nick: Nick;
-  color: number; // 안전모 색 번호(서버가 방 안에서 겹치지 않게 정해 줌. 내 것도 이 값을 따른다)
+  team: TeamId; // 0 주황(서쪽) · 1 파랑(동쪽). 안전모 색 = rules.duel.teamHat[team]
+  color: number; // 안전모 색 번호 = rules.duel.hatIndex[team](서버가 팀으로 정함, 폰이 보낸 색은 무시). 옛 화면 호환용 — 새 화면은 team 을 쓴다
   zone: ZoneId; // 지금 있는 구역
   outfit: OutfitId; // 지금 입은 옷
   x: number; z: number; yaw: number; a: Anim;
@@ -102,6 +103,13 @@ export type ClientMsg =
 // 살아 있나 확인은 JSON 이 아니라 글자 'p' 를 보내면 'q' 가 온다(서버가 깨지 않고 자동 답장).
 
 // ───────── 서버 → 폰
+// 받는 사람(버전 9, 한 맵 대결):
+//   방 전체(두 팀 모두) = join · leave · zone · outfit · ore · fed · emote · vein · round
+//   같은 구역(마을/광산) 사람만, 팀 구분 없이 = pos
+//   자기 팀만 = fur · furGone · cat(우리 냥님 + rivalSize) · reset
+//   나에게만 = welcome · fix · wallet · hp · mined · no
+//   welcome.miners = 방 안 모든 사람 + 두 팀 AI(team 으로 구분) · welcome.ores = 방에 하나뿐인 광석 배열 · welcome.furs = 우리 팀 털만
+//   'fed' 의 n 으로 MinerInfo.team 을 보면 어느 냥님에게 날아가는 츄르인지 안다. 상대 냥님에게는 조공할 수 없다(서버가 'far')
 export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit' | 'round' | 'notready' | 'afk'; // suit = 정장이 아니라 조공 못 함 · round = 지금은 판 진행 중이 아님 · afk = 한참 가만히 있어서 쉬기로 바뀜
 
 export type ServerMsg =
@@ -115,18 +123,18 @@ export type ServerMsg =
     }
   | { t: 'join'; m: MinerInfo }
   | { t: 'leave'; n: number }
-  | { t: 'pos'; p: PosRow[] } // 초당 5번, 바뀐 사람만, 같은 구역(마을/광산) 사람만
+  | { t: 'pos'; p: PosRow[] } // 초당 5번, 바뀐 사람만, 같은 구역(마을/광산) 사람만(두 팀 모두)
   | { t: 'zone'; n: number; zone: ZoneId; x: number; z: number } // n 번이 구역을 옮김(방 전체에 한 번, 본인 포함). x·z = 마지막 위치. 내 구역과 다르면 화면에서 숨김
   | { t: 'fix'; x: number; z: number } // 서버가 인정 못 한 이동 → 이 자리로 돌아가기
   | { t: 'wallet'; w: Wallet; todayFed: number } // 내 지갑이 바뀜
   | { t: 'hp'; i: number; hp: number; g?: number; fe?: number } // 내가 친 광석의 남은 체력(나에게만). g = 신바람 게이지 0~100, fe = 신바람 끝 시각(서버 ms, 신바람일 때만)
-  | { t: 'ore'; i: number; hp: number; back: number } // 광석이 깨짐/다시 생김(방 전체)
+  | { t: 'ore'; i: number; hp: number; back: number } // 광석이 깨짐/다시 생김(방 전체. 광석은 두 팀이 같이 씀 — 마지막에 깬 사람이 값을 받음)
   | { t: 'mined'; i: number; got: number; g?: number; fe?: number } // 내가 깨서 받은 값(나에게만). g·fe 는 'hp' 와 같음
   | { t: 'vein'; i: number; end: number } // 반짝 광맥 시작(방 전체에 한 번. 끝은 end 시각으로 폰이 셈)
-  | { t: 'fed'; n: number; count: number } // 같은 방 누가 츄르를 바침(날아가는 연출용)
-  | { t: 'cat'; c: CatView } // 3초마다 최신 고양이
-  | { t: 'fur'; f: FurView[] } // 털이 떨어짐
-  | { t: 'furGone'; id: number; by: number } // 누가 주움(by = 방 안 번호)
+  | { t: 'fed'; n: number; count: number } // 같은 방 누가 츄르를 바침(방 전체, 날아가는 연출용. n 의 팀 냥님에게)
+  | { t: 'cat'; c: CatView } // 우리 팀 냥님 최신 상태(자기 팀만)
+  | { t: 'fur'; f: FurView[] } // 우리 냥님 털이 떨어짐(자기 팀만. 털 번호는 방 안에서 안 겹침)
+  | { t: 'furGone'; id: number; by: number } // 누가 주움(자기 팀만. by = 방 안 번호, 0 = 새 판으로 치움)
   | { t: 'emote'; n: number; e: number }
   | { t: 'outfit'; n: number; o: OutfitId } // n 번의 옷이 바뀜(방 전체, 본인 포함. 거절됐을 때는 본인에게만 지금 옷)
   | { t: 'reset'; day: string } // 새벽 초기화: 새 고양이

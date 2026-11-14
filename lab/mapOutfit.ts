@@ -1,6 +1,6 @@
-// 옷 갈아입기: 조공은 집사 정장을 입어야만 된다. 앞마당 계단 앞 '집사 옷장'(src/world/shops/wardrobe.ts)에서 [정장 입기] · [광부복].
+// 옷 갈아입기: 조공은 집사 정장을 입어야만 된다. 가게 줄 양쪽 '집사 옷장' 두 채(src/world/shops/wardrobe.ts, 아무 쪽이나 씀)에서 [정장 입기] · [광부복].
 // 광산(굴 안·입구 문턱)에 들어가면 저절로 광부복. 바꿀 때마다 0.5초 뿅 연기(src/miner/puff.ts) + 효과음 + 옷 바뀜.
-// 정장 없이 조공 자리에 가거나 조공하려 하면 알림 + 옷장 쪽 화살표(src/ui/guideArrow.ts).
+// 정장 없이 조공 자리에 가거나 조공하려 하면 알림 + 가까운 옷장 쪽 화살표(src/ui/guideArrow.ts).
 // 온라인: 바꾼 옷을 서버에 알린다(mapOnline). 서버가 정해 준 옷(광산이라 바뀜·거절됨)은 fromServer 로 받는다. 숫자는 shared/rules.ts outfit.
 import type * as THREE from 'three';
 import type { Miner, Outfit } from '../src/miner/miner';
@@ -53,8 +53,13 @@ export function createMapOutfit(c: OutfitCtx): MapOutfit {
   const puffs = createPuffs(c.scene);
   const sfx = uiSfx(); // 소리 단추와 같은 묶음(그래야 단추로 끄면 같이 꺼짐)
   const arrow = createGuide(c.ui);
-  const wardrobe = c.zones.find((z) => z.kind === 'wardrobe');
-  const tWard: GuideTarget = { id: 'wardrobe', label: '집사 옷장', pos: wardrobe ? wardrobe.pos.clone().setY(3) : c.pos.clone() };
+  const wards = c.zones.filter((z) => z.kind === 'wardrobe');
+  const tWard: GuideTarget = { id: 'wardrobe', label: '집사 옷장', pos: c.pos.clone() };
+  /** 화살표 = 내 자리에서 가까운 옷장 */
+  const aimWard = () => {
+    let best = Infinity;
+    for (const w of wards) { const d = Math.hypot(w.pos.x - c.pos.x, w.pos.z - c.pos.z); if (d < best) { best = d; tWard.pos.set(w.pos.x, 3, w.pos.z); } }
+  };
   arrow.setTargets([tWard]);
 
   let want: Outfit = c.me.outfit(); // 바뀔 옷(곧바로 규칙에 쓰임)
@@ -104,6 +109,7 @@ export function createMapOutfit(c: OutfitCtx): MapOutfit {
       if (kind === 'wardrobe' || want === 'butler') hintT = 0; // 옷장에 왔거나 입었으면 끔
       lastKind = kind;
       hintT = Math.max(0, hintT - dt);
+      if (hintT > 0) aimWard();
       arrow.setActive(hintT > 0 && c.guideTarget() !== 'wardrobe' ? 'wardrobe' : null);
       arrow.update(camera, c.pos);
     },

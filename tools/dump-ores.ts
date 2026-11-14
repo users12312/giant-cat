@@ -1,7 +1,7 @@
-// 광석 세계 좌표 뽑기: 광산 모델의 oreSpots()(광산 로컬) + 맵에 놓인 입구 자리(lab/mapWorld.ts 의 MAP.mine)
-//   → 로컬을 세계로 바꾸는 식은 lab/mapMineXf.ts(맵 시험장이 쓰는 것과 같은 파일) → shared/mineOres.json
+// 광석 세계 좌표 뽑기: 광산 모델의 oreSpots()(광산 로컬) + 입구 자리(shared/mapPoints.ts MINE.door, 지금 (0,-34))
+//   → 로컬을 세계로 바꾸는 식은 lab/mapMineXf.ts(맵 시험장이 쓰는 것과 같은 파일, 회전 MINE.rot) → shared/mineOres.json
 // 사용(프로젝트 폴더에서): node tools/dump-ores.ts [--door=x,z]
-//   Vite 가 TS 파일들을 불러 준다(브라우저·화면 필요 없음). mapWorld 를 못 불러오면 --door=-30.8,17.6 처럼 입구 자리를 직접 준다.
+//   Vite 가 TS 파일들을 불러 준다(브라우저·화면 필요 없음). 다른 입구 자리로 시험할 때만 --door=0,-34 처럼 직접 준다.
 // 광석 순서·종류가 shared/mapPoints.ts 의 ores 와 다르면 파일을 쓰지 않고 실패한다.
 import * as V from 'vite';
 import { writeFileSync } from 'node:fs';
@@ -44,9 +44,9 @@ try {
   const interior = (await load('/src/world/mine/interior.ts')) as unknown as { oreSpots(): { pos: { x: number; z: number }; type: string }[] };
   const xf = (await load('/lab/mapMineXf.ts')) as unknown as { mineToWorld(ox: number, oz: number, lx: number, lz: number): XZ };
   const pts = (await load('/shared/mapPoints.ts')) as unknown as {
-    MAP_POINTS: { ores: string[]; mine: Box }; inBox(b: Box, x: number, z: number): boolean;
+    MAP_POINTS: { ores: string[]; mine: Box }; MINE: { door: XZ }; inBox(b: Box, x: number, z: number): boolean;
   };
-  const door = doorFromArgs() ?? ((await load('/lab/mapWorld.ts')) as unknown as { MAP: { mine: XZ } }).MAP.mine;
+  const door = doorFromArgs() ?? pts.MINE.door; // 입구 자리는 shared/mapPoints.ts MINE.door 한 곳(화면 lab/mapMineXf.ts MINE_DOOR 도 같은 값)
 
   const spots = interior.oreSpots();
   const want = pts.MAP_POINTS.ores;

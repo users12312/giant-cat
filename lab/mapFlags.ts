@@ -1,17 +1,28 @@
-// 앞마당 깃발 밀어내기: 단(daisR)은 그대로 두고, 냥님이 커져 깃발 자리까지 닿으면 깃발만 냥님 바깥으로 물러난다.
-import { MAP, K, Flag } from './mapWorld';
+// 앞마당 깃발 밀어내기: 깃발은 mapWorld 가 놓은 자리에 서 있다가, 냥님 몸이 커져 닿으면 몸 가운데에서 바깥쪽으로만 물러난다.
+// 냥님은 앞발을 고정하고 뒤로 자라므로(mapCats) 몸 가운데도 크기 따라 옮겨진다. 깃발 처음 자리는 처음 부를 때 기억한다.
+import * as THREE from 'three';
+import type { Flag } from './mapWorld';
 
 const GAP = 3; // 냥님 바깥 반지름에서 깃발까지 띄울 거리(m)
 /** 냥님 몸이 뻗는 바깥 반지름(m): 몸길이 L 의 0.6배(꼬리·기지개 포함) + 여유 */
 export const catOuterRadius = (catLen: number) => catLen * 0.6 + 1.5;
 
-let lastR = -1;
-/** 깃발을 냥님 자리 둘레 반원에 놓는다. 처음 자리(단 둘레)보다 안쪽으로는 안 온다 */
-export function updateFlags(flags: Flag[], catLen: number) {
-  // 깃발은 배율(K) 그룹 안이라 좌표를 K 로 나눠 쓴다
-  const r = Math.max(MAP.daisR / K + 1.5, (catOuterRadius(catLen) + GAP) / K);
-  if (Math.abs(r - lastR) < 1e-4) return; // 안 변했으면 그대로
-  lastR = r;
-  const cx = MAP.catPos.x / K, cz = MAP.catPos.z / K;
-  for (const f of flags) f.obj.position.set(cx + Math.cos(f.ang) * r, 0, cz - Math.sin(f.ang) * r);
+const home = new WeakMap<Flag, THREE.Vector3>(); // 깃발 처음 자리(세계)
+const _v = new THREE.Vector3();
+
+/** 냥님 몸 가운데(center) 둘레 catOuterRadius + GAP 안에 든 깃발만 그 원 밖으로 민다. 아니면 처음 자리 */
+export function updateFlags(flags: Flag[], catLen: number, center: { x: number; z: number }) {
+  const R = catOuterRadius(catLen) + GAP;
+  for (const f of flags) {
+    const par = f.obj.parent;
+    if (!par) continue;
+    par.updateWorldMatrix(true, false);
+    let h = home.get(f);
+    if (!h) { h = f.obj.getWorldPosition(new THREE.Vector3()); home.set(f, h); }
+    const dx = h.x - center.x, dz = h.z - center.z, d = Math.hypot(dx, dz);
+    const k = d < R && d > 1e-3 ? R / d : 1;
+    _v.set(center.x + dx * k, h.y, center.z + dz * k);
+    par.worldToLocal(_v);
+    if (f.obj.position.distanceToSquared(_v) > 1e-6) f.obj.position.copy(_v);
+  }
 }

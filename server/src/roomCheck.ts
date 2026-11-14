@@ -1,8 +1,9 @@
 // 방 서버의 검사 모음: 메시지 모양 확인, 도배 막기, 속도·거리 확인.
 // 폰에서 온 값은 믿지 않는다. 여기서 통과한 것만 방이 처리한다.
-import { RULES, catBodyRadius } from '../../shared/rules';
-import { MAP_POINTS, inBox, zoneOf } from '../../shared/mapPoints';
+import { RULES } from '../../shared/rules';
+import { MAP_POINTS, SHOPS, TEAM_POINTS, catSpot, inBox, zoneOf, type Spot, type XZ } from '../../shared/mapPoints';
 import { trainMoveOk } from '../../shared/train';
+import type { TeamId } from '../../shared/round';
 import { ANIM_MAX, EMOTES, OUTFITS, type Anim, type ClientMsg, type Nick, type OutfitId } from '../../shared/protocol';
 
 const T = RULES.town;
@@ -90,14 +91,14 @@ export const dist = (ax: number, az: number, bx: number, bz: number) => Math.hyp
 
 /**
  * 이동 확인: 걸을 수 있는 곳이고, 지난 위치에서 너무 멀리 가지 않았나.
- * 오래 서 있다 움직여도 한 번에 5초 치 이상은 못 간다(순간 이동 막기).
+ * 오래 서 있다 움직여도 한 번에 net.moveBankSec(1.5초) 치 이상은 못 간다(순간 이동 막기).
  * 속도 한도는 달리기 속도(moveSpeed × runMul) 기준. 걷다 달리기를 켜는 순간도 있어서 동작 값(a)과 상관없이 같은 한도.
- * 기차 선로: 지난 위치 → 새 위치 선분이 선로를 넘으면 열린 건널목이어야 한다(선분으로 봐서 빨리 달려도 못 뚫음, shared/train.ts).
+ * 기차 선로: 지난 위치 → 새 위치 선분이 선로를 넘으면 열린 건널목이어야 한다(선분으로 봐서 빨리 달려도 못 뚫음, shared/train.ts. 기차가 꺼져 있으면 늘 통과).
  */
 export function moveOk(px: number, pz: number, lastAt: number, x: number, z: number, now: number): boolean {
   if (!zoneOf(x, z)) return false;
   if (!trainMoveOk(px, pz, x, z, now)) return false; // 선로 벽·닫힌 건널목(시계 오차 여유는 서버가 닫힌 시간을 줄여서 봄)
-  const sec = Math.min(5, Math.max(0, (now - lastAt) / 1000) + N.lagSec);
+  const sec = Math.min(N.moveBankSec, Math.max(0, (now - lastAt) / 1000) + N.lagSec);
   return dist(px, pz, x, z) <= T.moveSpeed * T.runMul * N.speedSlack * sec + 0.5;
 }
 
@@ -116,45 +117,34 @@ export function nearSpot(x: number, z: number, s: { x: number; z: number; r: num
   return dist(x, z, s.x, s.z) <= s.r + N.reachSlack;
 }
 
-/** 조공 자리(고양이 얼굴 앞) 가운데와 반지름. 몸집 size 에 따라 앞으로 나오고 넓어진다(lab/mapLab.ts 와 같은 식) */
-export function catFace(size: number): { x: number; z: number; r: number } {
-  const c = MAP_POINTS.cat;
-  return {
-    x: c.x,
-    z: c.z + T.catLength * size * 0.5 + T.tributeZone.ahead,
-    r: T.tributeZone.base + size * T.tributeZone.perSize,
-  };
+/** 팀 team 냥님의 조공 자리(얼굴 앞) 가운데와 반지름. 가운데는 판 내내 고정, 반지름만 크기에 따라 넓어진다(shared/mapPoints.ts catSpot) */
+export function catFace(team: TeamId, size: number): Spot {
+  return catSpot(team, size).face;
 }
 
-/** 집사 옷장 앞인가(정장은 여기서만 입는다). 마을 안이어야 함 */
+/** 집사 옷장 계산대 앞인가(정장은 여기서만 입는다). 마을 안이어야 함. 옷장은 두 팀 공용 */
 export function nearWardrobe(x: number, z: number): boolean {
-  return zoneOf(x, z) === 'village' && nearSpot(x, z, MAP_POINTS.wardrobe);
+  return zoneOf(x, z) === 'village' && SHOPS.wardrobes.some((w) => nearSpot(x, z, { ...w.counter, r: w.r }));
 }
 
-/** 얼굴 앞에서만 조공 */
-export function nearCatFace(x: number, z: number, size: number): boolean {
-  return nearSpot(x, z, catFace(size));
+/** 우리 팀 냥님 얼굴 앞에서만 조공(상대 냥님 얼굴은 76m 밖이라 늘 'far') */
+export function nearCatFace(team: TeamId, x: number, z: number, size: number): boolean {
+  return nearSpot(x, z, catFace(team, size));
 }
 
 /**
- * 털이 떨어질 자리: 고양이 몸 막힘 원(크기 반영) 바깥 ~ 앞마당 단 안쪽 사이 고리, 그리고 맵 경계 안.
- * 몸 안쪽이나 맵 밖에 떨어지면 아무도 못 줍는다. rnd 는 0~1 난수 함수.
+ * 팀 team 냥님 털이 떨어질 자리: 그 팀 단 앞부분 네모(TEAM_POINTS.fur, 걷는 땅 안) 안에서
+ * 단 원(반지름 - edgeGap) 안쪽이고 몸 막힘 원(+ ringGap) 바깥인 곳. 몸 안이나 걷는 땅 밖에 떨어지면 아무도 못 줍는다. rnd 는 0~1 난수 함수.
  */
-export function furSpot(size: number, rnd: () => number): { x: number; z: number } {
-  const c = MAP_POINTS.cat, v = MAP_POINTS.village, F = T.fur;
-  const inner = catBodyRadius(size) + F.ringGap;
-  // 냥님이 단보다 커서 고리가 없어지면 몸 바로 바깥 ringMin 두께로
-  const outer = Math.max(inner + F.ringMin, MAP_POINTS.daisR - F.edgeGap);
-  const minX = v.minX + F.mapMargin, maxX = v.maxX - F.mapMargin;
-  const minZ = v.minZ + F.mapMargin, maxZ = v.maxZ - F.mapMargin;
-  for (let k = 0; k < 16; k++) {
-    const a = rnd() * Math.PI * 2;
-    const r = Math.sqrt(inner * inner + rnd() * (outer * outer - inner * inner)); // 넓이가 고르게
-    const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
-    if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) return { x, z };
+export function furSpot(team: TeamId, size: number, rnd: () => number): XZ {
+  const p = TEAM_POINTS[team], b = p.fur, F = T.fur, body = catSpot(team, size).body;
+  const inner = body.r + F.ringGap, outer = p.dais.r - F.edgeGap;
+  for (let k = 0; k < 24; k++) {
+    const x = b.minX + rnd() * (b.maxX - b.minX), z = b.minZ + rnd() * (b.maxZ - b.minZ);
+    if (dist(x, z, p.dais.x, p.dais.z) <= outer && dist(x, z, body.x, body.z) >= inner) return { x, z };
   }
-  // 16번 다 맵 밖이면(냥님이 맵보다 커짐) 몸 정남쪽 가장자리, 맵 안으로 맞춰서
-  return { x: Math.min(maxX, Math.max(minX, c.x)), z: Math.min(maxZ, Math.max(minZ, c.z + inner)) };
+  // 못 찾으면(거의 없음) 조공 자리 바로 앞, 걷는 땅 쪽으로 2m
+  return { x: p.face.x + p.dir.x * 2, z: p.face.z + p.dir.z * 2 };
 }
 
 /** 위치를 0.1m 정수로(보내는 글자 수를 줄임) */

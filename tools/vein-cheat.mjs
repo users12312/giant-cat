@@ -1,6 +1,6 @@
 // 반짝 광맥·신바람 속임수 시험(내 컴퓨터 wrangler dev 에서만, 접속 1~2개짜리 — 부하 시험 아님).
 // 서버를 시간 줄여서 켠 뒤 돌린다:  cd server && npx wrangler dev --local --port 8787 --var ROUND_SCALE:0.1
-// 사용: node tools/vein-cheat.mjs [주소]   (PV=8 = shared/protocol.ts PROTOCOL_VERSION, SCALE=0.1 = 서버 ROUND_SCALE)  약 3~4분
+// 사용: node tools/vein-cheat.mjs [주소]   (PV=9 = shared/protocol.ts PROTOCOL_VERSION, SCALE=0.1 = 서버 ROUND_SCALE)  약 3~4분
 // ROUND_SCALE 은 판·광맥 시간표만 줄인다(판 48초, 광맥은 판 시작 2.5초 뒤 처음·3.5초마다·1.5초 동안).
 // 휘두르기 간격·신바람(18초 채움·8초)·다시 생김(2.5초·광맥 0.4초)은 줄지 않는다. 숫자는 shared/rules.ts 에서 읽는다.
 // 확인: ① 신바람 아닐 때 절반 간격·도배 → 받아 준 간격이 휘두르기 × cooldownSlack 아래로 안 내려감
@@ -14,13 +14,13 @@ import { RULES, pickaxeSpec } from '../shared/rules.ts';
 import oreFile from '../shared/mineOres.json' with { type: 'json' };
 
 const base = process.argv[2] || 'http://127.0.0.1:8787';
-const PV = process.env.PV || 8;
+const PV = process.env.PV || 9;
 const SCALE = Number(process.env.SCALE || 0.1);
 const V = RULES.vein, F = RULES.fever, O = RULES.town.ore, NET = RULES.net, PK = pickaxeSpec(1);
 const SWING = PK.swingSec * 1000, MIN_OK = SWING * NET.cooldownSlack, MIN_FEVER = MIN_OK * F.swingMul;
 const PLAY_MS = RULES.round.playSec * SCALE * 1000, VEIN_FIRST = V.firstSec * SCALE * 1000, VEIN_EVERY = V.everySec * SCALE * 1000, VEIN_LAST = V.lastSec * SCALE * 1000;
 const POS = oreFile.ores, TYPE = oreFile.types;
-const SPOT = { x: -90.2, z: 19.5 }; // 광산 안쪽, 광석 셋 사이
+const SPOT = { x: -1.9, z: -93.4 }; // 광산 안쪽, 광석 셋(13·14·20) 사이. 한 맵 대결: 입구 (0,-34), 굴은 북쪽(-z)
 const REACH = O.reach + NET.reachSlack;
 const NEAR = POS.map((p, i) => [i, Math.hypot(p[0] - SPOT.x, p[1] - SPOT.z)]).filter(([, d]) => d < REACH - 0.4).map(([i]) => i);
 const FAR = 0; // 광산 입구 쪽 돌(약 20m)
@@ -98,7 +98,7 @@ async function go(c, x, z) {
   return false;
 }
 async function toMine(c) {
-  for (const [x, z] of [[-10, 17.6], [-22, 17.6], [-32, 17.6], [-60, 17.6], [SPOT.x, SPOT.z]]) if (!(await go(c, x, z))) return false;
+  for (const [x, z] of [[0, -28], [0, -36], [0, -70], [SPOT.x, SPOT.z]]) if (!(await go(c, x, z))) return false; // 입구 앞 → 갱도 → 굴 안
   await sleep(150);
   return Math.hypot(c.pos.x - SPOT.x, c.pos.z - SPOT.z) < 0.1;
 }
@@ -201,9 +201,9 @@ async function roundB(c) {
     const idle = (h2.at - at1) / 1000, want = Math.round((Math.max(0, g1 / 100 - (idle - F.graceSec) * F.decayPerSec) + F.gapCapSec / F.fillSec) * 100);
     check('⑤ 깨진 광석 연타는 게이지에 안 들어감', Math.abs(h2.g - want) <= 2, `g ${g1} → 7초 뒤 ${h2.g} (안 셌으면 ${want}, 셌으면 약 ${Math.min(99, g1 + 19)})`);
   } else check('⑤ 깨진 광석 연타 시험 준비', false, '광석을 못 깸 또는 신바람 중');
-  // 순간 이동: 가만히(hit 만) 5.5초 → 한 번에 광산 → 마을 안(건널목 지나감)
+  // 순간 이동: 가만히(hit 만) 5.5초 → 한 번에 광산 → 마을 안. 이동 저축(net.moveBankSec 1.5초) 때문에 이제 '거절'이 맞다
   await hitLoop(c, 5500, SWING + 15, () => pickLive(c));
-  const to = { x: -5, z: 17.6 }, d = Math.hypot(to.x - c.pos.x, to.z - c.pos.z), from = { ...c.pos };
+  const to = { x: 0, z: -20 }, d = Math.hypot(to.x - c.pos.x, to.z - c.pos.z), from = { ...c.pos };
   let took = '거절(fix)', tp = 0;
   for (let k = 0; k < 4 && took !== '받아 줌'; k++) { // 광산 건널목이 닫혀 있으면(기차 주기 120초 중 약 6초) 거절되므로 몇 번 다시
     const f0 = c.fix; tp = ((Date.now() + c.off) / 1000) % RULES.train.periodSec;

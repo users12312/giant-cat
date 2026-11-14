@@ -1,33 +1,33 @@
 // 맵 틀 시험장: 캐기 → 진상품 사기 → 냥님께 조공(뿌리기) → 털 줍기 → 곡괭이 강화.
 // PC: WASD/방향키 이동(Shift 달리기, 폰은 '달리기' 단추 — mapRun.ts), F·스페이스 = 행동(광석은 누르고 있으면 계속 캐기), 광석 앞 마우스 왼쪽 누르기 = 캐기, 마우스 끌기 = 시점, 휠 = 확대·축소 (PC/폰 판단은 src/ui/device.ts, ?device=pc|touch 로 고정).  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추(광석은 꾹 누르면 계속), 두 손가락 = 확대·축소. 입력 코드는 mapInput.ts, 타격 반응은 mapFeel.ts.
+// 한 맵 대결: 서쪽 주황(팀 0)·동쪽 파랑(팀 1) 냥님 둘(mapCats 슬롯 'mine'·'rival'). 혼자 모드에서 나는 팀 0, 온라인은 서버가 정한 팀. 시작 = TEAM_POINTS[팀].spawn, 시점은 북쪽(광산).
 // 주소: /lab/map.html?npc=30&boost=20 (boost = 조공 효과 배율, 성장 확인용) · at=x,z (시작 자리) · spot=mine (광산 입구 앞에서 시작)
-//   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
+//   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · rsize=8 (상대 냥님 처음 크기, 없으면 size 와 같게·12배 넘으면 1) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
 //   pick=1~10 (곡괭이 단계로 시작, 머리 색 확인용) · cam=top (예전 위에서 내려다보기) · zoom=거리 · yaw=시점
-// 카메라(후퇴)는 mapCamera.ts, 털은 mapFur.ts, 깃발 밀어내기는 mapFlags.ts, 감정 표현(😊 단추·숫자키 1~8)은 mapEmote.ts. 곡괭이 숫자는 shared/rules.ts pickaxe.
+// 냥님(모델·크기·방석·그림자·동작·목소리)은 mapCats.ts 슬롯, 카메라(후퇴)는 mapCamera.ts, 털은 mapFur.ts, 깃발 밀어내기는 mapFlags.ts, 감정 표현(😊 단추·숫자키 1~8)은 mapEmote.ts. 곡괭이 숫자는 shared/rules.ts pickaxe.
 // ?online=1 : 서버(src/net, 주소는 VITE_SERVER)와 연결. NPC 를 끄고 다른 사람을 광부로 보여 주며, 지갑·광석·털·냥님 크기는 서버 값이다(mapOnline.ts).
 //   &room=r3 (친구 방) · &newid=1 (저장된 신분증 버리고 새로 받기). 온라인에서는 npc·size·evolve·at·spot 설정은 무시된다. ?online 이 없으면 혼자 시험 모드.
 // 처음 30초 안내는 mapGuide.ts (guide=1 다시 보기 · guide=0 끄기), 🏆 명예의 전당은 mapHall.ts, 하루 무늬는 mapCoat.ts (day=2026-11-06 날짜 바꾸기 · coatKing=1 왕냥에도 입히기 시험).
 // 옷(집사 옷장에서 정장 입기 · 광산에선 광부복 · 조공은 정장만)은 mapOutfit.ts.
 import { veinMulOf } from '../shared/vein';
 import * as THREE from 'three';
-import { Cat, CatAction } from '../src/cat/cat';
-import { createCatLod, CatLod, enableShadowLayer } from '../src/cat/catLod';
+import { enableShadowLayer } from '../src/cat/catLod';
 import { createQuality, type Tier } from '../src/core/quality';
-import { lookOfSize, allowedActions, isAllowed, MODEL_URL, LOD_URL, CatModel, KING_STAGE } from '../src/cat/stages';
-import { createEvolution } from './mapEvolve';
+import { KING_STAGE } from '../src/cat/stages';
 import { createMiner } from '../src/miner/miner';
 import { createMinerLod } from '../src/miner/lod';
 import { initDevice, isPc } from '../src/ui/device';
-import { newGrowthState, applyFood, currentSize, massFromSize, GROWTH } from '../shared/growth';
-import { RULES, pickaxeSpec, catBodyRadius, viewFov } from '../shared/rules';
+import { newGrowthState, applyFood, currentSize, massFromSize, stageOfSize, GROWTH, type CatGrowthState } from '../shared/growth';
+import { TEAM_POINTS, WALK, catSpot } from '../shared/mapPoints';
+import type { TeamId } from '../shared/round';
+import { RULES, pickaxeSpec, viewFov } from '../shared/rules';
 import { createToasts } from '../src/ui/toast';
 import { createMapShop } from './mapShop';
 import { createMapPanel } from './mapPanel';
-import { buildWorld, fadeSigns, MAP, K, oreHp, Zone } from './mapWorld';
+import { buildWorld, fadeSigns, MAP, oreHp, Zone } from './mapWorld';
 import { createNpcs, pushOut, groundY } from './mapNpc';
-import { createCameraRig, CAM_ZOOM0 } from './mapCamera';
+import { createCameraRig, createYawAssist, CAM_ZOOM0 } from './mapCamera';
 import { createFurSet } from './mapFur';
-import { updateFlags } from './mapFlags';
 import { createMapEmotes } from './mapEmote';
 import { createOnline, Online, LabStats } from './mapOnline';
 import { createMapGuide } from './mapGuide';
@@ -42,11 +42,9 @@ import { createTrain } from './mapTrain';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
 import { createRoundBar } from '../src/ui/roundBar';
-import { createGiant, catCenter, headZ } from './mapGiant'; // 거대 냥님: 자리·밥그릇·흔들림
+import { createCatSlot, CAT_Y, type CatSlot } from './mapCats'; // 냥님 슬롯: 모델·크기·방석·그림자·동작·먹기·목소리·거대 밥그릇
 import { createGiantCam } from './mapGiantCam';
 import { createSky } from './mapSky';
-import { createShadowFit } from './mapShadow';
-import { createCatVoice } from './mapCatVoice'; // 냥님 야옹·그르릉·골골
 import { applyLook, SUN_BASE, HEMI_BASE, lookGround } from './mapLook';
 
 const q = new URLSearchParams(location.search);
@@ -76,8 +74,7 @@ const HEMI_G0 = lookGround.base, HEMI_G1 = lookGround.giant; // 땅 반사빛: �
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.castShadow = true; sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
 enableShadowLayer(sun); // 고화질 냥님이 보일 때 가벼운 냥님은 그림자 판에만 그린다(catLod.ts)
-scene.add(sun, sun.target);
-const shadowFit = createShadowFit(sun); // 그림자 판은 냥님 몸에 맞춘다(mapShadow.ts)
+scene.add(sun, sun.target); // 그림자 판은 냥님 몸에 맞춘다(냥님 슬롯이 mapShadow.ts 로)
 applyLook(renderer, scene, hemi, sun, q.has('clean')); // 황금빛 오후 분위기(톤매핑·빛·안개)
 // 가로로 넓은 화면일수록 세로 시야각을 줄여 냥님이 작아 보이지 않게(shared/rules.ts view). 거대 카메라(mapGiantCam)가 시야각을 바꾸면 그 값을 기준으로 삼는다
 let fovBase = camera.fov, fovSet = camera.fov;
@@ -94,49 +91,54 @@ quality.onChange((ql) => { // 느려서 화질을 내림: 픽셀 비율 · 그�
   if (sun.shadow.mapSize.x !== ql.shadowMapSize) { sun.shadow.mapSize.set(ql.shadowMapSize, ql.shadowMapSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
 });
 
-const { zones, blockers, area, flags } = buildWorld(scene);
-if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camera, get lod() { return minerLod; }, get npcs() { return npcs.list(); }, get trainNow() { return train.now(); } } }); // 시험: 삼각형 분해 측정용 · NPC 자리·기차 시계(tools/train-npc.mjs)
+const { zones, blockers, area, teams } = buildWorld(scene);
+// 시험(?stats=1): 삼각형 분해 측정용 · NPC 자리·기차 시계(tools/train-npc.mjs) · 냥님 슬롯 · 내 자리·지갑·행동(온라인 시험 스크립트가 걸어 다니며 캐기·조공)
+if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camera, zones, get lod() { return minerLod; }, get npcs() { return npcs.list(); }, get trainNow() { return train.now(); },
+  get cats() { return { mine: myCat, rival: rivalCat, myTeam }; }, get pos() { return pos; }, get st() { return st; }, get near() { return near; }, get online() { return online; }, act: () => act() } });
 // 마을 장면(굴 깊이 들어가면 끔) · 굴 안쪽 모양(굴에서 멀면 끔): 안 보이는 것은 그리지 않아 삼각형을 아낀다
 const townObjs = scene.children.filter((c) => !(c as THREE.Light).isLight && c !== sun.target && c !== area.mine.group);
 const mineInner = area.mine.group.getObjectByName('mine-inner')!;
-const catZone = zones.find((z) => z.kind === 'cat')!;
+// 조공 구역은 우리 팀 냥님 것 하나만(상대 냥님에게는 조공 못 함 — 서버도 'far'). 자리·크기는 매 프레임 우리 냥님 슬롯이 맞춘다
+for (let i = zones.length - 1; i >= 0; i--) if (zones[i].kind === 'cat') zones.splice(i, 1);
+const catZone: Zone = { kind: 'cat', pos: new THREE.Vector3(), r: 2, label: '바치기' };
+zones.push(catZone);
 
-// ── 냥님 (청년냥·왕냥 두 모델). 처음엔 지금 단계 모델만 불러오고, 왕냥은 첫 화면이 뜬 뒤 뒤에서 불러온다
+// ── 냥님 둘 (mapCats.ts). 우리 냥님은 지금 단계 모델만 먼저 불러오고(왕냥은 뒤에서), 상대 냥님(가벼운 모델)은 첫 화면이 뜬 뒤 불러온다
 const evolveTest = !ONLINE && q.get('evolve') === '1';
-const first = null as { size: number; mass: number; stage: number; day: string } | null; // 팀 대결: 전국 냥님이 없으니 1배로 시작하고 접속하면 우리 팀 냥님 크기로 바뀜
-const startSize = first ? first.size : Number(q.get('size') ?? (q.get('sky') === '1' ? 149 : evolveTest ? 11.5 : 1)) || 1; // ?sky=1: 149배에서 시작해 몇 초 뒤 하늘 뚫기
-let growth = newGrowthState();
-if (first) growth = { mass: first.mass, stageIndex: first.stage };
-else if (startSize > 1) growth = applyFood(growth, massFromSize(startSize) - GROWTH.M0); // 시험용: 처음부터 이 크기
-let shownSize = startSize;
-let curModel: CatModel = lookOfSize(shownSize, growth.stageIndex).model;
-const loadCat = (m: CatModel) => createCatLod({ lodUrl: LOD_URL[m], url: MODEL_URL[m], length: CAT_LEN, full: quality.fullCat }); // 느린 폰(low)은 고화질을 받지 않음
+const startSize = Number(q.get('size') ?? (q.get('sky') === '1' ? 149 : evolveTest ? 11.5 : 1)) || 1; // ?sky=1: 149배에서 시작해 몇 초 뒤 하늘 뚫기
+const grown = (s: number): CatGrowthState => (s > 1 ? applyFood(newGrowthState(), massFromSize(s) - GROWTH.M0) : newGrowthState()); // 시험용: 처음부터 이 크기
+let growth = ONLINE ? newGrowthState() : grown(startSize); // 팀 대결: 접속하면 우리 팀 냥님 크기로 바뀜
+const rivalStart = ONLINE ? 1 : Number(q.get('rsize') ?? (startSize <= RULES.round.targetSize ? startSize : 1)) || 1;
+let rivalGrowth = grown(rivalStart); // 혼자 모드 상대 냥님(파랑 NPC 가 키움)
+let rivalSize = rivalStart, mySize = 1; // 온라인: 서버가 알려 준 상대·우리 냥님 크기(판 띠와 같은 값을 냥님이 따라감)
+let myTeam: TeamId = 0; // 혼자 모드는 주황. 온라인은 서버가 정한 팀(welcome)
+const otherTeam = (t: TeamId): TeamId => (t === 0 ? 1 : 0);
 const dayCoat = createDayCoat(q.get('day'), q.get('coatKing') !== '0'); // 하루 무늬(mapCoat.ts). 온라인이면 서버 날짜를 따라감
-if (first) dayCoat.setServerDay(first.day);
-let cat: CatLod = await loadCat(curModel); // 가벼운 모델로 먼저 뜨고 고화질은 뒤에서(catLod.ts)
-dayCoat.add(cat, curModel === 'king');
-let kingCat: CatLod | null = null; // 뒤에서 불러온 왕냥 (청년냥으로 시작했을 때만)
-const evo = createEvolution(scene);
+const decor = (t: TeamId) => teams[t]; // 팀 단 방석·깃발(mapWorld). 냥님 크기에 맞춰 슬롯이 옮김
+const myCat = await createCatSlot({ scene, team: myTeam, role: 'mine', size: startSize, stage: growth.stageIndex,
+  full: () => quality.fullCat, shake: q.get('shake') !== '0', dayCoat, decor, sun,
+  dropFur: ONLINE ? undefined : (n) => dropFur(n), toast, eatTest: q.get('eat') === '1' }); // 털은 온라인이면 서버가 정한 것만
+let rivalCat: CatSlot | null = null;
+createCatSlot({ scene, team: otherTeam(myTeam), role: 'rival', size: rivalStart, stage: rivalGrowth.stageIndex, full: () => false, shake: false, dayCoat, decor })
+  .then((c) => { c.setTeam(otherTeam(myTeam)); rivalCat = c; }).catch((e) => console.warn('상대 냥님 불러오기 실패', e));
+/** 팀 냥님 슬롯(상대 냥님이 아직 안 왔으면 null) */
+const catOf = (t: TeamId): CatSlot | null => (t === myCat.team ? myCat : rivalCat);
+/** 내 팀이 바뀜(온라인 welcome): 우리 냥님 슬롯은 새 팀 자리로, 상대 슬롯은 반대편으로 */
+function setMyTeam(t: TeamId) { myTeam = t; myCat.setTeam(t); rivalCat?.setTeam(otherTeam(t)); }
 let evolveT = evolveTest ? 3.5 : -1; // ?evolve=1: 이 초가 지나면 자동으로 먹이를 한 번 준다
-const CAT_Y = 1.7 * K; // 방석 윗면
-const giant = createGiant(scene, q.get('shake') !== '0'); giant.update(shownSize, 0, 0, 'idle');
 const gcam = createGiantCam(), sky = createSky(scene, startSize, q.get('sky') === '1');
 let skyT = q.get('sky') === '1' && !ONLINE ? 3 : -1;
-cat.root.position.copy(catCenter).setY(CAT_Y);
-scene.add(cat.root);
-const cushion = scene.getObjectByName('cushion')!;
-const EAT_TEST = q.get('eat') === '1';
-let hideCave = false, eatTimer = 0, idleTimer = 6, fullOn = false;
+let hideCave = false;
 
 // ── 나
-const me = createMiner(0xf0b030);
+const me = createMiner(RULES.duel.teamHat[myTeam]); // 안전모 = 팀 색(온라인은 welcome 에서 다시)
 me.root.scale.setScalar(MS);
-const pos = MAP.spawn.clone();
+const pos = new THREE.Vector3(TEAM_POINTS[myTeam].spawn.x, 0, TEAM_POINTS[myTeam].spawn.z);
 const SPOT_MINE = q.get('spot') === 'mine'; // 광산 입구 바로 앞에서 입구를 보며 시작
 if (q.get('at')) { const [ax, az] = q.get('at')!.split(',').map(Number); pos.set(ax, 0, az); }
 else if (SPOT_MINE) { const w = area.toWorld(0, 5); pos.set(w.x, 0, w.z); }
 scene.add(me.root);
-me.root.rotation.y = SPOT_MINE ? -Math.PI / 2 : Math.PI; // 처음엔 냥님 쪽(북쪽)을 봄. 광산 시작이면 서쪽(입구)
+me.root.rotation.y = Math.PI; // 처음엔 북쪽(광산 쪽)을 봄
 const st: LabStats = { coins: 0, snacks: 0, fur: 0, pick: THREE.MathUtils.clamp(Math.floor(Number(q.get('pick') ?? 1)) || 1, 1, RULES.pickaxe.maxLevel) };
 me.setPickTier(pickaxeSpec(st.pick).headTier);
 const furs = createFurSet(scene, area);
@@ -144,17 +146,17 @@ const furs = createFurSet(scene, area);
 // ── 날아가는 먹이·털
 const snackGeo = new THREE.CapsuleGeometry(0.12, 0.35, 4, 8);
 const snackMat = new THREE.MeshStandardMaterial({ color: 0xff9a3c, roughness: 0.5 });
-interface Fly { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; mine: boolean; food?: number }
+interface Fly { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; mine: boolean; team: TeamId; food?: number }
 const flies: Fly[] = [];
-function mouth() { if (giant.bowlMode) return giant.bowlPos.clone().setY(giant.bowlPos.y + 0.6 * giant.bowlR); const L = CAT_LEN * shownSize; return new THREE.Vector3(catCenter.x, CAT_Y + L * 0.42, catCenter.z + L * 0.42); }
-/** food 를 주면 그 양만큼 먹임(시험용). 없으면 츄르 1개 몫 */
-function throwSnack(from: THREE.Vector3, mine: boolean, food?: number) {
+/** 팀 team 냥님에게 츄르 하나를 날림(기본 = 우리 팀). food 를 주면 그 양만큼 먹임(시험용). 없으면 츄르 1개 몫 */
+function throwSnack(from: THREE.Vector3, mine: boolean, food?: number, team: TeamId = myTeam) {
   const m = new THREE.Mesh(snackGeo, snackMat); scene.add(m);
-  const to = mouth().add(new THREE.Vector3((Math.random() - 0.5) * (giant.bowlMode ? giant.bowlR * 0.8 : 0.6 * shownSize), 0, (Math.random() - 0.5) * (giant.bowlMode ? giant.bowlR * 0.8 : 0.4 * shownSize)));
-  flies.push({ m, from: from.clone().setY(from.y + 1.4), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine, food });
+  const f = catSpot(team, 1).face;
+  const to = catOf(team)?.snackTarget() ?? new THREE.Vector3(f.x, CAT_Y + 1, f.z); // 입 둘레(거대하면 큰 밥그릇 안)
+  flies.push({ m, from: from.clone().setY(from.y + 1.4), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine, team, food });
 }
-/** 털 n 개 떨어뜨림 (덩어리 크기는 냥님 크기에 따라) */
-const dropFur = (n: number) => furs.drop(n, CAT_LEN * shownSize, shownSize);
+/** 우리 냥님 털 n 개 떨어뜨림 (덩어리 크기는 냥님 크기에 따라, 자리는 우리 단 앞) */
+const dropFur = (n: number) => furs.drop(n, myCat.size, myTeam);
 if (q.get("furtest")) dropFur(Number(q.get("furtest"))); // 시험: 시작할 때 털 n 개 떨어뜨리기 (?furtest=12)
 
 // ── 감정 표현 (😊 단추·숫자키 1~8·말풍선: mapEmote.ts). 온라인이면 고른 감정을 서버에도 보낸다
@@ -173,11 +175,12 @@ const trainShift = !ONLINE && trainQ !== null && Number.isFinite(trainT) ? train
 const train = createTrain(scene, renderer, () => Date.now() + trainShift + (online?.clockOffset() ?? 0));
 const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부는 거리별로 단순하게(그림자는 모두 한꺼번에)
 // ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
-const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), zones, MS, (p) => throwSnack(p, false), area, emotes.say, minerLod);
+// 반은 주황·반은 파랑, 자기 팀 냥님에게 던진다. 상대 냥님이 아직 안 왔으면 1배 자리로 던짐
+const npcCat = (t: TeamId) => catOf(t) ?? { face: () => catSpot(t, 1).face, center: new THREE.Vector3(TEAM_POINTS[t].body1.x, 0, TEAM_POINTS[t].body1.z) };
+const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), MS, (p, t) => throwSnack(p, false, undefined, t), area, npcCat, emotes.say, minerLod);
 
 // ── 타격 반응(mapFeel.ts): 소리·진동·화면 떨림·떠오르는 '+N'. 온라인은 서버 메시지로 같은 함수를 부른다
 const feel = createMapFeel(document.getElementById('ui')!, area);
-const voice = createCatVoice();
 const vein = createMapVein({ scene, zones, area, toast, online: ONLINE, onChange: (i) => npcs.setVein(i) }); // 온라인은 서버가 알린 광석
 const fever = createMapFever(document.getElementById('ui')!, ONLINE);
 // ── 온라인 연결 (?online=1)
@@ -187,9 +190,14 @@ if (ONLINE) {
   online = createOnline({
     scene, zones, area, furs, me, pos, st, minerScale: MS, lod: minerLod,
     room: q.get('room') ?? undefined, newId: q.has('newid'),
-    say: emotes.say, toast, throwSnack, catSize: () => shownSize, outfit, feel, vein, fever,
-    onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; if (v.day) dayCoat.setServerDay(v.day); roundBar.setSizes(v.size, v.rivalSize ?? v.size); }, // 냥님 크기는 서버 값(아래 루프가 currentSize(growth) 로 따라감), 무늬는 서버 날짜
-    onRound: (r, off) => { roundBar.setRound(r, off); if (r.phase !== 'play') vein.clear(); if (r.phase === 'count') { shownSize = currentSize(growth); myFed = 0; fever.reset(); } }, // 새 판 시작이면 냥님이 바로 1배로, 신바람도 처음부터
+    say: emotes.say, toast, throwSnack: (from, mine, team) => throwSnack(from, mine, undefined, team), catSize: () => myCat.size, outfit, feel, vein, fever,
+    onTeam: (t) => { setMyTeam(t); me.setHatColor(RULES.duel.teamHat[t]); },
+    onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; mySize = v.size; if (v.rivalSize !== undefined) rivalSize = v.rivalSize; if (v.day) dayCoat.setServerDay(v.day); roundBar.setSizes(v.size, v.rivalSize ?? v.size); }, // 냥님 크기는 서버 값(아래 루프가 따라감), 무늬는 서버 날짜
+    onRound: (r, off) => {
+      roundBar.setRound(r, off); mySize = r.sizes[r.team]; rivalSize = r.sizes[otherTeam(r.team)];
+      if (r.phase !== 'play') vein.clear();
+      if (r.phase === 'count') { myCat.snapSize(mySize); rivalCat?.snapSize(rivalSize); myFed = 0; fever.reset(); } // 새 판 시작이면 냥님이 바로 1배로, 신바람도 처음부터
+    },
     onMyFed: (n) => roundBar.setMyFed(myFed += n), // 이번 판에 내가 바친 츄르(결과 카드)
   });
 }
@@ -201,10 +209,11 @@ const camRig = createCameraRig();
 const btn = document.getElementById('act') as HTMLButtonElement; // 폰 큰 행동 단추
 const chip = document.getElementById('keychip')!, chipText = document.getElementById('keychip-t')!; // PC 'F 캐기' 칩(광석 앞에서만)
 let chipLabel = '';
-// zoom = 사용자가 바꾼 확대 값(냥님 곁에서는 mapCamera 후퇴 배율이 곱해짐), yaw = 카메라 방향(0 = 북쪽 냥님 쪽, π/2 = 서쪽 광산 쪽)
+// zoom = 사용자가 바꾼 확대 값(냥님 곁에서는 mapCamera 후퇴 배율이 곱해짐), yaw = 카메라 방향(0 = 북쪽 광산 쪽, 두 팀 모두. π/2 = 서쪽 주황 냥님 쪽)
 const input = createMapInput({ canvas, ui: document.getElementById('ui')!, actBtn: btn, chip,
   zoom: Number(q.get('zoom') ?? (TOP ? 46 : CAM_ZOOM0)), zMin: TOP ? 12 : 3.5, zMax: TOP ? 400 : 40,
-  yaw: Number(q.get('yaw') ?? (SPOT_MINE ? Math.PI / 2 : 0)), act: () => act(), isOre: () => near?.kind === 'ore' });
+  yaw: Number(q.get('yaw') ?? 0), act: () => act(), isOre: () => near?.kind === 'ore' });
+const assist = createYawAssist(); // 조공 자리에 멈춰 서면 시점을 우리 냥님 쪽으로(냥님이 서·동쪽이라)
 const mover = createMover(me.root); // 이동 가속·감속 · 몸 부드럽게 돌리기
 
 // ── 행동
@@ -245,7 +254,6 @@ createMapHall(document.getElementById('ui')!, hud, { online: ONLINE, day: () => 
 const guide = createMapGuide({ ui: document.getElementById('ui')!, zones, area, pos, st, wear: () => outfit.wear(), mode: q.has('clean') ? '0' : q.get('guide') }); // 처음 30초 안내(mapGuide.ts)
 const camOff = new THREE.Vector3(0, Math.sin(0.73), Math.cos(0.73)); // 약 42도 내려다봄
 const clock = new THREE.Clock();
-const frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), catSphere = new THREE.Sphere();
 renderer.setAnimationLoop(() => {
   const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.05);
   quality.adapt(rawDt); // 느리면 화질 내리기(자른 dt 가 아니라 실제 프레임 시간으로 잰다)
@@ -253,19 +261,23 @@ renderer.setAnimationLoop(() => {
   const { x: mx, z: mz } = input.stick();
   const ml = Math.hypot(mx, mz), run = runIn.running();
   const SPEED = T.moveSpeed * (run ? T.runMul : 1);
+  // 시점 = 사용자 시점 + 냥님 쪽으로 돌려 준 만큼(mapCamera createYawAssist). 조공 자리에 멈춰 서 있을 때만 돈다
+  assist.update(dt, input.yaw, ml > 0.01, pos, near?.kind === 'cat' ? myCat.center : null);
+  const yaw = input.yaw + assist.off;
   { // 카메라 방향 기준으로 돌려서 움직인다(위로 밀면 화면 안쪽으로). 속도·몸 방향은 mover 가 부드럽게 따라감
     const k = ml > 0.01 ? Math.min(ml, 1) / ml : 0;
-    const cy = TOP ? 0 : input.yaw, c = Math.cos(cy), sn = Math.sin(cy);
+    const cy = TOP ? 0 : yaw, c = Math.cos(cy), sn = Math.sin(cy);
     mover.step(dt, pos, (mx * c + mz * sn) * k, (-mx * sn + mz * c) * k, SPEED);
   }
   me.setWalk(ml > 0.01 ? (run ? T.minerAnim.run : T.minerAnim.walk) * Math.min(ml, 1) : 0);
-  // 굴 안·입구 문턱에서는 서쪽 경계선을 넘어도 된다. 굴 벽·산·입구 소품은 광산 로컬에서 막는다
+  // 걷는 땅(shared/mapPoints WALK) 안. 굴 안·입구 문턱에서는 북쪽 경계선을 넘어도 된다. 굴 벽·산·입구 소품은 광산 로컬에서 막는다
   const open = area.open(pos.x, pos.z);
-  pos.x = THREE.MathUtils.clamp(pos.x, open ? -Infinity : -MAP.halfW + 0.5, MAP.halfW - 0.5);
-  pos.z = THREE.MathUtils.clamp(pos.z, MAP.north + 1, MAP.south - 0.5);
+  pos.x = THREE.MathUtils.clamp(pos.x, WALK.minX + 0.5, WALK.maxX - 0.5);
+  pos.z = THREE.MathUtils.clamp(pos.z, open ? -Infinity : WALK.minZ + 0.5, WALK.maxZ - 0.5);
   area.constrain(pos, 0.5);
   pushOut(pos, blockers, 0.5);
-  pushOut(pos, [{ x: catCenter.x, z: catCenter.z, r: catBodyRadius(shownSize) }], 0.5); // 몸 막힘 원(서버 털 자리와 같은 식)
+  const bodies = rivalCat ? [myCat.body(), rivalCat.body()] : [myCat.body()];
+  pushOut(pos, bodies, 0.5); // 두 냥님 몸 막힘 원(서버와 같은 식 catSpot)
   train.push(pos); // 기차 몸체·내려온 차단기는 막힘(안이면 밀려남)
   me.root.position.copy(pos).setY(groundY(pos, area));
   me.update(dt); swingCd -= dt;
@@ -279,9 +291,7 @@ renderer.setAnimationLoop(() => {
 
   // 가까운 곳
   const prevNear = near; near = null; let best = 1e9;
-  // 조공 자리: 냥님 얼굴 바로 앞. 커질수록 앞으로 나오고 넓어짐
-  if (giant.bowlMode) { catZone.pos.set(giant.bowlPos.x, 0, giant.bowlPos.z + giant.bowlR * 0.6); catZone.r = giant.bowlR + 4; } // 거대: 큰 밥그릇 앞
-  else { catZone.pos.set(catCenter.x, 0, catCenter.z + CAT_LEN * shownSize * 0.5 + T.tributeZone.ahead); catZone.r = T.tributeZone.base + shownSize * T.tributeZone.perSize; }
+  myCat.fitTributeZone(catZone); // 조공 자리: 냥님 얼굴 바로 앞(거대하면 큰 밥그릇 앞)
   for (const z of zones) { // 지금 대상은 반지름·거리에 zoneKeep 여유를 줘서 경계에서 깜빡이지 않게
     const keep = z === prevNear ? T.zoneKeep : 0, d = Math.hypot(pos.x - z.pos.x, pos.z - z.pos.z) - keep;
     if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; }
@@ -309,117 +319,71 @@ renderer.setAnimationLoop(() => {
   for (let i = flies.length - 1; i >= 0; i--) {
     const f = flies[i]; f.t += dt / f.dur;
     const t = Math.min(f.t, 1);
-    f.m.position.lerpVectors(f.from, f.to, t); f.m.position.y += Math.sin(t * Math.PI) * (giant.bowlMode ? 5 : 2.5 + shownSize);
+    f.m.position.lerpVectors(f.from, f.to, t); f.m.position.y += Math.sin(t * Math.PI) * (myCat.giant.bowlMode ? 5 : 2.5 + myCat.size);
     f.m.rotation.x += dt * 12;
     if (f.t >= 1) {
       scene.remove(f.m); flies.splice(i, 1);
+      const ours = f.team === myTeam;
       if (!ONLINE) { // 온라인에서는 먹는 연출만. 크기는 서버가 계산한 값(cat 메시지), 털도 서버가 떨어뜨린다
-        growth = applyFood(growth, f.food ?? GROWTH.foodValue.churu * T.feedMul * BOOST * (f.mine ? 1 : 0.3));
-        if (Math.random() < T.fur.chancePerChuru) dropFur(1);
+        const food = f.food ?? GROWTH.foodValue.churu * T.feedMul * BOOST * (f.mine ? 1 : 0.3);
+        if (ours) growth = applyFood(growth, food); else rivalGrowth = applyFood(rivalGrowth, food);
+        if (ours && Math.random() < T.fur.chancePerChuru) dropFur(1);
       }
-      eatTimer = 1.5; voice.fed(f.mine);
+      catOf(f.team)?.fed(f.mine); // 먹는 동작 + 가끔 야옹(우리 냥님만)
     }
   }
 
-  // 냥님 행동
-  const target = currentSize(growth);
-  shownSize += (target - shownSize) * Math.min(1, dt * 1.5);
-  updateFlags(flags, CAT_LEN * shownSize); // 냥님이 단보다 커지면 깃발만 바깥으로 물러남
-  // 왕냥 단계가 되면(한번 올라간 단계는 안 내려감) 진화 연출로 모델 교체. 왕냥 모델이 아직 안 왔으면 올 때까지 기다림
-  const want = lookOfSize(shownSize, growth.stageIndex);
-  if (kingCat && !evo.active && curModel === 'adult' && want.model === 'king') {
-    const L = CAT_LEN * shownSize;
-    toast('냥님이 왕냥으로 자랐다!');
-    evo.start(cat, kingCat, new THREE.Vector3(catCenter.x, CAT_Y + L * 0.3, catCenter.z), L * 0.6, (now) => {
-      cat = now as CatLod; curModel = 'king'; // 지금 동작·크기·따라보기는 그대로 이어짐(따라보기는 아래에서 매 프레임 지정)
-      if (!isAllowed('king', cat.current())) cat.play('idle', 0);
-    });
-  }
-  const mul = evo.update(dt); // 연출 중 크기 배율(아니면 1)
-  if (curModel === 'adult') { cat.setShape('thin', want.thin); cat.setShape('chubby', want.chubby); cat.setShape('fluffy', want.fluffy); }
-  cat.setScale(shownSize * Math.max(mul, 0.001));
-  // 방석: 냥님 크기를 따라 커지되 단 윗면의 maxFrac 까지만(돌 테두리가 보이게). 너비에 맞춰 높이도 조금 키움
-  const cu = RULES.town.cushion, cx = Math.min(shownSize / K, (cu.maxFrac * MAP.daisR / K) / cu.baseR);
-  cushion.scale.set(cx, Math.min(cu.maxHeight, Math.max(1, 1 + (cx - 1) * cu.heightGrow)), cx * cu.depthRatio);
-  cat.root.position.set(catCenter.x, CAT_Y, catCenter.z);
-  giant.update(shownSize, dt, performance.now() / 1000, cat.current());
-  if (giant.wantEat(dt) && eatTimer <= 0 && !sky.breaking) eatTimer = RULES.giant.eatSec; // 거대: 가끔 고개 숙여 그릇 먹기
-  eatTimer -= dt; idleTimer -= dt;
-  const cur = cat.current();
-  if (EAT_TEST && giant.bowlMode && !sky.breaking && eatTimer < 1) eatTimer = 5; // ?eat=1: 시험용 계속 먹기
-  if (eatTimer > 0) { if (cur !== 'eat') cat.play('eat'); }
-  else if (cur === 'eat') cat.play('idle');
-  else if (idleTimer <= 0) {
-    const pool: CatAction[] = allowedActions(curModel, ['groom', 'shake_off', 'yawn', 'paw_tap', 'stretch', 'idle_sit', 'kneading']); // 왕냥은 금지 동작 뺌
-    const a = pool[Math.floor(Math.random() * pool.length)];
-    if (cat.available.includes(a)) { cat.play(a); voice.action(a); }
-    if (a === 'shake_off' && !ONLINE) setTimeout(() => dropFur(3 + Math.floor(Math.random() * 3)), 600); // 온라인은 서버가 정한 털만
-    idleTimer = 5 + Math.random() * 6;
-  }
-  if (giant.bowlMode && eatTimer > 0) cat.setLookTarget(giant.bowlPos.clone().setY(giant.bowlPos.y + 0.3), true); // 그릇 쪽으로 고개
-  else cat.setLookTarget(me.root.position.clone().setY(me.root.position.y + MINER_H), Math.hypot(pos.x - catCenter.x, pos.z - catCenter.z) < 12 + shownSize * 2);
-  // 고화질 고양이는 화면에서 클 때만(카메라 거리 대비 몸길이, 켜고 끄는 선을 달리해 깜빡임 방지)
-  const catFrac = CAT_LEN * shownSize / Math.max(1, camera.position.distanceTo(cat.root.position));
-  cat.setDetail(fullOn = quality.fullCat && catFrac > (fullOn ? 0.1 : 0.14));
-  cat.update(dt);
-  voice.update(dt, Math.max(0, Math.hypot(pos.x - catCenter.x, pos.z - catCenter.z) - CAT_LEN * shownSize * 0.5), shownSize, growth.stageIndex);
-  npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : shownSize > 25 ? 45 : 75, cam: camera.position }, train.now()); // NPC 도 닫힌 건널목 앞에서 기다림
+  // 냥님 행동(mapCats.ts): 크기 따라가기·깃발·왕냥 교체·방석·밥그릇·먹기·쉬는 동작·따라보기·고화질·목소리
+  myCat.update(dt, { target: ONLINE ? mySize : currentSize(growth), stage: growth.stageIndex, me: me.root.position, minerH: MINER_H, camPos: camera.position, skyBreaking: sky.breaking });
+  const rTarget = ONLINE ? rivalSize : currentSize(rivalGrowth);
+  rivalCat?.update(dt, { target: rTarget, stage: ONLINE ? stageOfSize(rivalSize) : rivalGrowth.stageIndex, me: me.root.position, minerH: MINER_H, camPos: camera.position, skyBreaking: false });
+  const size = myCat.size;
+  npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : size > 25 ? 45 : 75, cam: camera.position }, train.now(), bodies); // NPC 도 닫힌 건널목 앞에서 기다림
 
   // 카메라: 고정 각도로 나를 따라감
   input.update(dt); // Q·E 시점
-  const yaw = input.yaw, zoom = input.zoom;
+  const zoom = input.zoom;
+  // 카메라 후퇴·거대 카메라는 가까운 쪽 냥님 기준(서쪽·동쪽 어느 냥님 앞이든)
+  const cc = rivalCat && Math.hypot(pos.x - rivalCat.place.x, pos.z - rivalCat.place.z) < Math.hypot(pos.x - myCat.place.x, pos.z - myCat.place.z) ? rivalCat : myCat;
+  const catLen = CAT_LEN * size;
   if (!TOP) {
     const head = me.root.position.clone().setY(me.root.position.y + MINER_H * 0.9);
     camRig.update(dt, camera, {
-      head, yaw, zoom, catLen: CAT_LEN * shownSize, catY: CAT_Y,
+      head, yaw, zoom, catLen: CAT_LEN * cc.size, catY: CAT_Y, cat: cc.place, center: cc.center, faceR: cc.face().r,
       inMine: area.open(pos.x, pos.z), // 광산 안·문턱에서는 후퇴 안 함
       fit: (h, c) => area.fitCamera(h, c), // 굴 안에서는 벽·천장 밖으로 안 나가게
     });
-    gcam.fit(camera, scene.fog as THREE.Fog | null, shownSize);
-    gcam.apply(dt, camera, { size: shownSize, head, yaw, zoomRatio: zoom / CAM_ZOOM0, catY: CAT_Y, inMine: area.open(pos.x, pos.z), tilt: sky.tilt });
-    camera.position.add(giant.shake).add(feel.shake); // 거대 냥님 땅 흔들림 + 곡괭이 타격 떨림
+    gcam.fit(camera, scene.fog as THREE.Fog | null, Math.max(size, rivalCat?.size ?? 0));
+    gcam.apply(dt, camera, { size: cc.size, head, yaw, zoomRatio: zoom / CAM_ZOOM0, catY: CAT_Y, inMine: area.open(pos.x, pos.z), tilt: sky.tilt, cat: cc.place, catHead: cc.head });
+    camera.position.add(myCat.giant.shake).add(feel.shake); // 거대 냥님 땅 흔들림 + 곡괭이 타격 떨림
     applyView(); // 거대 카메라가 바꾼 시야각에 화면 비율 보정을 다시 입힘
   } else {
-  const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, -MAP.halfW + 4, MAP.halfW - 4), 0, pos.z - 3);
+  const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, WALK.minX + 4, WALK.maxX - 4), 0, pos.z - 3);
   camera.position.copy(look).addScaledVector(camOff, zoom);
   camera.lookAt(look);
   }
-  shadowFit.update(catCenter, CAT_LEN * shownSize, CAT_Y, giant.bowlMode ? Math.hypot(giant.bowlPos.x - catCenter.x, giant.bowlPos.z - catCenter.z) + giant.bowlR + 2 : 0);
   // 굴 안(입구에서 4m 이상 들어간 곳)에서는 해·하늘빛을 줄여 광부도 굴빛에 맞춘다
   const dim = THREE.MathUtils.damp(hemi.intensity, area.deep(pos.x, pos.z) ? 0.45 : HEMI_BASE, 3, dt);
   hemi.intensity = dim; sun.intensity = (dim / HEMI_BASE) * SUN_BASE;
   area.caveLight(pos.x, pos.z, dt); // 굴 안 점 조명을 끈 대신 광부 밝기를 올림(mapMine.ts)
-  hemi.groundColor.copy(HEMI_G0).lerp(HEMI_G1, THREE.MathUtils.smoothstep(shownSize, 8, 45)); // 거대할 땐 아래 빛을 따뜻하게(올리브빛이 냥님 얼굴 밑에 끼는 것 방지)
-
-  // 냥님이 화면 밖(그림자 판 밖도)이면 아예 그리지 않는다 (뼈 모델은 자동 판별이 꺼져 있음)
-  camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  catSphere.center.copy(catCenter).setY(CAT_Y + CAT_LEN * shownSize * 0.3); catSphere.radius = CAT_LEN * shownSize * 1.1;
-  cat.root.visible = frustum.intersectsSphere(catSphere) || evo.active;
+  hemi.groundColor.copy(HEMI_G0).lerp(HEMI_G1, THREE.MathUtils.smoothstep(size, 8, 45)); // 거대할 땐 아래 빛을 따뜻하게(올리브빛이 냥님 얼굴 밑에 끼는 것 방지)
+  myCat.afterCamera(camera); // 그림자 판을 냥님 몸에 맞추기 · 화면 밖이면 안 그림
+  rivalCat?.afterCamera(camera); // 상대: 동그라미 그림자 · 화면 밖이면 안 그림
   if (skyT >= 0) { skyT -= dt; if (skyT < 0) throwSnack(pos, true, massFromSize(GROWTH.stageSizes[GROWTH.stageSizes.length - 1]) - growth.mass + 1); } // ?sky=1
-  if (sky.maybeBreak(growth.stageIndex, shownSize)) eatTimer = 0; // 하늘 뚫기 연출(글씨는 mapSky 가 큼직하게)
-  if (!TOP) sky.update(dt, camera, shownSize, CAT_LEN * shownSize, headZ(shownSize), catCenter.x, CAT_Y);
-  train.update(dt, { x: catCenter.x, z: catCenter.z, r: catBodyRadius(shownSize) }); // 거대 냥님 몸 속 칸은 숨김
+  if (sky.maybeBreak(growth.stageIndex, size)) myCat.stopEat(); // 하늘 뚫기 연출(글씨는 mapSky 가 큼직하게)
+  if (!TOP) sky.update(dt, camera, size, catLen, myCat.head.z, myCat.center.x, CAT_Y);
+  train.update(dt, myCat.body()); // 거대 냥님 몸 속 칸은 숨김
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
   feel.update(dt, camera); // 떨림 값(다음 프레임에 더함)·떠오르는 '+N' 자리
   outfit.update(dt, near, camera); // 연기·옷 바꾸기·광산 자동 광부복·옷장 화살표
   dayCoat.update(dt);
-  if (growth.stageIndex >= KING_STAGE - 1 && (!ONLINE || GROWTH.stageSizes[KING_STAGE] <= RULES.round.targetSize)) askKing(); // 목표가 왕냥 크기 이상일 때만 미리 받음
+  if (growth.stageIndex >= KING_STAGE - 1 && (!ONLINE || GROWTH.stageSizes[KING_STAGE] <= RULES.round.targetSize)) myCat.askKing(); // 목표가 왕냥 크기 이상일 때만 미리 받음
 
   fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
   minerLod.update(camera.position); // 카메라 자리가 정해진 뒤에 광부 단계 나누기
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
-  panel.update({ near, camera, size: shownSize, growth, goal: ONLINE ? RULES.round.targetSize : undefined, roundFed: ONLINE ? myFed : undefined, eating: eatTimer > 0,
+  panel.update({ near, camera, size, growth, goal: ONLINE ? RULES.round.targetSize : undefined, roundFed: ONLINE ? myFed : undefined, eating: myCat.eating,
     oreMul: (i) => (vein.isOn(i) ? veinMulOf(i) : 1) * (fever.on() ? RULES.fever.valueMul : 1), // 광석 고리의 값 = 받을 값
     debug: q.has('stats') ? `먹은 양 ${Math.round(growth.mass - GROWTH.M0)} · ${dayCoat.label()}\n삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : null }); // ?stats=1: 지난 프레임 값
   renderer.render(scene, camera);
 });
-
-// 왕냥 모델(약 2MB)은 왕냥 한 단계 전(통통냥)부터 뒤에서 받는다: 폰 데이터를 아끼고, 진화는 다 오기 전엔 미룸
-let kingAsked = false;
-export function askKing() {
-  if (kingAsked || curModel !== 'adult') return;
-  kingAsked = true;
-  loadCat('king')
-    .then((c) => { kingCat = c; dayCoat.add(c, true); })
-    .catch((e) => { console.warn('왕냥 모델 불러오기 실패', e); setTimeout(() => { kingAsked = false; }, 15000); });
-}

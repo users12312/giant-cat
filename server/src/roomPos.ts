@@ -1,4 +1,5 @@
-// 위치 중계(room.ts 에서 분리): 바뀐 사람만 모아서, 초당 posHz 번, 같은 팀·같은 구역 사람에게만 보낸다.
+// 위치 중계(room.ts 에서 분리): 바뀐 사람만 모아서, 초당 posHz 번, 같은 구역(마을/광산) 사람에게 보낸다.
+// 한 맵 대결(프로토콜 9): 두 팀이 같은 마을·광산에 있으므로 팀 구분 없이 구역별로만 나눈다(사람 + 두 팀 AI).
 import { RULES } from '../../shared/rules';
 import type { PosRow, ServerMsg, ZoneId } from '../../shared/protocol';
 import type { Att } from './roomAtt';
@@ -30,27 +31,28 @@ export class PosRelay {
 
   private flush() {
     this.timer = null;
-    const rows: Record<ZoneId, PosRow[]>[] = [{ village: [], mine: [] }, { village: [], mine: [] }];
+    const rows: Record<ZoneId, PosRow[]> = { village: [], mine: [] };
     let any = false;
     for (const ws of this.dirty) {
       const a = this.players.get(ws);
-      if (a) { rows[a.team][a.zone].push(row(a)); any = true; }
+      if (a) { rows[a.zone].push(row(a)); any = true; }
     }
     this.dirty.clear();
-    for (const t of this.teams) for (const r of t.bots.takeRows()) { rows[t.id][r.zone].push(r.row); any = true; }
+    for (const t of this.teams) for (const r of t.bots.takeRows()) { rows[r.zone].push(r.row); any = true; }
     if (!any) return;
     const txt = (p: PosRow[]) => (p.length ? JSON.stringify({ t: 'pos', p } satisfies ServerMsg) : null);
-    const text = rows.map((r) => ({ village: txt(r.village), mine: txt(r.mine) }));
+    const text: Record<ZoneId, string | null> = { village: txt(rows.village), mine: txt(rows.mine) };
     for (const [ws, a] of this.players) {
-      const s = text[a.team][a.zone];
+      const s = text[a.zone];
       if (s) this.sendText(ws, s);
     }
   }
 }
 
-/** 구역을 막 넘은 본인에게 줄, 같은 팀·같은 새 구역 사람들(+ AI)의 지금 위치 */
-export function zoneRows(players: Map<WebSocket, Att>, me: WebSocket, a: Att, team?: TeamState): PosRow[] {
+/** 구역을 막 넘은 본인에게 줄, 같은 새 구역 사람들(두 팀 모두 + 두 팀 AI)의 지금 위치 */
+export function zoneRows(players: Map<WebSocket, Att>, me: WebSocket, a: Att, teams: readonly TeamState[] = []): PosRow[] {
   const rows: PosRow[] = [];
-  for (const [other, o] of players) if (other !== me && o.team === a.team && o.zone === a.zone) rows.push(row(o));
-  return team ? rows.concat(team.bots.rowsIn(a.zone)) : rows;
+  for (const [other, o] of players) if (other !== me && o.zone === a.zone) rows.push(row(o));
+  for (const t of teams) rows.push(...t.bots.rowsIn(a.zone));
+  return rows;
 }

@@ -2,35 +2,69 @@
 // 팀 대결용: 진짜 사람처럼 "캐기 → 사기 → 정장 → 바치기"를 돌되, 사람마다 솜씨·속도·수다가 다르다(Persona).
 // 사람 같은 습관: 반응 지연·멈칫, 길을 살짝 휘게, 비싼 광석을 고르는 눈(솜씨), 사람이 캐는 자리는 비켜 주기, 초보의 첫 실수(정장 없이 냥님께),
 //   가까운 사람의 감정에 답하기·인사, 앞서면 느긋하고 뒤지면 바짝, 마지막 1분엔 서두르기, 기차 기다리기.
+// 한 맵 대결: 광석은 두 팀 공용, 조공은 우리 팀 냥님에게만, 가게 순서는 팀마다 짧은 쪽(suitFirst), 비켜 주기는 양 팀 사람 모두에게.
 // 숫자는 shared/rules.ts ai 표. 강화학습은 쓰지 않는다(최적 행동은 기계 같아서). 공개 뒤 실제 사람 기록으로 이 표를 다듬는다.
 import { RULES } from './rules';
-import { MAP_POINTS, zoneOf } from './mapPoints';
+import { MAP_POINTS, MINE, SHOPS, TEAM_POINTS, zoneOf } from './mapPoints';
 import { trainWait, trainBotPush, trackNear } from './train';
+import type { TeamId } from './round';
 import type { Anim, OutfitId, ZoneId } from './protocol';
 
 const A = RULES.ai, T = RULES.town, R = RULES.round;
 export interface Pt { x: number; z: number }
 
-// ───────── 길 그래프(마을 길·광산 길목). 직선으로 가면 집·분수·굴 벽을 뚫으므로 길목 점을 거친다
-const N: Record<string, Pt> = {
-  north: { x: 0, z: -12.5 }, dais: { x: 0, z: -24 }, ward: { x: 8.2, z: -9 },
-  pn: { x: 0, z: 3 }, pw: { x: -5.4, z: 11 }, pe: { x: 5.4, z: 11 }, ps: { x: 0, z: 19 },
-  d: { x: 0, z: 23 }, shop: { x: 17, z: 12.5 }, e: { x: 0, z: 31 }, f: { x: 0, z: 43 }, pick: { x: -14, z: 37.5 },
-  g: { x: -19.8, z: 17.6 }, front: { x: -21.6, z: 17.6 }, door: { x: -30.8, z: 17.6 }, tend: { x: -66.8, z: 17.6 }, // front~door 사이에 광산 건널목
-  gate: { x: 0, z: 57 }, bench: { x: -9, z: 13 }, bench2: { x: 9, z: 13 },
+// ───────── 길 그래프(한 맵 대결 배치). 직선으로 가면 가게·분수·굴 벽을 뚫으므로 길목 점을 거친다.
+// 서쪽 반(이름 끝 'W')과 가운데(x = 0)만 적고, 동쪽('E')은 x → -x 거울로 만든다. 가게 계산대 3곳만 거울이 아니라 따로 붙인다.
+// 가게 줄(z ≈ -6): 옷장(-15) · 진상품(0) · 옷장(15). 건물 사이 샛길 x ±7.5. 곡괭이 상점은 광산 입구 동쪽 옆
+const HALF: Record<string, Pt> = {
+  tend: { x: 0, z: -70 }, // 갱도 끝(굴 안. 광석은 여기서 곧장)
+  door: { x: 0, z: -36 }, // 입구 바로 안(광산 구역)
+  front: { x: 0, z: -30 }, // 입구 앞 마당
+  pn: { x: 0, z: 3 }, ps: { x: 0, z: 19 }, south: { x: 0, z: 30 }, // 분수 북·남, 남쪽 큰길
+  yardW: { x: -12, z: -22 }, // 가게 줄 북쪽 마당
+  laneNW: { x: -7.5, z: -14 }, laneSW: { x: -7.5, z: 2 }, // 진상품·곡괭이 사이 샛길 북·남 끝
+  plazaW: { x: -5.4, z: 11 }, benchW: { x: -9, z: 13 }, // 분수 서쪽 · 벤치
+  shopSW: { x: -22, z: 3 }, // 진상품 가게 남서쪽 모퉁이
+  spawnW: { x: -28, z: -4 }, // 주황 시작 자리
+  catW: { x: -33, z: -8 }, // 주황 단 앞
+  nW: { x: -26, z: -22 }, // 주황 단 북동쪽(광산 쪽으로 가는 길)
 };
-const EDGES: [string, string][] = [
-  ['north', 'dais'], ['north', 'ward'], ['north', 'pn'], ['pn', 'pw'], ['pn', 'pe'], ['pw', 'ps'], ['pe', 'ps'], ['ps', 'd'],
-  ['d', 'shop'], ['d', 'e'], ['e', 'f'], ['e', 'g'], ['g', 'front'], ['front', 'door'], ['door', 'tend'], ['f', 'pick'], ['f', 'gate'],
-  ['pw', 'bench'], ['pe', 'bench2'],
+const HALF_EDGES: [string, string][] = [
+  ['tend', 'door'], ['door', 'front'], ['front', 'yardW'], ['yardW', 'laneNW'], ['laneNW', 'laneSW'], ['laneSW', 'pn'],
+  ['pn', 'plazaW'], ['plazaW', 'ps'], ['plazaW', 'benchW'], ['ps', 'south'], ['laneSW', 'shopSW'],
+  ['shopSW', 'spawnW'], ['spawnW', 'catW'], ['catW', 'nW'], ['nW', 'yardW'],
 ];
+const N: Record<string, Pt> = {};
+for (const [k, p] of Object.entries(HALF)) {
+  N[k] = p;
+  if (k.endsWith('W')) N[k.slice(0, -1) + 'E'] = { x: -p.x, z: p.z }; // 거울
+}
+const mirrorName = (k: string) => (k.endsWith('W') ? k.slice(0, -1) + 'E' : k);
+const EDGES: [string, string][] = [];
+for (const [a, b] of HALF_EDGES) {
+  EDGES.push([a, b]);
+  if (a.endsWith('W') || b.endsWith('W')) EDGES.push([mirrorName(a), mirrorName(b)]);
+}
+// 거울이 아닌 가게 계산대(가게 앞에 서는 자리)
+N.snack = SHOPS.snack.counter; N.pick = SHOPS.pickaxe.counter; N.wardW = SHOPS.wardrobes[0].counter; N.wardE = SHOPS.wardrobes[1].counter;
+EDGES.push(['snack', 'laneSW'], ['snack', 'laneSE'], ['snack', 'pn'], ['wardW', 'laneSW'], ['wardW', 'shopSW'], ['wardE', 'laneSE'], ['wardE', 'shopSE'], ['pick', 'front'], ['pick', 'yardE']);
+
 const ADJ = new Map<string, [string, number][]>();
 for (const [a, b] of EDGES) {
   const d = Math.hypot(N[a].x - N[b].x, N[a].z - N[b].z);
   (ADJ.get(a) ?? ADJ.set(a, []).get(a)!).push([b, d]);
   (ADJ.get(b) ?? ADJ.set(b, []).get(b)!).push([a, d]);
 }
-const nearest = (p: Pt) => Object.keys(N).reduce((best, k) => (Math.hypot(N[k].x - p.x, N[k].z - p.z) < Math.hypot(N[best].x - p.x, N[best].z - p.z) ? k : best), 'north');
+/** 길 그래프 점·선(시험 도구 tools/mirror-check.ts 가 거울인지 본다) */
+export const PATH_GRAPH: { nodes: Readonly<Record<string, Pt>>; edges: readonly [string, string][] } = { nodes: N, edges: EDGES };
+const nearest = (p: Pt) => Object.keys(N).reduce((best, k) => (Math.hypot(N[k].x - p.x, N[k].z - p.z) < Math.hypot(N[best].x - p.x, N[best].z - p.z) ? k : best), 'front');
+
+/** 정장을 먼저 입고(옷장) 츄르를 사는가. 옷장이 양쪽에 있고 진상품 가게가 가운데라 두 팀 모두 "광산 → 진상품 → 우리 쪽 옷장 → 냥님"이 짧다 */
+export function suitFirst(_team: TeamId): boolean {
+  return false;
+}
+/** 팀이 쓰는 옷장 길목 점(우리 냥님 쪽) */
+const wardOf = (team: TeamId): Pt => (team === 0 ? N.wardW : N.wardE);
 
 /** from → to 길목 점들(끝 to 포함). 휘게 보이도록 중간 점에 옆으로 살짝 어긋남(off m)을 준다 */
 export function route(from: Pt, to: Pt, rand: () => number, off = 0.7): Pt[] {
@@ -61,7 +95,7 @@ export function makeRng(seed: number) {
 }
 const rr = (r: () => number, [a, b]: readonly [number, number]) => a + r() * (b - a);
 const pickOf = <V>(r: () => number, list: readonly V[]): V => list[Math.floor(r() * list.length)];
-const MINE_C = { x: -30.8 - 49.5, z: 17.6 }; // 동굴 가운데(세계)
+const MINE_C = MINE.center; // 동굴 가운데(세계). 광석 앞에 설 때 이쪽에서 다가간다
 const _face: Pt = { x: 0, z: 0 }; // 건널목 앞에서 기다릴 때 볼 곳
 /** 감정 번호(shared/protocol.ts EMOTES 순서) */
 const EM = { heart: 0, thumbs: 1, wow: 2, laugh: 3, sleepy: 4, clap: 5, paw: 6, star: 7 } as const;
@@ -90,9 +124,10 @@ export type BotAct = { t: 'hit'; i: number } | { t: 'buy' } | { t: 'tribute'; n:
 export interface BotIn {
   now: number; dt: number; x: number; z: number; zone: ZoneId; outfit: OutfitId;
   ore: number; churu: number;
-  catFace: { x: number; z: number; r: number } | null; // 조공 자리(null = 계산 불가)
-  oreUp: (i: number) => boolean; // 광석이 지금 살아 있나
-  humans: Pt[]; // 같은 팀 진짜 사람들의 자리
+  team: TeamId; // 이 AI 의 팀(가게 순서·바라볼 냥님)
+  catFace: { x: number; z: number; r: number } | null; // 우리 팀 냥님 조공 자리(null = 계산 불가)
+  oreUp: (i: number) => boolean; // 광석이 지금 살아 있나(방 공용 광석)
+  humans: Pt[]; // 방 안 진짜 사람들의 자리(두 팀 모두 — 캐는 자리는 비켜 준다)
   remainSec: number; // 판이 남은 초
   lead: number; // 우리 냥님 크기 ÷ 상대 냥님 크기(1 보다 크면 앞섬)
   vein?: number; // 쫓아갈 반짝 광맥 광석 번호(-1·없음 = 안 쫓음. 쫓는 AI 는 무리가 정해 넘김)
@@ -228,7 +263,7 @@ export class Brain {
     const vein = this.chase(i);
     if (vein >= 0) return this.planVein(i, vein); // 반짝 광맥이 먼저
     if (i.churu > 0 && (i.churu >= this.p.carry || this.rush)) return this.planTribute(i);
-    if (i.ore >= this.p.carry * T.churuPrice || (this.rush && i.ore >= T.churuPrice)) return this.planBuy();
+    if (i.ore >= this.p.carry * T.churuPrice || (this.rush && i.ore >= T.churuPrice)) return this.planBuy(i);
     if (i.remainSec < A.lastTripSec) return this.planWatch(i); // 이제 캐러 가도 못 바친다 → 냥님 곁에서 응원
     if (!this.rush && this.rand() < this.p.idle * mood) this.planIdle(i);
     this.planMine(i);
@@ -276,15 +311,23 @@ export class Brain {
     this.steps.push({ k: 'mine', ore: k, left: 40, cd: rr(this.rand, [0.1, 0.3]), ox, oz });
   }
 
-  private planBuy() {
-    this.steps.push(this.react(), this.go(this.jit(N.shop, 1.2)), { k: 'wait', sec: rr(this.rand, [0.3, 1]) }, { k: 'act', act: { t: 'buy' }, sec: rr(this.rand, [0.4, 1]) });
+  /** 츄르 사기. 옷장이 우리 냥님 반대쪽인 팀(주황)은 정장을 먼저 입고 온다(광산→옷장→진상품→냥님이 짧음) */
+  private planBuy(i: BotIn) {
+    if (suitFirst(i.team) && i.outfit !== 'butler' && this.suitKnown) this.steps.push(this.react(), ...this.suitSteps(i.team));
+    this.steps.push(this.react(), this.go(this.jit(N.snack, 1.2)), { k: 'wait', sec: rr(this.rand, [0.3, 1]) }, { k: 'act', act: { t: 'buy' }, sec: rr(this.rand, [0.4, 1]) });
+  }
+
+  /** 옷장 계산대로 가서 정장 입기 */
+  private suitSteps(team: TeamId): Step[] {
+    return [this.go(this.jit(wardOf(team), 0.8)), { k: 'wait', sec: rr(this.rand, [0.3, 0.9]) }, { k: 'act', act: { t: 'outfit', o: 'butler' }, sec: rr(this.rand, [0.7, 1.2]) }];
   }
 
   private planTribute(i: BotIn) {
     const f = i.catFace;
     if (!f) { this.steps.push({ k: 'wait', sec: 2, look: true }); return; }
     const spot = () => this.jit({ x: f.x, z: f.z }, Math.min(1.2, f.r * 0.4));
-    const cat = { k: 'face', x: MAP_POINTS.cat.x, z: MAP_POINTS.cat.z } as const;
+    const body = TEAM_POINTS[i.team].body1; // 몸 가운데는 얼굴 뒤 같은 줄 위라 크기와 상관없이 이쪽을 보면 냥님을 봄
+    const cat = { k: 'face', x: body.x, z: body.z } as const;
     this.steps.push(this.react());
     if (i.outfit !== 'butler') {
       if (!this.suitKnown) { // 초보의 첫 실수: 정장 없이 냥님께 갔다가(서버가 거절) 어리둥절한 뒤 옷장으로
@@ -292,7 +335,7 @@ export class Brain {
         this.steps.push(this.go(spot(), 0.4), cat, { k: 'act', act: { t: 'tribute', n: Math.min(i.churu, T.tributeMax) }, sec: rr(this.rand, [1, 1.8]) },
           { k: 'wait', sec: rr(this.rand, [0.8, 2]), look: true }, this.say(EM.wow, [0.6, 1.2]));
       }
-      this.steps.push(this.go(this.jit(N.ward, 0.8)), { k: 'wait', sec: rr(this.rand, [0.3, 0.9]) }, { k: 'act', act: { t: 'outfit', o: 'butler' }, sec: rr(this.rand, [0.7, 1.2]) });
+      this.steps.push(...this.suitSteps(i.team));
     }
     this.steps.push(this.go(spot(), 0.4), cat);
     for (let left = i.churu, k = 0; left > 0 && k < 10; k++) {
@@ -314,10 +357,11 @@ export class Brain {
     else this.steps.push({ k: 'wait', sec: rr(this.rand, [1.5, 4]), look: true });
   }
 
-  /** 앞마당에서 냥님 구경(판 끝 무렵엔 응원) */
+  /** 우리 냥님 단 앞에서 구경(판 끝 무렵엔 응원). 얼굴 앞으로 3~7m(걷는 땅 쪽) */
   private planWatch(i: BotIn) {
-    const z = i.catFace ? i.catFace.z + 3 + this.rand() * 4 : -15.5;
-    this.steps.push(this.react(), this.go(this.jit({ x: 0, z }, 4)), { k: 'face', x: MAP_POINTS.cat.x, z: MAP_POINTS.cat.z }, { k: 'wait', sec: rr(this.rand, [3, 8]) });
+    const tp = TEAM_POINTS[i.team], f = i.catFace ?? tp.face, k = 3 + this.rand() * 4;
+    const at = this.jit({ x: f.x + tp.dir.x * k, z: f.z + tp.dir.z * k }, 3);
+    this.steps.push(this.react(), this.go(at), { k: 'face', x: tp.body1.x, z: tp.body1.z }, { k: 'wait', sec: rr(this.rand, [3, 8]) });
     if (this.rand() < this.p.social) this.steps.push(this.say(pickOf(this.rand, [EM.clap, EM.star, EM.heart, EM.wow]), [1, 3]));
   }
 }

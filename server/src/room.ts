@@ -1,39 +1,31 @@
-// 방 서버(방마다 하나, 최대 16명). 팀 대결: 한 방에 두 팀이 같은 마을·광산을 각자 복사본처럼 쓰고(서로 안 보임) 각자 냥님을 키워 8분 안에 더 크게 키운 팀이 이긴다. 판은 반복된다.
-// 대기실(lobby)에서 준비한 사람이 생기면 카운트다운 → 판 → 결과 → 다음 판(준비한 사람은 자동 참가). 설계: docs/팀대결-설계.md
+// 방 서버(방마다 하나, 최대 16명). 한 맵 대결: 두 팀이 같은 마을·광산에서 서로 보이며 각자 냥님을 키워 8분 안에 더 크게(목표 12배) 키운 팀이 이긴다. 판은 반복된다.
+// 대기실(lobby)에서 준비한 사람이 생기면 카운트다운 → 판 → 결과 → 다음 판(준비한 사람은 자동 참가). 설계: docs/팀대결-설계.md · docs/한맵-계획.md
 // 서버 시간 아끼기: 판 단계는 알람 한 번으로 넘기고, 준비한 사람이 없으면 대기실로 돌아가 잠든다(웹소켓 Hibernation). 자리 비운 사람은 쉬기 → 오래면 연결 끊기.
-// 파일 나눔: 판 시계 roomRound · 팀(냥님·광석·털·AI) roomTeam · 사람 정보 roomAtt · 행동 계산 roomActs · 위치 중계 roomPos · 고양이 서버 보고 roomLink
-import { RoomBase } from './roomBase';
+// 파일 나눔: 행동 처리 roomPlay(이 클래스의 부모) · 판 시계 roomRound · 팀(냥님·털·AI)·공용 광석 roomTeam · 사람 정보 roomAtt · 지갑 계산 roomActs · 위치 중계 roomPos · 고양이 서버 보고 roomLink
+// 받는 사람: 방 전체 = join·leave·zone·outfit·ore·fed·emote·vein·round, 자기 팀 = fur·furGone·cat (shared/protocol.ts 주석)
+import { RoomPlay } from './roomPlay';
 import type { Env } from './env';
 import { info, toSave } from './roomMap';
 import { loadPlayer, type PlayerSave } from './db';
-import { makeAtt, saveRows, freeNumber, freeColor, resetForRound, type Att } from './roomAtt';
-import { PosRelay, zoneRows } from './roomPos';
-import { CatLink } from './roomLink';
-import { RoundCtl, pickMvp, makeRoundMsg, makeSnap, saveSnap, loadSnap, dropSnap, chooseTeam, type RoundResult } from './roomRound';
-import { RoomVein } from './roomVein';
-import { TeamState } from './roomTeam';
-import { buyChuru, upgradePick, mineHit, pickFur } from './roomActs';
+import { makeAtt, saveRows, freeNumber, resetForRound, toSpawn, type Att } from './roomAtt';
+import { PosRelay } from './roomPos';
+import { pickMvp, makeRoundMsg, makeSnap, saveSnap, loadSnap, dropSnap, chooseTeam, type RoundResult } from './roomRound';
+import { TeamState, oreViews, resetOres } from './roomTeam';
 import { RULES } from '../../shared/rules';
-import { zoneOf } from '../../shared/mapPoints';
 import { botsNeeded, feedFactor, rebalance, reached, winner, type Phase, type TeamId } from '../../shared/round';
-import { CLOSE, PROTOCOL_VERSION, type CatView, type ClientMsg, type Nick, type OutfitId, type RoundMsg, type ServerMsg } from '../../shared/protocol';
-import { parseClientMsg, parseNick, parseColor, takeToken, tooManyStrikes, moveOk, nearCatFace, nearWardrobe } from './roomCheck';
+import { CLOSE, PROTOCOL_VERSION, type CatView, type Nick, type RoundMsg, type ServerMsg } from '../../shared/protocol';
+import { parseClientMsg, parseNick, parseColor, takeToken, tooManyStrikes } from './roomCheck';
 
 const T = RULES.town;
 const N = RULES.net;
 const R = RULES.round;
 const RECENT_MS = 60_000; // 끊긴 사람을 이만큼 기억했다가, 같은 판으로 돌아오면 팀·지갑을 이어 준다
 
-export class RoomDO extends RoomBase {
+export class RoomDO extends RoomPlay {
   private name: string | null = null;
-  private ctl = new RoundCtl();
-  private vein = new RoomVein(this.ctl, (m) => this.bcastAll(m)); // 반짝 광맥(두 팀 같은 광석, roomVein.ts)
-  private teams: [TeamState, TeamState];
   private last: RoundResult = { win: -1, byTarget: false, mvp: null };
   private resultRound = -1; // 결과를 이미 낸 판 번호
   private recent = new Map<string, { att: Att; round: number; until: number }>();
-  private link = new CatLink(); // 고양이 서버에 보낼 합계·받은 날짜와 순위
-  private pos: PosRelay;
   private unsaved: PlayerSave[] = []; // D1 에 못 쓴, 이미 나간 사람 것(다음 알람에 다시)
   private snapDirty = true; // 판 상태가 바뀌어 storage 에 다시 써야 하나
   private shedAt = 0; // 마지막으로 털 빠짐을 굴린 시각
@@ -44,18 +36,18 @@ export class RoomDO extends RoomBase {
     super(ctx, env);
     for (const ws of ctx.getWebSockets()) { const a = ws.deserializeAttachment() as Att | null; if (a) this.players.set(ws, a); }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'q')); // 'p' → 'q' 는 서버를 깨우지 않고 자동 답장
+    const everyone = () => [...this.players.values()];
     const api = (t: TeamId) => ({
-      broadcast: (m: ServerMsg) => this.bcast(t, m),
+      broadcast: (m: ServerMsg) => this.bcastAll(m), // AI 알림(join·leave·zone·outfit·ore·fed·emote)은 모두 방 전체
       catSize: () => this.teams[t].size,
-      playing: () => this.ctl.playing,
+      playing: () => this.ctl.live(Date.now()),
       addChuru: (n: number) => this.feedAi(t, n),
-      usedNumbers: () => new Set(this.humans(t).map((a) => a.n)),
-      usedColors: () => new Set(this.humans(t).map((a) => a.color)),
-      humans: () => this.humans(t).map((a) => ({ x: a.x, z: a.z })),
+      usedNumbers: () => new Set(everyone().map((a) => a.n)),
+      humans: () => everyone().map((a) => ({ x: a.x, z: a.z })), // 양 팀 사람 모두에게 비켜 준다
       schedulePos: () => this.pos.schedule(),
       remainSec: () => this.ctl.remainSec(Date.now()), lead: () => this.teams[t].size / this.teams[t === 0 ? 1 : 0].size, vein: () => this.vein.current(Date.now()),
     });
-    this.teams = [new TeamState(0, api(0)), new TeamState(1, api(1))];
+    this.teams = [new TeamState(0, api(0), this.ores), new TeamState(1, api(1), this.ores)];
     this.pos = new PosRelay(this.players, this.teams, (ws, s) => this.sendText(ws, s));
     this.scale = this.ctl.scale = Math.min(1, Math.max(0.01, Number(env.ROUND_SCALE) || 1));
     if (this.players.size > 0) { // 잠들었다 깸: 판 상태를 다시 읽고 인원에 맞춘다
@@ -86,10 +78,10 @@ export class RoomDO extends RoomBase {
     const n = freeNumber(this.players.values());
     const saved: PlayerSave | null = c?.att ?? row;
     const nick: Nick = q.has('nick') ? parseNick(q.get('nick')) : (saved?.nick ?? [0, 0]);
-    const color = freeColor(this.humans(team), q.has('c') ? parseColor(q.get('c')) : (saved?.color ?? 0), n);
+    const color = q.has('c') ? parseColor(q.get('c')) : (saved?.color ?? 0); // 고른 색은 저장만. 보이는 안전모는 팀 색(roomMap.info)
     const carry = c && c.att.team === team ? c.att : null; // 원래 팀이 꽉 차 다른 팀으로 가면 지갑·자리는 처음부터
     const a = makeAtt({ pid, team, n, nick, color, day: this.link.day, saved, carry, now });
-    if (this.ctl.idle) { this.ctl.open(); for (const t of this.teams) t.reset(); this.snapDirty = true; } // 빈 방에 첫 사람: 대기실부터
+    if (this.ctl.idle) { this.ctl.open(); resetOres(this.ores); for (const t of this.teams) t.reset(); this.snapDirty = true; } // 빈 방에 첫 사람: 대기실부터
     a.ready = c ? c.att.ready : this.ctl.phase === 'play'; // 이어받으면 그대로 · 새로 온 사람은 판 중간이면 바로 참여, 그 밖에는 준비를 눌러야 함
 
     const pair = new WebSocketPair();
@@ -111,17 +103,19 @@ export class RoomDO extends RoomBase {
     return b && b.until > now && b.round === this.ctl.round ? { att: b.att, ws: null } : null;
   }
 
-  /** 본인에게 자기 팀의 세상(사람·AI·광석·털·냥님·판 상태)을 통째로 보내고, 팀원들에게 들어왔다고 알린다 */
+  /**
+   * 본인에게 세상을 통째로 보낸다: 방 안 모든 사람 + 두 팀 AI(team 으로 구분) · 공용 광석 · 우리 팀 털 · 우리 냥님 · 판 상태.
+   * 방 전체에는 'join'(팀이 바뀐 사람이면 바뀐 MinerInfo 로 다시 — 폰은 같은 n 을 갈아 끼운다)
+   */
   private welcome(ws: WebSocket, a: Att, now: number) {
-    const t = this.teams[a.team];
     this.send(ws, {
       t: 'welcome', v: PROTOCOL_VERSION, me: a.n, room: this.name ?? '',
       wallet: a.w, todayFed: a.fed,
-      miners: this.humans(a.team).map(info).concat(t.bots.infos()),
-      ores: t.oreViews(now), furs: t.furViews(),
+      miners: [...this.players.values()].map(info).concat(this.teams[0].bots.infos(), this.teams[1].bots.infos()),
+      ores: oreViews(this.ores, now), furs: this.teams[a.team].furViews(),
       cat: this.catView(a.team, now), team: a.team, round: this.roundMsg(a, now), vein: this.vein.view(now),
     });
-    this.bcast(a.team, { t: 'join', m: info(a) }, ws);
+    this.bcastAll({ t: 'join', m: info(a) }, ws);
   }
 
   // ───────── 메시지
@@ -134,27 +128,11 @@ export class RoomDO extends RoomBase {
       return;
     }
     if (typeof msg !== 'string') return;
-    const m = parseClientMsg(msg);
+    const m = parseClientMsg(msg); // 256자 넘거나 모양이 이상하면 null
     if (!m) return;
     if (a.ready) this.touchBots(now); // 준비한 진짜 사람이 움직이는 동안만 AI 가 돈다
-    if (m.t === 'hit' || m.t === 'buy' || m.t === 'tribute' || m.t === 'pick' || m.t === 'upgrade') {
-      if (this.ctl.phase !== 'play' || !a.ready) { this.no(ws, this.ctl.phase === 'play' ? 'notready' : 'round', m.t); return; } // 판 중이고 준비한 사람만 캐고·사고·바친다
-    }
-    switch (m.t) {
-      case 'move': this.onMove(ws, a, m, now); break;
-      case 'hit': this.onHit(ws, a, m.i, now); break;
-      case 'buy': { const r = buyChuru(a, m.n); if (r) this.no(ws, r, 'buy'); else this.sendWallet(ws, a); break; }
-      case 'tribute': this.onTribute(ws, a, m.n, now); break;
-      case 'pick': this.onPick(ws, a, m.id, now); break;
-      case 'upgrade': { const r = upgradePick(a); if (r) this.no(ws, r, 'upgrade'); else this.sendWallet(ws, a); break; }
-      case 'outfit': this.onOutfit(ws, a, m.o); break;
-      case 'ready': this.onReady(ws, a, m.v, now); break;
-      case 'emote':
-        if (now - a.emoteAt < N.emoteSec * 1000) return;
-        a.emoteAt = now;
-        this.bcast(a.team, { t: 'emote', n: a.n, e: m.e }); this.teams[a.team].bots.hear(a.x, a.z, m.e);
-        break;
-    }
+    if (m.t === 'ready') this.onReady(ws, a, m.v, now);
+    else this.act(ws, a, m, now); // 행동 처리는 roomPlay.ts
     this.keep(ws, a);
   }
 
@@ -201,7 +179,7 @@ export class RoomDO extends RoomBase {
     if (changed) this.settle(now);
   }
 
-  /** 오래된 털 치우기 + 판 중에는 가끔 털이 빠진다(지난 시간에 비례한 확률) */
+  /** 오래된 털 치우기 + 판 중에는 가끔 털이 빠진다(지난 시간에 비례한 확률, 팀마다 따로) */
   private shed(now: number) {
     const dt = this.shedAt ? Math.min(N.catSyncSec, (now - this.shedAt) / 1000) : 0;
     this.shedAt = now;
@@ -229,15 +207,16 @@ export class RoomDO extends RoomBase {
     this.bcastRound(now);
   }
 
-  /** 새 판 준비: 팀 냥님·광석·지갑·옷·자리를 처음으로. 이어지는 판(shuffle)이면 팀을 다시 섞는다 */
+  /** 새 판 준비: 공용 광석·팀 냥님·털·지갑·옷·자리를 처음으로. 이어지는 판(shuffle)이면 팀을 다시 섞는다 */
   private startCount(now: number, shuffle: boolean) {
     const moves = shuffle ? this.shufflePlan() : new Map<string, TeamId>(); // 지난 판 조공 수로 정하므로 지갑을 지우기 전에
-    for (const t of this.teams) { for (const m of t.reset()) this.bcast(t.id, m); t.bots.newRound(now); } // 지난 판 광석·털을 화면에서도 지움
+    for (const m of resetOres(this.ores)) this.bcastAll(m); // 지난 판 광석을 화면에서도 되살림
+    for (const t of this.teams) { for (const m of t.reset()) this.bcast(t.id, m); t.bots.newRound(now); } // 지난 판 털을 화면에서도 지움
     const all = [...this.players], butlers = new Set<Att>();
     for (const [, a] of all) { if (a.outfit !== 'miner') butlers.add(a); resetForRound(a, now); a.outfit = 'miner'; }
     for (const [ws, a] of all) { const to = moves.get(a.id); if (to !== undefined && to !== a.team) this.moveTeam(ws, a, to, now); }
     for (const [ws, a] of all) {
-      if (butlers.has(a)) this.bcast(a.team, { t: 'outfit', n: a.n, o: 'miner' });
+      if (butlers.has(a)) this.bcastAll({ t: 'outfit', n: a.n, o: 'miner' });
       this.send(ws, { t: 'fix', x: a.x, z: a.z });
       this.sendWallet(ws, a);
       this.keep(ws, a);
@@ -252,11 +231,10 @@ export class RoomDO extends RoomBase {
     return list.length < 2 ? new Map() : rebalance(list);
   }
 
-  /** 팀 옮기기: 연결은 그대로 두고, 옛 팀에는 나갔다고 알리고 본인에게 새 팀의 세상을 통째로 다시 보낸다 */
+  /** 팀 옮기기: 연결은 그대로, 새 팀 시작 자리로 옮기고 본인에게 세상을 다시 보낸다(방 전체에는 welcome 이 바뀐 MinerInfo 로 'join' 을 다시 보냄) */
   private moveTeam(ws: WebSocket, a: Att, to: TeamId, now: number) {
-    this.bcast(a.team, { t: 'leave', n: a.n }, ws);
     a.team = to;
-    a.color = freeColor(this.humans(to).filter((o) => o !== a), a.color, a.n);
+    toSpawn(a, now);
     this.welcome(ws, a, now);
   }
 
@@ -310,6 +288,7 @@ export class RoomDO extends RoomBase {
   private toLobby(now: number) {
     this.ctl.toLobby();
     this.snapDirty = true;
+    for (const m of resetOres(this.ores)) this.bcastAll(m);
     for (const t of this.teams) { t.bots.stop(); for (const m of t.reset()) this.bcast(t.id, m); }
     this.fillBots();
     this.sendCats(now);
@@ -334,88 +313,20 @@ export class RoomDO extends RoomBase {
 
   private members(t: TeamId): number { return this.readyHumans(t).length + this.teams[t].bots.targetCount; } // 사람 + 채워질 AI
 
-  // ───────── 행동 처리
-  private onMove(ws: WebSocket, a: Att, m: Extract<ClientMsg, { t: 'move' }>, now: number) {
-    if (!moveOk(a.x, a.z, a.mt, m.x, m.z, now)) {
-      this.send(ws, { t: 'fix', x: a.x, z: a.z }); // 너무 빠르거나 맵 밖 → 원래 자리로
-      return;
-    }
-    a.x = m.x; a.z = m.z; a.yaw = m.yaw; a.a = m.a; a.mt = now;
-    const zone = zoneOf(m.x, m.z) ?? a.zone;
-    if (zone !== a.zone) { // 마을↔광산을 넘음: 팀 전체에 '마지막 위치 + 새 구역'을 한 번, 본인에게는 새 구역 사람들 위치를 한 번
-      a.zone = zone;
-      this.bcast(a.team, { t: 'zone', n: a.n, zone, x: Math.round(a.x * 10) / 10, z: Math.round(a.z * 10) / 10 });
-      const rows = zoneRows(this.players, ws, a, this.teams[a.team]);
-      if (rows.length) this.send(ws, { t: 'pos', p: rows });
-    }
-    if (a.zone === 'mine' && a.outfit !== 'miner') this.setOutfit(a, 'miner'); // 광산에 들어가면 광부복
-    this.pos.mark(ws);
-  }
-
-  private onHit(ws: WebSocket, a: Att, i: number, now: number) {
-    const r = mineHit(this.teams[a.team].ores, a, i, now, this.vein.on(i, now)); // 값·신바람은 서버가 계산(roomActs)
-    if (r.no) return this.no(ws, r.no, 'hit');
-    if (r.hp !== undefined) this.send(ws, { t: 'hp', i, hp: r.hp, ...r.fv });
-    if (r.got === undefined) return;
-    this.send(ws, { t: 'mined', i, got: r.got, ...r.fv });
-    this.sendWallet(ws, a);
-    this.bcast(a.team, { t: 'ore', i, hp: 0, back: r.back ?? 0 });
-  }
-
-  private onTribute(ws: WebSocket, a: Att, want: number, now: number) {
-    const t = this.teams[a.team];
-    if (now - a.tribAt < T.tributeSec * 1000) return this.no(ws, 'wait', 'tribute');
-    if (!nearCatFace(a.x, a.z, t.size)) return this.no(ws, 'far', 'tribute'); // 얼굴 앞에서만
-    if (a.outfit !== 'butler') return this.no(ws, 'suit', 'tribute'); // 집사 정장만
-    const n = Math.min(want, a.w.churu);
-    if (n <= 0) return this.no(ws, 'poor', 'tribute');
-    a.tribAt = now;
-    a.w.churu -= n; a.fed += n; a.total += n; a.rfed += n;
-    a.dirty = true; a.fedDirty = true;
-    this.link.pending += n;
-    this.sendWallet(ws, a);
-    this.bcast(a.team, { t: 'fed', n: a.n, count: n });
-    this.feedTeam(a.team, n, 1, now);
-    const drop = t.furRoll(n); // 먹을 때 가끔 털이 떨어진다
-    if (drop > 0) this.fur(t, drop, now);
-  }
-
-  /** AI 가 바친 츄르(방 안에서만 계산, 사람과 같은 배율 × aiShare) */
+  // ───────── 냥님 먹이기
+  /** AI 가 바친 츄르(방 안에서만 계산, 사람과 같은 배율 × aiShare). 판 끝 시각이 지났으면 안 받음 */
   private feedAi(team: TeamId, n: number) {
-    if (this.ctl.playing) this.feedTeam(team, n, R.aiShare, Date.now());
+    const now = Date.now();
+    if (this.ctl.live(now)) this.feedTeam(team, n, R.aiShare, now);
   }
 
   /** 한 팀 냥님에게 츄르 n 개 반영. 목표 크기에 닿으면 판 끝 */
-  private feedTeam(team: TeamId, n: number, share: number, now: number) {
+  protected feedTeam(team: TeamId, n: number, share: number, now: number) {
     const mine = this.teams[team], rival = this.teams[team === 0 ? 1 : 0];
     mine.feed(n * share, feedFactor(this.members(team), mine.cat, rival.cat, this.ctl.remainSec(now)));
     this.snapDirty = true;
     this.markCat();
     if (reached(this.teams[0].cat, this.teams[1].cat) !== null) { this.finish(now, true); this.bcastRound(now); }
-  }
-
-  private onPick(ws: WebSocket, a: Att, id: number, now: number) {
-    const why = pickFur(this.teams[a.team].furs, a, id, now);
-    if (why) return this.no(ws, why, 'pick');
-    this.sendWallet(ws, a);
-    this.bcast(a.team, { t: 'furGone', id, by: a.n });
-  }
-
-  /** 옷 바꾸기: 광부복은 어디서나, 정장은 마을의 옷장 앞에서만. 안 되면 본인에게 지금 옷을 다시 알려 줌 */
-  private onOutfit(ws: WebSocket, a: Att, o: OutfitId) {
-    if (o === a.outfit) return;
-    if (o === 'butler' && !nearWardrobe(a.x, a.z)) { this.no(ws, 'far', 'outfit'); this.send(ws, { t: 'outfit', n: a.n, o: a.outfit }); return; }
-    this.setOutfit(a, o);
-  }
-
-  private setOutfit(a: Att, o: OutfitId) {
-    a.outfit = o;
-    this.bcast(a.team, { t: 'outfit', n: a.n, o });
-  }
-
-  private fur(t: TeamState, n: number, now: number) {
-    const list = t.dropFur(n, now);
-    if (list.length) this.bcast(t.id, { t: 'fur', f: list });
   }
 
   // ───────── 냥님 상태·판 상태 알리기
@@ -428,6 +339,7 @@ export class RoomDO extends RoomBase {
     if (!this.catTimer) this.catTimer = setTimeout(() => { this.catTimer = null; this.sendCats(Date.now()); }, R.msgSec * 1000);
   }
 
+  /** 'cat' 은 자기 팀에게만(우리 냥님 + 상대 크기 rivalSize) */
   private sendCats(now: number) {
     for (const t of this.teams) this.bcast(t.id, { t: 'cat', c: this.catView(t.id, now) });
   }
@@ -446,7 +358,7 @@ export class RoomDO extends RoomBase {
     const r = await this.link.sync(this.env, this.name, this.players.values(), this.players.size, now);
     if (r.day) { // 새벽 초기화: 개인 "오늘 바친 츄르"만 0 (판은 계속)
       for (const [ws, a] of this.players) { a.day = r.day; a.fed = 0; a.fedDirty = false; a.dirty = true; this.keep(ws, a); }
-      for (const t of this.teams) this.bcast(t.id, { t: 'reset', day: r.day });
+      this.bcastAll({ t: 'reset', day: r.day });
     }
     if (r.ok) this.sendCats(now);
   }
@@ -482,7 +394,7 @@ export class RoomDO extends RoomBase {
     this.pos.forget(ws);
     if (a.fedDirty) this.link.left.push([a.id, a.nick[0], a.nick[1], a.fed]);
     this.link.urgent = true;
-    this.bcast(a.team, { t: 'leave', n: a.n });
+    this.bcastAll({ t: 'leave', n: a.n });
     this.recent.set(a.id, { att: a, round: this.ctl.round, until: now + RECENT_MS });
     if (this.recent.size > 40) for (const [k, v] of this.recent) if (v.until < now) this.recent.delete(k);
     if (save && a.dirty) this.ctx.waitUntil(this.saveDue(now, false, [toSave(a)]));

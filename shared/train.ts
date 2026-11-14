@@ -3,6 +3,7 @@
 // 막힘 = 선로는 늘 벽(띠), 건널목 2곳(남쪽 큰길·광산 입구 앞)만 뚫림. 건널목은 머리가 닿기 warnSec 전 ~ 꼬리가 지나고 clearSec 뒤까지 닫힌다.
 //   기차 몸이 걷는 땅에 닿는 곳은 건널목뿐이고 닫힌 시간이 몸이 지나는 시간을 다 덮으므로, 움직이는 몸통 충돌은 따로 없다.
 // 쓰는 곳: 폰 그리기·밀어내기(lab/mapTrain.ts) · 서버 이동 검사(server/src/roomCheck.ts → trainMoveOk) · AI 기다리기(shared/aiBrain.ts, lab/mapNpc.ts). 숫자는 rules.train.
+// rules.train.on = false(한 맵 대결): trainMoveOk → 늘 true, trainWait·trainBotPush·trainPush → 늘 false, trackNear → 늘 null. 선로 모양·시간표 계산은 그대로 남는다.
 import { RULES } from './rules';
 
 const R = RULES.train;
@@ -80,7 +81,11 @@ const NSEG = PX.length - 1; // 선로 조각 수(닫는 선은 따로)
 /** 가장 가까운 선로 점: s(거리), d(가운데에서 떨어진 거리, 고리 안쪽 +), 그 점(px, pz), 안쪽 방향(nx, nz). 고리 안쪽 깊숙하면 null */
 export interface Near { s: number; d: number; px: number; pz: number; nx: number; nz: number }
 const _near: Near = { s: 0, d: 0, px: 0, pz: 0, nx: 0, nz: 0 };
+/** 기차가 꺼져 있으면(rules.train.on = false) 늘 null = "선로 근처 아님". 선로 그리기(건널목 자리 계산)는 nearTrack 을 바로 쓴다 */
 export function trackNear(x: number, z: number, out: Near = _near): Near | null {
+  return R.on ? nearTrack(x, z, out) : null;
+}
+function nearTrack(x: number, z: number, out: Near): Near | null {
   if (x > W + 6 && x < E - 6 && z > N + 6 && z < S - 6) return null;
   let best = Infinity;
   for (let i = 0; i < NSEG; i++) {
@@ -106,7 +111,7 @@ const tHead = (s: number) => (s - S_PARK) / R.speed; // 머리가 s 에 닿는 �
 /** 건널목: s(가운데), w(뚫린 폭), 자리·방향, 주기 안 시각표(경보 from~to, 벽 wallFrom~wallTo) */
 export interface Crossing { s: number; w: number; x: number; z: number; hx: number; hz: number; from: number; to: number; wallFrom: number; wallTo: number }
 function makeCrossing(x: number, z: number, w: number): Crossing {
-  const s = trackNear(x, z, { s: 0, d: 0, px: 0, pz: 0, nx: 0, nz: 0 })!.s, p = pathAt(s);
+  const s = nearTrack(x, z, { s: 0, d: 0, px: 0, pz: 0, nx: 0, nz: 0 })!.s, p = pathAt(s);
   const from = tHead(s - w / 2) - R.warnSec, to = tHead(s + w / 2 + R.len) + R.clearSec;
   const k = R.armSec * R.shutAt;
   return { s, w, x: p.x, z: p.z, hx: p.hx, hz: p.hz, from, to, wallFrom: from + k, wallTo: to - k };
@@ -170,6 +175,7 @@ export function trainPush(nowMs: number, p: XZ, margin: number = R.marginClient)
 
 /** AI 의 막힘: 닫힌 건널목 위에 서 있으면 가까운 쪽으로 빼낸다(선로 띠 벽은 AI 에게 쓰지 않는다 — 길 그래프가 건널목으로만 지나감). 바뀌었으면 true */
 export function trainBotPush(nowMs: number, p: XZ): boolean {
+  if (!R.on) return false; // 기차 꺼짐
   const n = trackNear(p.x, p.z);
   if (!n) return false;
   const ci = crossIndex(n.s, 0);
@@ -188,6 +194,7 @@ const _a: Near = { s: 0, d: 0, px: 0, pz: 0, nx: 0, nz: 0 }, _b: Near = { s: 0, 
  * 이미 건널목 위에 있으면 false(그대로 빠져나감). face 를 주면 기다릴 때 볼 선로 점을 넣어 준다
  */
 export function trainWait(nowMs: number, x: number, z: number, nx: number, nz: number, face?: XZ): boolean {
+  if (!R.on) return false; // 기차 꺼짐
   const b = trackNear(nx, nz, _b);
   if (!b) return false;
   const ci = crossIndex(b.s, 1.5);
@@ -205,6 +212,7 @@ export function trainWait(nowMs: number, x: number, z: number, nx: number, nz: n
  * 끝점이 아니라 선분을 보므로 빨리 달리거나 몰아 보내도 선로를 뚫지 못한다. 선 위(d = 0)는 안쪽으로 친다
  */
 export function trainMoveOk(px: number, pz: number, x: number, z: number, nowMs: number): boolean {
+  if (!R.on) return true; // 기차 꺼짐: 선로 벽 없음
   if (px === x && pz === z) return true;
   const deep = (a: number, b: number) => a > W + 3 && a < E - 3 && b > N + 3 && b < S - 3;
   if (deep(px, pz) && deep(x, z)) return true; // 고리는 볼록해서 둘 다 깊은 안쪽이면 선분도 안쪽

@@ -3,11 +3,25 @@
 // 지우는 것도 서버가 "누가 주웠다"고 알려 줄 때(take)만 한다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { RULES, catBodyRadius } from '../shared/rules';
-import { MAP } from './mapWorld';
+import { RULES } from '../shared/rules';
+import { TEAM_POINTS, catSpot } from '../shared/mapPoints';
+import type { TeamId } from '../shared/round';
 import { groundY } from './mapNpc';
-import { headZ } from './mapGiant';
 import type { MineArea } from './mapMine';
+
+/**
+ * 혼자 모드 털이 떨어질 자리: 팀 털 네모(TEAM_POINTS.fur, 단의 걷는 쪽) 안 · 단 가장자리 안쪽 · 몸 막힘 원 바깥.
+ * 서버 server/src/roomCheck.ts furSpot 과 같은 식(그 함수가 shared 로 옮겨지면 그것을 쓴다)
+ */
+export function furSpot(team: TeamId, size: number): { x: number; z: number } {
+  const p = TEAM_POINTS[team], b = p.fur, F = RULES.town.fur, body = catSpot(team, size).body;
+  const inner = body.r + F.ringGap, outer = p.dais.r - F.edgeGap;
+  for (let k = 0; k < 24; k++) {
+    const x = b.minX + Math.random() * (b.maxX - b.minX), z = b.minZ + Math.random() * (b.maxZ - b.minZ);
+    if (Math.hypot(x - p.dais.x, z - p.dais.z) <= outer && Math.hypot(x - body.x, z - body.z) >= inner) return { x, z };
+  }
+  return { x: p.face.x + p.dir.x * 2, z: p.face.z + p.dir.z * 2 }; // 못 찾으면 조공 자리 바로 앞
+}
 
 const CFG = RULES.fur;
 const PICK_R = RULES.town.fur.pickReach; // 줍는 거리(m). 혼자 모드는 덩어리 반지름을 더한다
@@ -20,8 +34,8 @@ const _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matr
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
 export interface FurSet {
-  /** 냥님 둘레 바닥에 n 개 떨어뜨린다. catLen = 냥님 몸길이(m), size = 지금 크기 배율 */
-  drop(n: number, catLen: number, size: number): void;
+  /** 팀 team 냥님(크기 size 배) 단 앞 걷는 쪽에 n 개 떨어뜨린다(혼자 모드) */
+  drop(n: number, size: number, team: TeamId): void;
   /** 온라인: 서버가 정한 털 하나를 (x, z) 에 놓는다. size = 냥님 크기 배율(덩어리 크기용) */
   put(id: number, x: number, z: number, size: number): void;
   /** 온라인: 서버가 없앤 털 지우기 */
@@ -86,23 +100,9 @@ export function createFurSet(scene: THREE.Scene, area: MineArea): FurSet {
 
   return {
     get count() { return furs.length; },
-    drop(n, catLen, size) {
+    drop(n, size, team) {
       const r = furRadius(size);
-      const bodyR = catBodyRadius(size); // 냥님 몸 막힘 원(mapLab pushOut)과 같은 식: 안쪽에 떨어지면 못 줍는다
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2, d = bodyR + 1 + Math.random() * (catLen * 0.4 + 2);
-        if (size >= RULES.giant.anchor.startSize) { // 거대: 몸이 북쪽으로 밀려났으니 입(앞끝) 앞 마당에 떨어진다
-          const sp = Math.min(MAP.halfW - 3, 4 + catLen * 0.12);
-          add(0, THREE.MathUtils.clamp(MAP.catPos.x + Math.cos(a) * sp * Math.random(), -MAP.halfW + 1.5, MAP.halfW - 1.5), Math.min(headZ(size) + 5 + Math.abs(Math.sin(a)) * (4 + catLen * 0.08), MAP.south - 2), r);
-          continue;
-        }
-        add(
-          0,
-          THREE.MathUtils.clamp(MAP.catPos.x + Math.cos(a) * d, -MAP.halfW + 1.5, MAP.halfW - 1.5),
-          Math.min(MAP.catPos.z + Math.abs(Math.sin(a)) * d * 0.9 + 2, MAP.south - 2),
-          r,
-        );
-      }
+      for (let i = 0; i < n; i++) { const p = furSpot(team, size); add(0, p.x, p.z, r); }
     },
     put(id, x, z, size) {
       if (furs.some((f) => f.id === id)) return;

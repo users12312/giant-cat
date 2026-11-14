@@ -1,6 +1,8 @@
 // 맵 시험장 온라인 연결(?online=1 일 때만 mapLab.ts 가 부른다).
 // 서버가 주는 값으로 지갑·광석·털·냥님 크기를 화면에 반영하고(여기서는 계산하지 않는다), 다른 사람을 광부 모델로 보여 준다.
 // 내 행동(캐기·사기·조공·털·곡괭이·감정)은 서버에 "하려고 한다"만 보낸다. 서버가 안 된다고 하면('no') 짧은 말로 알려 준다.
+// 한 맵 대결(프로토콜 v9): 방 안 두 팀이 다 보인다. 안전모 색 = 팀 색(rules.duel.teamHat[MinerInfo.team]). 'fed' 의 츄르는 던진 사람 팀의 냥님에게 날아간다.
+//   털·cat 은 우리 팀 것만 온다(cat.rivalSize = 상대 냥님 크기). 내 팀은 welcome.team(판 사이에 바뀌면 welcome 이 다시 옴).
 // 연결(신분증·재접속·살아 있음 확인)은 src/net/client.ts. 메시지 모양은 shared/protocol.ts.
 import * as THREE from 'three';
 import { createMiner, Miner } from '../src/miner/miner';
@@ -9,6 +11,7 @@ import { createNetClient } from '../src/net/client';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
 import { RULES, pickaxeSpec } from '../shared/rules';
 import { EMOTES, type Anim, type CatView, type ClientMsg, type MinerInfo, type NoReason, type OutfitId, type RoundMsg, type Wallet, type ZoneId } from '../shared/protocol';
+import type { TeamId } from '../shared/round';
 import type { Zone, OreNode } from './mapWorld';
 import type { MineArea } from './mapMine';
 import type { FurSet } from './mapFur';
@@ -40,7 +43,10 @@ export interface OnlineCtx {
   newId?: boolean;
   say(owner: THREE.Object3D, id: EmoteId): void;
   toast(s: string): void;
-  throwSnack(from: THREE.Vector3, mine: boolean): void;
+  /** 츄르 하나를 팀 team 냥님에게 날림(연출만). mine = 내가 바친 것 */
+  throwSnack(from: THREE.Vector3, mine: boolean, team: TeamId): void;
+  /** 서버가 알려 준 내 팀(welcome). 냥님 슬롯 자리·조공 자리를 그 팀으로 */
+  onTeam(t: TeamId): void;
   /** 지금 화면에 보이는 냥님 크기 배율 */
   catSize(): number;
   /** 서버가 새 고양이 상태를 줄 때 */
@@ -91,7 +97,7 @@ export interface OnlineView {
 }
 
 /** zone = 그 사람이 있는 구역. 내 구역과 다르면 화면에서 숨긴다(위치도 안 오므로 마지막 자리에 멈춰 보이기 때문) */
-interface Other { m: Miner; tx: number; tz: number; tyaw: number; a: Anim; cd: number; zone: ZoneId }
+interface Other { m: Miner; tx: number; tz: number; tyaw: number; a: Anim; cd: number; zone: ZoneId; team: TeamId }
 
 const NO_TEXT: Record<NoReason, string> = {
   far: '너무 멀어요', poor: '광석이 모자라요', gone: '이미 없어요', max: '최대예요', wait: '잠깐만요',
@@ -106,7 +112,9 @@ function noText(why: NoReason, what: ClientMsg['t']): string {
 }
 
 const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-const hatOf = (color: number) => HATS[Number.isInteger(color) && color >= 0 ? color % HATS.length : 0];
+/** 안전모 색 = 팀 색. team 이 없는 옛 서버면 색 번호로 */
+const hatOf = (i: { team?: TeamId; color: number }) => i.team === 0 || i.team === 1 ? RULES.duel.teamHat[i.team]
+  : HATS[Number.isInteger(i.color) && i.color >= 0 ? i.color % HATS.length : 0];
 
 export function createOnline(c: OnlineCtx): Online {
   const net = createNetClient({ room: c.room });
@@ -118,6 +126,7 @@ export function createOnline(c: OnlineCtx): Online {
   const gapOk = (t: number) => performance.now() - t >= RULES.ui.sendGapSec * 1000;
   let myN = 0; // 방 안 내 번호(welcome 전에는 0)
   let myZone: ZoneId = 'village'; // 서버가 정해 주는 내 구역(welcome·zone 메시지)
+  let myTeam: TeamId = 0; // 서버가 정해 주는 내 팀(welcome)
   let cat: CatView | null = null;
   let clockOff: number | null = null; // 서버 시계 - 내 시계(ms). 광석 다시 생기는 시각을 맞출 때만 쓴다
   let todayFed = 0;
@@ -136,15 +145,16 @@ export function createOnline(c: OnlineCtx): Online {
   function addOther(i: MinerInfo) {
     if (i.n === myN) return;
     removeOther(i.n);
-    const m = createMiner(hatOf(i.color));
+    const hat = hatOf(i);
+    const m = createMiner(hat);
     m.root.scale.setScalar(c.minerScale);
     m.root.position.set(i.x, 0, i.z);
     m.root.rotation.y = i.yaw; // join·welcome 의 yaw 는 라디안, pos 묶음의 yaw 만 0~255
     m.setOutfit(i.outfit === 'butler' ? 'butler' : 'miner'); // 처음 보일 때는 연기 없이
     m.root.visible = i.zone === myZone;
     c.scene.add(m.root);
-    c.lod.track(m, hatOf(i.color));
-    others.set(i.n, { m, tx: i.x, tz: i.z, tyaw: i.yaw, a: i.a, cd: 0, zone: i.zone });
+    c.lod.track(m, hat);
+    others.set(i.n, { m, tx: i.x, tz: i.z, tyaw: i.yaw, a: i.a, cd: 0, zone: i.zone, team: i.team === 1 ? 1 : 0 });
   }
 
   /** 같은 구역 사람만 보인다. 새로 보이게 될 때는 마지막 자리로 바로 옮겨 놓고 시작(미끄러져 오지 않게) */
@@ -191,11 +201,13 @@ export function createOnline(c: OnlineCtx): Online {
   // ───────── 서버 메시지
   net.on('welcome', (m) => {
     myN = m.me; todayFed = m.todayFed;
+    myTeam = m.team === 1 ? 1 : 0; c.onTeam(myTeam); // 냥님 슬롯·조공 자리를 내 팀으로(팀이 바뀌면 welcome 이 다시 옴)
     applyWallet(m.wallet, false);
     clearOthers();
     const mine = m.miners.find((i) => i.n === myN);
     myZone = mine?.zone ?? 'village'; // 남을 놓기 전에 내 구역부터
-    if (mine) { c.me.setHatColor(hatOf(mine.color)); c.outfit.fromServer(mine.outfit); } // 안전모 색·옷 = 서버가 아는 값
+    c.me.setHatColor(RULES.duel.teamHat[myTeam]); // 안전모 = 내 팀 색
+    if (mine) c.outfit.fromServer(mine.outfit); // 옷 = 서버가 아는 값
     for (const i of m.miners) {
       if (i.n === myN) { c.pos.x = i.x; c.pos.z = i.z; } // 서버가 아는 내 자리에서 시작(다시 접속했을 때 어긋나지 않게)
       else addOther(i);
@@ -242,8 +254,9 @@ export function createOnline(c: OnlineCtx): Online {
     if (o && !o.m.root.visible) return; // 다른 구역 사람이 바친 건 이 화면에 안 보임
     const from = mine ? c.pos : o?.m.root.position;
     if (!from) return;
+    const team: TeamId = mine ? myTeam : o!.team; // 던진 사람 팀의 냥님에게
     const k = Math.min(T.tributeMax, Math.max(1, Math.floor(m.count)));
-    for (let i = 0; i < k; i++) setTimeout(() => c.throwSnack(from, mine), i * 70);
+    for (let i = 0; i < k; i++) setTimeout(() => c.throwSnack(from, mine, team), i * 70);
   });
   net.on('cat', (m) => takeCat(m.c));
   net.on('round', (m) => c.onRound(m.r, m.r.serverTime - Date.now()));
@@ -314,7 +327,7 @@ export function createOnline(c: OnlineCtx): Online {
 
   addEventListener('pagehide', () => net.close()); // 탭을 닫으면 서버가 바로 지갑을 저장하도록 깔끔하게 끊는다
   addEventListener('pageshow', (e) => { if (e.persisted) net.connect(); }); // 뒤로가기로 되살아났으면 다시 접속
-  c.me.setHatColor(hatOf(net.color)); // 내 안전모 색 = 서버에 알린 색
+  c.me.setHatColor(RULES.duel.teamHat[myTeam]); // 내 안전모 = 팀 색(welcome 에서 서버가 정한 팀으로 다시)
   if (c.newId) net.forgetId();
   net.connect();
 
