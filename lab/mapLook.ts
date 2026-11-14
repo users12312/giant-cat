@@ -6,6 +6,7 @@ import { RULES } from '../shared/rules';
 import { timeOfDay, kstHour, parseHour, type TodLook } from '../src/world/timeOfDay';
 import { glowMaterial } from '../src/world/shops/kit';
 import { backdropTint } from '../src/world/town/backdrop2d';
+import { SOFT, softU } from '../src/world/soft';
 
 const TOD = RULES.tod;
 /** ?clean(참고 도안) 모드에서 ?hour 가 없을 때 쓰는 시각: 예전 황금빛 오후 */
@@ -24,6 +25,8 @@ export const skyColors = { top: new THREE.Color(0x4f9fe0), hor: new THREE.Color(
 
 const CREAM = new THREE.Color(0xcdb89c); // 낮에 거대 냥님 아래 반사빛(예전 mapLab 값)
 const _tint = new THREE.Color(), _white = new THREE.Color(1, 1, 1);
+// ?soft=1(부드러운 그림체 시험): 하늘빛·땅 반사빛을 따뜻한 크림 쪽으로, 해는 약하게·반구빛은 세게 → 그늘이 덜 어둡고 덜 칙칙
+const SOFT_SKY = new THREE.Color(0xfff2de), SOFT_GROUND = new THREE.Color(0xd9c7a4), SOFT_SUN = new THREE.Color(0xfff0d6);
 
 export function applyLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, clean: boolean) {
   // 뉴트럴 톤매핑: ACES 처럼 색을 허옇게 날리지 않아 채도·고양이 본래 색이 산다
@@ -42,10 +45,16 @@ export function applyLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, hem
   function paint(t: TodLook) {
     renderer.toneMappingExposure = t.exposure;
     sun.color.set(t.sun); SUN_BASE = t.sunI;
+    if (SOFT) { sun.color.lerp(SOFT_SUN, 0.3); SUN_BASE = t.sunI * 0.78; }
     const el = THREE.MathUtils.degToRad(t.elev);
     SUN_OFFSET.set(Math.cos(el) * SUN_HX * SUN_DIST, Math.sin(el) * SUN_DIST, Math.cos(el) * SUN_HZ * SUN_DIST);
     hemi.color.set(t.hemiSky); HEMI_BASE = t.hemiI; // t.hemiI 는 이미 하한(tod.hemiMin) 적용됨
-    lookGround.base.set(t.hemiGround); lookGround.giant.copy(lookGround.base).lerp(CREAM, 1 - t.glow); // 낮엔 따뜻한 크림, 밤엔 땅색 그대로
+    lookGround.base.set(t.hemiGround);
+    if (SOFT) { // 밤에는 덜 섞어 밤 분위기는 그대로
+      const k = 1 - t.glow * 0.7;
+      hemi.color.lerp(SOFT_SKY, 0.4 * k); lookGround.base.lerp(SOFT_GROUND, 0.55 * k); HEMI_BASE = t.hemiI * (1 + 0.2 * k);
+      softU.uSoftRim.value = 1 - t.glow * 0.75; sun.shadow.intensity = 0.62;
+    } lookGround.giant.copy(lookGround.base).lerp(CREAM, 1 - t.glow); // 낮엔 따뜻한 크림, 밤엔 땅색 그대로
     hemi.groundColor.copy(lookGround.base);
     if (first) { sun.intensity = SUN_BASE; hemi.intensity = HEMI_BASE; first = false; } // 그 뒤는 mapLab 이 굴 안 어둡기와 함께 따라감
     bg.set(t.sky);

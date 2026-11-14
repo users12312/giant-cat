@@ -1,5 +1,5 @@
-// 감정 고르기 화면: 행동 단추(anchor) 바로 위에 작은 '😊' 단추 → 누르면 8개(그림 아이콘, 안 오면 이모지)가 부채꼴로 펼쳐짐 → 고르면 닫힘.
-// PC 는 숫자키 1~8 로 바로 고른다(펼치지 않아도 됨). 단추는 모두 52px 이상(엄지용).
+// 감정 고르기: 행동 단추(anchor) 바로 위 웃는 얼굴 단추 → 누르면 그 위에 4×2 칸 판(칸마다 그림 + 이름, 64px) → 고르면 닫힘.
+// PC 는 아래 가운데 한 줄(글쇠 1~8 표시)이 늘 보이고 숫자키로 바로 고른다.
 // onPick 이 true 를 돌려주면(받아들임) 닫고, false(연타 막힘)면 그대로 둔다. 연타 막기·말풍선은 부르는 쪽 몫.
 import './theme';
 import { EMOTE_LIST, EmoteDef, EmoteId } from './emotes';
@@ -7,43 +7,38 @@ import { onDeviceChange } from './device';
 import { GC_ICONS } from './icons';
 import { uiZoom } from './theme';
 
-const TOGGLE = 54; // 😊 단추 지름(px)
-const GAP = 14; // 행동 단추와 😊 단추 사이(px)
-// 부채꼴 두 줄: 안쪽 4개(1~4번), 바깥 4개(5~8번). 각도 0 = 오른쪽, 90 = 위, 180 = 왼쪽. 반지름·간격은 px·도
-const RINGS = [{ r: 98, from: 100, step: 35 }, { r: 170, from: 98, step: 26 }] as const;
-const PER_RING = 4;
+const TOGGLE = 54; // 웃는 얼굴 단추 지름(px)
+const GAP = 14; // 행동 단추와 웃는 얼굴 단추 사이(px)
 
-// 색·글꼴은 theme.css 변수(--gc-*). 이모지는 그림이 안 올 때만 쓰는 대신 글자라 이모지 글꼴을 뒤에 둔다
+// 칸 판은 단추 가운데(root)에서 오른쪽 끝을 화면 끝 12px 에 맞춘다(행동 단추 가운데 = 오른쪽 68px → 56px 더 오른쪽)
 const CSS = `
-.emo-root{position:fixed;width:0;height:0;z-index:5;pointer-events:none}
-.emo-btn{position:absolute;left:0;top:0;margin:0;padding:0;border:3px solid var(--gc-wood);box-sizing:border-box;border-radius:50%;background:var(--gc-cream);color:var(--gc-wood);
-  box-shadow:var(--gc-shadow);pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  font-family:'Jua',"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji","Malgun Gothic",sans-serif;font-weight:400;
-  touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
-.emo-btn:active{background:var(--gc-gold)}
-.emo-toggle{width:${TOGGLE}px;height:${TOGGLE}px;padding:8px;font-size:28px;line-height:1;transform:translate(-50%,-50%);transition:transform .18s,background .15s}
-.emo-toggle svg{display:block;pointer-events:none}
-.emo-root.open .emo-toggle{background:var(--gc-gold);transform:translate(-50%,-50%) rotate(-14deg)}
-.emo-item{width:52px;height:52px;font-size:25px;line-height:1;transform:translate(-50%,-50%) scale(0);opacity:0;pointer-events:none;
-  transition:transform .22s cubic-bezier(.34,1.56,.64,1) calc(var(--i)*18ms),opacity .12s calc(var(--i)*18ms)}
-.emo-root.open .emo-item{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(1);opacity:1;pointer-events:auto}
-.emo-ico{display:flex;align-items:center;justify-content:center}
-.emo-ico img{width:30px;height:30px;display:block;pointer-events:none;-webkit-user-drag:none;user-select:none}
-.emo-item small{font-size:12px;line-height:1;margin-top:2px}
-.emo-key{display:none;position:absolute;left:-5px;top:-5px;width:16px;height:16px;border-radius:50%;background:var(--gc-wood);color:var(--gc-cream);
-  font:400 12px/16px var(--gc-font);text-align:center}
-@media (hover:hover) and (pointer:fine){.emo-key{display:block}}
-.emo-root.cool .emo-btn{filter:grayscale(1) opacity(.6)}
+.emo-root{position:fixed;width:0;height:0;z-index:var(--gc-z-hud);pointer-events:none;font-family:var(--gc-font)}
+.emo-toggle{position:absolute;left:0;top:0;width:${TOGGLE}px;height:${TOGGLE}px;padding:8px;transform:translate(-50%,-50%)}
+.emo-toggle:active{transform:translate(-50%,calc(-50% + 3px))}
+.emo-root.open{z-index:var(--gc-z-sheet)}
+.emo-root.open .emo-toggle{background:var(--gc-gold)}
+.emo-grid{position:absolute;right:-56px;bottom:${TOGGLE / 2 + 10}px;display:none;grid-template-columns:repeat(4,64px);gap:var(--gc-s2);padding:var(--gc-s3);pointer-events:auto;
+  transform-origin:100% 100%;animation:emo-in .18s var(--gc-ease-pop)}
+.emo-root.open .emo-grid{display:grid}
+@keyframes emo-in{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+.emo-item{position:relative;width:64px;height:68px;margin:0;padding:4px 0 0;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  border:0;border-radius:var(--gc-r-btn);background:var(--gc-paper-2);color:var(--gc-ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;
+  font-family:'Jua',"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji","Malgun Gothic",sans-serif;font-size:28px;line-height:1}
+.emo-item:active{background:var(--gc-gold);transform:translateY(2px)}
+.emo-ico{display:flex;align-items:center;justify-content:center;width:36px;height:36px}
+.emo-ico img{width:36px;height:36px;display:block;pointer-events:none;-webkit-user-drag:none;user-select:none}
+.emo-item small{font-family:var(--gc-font);font-size:var(--gc-fs-s);line-height:1}
+.emo-key{display:none}
+.emo-root.cool .emo-item,.emo-root.cool .emo-toggle{filter:grayscale(1) opacity(.6)}
 .clean .emo-root{display:none}
-body.pc .emo-root{left:0!important;right:0;top:auto!important;bottom:12px;width:max-content;height:auto;margin:0 auto;transform:none;display:flex;gap:2px;
-  padding:4px 6px;border:3px solid var(--gc-wood);border-radius:var(--gc-r-panel);background:var(--gc-cream);box-shadow:var(--gc-panel-shadow);pointer-events:auto}
+body.pc .emo-root{left:0!important;right:0;top:auto!important;bottom:12px;width:max-content;height:auto;margin:0 auto;pointer-events:auto}
 body.pc .emo-toggle{display:none}
-body.pc .emo-root .emo-item{position:relative;left:auto;top:auto;width:38px;height:42px;border:0;border-radius:var(--gc-r-btn);font-size:21px;background:transparent;box-shadow:none;
-  transform:none;opacity:1;pointer-events:auto;transition:background .15s,transform .1s}
-body.pc .emo-root .emo-item:hover{background:var(--gc-gold);transform:translateY(-2px)}
-body.pc .emo-ico img{width:26px;height:26px}
+body.pc .emo-grid{position:static;display:flex;gap:2px;padding:4px 6px;animation:none}
+body.pc .emo-item{width:46px;height:52px;padding:2px 0 0;background:transparent;font-size:22px}
+body.pc .emo-item:hover{background:var(--gc-gold);transform:translateY(-2px)}
+body.pc .emo-ico,body.pc .emo-ico img{width:28px;height:28px}
 body.pc .emo-item small{display:none}
-body.pc .emo-key{display:block;position:static;width:auto;height:auto;margin-top:1px;background:none;color:var(--gc-wood-soft);font:400 12px/1 var(--gc-font)}
+body.pc .emo-key{display:block;font:400 var(--gc-fs-s)/1 var(--gc-font);color:var(--gc-ink-sub)}
 `;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] {
@@ -79,29 +74,26 @@ export function createEmotePicker(ui: HTMLElement, anchor: HTMLElement, onPick: 
   }
 
   const root = el('div', 'emo-root');
-  const toggle = el('button', 'emo-btn emo-toggle');
+  const toggle = el('button', 'gc-round emo-toggle');
   toggle.innerHTML = GC_ICONS.smile; // 이모지 대신 그린 아이콘(theme 규칙)
   toggle.type = 'button';
   toggle.setAttribute('aria-label', '감정 표현');
-  root.appendChild(toggle);
+  toggle.setAttribute('aria-expanded', 'false');
+  const grid = el('div', 'emo-grid gc-panel');
+  root.append(toggle, grid);
 
   let open = false, cooling = false;
-  const setOpen = (v: boolean) => { open = v; root.classList.toggle('open', v); if (v) place(); };
+  const setOpen = (v: boolean) => { open = v; root.classList.toggle('open', v); toggle.setAttribute('aria-expanded', String(v)); if (v) place(); };
   const choose = (id: EmoteId) => { if (onPick(id)) setOpen(false); };
 
   EMOTE_LIST.forEach((e, i) => {
-    const ring = RINGS[Math.floor(i / PER_RING)];
-    const a = ((ring.from + (i % PER_RING) * ring.step) * Math.PI) / 180;
-    const b = el('button', 'emo-btn emo-item');
+    const b = el('button', 'emo-item');
     b.type = 'button';
     b.setAttribute('aria-label', e.name);
     b.title = `${i + 1} ${e.name}`; // PC: 마우스를 올리면 이름
-    b.style.setProperty('--x', `${Math.round(ring.r * Math.cos(a))}px`);
-    b.style.setProperty('--y', `${Math.round(-ring.r * Math.sin(a))}px`);
-    b.style.setProperty('--i', String(i));
     b.append(iconEl(e), el('small', '', e.name), el('i', 'emo-key', String(i + 1)));
     b.addEventListener('click', () => { b.blur(); choose(e.id); }); // blur: 포커스가 남아 스페이스가 다시 눌리는 것 방지
-    root.appendChild(b);
+    grid.appendChild(b);
   });
 
   /** 행동 단추 바로 위 가운데에 맞춘다(행동 단추가 안 보이면 오른쪽 아래 기본 자리).
@@ -119,6 +111,7 @@ export function createEmotePicker(ui: HTMLElement, anchor: HTMLElement, onPick: 
   onDeviceChange(() => { setOpen(false); place(); }); // PC↔폰 바뀌면 행동 단추 자리를 다시 읽는다
 
   toggle.addEventListener('click', () => { toggle.blur(); setOpen(!open); });
+  root.addEventListener('pointerdown', (e) => e.stopPropagation()); // 판을 누른 것이 화면 끌기로 새지 않게
   // 바깥(화면)을 누르면 닫힘
   addEventListener('pointerdown', (e) => { if (open && !root.contains(e.target as Node)) setOpen(false); });
   // PC: 숫자키 1~8 (윗줄·숫자패드)

@@ -16,32 +16,30 @@ import '../src/ui/theme';
 const KEY = 'bigcat.guideDone'; // 옛 v0 안내(bigcat.tutorialDone)와 따로 둔다
 const STYLE_ID = 'gd-style';
 
-// 색·글꼴은 src/ui/theme.css 변수(--gc-*). 행동 카드가 떠 있으면(body.ap-open, 높이 --gc-ap-h) 그 위로 비켜 선다.
-// 폰: 행동 카드가 떠 있는 동안은 한 줄(단계 번호 + 짧은 제목)로 접힌다. 팀 대결 준비 단추는 위쪽 판 띠에 있어서 비킬 필요 없음
+// 색·글꼴은 src/ui/theme.css 변수(--gc-*). 행동 시트(body.ap-open, 높이 --gc-ap-h)나 판 시트(body.rs-open, --gc-rs-h)가 떠 있으면 그 위로 비켜 선다.
+// 폰: 시트가 떠 있는 동안은 한 줄(단계 번호 + 짧은 제목)로 접힌다. 단계 표시는 금색(주황·파랑은 팀 색이라 안 씀)
 const CSS = `
-.gd-bubble{position:fixed;left:12px;right:132px;bottom:30px;max-width:380px;box-sizing:border-box;padding:10px 12px 10px 14px;border-radius:var(--gc-r-panel);
-  background:var(--gc-cream);color:var(--gc-wood);border:3px solid var(--gc-wood);box-shadow:var(--gc-panel-shadow);z-index:7;pointer-events:none;font-family:var(--gc-font);font-weight:400;
+.gd-bubble{position:fixed;left:12px;right:132px;bottom:calc(34px + env(safe-area-inset-bottom));max-width:360px;box-sizing:border-box;padding:var(--gc-s2) var(--gc-s2) var(--gc-s3) var(--gc-s3);border-radius:var(--gc-r-panel);
+  background:var(--gc-paper);color:var(--gc-ink);border:3px solid var(--gc-ink);box-shadow:var(--gc-sh-panel);z-index:var(--gc-z-hud);pointer-events:none;font-family:var(--gc-font);font-weight:400;
   word-break:keep-all;overflow-wrap:break-word;animation:gc-up var(--gc-t-up) ease-out}
-.gd-bubble::after{content:"";position:absolute;right:-12px;bottom:22px;border:9px solid transparent;border-left-color:var(--gc-wood);border-right:0}
-.gd-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.gd-step{font-size:13px;color:var(--gc-cream);background:var(--gc-orange);border-radius:var(--gc-r-chip);padding:2px 9px}
-.gd-skip{position:relative;flex:none;pointer-events:auto;min-height:32px;padding:0 12px;border:2px solid var(--gc-wood);border-radius:var(--gc-r-chip);background:var(--gc-cream);color:var(--gc-wood);
-  box-shadow:0 3px 0 var(--gc-wood-dark);font:400 14px var(--gc-font);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.gd-skip::after{content:"";position:absolute;inset:-8px -6px}
-.gd-skip:active{transform:translateY(2px);box-shadow:0 1px 0 var(--gc-wood-dark)}
-.gd-text{margin-top:4px;font-size:17px;line-height:1.35}
-.gd-hint{margin-top:2px;font-family:var(--gc-font-small);font-size:13px;line-height:1.35;color:var(--gc-wood-soft)}
-.gd-run{margin-top:4px;font-family:var(--gc-font-small);font-size:12px;color:var(--gc-wood-soft)}
+.gd-top{display:flex;align-items:center;justify-content:space-between;gap:var(--gc-s2)}
+.gd-step{font-size:var(--gc-fs-s);line-height:20px;color:var(--gc-ink);background:var(--gc-gold);border:2px solid var(--gc-ink);border-radius:var(--gc-r-chip);padding:0 10px;font-variant-numeric:tabular-nums}
+.gd-skip{position:relative;flex:none;pointer-events:auto;height:36px;padding:0 var(--gc-s3);border:2px solid var(--gc-ink);border-radius:var(--gc-r-chip);background:var(--gc-paper);color:var(--gc-ink-sub);
+  box-shadow:0 3px 0 var(--gc-paper-lip);font:400 var(--gc-fs-s) var(--gc-font);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.gd-skip::after{content:"";position:absolute;inset:-6px -4px}
+.gd-skip:active{transform:translateY(2px);box-shadow:0 1px 0 var(--gc-paper-lip)}
+.gd-text{margin-top:6px;font-size:var(--gc-fs-b);line-height:1.3;font-variant-numeric:tabular-nums}
+.gd-hint{margin-top:2px;font-size:var(--gc-fs-s);line-height:1.35;color:var(--gc-ink-sub)}
+.gd-run{margin-top:2px;font-size:var(--gc-fs-s);line-height:1.35;color:var(--gc-ink-sub)}
 .gd-run:empty{display:none}
-.gd-bubble.done{border-color:var(--gc-gold)}
-.gd-short{display:none;flex:1;min-width:0;font-size:15px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gd-bubble.done{background:var(--gc-gold)}
+.gd-short{display:none;flex:1;min-width:0;font-size:var(--gc-fs-b);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.touch.ap-open .gd-bubble{bottom:calc(34px + var(--gc-ap-h, 150px) + 12px + env(safe-area-inset-bottom))}
-body.touch.ap-open .gd-bubble::after{display:none}
-body.touch.ap-open .gd-short{display:block}
-body.touch.ap-open :is(.gd-text,.gd-hint,.gd-run){display:none}
+body.touch.rs-open .gd-bubble{bottom:calc(34px + var(--gc-rs-h, 150px) + 12px + env(safe-area-inset-bottom))}
+body.touch:is(.ap-open,.rs-open) .gd-short{display:block}
+body.touch:is(.ap-open,.rs-open) :is(.gd-text,.gd-hint,.gd-run){display:none}
 body.pc .gd-bubble{right:auto;width:340px;bottom:14px}
-body.pc .gd-bubble::after{display:none}
-@media (max-width:1100px){body.pc .gd-bubble{bottom:72px}body.pc.ap-open .gd-bubble{bottom:calc(76px + var(--gc-ap-h, 150px) + 12px)}}
+@media (max-width:1100px){body.pc .gd-bubble{bottom:84px}body.pc.ap-open .gd-bubble{bottom:calc(90px + var(--gc-ap-h, 150px) + 12px)}}
 .clean .gd-bubble{display:none}
 `;
 
@@ -117,7 +115,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   textEl.className = 'gd-text';
   const hintEl = document.createElement('div');
   hintEl.className = 'gd-hint';
-  const runEl = document.createElement('div'); // 달리기 한 줄(mapRun.ts): PC Shift · 폰 단추
+  const runEl = document.createElement('div'); // 달리기 한 줄: PC Shift · 폰 조이스틱 끝까지
   runEl.className = 'gd-run';
   bubble.append(bar, textEl, hintEl, runEl);
   let runText = '';
@@ -163,7 +161,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
       else if (idx === 3 && !suit) idx = 2; // 정장을 벗었으면 다시 옷장으로(조공은 정장만)
       if (idx === 3 && st.snacks < prevSnacks) { idx = 4; doneT = RULES.guide.doneSec; bubble.classList.add('done'); } // 츄르가 줄었다 = 조공함
       prevSnacks = st.snacks;
-      sayRun(idx === 4 ? '' : pc ? 'Shift 를 누르고 있으면 달려요' : "오른쪽 '달리기' 단추로 달려요");
+      sayRun(idx === 4 ? '' : pc ? 'Shift 를 누르고 있으면 달려요' : '조이스틱을 끝까지 밀면 달려요');
 
       if (idx === 4) {
         point(null);
@@ -191,19 +189,19 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
           tMine.label = '광산';
           tMine.pos.set(gate.x, 3, gate.z);
         }
-        say('1/4', '광석 캐기', `광산에서 광석을 캐요 (${Math.min(st.coins, price)}/${price})`, pc ? '가까이 가서 F 키(또는 클릭)로 캐요' : "가까이 가면 오른쪽 아래 '캐기' 단추가 켜져요");
-        point('mine');
+        say('1/4', '광석 캐기', `광산에서 광석을 캐요 (${Math.min(st.coins, price)}/${price})`, pc ? '가까이 가서 F 키나 클릭으로 캐요' : '가까이 가서 큰 단추로 캐요');
+        point(best && bd < best.r + 1 ? null : 'mine'); // 광석 바로 앞이면 표지를 숨김(광석 머리 위 고리와 겹치지 않게)
       } else if (idx === 1) {
         tShop.pos.set(shop.pos.x, 4, shop.pos.z);
-        say('2/4', '츄르 사기', '진상품 가게에서 츄르를 사요', pc ? '가게 앞 카드에서 F 키(전부 사기)나 단추를 눌러요' : '가게 앞에 서면 아래 카드에서 골라 사요');
+        say('2/4', '츄르 사기', '진상품 가게에서 츄르를 사요', pc ? '가게 앞에서 F 키를 눌러요' : '가게 앞에서 큰 단추를 눌러요');
         point('shop');
       } else if (idx === 2) {
         const w = nearWard(); tWard.pos.set(w.pos.x, 3, w.pos.z);
-        say('3/4', '정장 입기', '집사 옷장에서 정장을 입어요', pc ? '냥님께는 정장을 입고 가요. 옷장 앞에서 F 키를 눌러요' : "냥님께는 정장을 입고 가요. 아래 카드에서 '정장 입기'를 눌러요");
+        say('3/4', '정장 입기', '집사 옷장에서 정장을 입어요', pc ? '냥님께는 정장을 입고 가요 · F 키' : '냥님께는 정장을 입고 가요');
         point('wardrobe');
       } else {
         tCat.pos.set(cat.pos.x, 1.5, cat.pos.z); // 조공 자리는 mapLab 이 냥님 크기에 맞춰 매 프레임 옮긴다
-        say('4/4', '츄르 바치기', '냥님 얼굴 앞에서 츄르를 바쳐요', pc ? 'F 키(전부 바치기)나 카드 단추를 눌러요' : "아래 카드에서 '전부'를 눌러요");
+        say('4/4', '츄르 바치기', '냥님 얼굴 앞에서 츄르를 바쳐요', pc ? 'F 키로 한 번에 바쳐요' : '큰 단추로 한 번에 바쳐요');
         point('cat');
       }
       arrow.update(camera, c.pos);

@@ -21,80 +21,29 @@ export interface Guide {
 
 const STYLE_ID = 'guide-arrow-style';
 
-// 색·글꼴은 theme.css 변수(--gc-*)
+// 색·글꼴은 theme.css 변수(--gc-*). 층 = 세계 이름표(10). 글자는 최소 14px
 const CSS = `
-.guide-container {
-  position: fixed;
-  pointer-events: none;
-  z-index: 1000;
-  font-family: var(--gc-font);
-  font-weight: 400;
-}
-
-.guide-marker {
-  position: absolute;
-  transform: translate(-50%, -100%);
-  text-align: center;
-  animation: guide-bounce 1s ease-in-out infinite;
-}
-.guide-pin, .guide-arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
-
-.guide-marker-label {
-  background: var(--gc-cream);
-  color: var(--gc-wood);
-  border: 3px solid var(--gc-wood);
-  padding: 4px 12px;
-  border-radius: var(--gc-r-chip);
-  font-size: 15px;
-  white-space: nowrap;
-  box-shadow: var(--gc-panel-shadow);
-  margin-bottom: 4px;
-}
-
-.guide-marker-distance {
-  font-size: 12px;
-  color: var(--gc-wood);
-  text-shadow: 0 1px 0 var(--gc-cream);
-}
-
-/* 화면 밖 표시: 글자 알약이 가운데, 주황 세모가 알약 가장자리 바깥에서 목표 쪽을 가리킨다(자리·각도는 아래 update 가 정함) */
-.guide-arrow-icon {
-  position: absolute;
-  left: -12px;
-  top: -8px;
-  width: 0;
-  height: 0;
-  border-left: 12px solid transparent;
-  border-right: 12px solid transparent;
-  border-bottom: 16px solid var(--gc-orange);
-  transform-origin: 12px 8px;
-  filter: drop-shadow(0 2px 0 var(--gc-wood));
-}
-
-.guide-arrow-label {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform: translate(-50%, -50%);
-  background: var(--gc-cream);
-  color: var(--gc-wood);
-  border: 2px solid var(--gc-wood);
-  padding: 2px 10px;
-  border-radius: var(--gc-r-chip);
-  font-size: 13px;
-  white-space: nowrap;
-  box-shadow: var(--gc-shadow);
-}
-
-@keyframes guide-bounce {
-  0%, 100% {
-    transform: translate(-50%, -100%);
-  }
-  50% {
-    transform: translate(-50%, calc(-100% - 8px));
-  }
-}
+.guide-container{position:fixed;pointer-events:none;z-index:var(--gc-z-tag);font-family:var(--gc-font);font-weight:400}
+.guide-marker{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;animation:guide-bounce 1s ease-in-out 6}
+.guide-pin,.guide-arrow{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+.guide-marker-label{display:flex;align-items:center;gap:6px;background:var(--gc-paper);color:var(--gc-ink);border:3px solid var(--gc-ink);padding:4px 12px;border-radius:var(--gc-r-chip);
+  font-size:var(--gc-fs-b);white-space:nowrap;box-shadow:var(--gc-sh-panel)}
+.guide-marker-distance{font-size:var(--gc-fs-s);color:var(--gc-ink-sub)}
+.guide-marker::after{content:"";width:0;height:0;margin-top:2px;border-left:10px solid transparent;border-right:10px solid transparent;border-top:13px solid var(--gc-ink)}
+/* 화면 밖 표시: 글자 알약이 가운데, 금색 세모가 알약 가장자리 바깥에서 목표 쪽을 가리킨다(자리·각도는 아래 update 가 정함) */
+.guide-arrow-icon{position:absolute;left:-14px;top:-9px;width:28px;height:18px;transform-origin:14px 9px;
+  background:var(--gc-ink);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.guide-arrow-icon::after{content:"";position:absolute;left:5px;top:5px;width:18px;height:10px;background:var(--gc-gold);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.guide-arrow-label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;background:var(--gc-paper);color:var(--gc-ink);border:3px solid var(--gc-ink);
+  padding:3px 12px;border-radius:var(--gc-r-chip);font-size:var(--gc-fs-b);white-space:nowrap;box-shadow:var(--gc-sh-panel)}
+@keyframes guide-bounce{0%,100%{transform:translate(-50%,-100%)}50%{transform:translate(-50%,calc(-100% - 8px))}}
+@media (prefers-reduced-motion:reduce){.guide-marker{animation:none}}
+.clean .guide-container{display:none}
 `;
+
+/** 안내 화살표 여러 벌(처음 안내 · 옷장 안내)이 동시에 켜지면 가장 늦게 켜진 것 하나만 보인다(같은 화면에 화살표 둘 금지) */
+let seq = 0;
+const stamps = new Map<object, number>(); // 켜져 있는 화살표 → 켜진 순서
 
 // 매 프레임 새로 만들지 않는 임시 값
 const _dir = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3();
@@ -114,11 +63,13 @@ export function createGuide(root: HTMLElement): Guide {
   const marker = document.createElement('div');
   marker.className = 'guide-marker';
   marker.style.left = '0px'; marker.style.top = '0px';
-  const markerLabel = document.createElement('div');
-  markerLabel.className = 'guide-marker-label';
-  const markerDist = document.createElement('div');
+  const markerBox = document.createElement('div');
+  markerBox.className = 'guide-marker-label';
+  const markerLabel = document.createElement('span');
+  const markerDist = document.createElement('span');
   markerDist.className = 'guide-marker-distance';
-  marker.append(markerLabel, markerDist);
+  markerBox.append(markerLabel, markerDist);
+  marker.append(markerBox);
   pin.appendChild(marker);
   // 화면 밖 화살표
   const arrow = document.createElement('div');
@@ -144,7 +95,7 @@ export function createGuide(root: HTMLElement): Guide {
   function setText(el: HTMLElement, key: 'mLabel' | 'mDist' | 'aLabel', v: string) {
     if (last[key] === v) return;
     last[key] = v; el.textContent = v;
-    if (key === 'aLabel') labelHalf = { w: el.offsetWidth / 2 || 30, h: el.offsetHeight / 2 || 13 };
+    if (key === 'aLabel') labelHalf = { w: el.offsetWidth / 2 || 30, h: el.offsetHeight / 2 || 15 };
   }
   
   const targets = new Map<string, GuideTarget>();
@@ -168,13 +119,18 @@ export function createGuide(root: HTMLElement): Guide {
     }
   }
 
+  const me = {};
   function setActive(id: string | null): void {
+    if (id === activeId) return;
     activeId = id;
+    if (id) stamps.set(me, ++seq); else stamps.delete(me);
   }
+  /** 켜진 화살표 중 가장 늦게 켜진 것인가 */
+  const winner = () => { let best = -1, who: object | null = null; for (const [k, v] of stamps) if (v > best) { best = v; who = k; } return who === me; };
 
   function update(camera: THREE.Camera, playerPos: THREE.Vector3): void {
     const target = activeId ? targets.get(activeId) : undefined;
-    if (!target) { show('none'); return; }
+    if (!target || !winner()) { show('none'); return; }
     
     const distance = playerPos.distanceTo(target.pos);
     const distanceText = `${distance.toFixed(0)}m`;
@@ -234,6 +190,7 @@ export function createGuide(root: HTMLElement): Guide {
   }
 
   function dispose(): void {
+    stamps.delete(me);
     container.remove();
   }
 

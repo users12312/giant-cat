@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { Kit, M, rng, solidMat, cyl } from '../shops/kit';
 import { bakeLook } from './look';
+import { SOFT, soften } from '../soft';
+import { softBlob, leafGrad } from './trees';
 
 export interface ForestOpt {
   area: { x0: number; x1: number; z0: number; z1: number }; // 나무를 뿌릴 큰 네모
@@ -19,6 +21,13 @@ const ico = (r = 1) => new THREE.IcosahedronGeometry(r, 0);
 /** 폭신한 활엽수(키 약 5.5m): 굵은 밑동 + 둥근 잎 덩어리 4개, 아래 어둡고 위 밝은 3단 색 */
 function broadleaf(): THREE.BufferGeometry {
   const k = new Kit(rng(7), 0.05), A = 0x4f8a3a, B = 0x6fae44, C = 0x93c95a;
+  if (SOFT) { // ?soft=1: 매끈한 큰 공 + 옆 공(삼각형 수는 예전과 같음)
+    k.add(cyl(0.2, 0.34, 2.0, 6, true), 0x7d5230, M([0, 1, 0]), 0);
+    const c = new THREE.Vector3(0, 3.1, 0), paint = leafGrad({ a: A, b: B, c: C }, 1.7, 5.0);
+    k.add(softBlob([0, 3.3, 0], [1.85, 1.65, 1.85], 7, 5, c), paint, undefined, 0.04);
+    k.add(softBlob([1.15, 2.55, 0.4], [1.2, 1.05, 1.2], 6, 4, c), paint, undefined, 0.04);
+    return finish(k);
+  }
   k.add(cyl(0.2, 0.34, 2.0, 6), 0x7d5230, M([0, 1, 0]), 0);
   const blobs: [number, number, number, number][] = [[0, 3.2, 0, 1.7], [1.2, 2.5, 0.4, 1.15], [-1.1, 2.6, -0.4, 1.2], [0.2, 4.3, 0.1, 1.15]];
   for (const [x, y, z, r] of blobs) k.add(ico(), (p) => (p.y > 0.3 ? C : p.y > -0.35 ? B : A), M([x, y, z], [r, r * 0.88, r], [0.3, x * 3 + y, 0]), 0.04);
@@ -40,6 +49,12 @@ function conifer(): THREE.BufferGeometry {
 function birch(): THREE.BufferGeometry {
   const k = new Kit(rng(13), 0.04);
   k.add(cyl(0.12, 0.2, 3.6, 5), (p) => (Math.abs(((p.y * 2.4) % 1)) < 0.12 ? 0x4a4a42 : 0xf1ede2), M([0, 1.8, 0]), 0);
+  if (SOFT) {
+    const c = new THREE.Vector3(0, 4.0, 0), paint = leafGrad({ a: 0x86ae4c, b: 0xa6c85a, c: 0xc7dd6a }, 3.0, 5.6);
+    k.add(softBlob([0, 4.4, 0], [1.15, 1.4, 1.15], 6, 4, c), paint, undefined, 0.04);
+    k.add(softBlob([0.65, 3.55, 0.3], [0.85, 0.95, 0.85], 5, 3, c), paint, undefined, 0.04);
+    return finish(k);
+  }
   const blobs: [number, number, number, number][] = [[0, 4.4, 0, 1.25], [0.7, 3.5, 0.3, 0.9], [-0.6, 3.7, -0.3, 0.95]];
   for (const [x, y, z, r] of blobs) k.add(ico(), (p) => (p.y > 0.2 ? 0xc7dd6a : p.y > -0.3 ? 0xa6c85a : 0x86ae4c), M([x, y, z], [r * 0.9, r * 1.15, r * 0.9], [0.2, x * 5, 0]), 0.04);
   return finish(k);
@@ -48,6 +63,11 @@ function birch(): THREE.BufferGeometry {
 /** 앞줄 덤불: 잎 덩어리 2개(땅과 숲을 이어 줌) */
 function undergrowth(): THREE.BufferGeometry {
   const k = new Kit(rng(17), 0.05);
+  if (SOFT) {
+    const c = new THREE.Vector3(0.05, 0.1, 0.1), paint = leafGrad({ a: 0x4f8a3a, b: 0x66a344, c: 0x7db84a }, 0, 1.0);
+    for (const [x, z, r] of [[-0.5, 0, 0.8], [0.6, 0.2, 0.62]] as const) k.add(softBlob([x, r * 0.55, z], [r, r * 0.78, r], 5, 3, c), paint, undefined, 0.04);
+    return finish(k);
+  }
   for (const [x, z, r] of [[-0.5, 0, 0.8], [0.6, 0.2, 0.62]] as const) k.add(ico(), (p) => (p.y > 0.15 ? 0x7db84a : 0x4f8a3a), M([x, r * 0.55, z], [r, r * 0.75, r], [0, x * 4, 0]), 0.04);
   return finish(k);
 }
@@ -80,7 +100,8 @@ function forestFloor(o: ForestOpt): THREE.Mesh {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5 }));
+  const fm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5 });
+  const m = new THREE.Mesh(g, SOFT ? soften(fm, { rim: 0, pastel: 0.15 }) : fm);
   m.receiveShadow = true; m.name = 'forest-floor';
   return m;
 }

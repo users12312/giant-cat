@@ -5,46 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>빅캣</title>
   <style>
-    /* 색·글꼴·둥글기는 src/ui/theme.css 변수(--gc-*). 정보 상자(#hud)·알림·행동 카드 모양은 src/ui/statusBar·toast·actionPanel 이 넣는다 */
+    /* 색·글꼴·둥글기·층은 src/ui/theme.css 변수(--gc-*). 지갑 줄(#hud)·행동 단추(#act)·알림 모양은 src/ui/statusBar·actButton·toast 가 넣는다 */
     html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; font-family: 'Jua', 'Malgun Gothic', sans-serif; touch-action: none; user-select: none; }
     #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-    #ui { position: fixed; inset: 0; pointer-events: none; }
-    /* 노치 폰: 안전 영역만큼 비켜 선다(viewport-fit=cover). 😊 단추는 이 단추 자리를 읽어 따라온다 */
-    #act { position: fixed; right: calc(22px + env(safe-area-inset-right)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--gc-wood); font: 400 18px var(--gc-font); background: var(--gc-gray); color: var(--gc-cream); pointer-events: auto; box-shadow: 0 4px 0 var(--gc-gray-dark); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-    /* 할 일이 없으면(.on 없음) 안 보이고 안 눌림. 자리는 그대로(😊 단추가 이 자리를 읽음). 줄어드는 기준을 위 가운데로 두어 위 끝·가운데가 안 바뀜 */
-    #act { opacity: 0; pointer-events: none; transform: scale(.85); transform-origin: 50% 0; transition: opacity .12s ease-out, transform .12s ease-out; }
-    #act.on { opacity: 1; pointer-events: auto; transform: none; background: linear-gradient(var(--gc-orange-light), var(--gc-orange)); box-shadow: 0 4px 0 var(--gc-orange-dark); text-shadow: 0 1px 0 var(--gc-orange-dark); }
-    #act.on:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--gc-orange-dark); }
-    @media (prefers-reduced-motion: reduce) { #act { transition: none; } }
-    /* PC 조작 안내: 오른쪽 아래 크림색 반투명 알약 */
-    #help { position: fixed; left: 10px; bottom: 10px; padding: 4px 10px; border-radius: var(--gc-r-chip); background: color-mix(in srgb, var(--gc-cream) 85%, transparent); font: 400 13px var(--gc-font-small); color: var(--gc-wood); }
-    .h-pc { display: none; }
-    .joy { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: color-mix(in srgb, var(--gc-cream) 30%, transparent); border: 3px solid color-mix(in srgb, var(--gc-cream) 75%, transparent); }
+    /* #ui 는 absolute(fixed 가 아님): 안의 상자들 층(z)이 body 의 다른 상자와 한 표로 비교되게(fixed 면 따로 묶여 창이 HUD 아래로 깔림) */
+    #ui { position: absolute; inset: 0; pointer-events: none; }
+    /* 스크립트가 오기 전에는 행동 단추·글쇠 칩을 숨겨 둔다(모양은 src/ui/actButton.ts) */
+    /* 행동 단추 자리는 여기서(감정 단추가 처음부터 이 자리를 읽음). 노치 폰은 안전 영역만큼 비켜 선다 */
+    #act { position: fixed; right: calc(22px + env(safe-area-inset-right)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 92px; height: 92px; opacity: 0; pointer-events: none; }
+    #keychip { display: none; }
+    .joy { position: fixed; z-index: 20; width: 110px; height: 110px; margin: -55px 0 0 -55px; box-sizing: border-box; border-radius: 50%; background: rgba(255, 246, 227, .25); border: 3px solid rgba(255, 246, 227, .8); pointer-events: none; }
     .joy.off { display: none; }
-    .joy-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; background: var(--gc-cream); border: 3px solid var(--gc-wood); box-sizing: border-box; transform: translate(-50%,-50%); }
-    /* PC 키 안내 칩: 광석 앞에서만 "F 캐기" (가게·조공은 행동 카드에 글쇠가 있음). 눌러도 행동.
-       감정 줄이 PC 에서 --gc-zoom 만큼 커지므로 칩 높이도 같이 올린다 */
-    #keychip { position: fixed; left: 50%; bottom: calc(76px * var(--gc-zoom, 1)); transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 6px 16px 6px 8px; border-radius: var(--gc-r-chip); border: 3px solid var(--gc-wood); background: linear-gradient(var(--gc-orange-light), var(--gc-orange)); color: var(--gc-cream); text-shadow: 0 1px 0 var(--gc-orange-dark); font: 400 17px var(--gc-font); white-space: nowrap; box-shadow: 0 4px 0 var(--gc-orange-dark); pointer-events: auto; cursor: pointer; }
-    #keychip kbd { min-width: 22px; height: 22px; padding: 0 4px; box-sizing: border-box; border-radius: 6px; border: 2px solid var(--gc-wood); background: var(--gc-cream); color: var(--gc-wood); text-shadow: none; font: 400 13px/18px var(--gc-font); text-align: center; }
-    /* PC 모드(src/ui/device.ts 가 body 에 pc 를 붙임): 폰용 단추·조이스틱은 숨김 */
-    body.pc #act, body.pc .joy { display: none !important; }
-    body.pc #keychip.on { display: flex; }
-    /* 감정 줄(가운데, 반 폭 약 168px × --gc-zoom)과 안 겹치게 오른쪽 남은 폭 안에서 줄바꿈. 1280 노트북에서 겹치던 것. 아주 좁은 PC 창이면 숨김 */
-    body.pc #help { left: auto; right: 10px; max-width: calc(50% - 168px * var(--gc-zoom, 1) - 24px); box-sizing: border-box; border-radius: 14px; word-break: keep-all; }
-    @media (max-width: 899px) { body.pc #help { display: none; } }
-    body.pc .h-pc { display: inline; }
-    body.pc .h-touch { display: none; }
-    body.touch #help { display: none; } /* 폰: 조이스틱·단추가 있으니 조작 글자는 PC 에만(안내·행동 카드와 겹침 방지) */
-    /* 불러오는 동안(냥님 모델을 받는 몇 초, 정보 상자 #hud 가 아직 비어 있음): 빈 하늘 화면에 발바닥 + 한 줄. 상자가 채워지면 저절로 사라짐(JS 없음).
-       테마 변수가 아직 없을 수 있어 색은 직접 적는다(크림 #FFF4DE · 나무 #8A5A33 · 주황 #F08A3C) */
-    #load { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #8A5A33; font: 400 18px 'Jua', 'Malgun Gothic', sans-serif; pointer-events: none; }
-    #load svg { width: 64px; height: 64px; filter: drop-shadow(0 4px 0 rgba(92, 58, 31, .35)); animation: load-bob 1.2s ease-in-out infinite; }
+    .joy-knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: #FFF6E3; border: 3px solid #4A2A14; box-sizing: border-box; transform: translate(-50%,-50%); }
+    .joy.run { border-color: #FFC94A; box-shadow: 0 0 0 3px rgba(74, 42, 20, .35); }
+    .joy.run .joy-knob { background: #FFC94A; }
+    /* 불러오는 동안(냥님 모델을 받는 몇 초, 지갑 줄 #hud 가 아직 비어 있음): 빈 하늘 화면에 발바닥 + 한 줄. 상자가 채워지면 저절로 사라짐(JS 없음).
+       테마 변수가 아직 없을 수 있어 색은 직접 적는다(크림 #FFF6E3 · 진갈색 #4A2A14 · 금 #FFC94A) */
+    #load { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #4A2A14; font: 400 18px 'Jua', 'Malgun Gothic', sans-serif; pointer-events: none; }
+    #load svg { width: 64px; height: 64px; filter: drop-shadow(0 4px 0 rgba(74, 42, 20, .3)); animation: load-bob 1.2s ease-in-out infinite; }
+    #load b { font-weight: 400; font-size: 56px; line-height: 1; color: #FFC94A; -webkit-text-stroke: 8px #4A2A14; paint-order: stroke fill; text-shadow: 0 6px 0 rgba(74, 42, 20, .3); }
+    #load small { max-width: 280px; padding: 6px 14px; border-radius: 999px; background: #FFF6E3; border: 3px solid #4A2A14; font-size: 15px; text-align: center; word-break: keep-all; }
     @keyframes load-bob { 50% { transform: translateY(-8px); } }
     @media (prefers-reduced-motion: reduce) { #load svg { animation: none; } }
     #hud:empty ~ #load { display: flex; }
-    #hud:empty ~ #help { display: none; }
-    .clean #hud, .clean #act, .clean #help, .clean #load { display: none !important; }
-    .clean #keychip { display: none !important; }
+    .clean #hud, .clean #act, .clean #load { display: none !important; }
   </style>
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/png" href="/favicon-96.png" sizes="96x96" />
@@ -56,8 +40,7 @@
   <div id="hud"></div>
   <button id="act">·</button>
   <div id="keychip"><kbd>F</kbd><span id="keychip-t"></span></div>
-  <div id="help"><span class="h-touch">왼쪽 엄지로 걷기 · 오른쪽을 끌어서 둘러보기 · 큰 단추로 행동</span><span class="h-pc">걷기 WASD · 달리기 Shift · 시점 끌기/Q·E · 확대 휠 · 행동 F · 준비 R · 감정 1~8 · 소리 M</span></div>
-  <div id="load" role="status"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#FFF4DE"/><g fill="#F08A3C" stroke="#8A5A33" stroke-width="2"><ellipse cx="32" cy="42" rx="13" ry="10"/><ellipse cx="17" cy="28" rx="5" ry="7"/><ellipse cx="27" cy="19" rx="5" ry="7"/><ellipse cx="38" cy="19" rx="5" ry="7"/><ellipse cx="48" cy="28" rx="5" ry="7"/></g></svg><span>불러오는 중…</span></div>
+  <div id="load" role="status"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#FFF6E3"/><g fill="#FFC94A" stroke="#4A2A14" stroke-width="2.4"><ellipse cx="32" cy="42" rx="13" ry="10"/><ellipse cx="17" cy="28" rx="5" ry="7"/><ellipse cx="27" cy="19" rx="5" ry="7"/><ellipse cx="38" cy="19" rx="5" ry="7"/><ellipse cx="48" cy="28" rx="5" ry="7"/></g></svg><b>빅캣</b><span>냥님을 데려오는 중…</span><small>먼저 12배에 닿는 팀이 이겨요</small></div>
   <script type="module" src="/lab/mapLab.ts"></script>
 </body>
 </html>

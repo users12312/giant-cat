@@ -1,9 +1,10 @@
-// 행동 카드: 진상품 가게·곡괭이 상점·조공 자리에 들어가면 화면 아래에 올라오는 나무판 카드.
+// 행동 시트: 진상품 가게·곡괭이 상점·옷장·조공 자리에 들어가면 아래에서 올라오는 판. 같은 모양 한 벌(제목 줄 + 한 줄 설명 + 단추 줄).
 // 이 파일은 그리기와 누르기만 한다. 무엇을 보일지(PanelView)는 lab/mapPanel.ts 가 매 프레임 만들어 준다(바뀐 글자만 고침).
-// 폰: 아래쪽 엄지 자리(오른쪽 행동 단추·감정 단추 줄은 비워 둠). PC: 아래 가운데, 폭 최대 420px, 감정 줄 바로 위.
-// PC 글쇠: F·스페이스(기본 단추)는 mapLab 이 처리하고, 여기서는 Z·X·C 만 듣는다(감정 숫자키 1~8 과 안 겹침).
-// PC: 카드 위에서 누른 것은 캔버스로 가지 않으므로 카메라 끌기·이동이 되지 않는다. 휠(확대)도 여기서 막는다.
-// 폰: 카드 몸통은 터치를 통과시키고(카드 위에서도 조이스틱이 생김) 단추만 받는다.
+// 주 단추 하나 규칙: 폰은 주 단추를 시트 안에 그리지 않는다 — 오른쪽 아래 큰 행동 단추(actButton.ts)가 그 주 단추다(같은 자리·같은 상태).
+//   PC 는 큰 단추가 없으므로 시트 안 오른쪽에 금색 주 단추(글쇠 F)를 그린다. 보조 단추는 크림색(글쇠 Z·X).
+// 폰: 아래 엄지 자리(오른쪽 행동 단추 줄은 비워 둠). PC: 아래 가운데, 감정 줄 바로 위.
+// PC: 시트 위에서 누른 것은 캔버스로 가지 않으므로 카메라 끌기·이동이 되지 않는다. 휠(확대)도 여기서 막는다.
+// 폰: 시트 몸통은 터치를 통과시키고(시트 위에서도 조이스틱이 생김) 단추만 받는다.
 import { uiZoom } from './theme';
 import { onDeviceChange } from './device';
 
@@ -25,6 +26,7 @@ export interface PanelButton {
   sub?: string;
   /** PC 글쇠 표시: 'F' 또는 'Z'·'X'·'C' */
   key?: string;
+  /** 주 단추(폰은 큰 행동 단추가 대신함) */
   primary?: boolean;
   /** 못 누름(회색) */
   off?: boolean;
@@ -36,6 +38,8 @@ export interface PanelView {
   kind: string;
   title: string;
   icon: string;
+  /** 제목 줄 오른쪽: 지금 가진 것(예: 내 광석 12) */
+  have?: { icon: string; value: string; label: string };
   rows: PanelRow[];
   /** 짧은 한 줄(없으면 숨김) */
   note?: string;
@@ -50,31 +54,42 @@ export interface ActionPanel {
 const STYLE_ID = 'gc-ap-style';
 const KEY_CODE: Record<string, string> = { Z: 'KeyZ', X: 'KeyX', C: 'KeyC' };
 const CSS = `
-.ap{position:fixed;z-index:4;left:var(--gc-s3);right:128px;bottom:calc(34px + env(safe-area-inset-bottom));box-sizing:border-box;padding:var(--gc-s2) var(--gc-s3) var(--gc-s3);
+.ap{position:fixed;z-index:var(--gc-z-sheet);left:calc(var(--gc-edge) + env(safe-area-inset-left));right:calc(128px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));
+  max-width:380px;box-sizing:border-box;padding:var(--gc-s2) var(--gc-s3) var(--gc-s3);
   display:flex;flex-direction:column;gap:var(--gc-s2);pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;
   transition:transform var(--gc-t-up) ease-out,opacity var(--gc-t-up) ease-out}
-.ap:not(.on){transform:translateY(24px);opacity:0;pointer-events:none;visibility:hidden;transition:transform var(--gc-t-up) ease-in,opacity var(--gc-t-up) ease-in,visibility 0s var(--gc-t-up)}
-.ap-head{display:flex;align-items:center;gap:var(--gc-s2);font-size:19px}
-.ap-head i{display:block;flex:none;width:28px;height:28px}
+.ap:not(.on){transform:translateY(24px);opacity:0;pointer-events:none;visibility:hidden;transition:transform var(--gc-t-down) ease-in,opacity var(--gc-t-down) ease-in,visibility 0s var(--gc-t-down)}
+.ap-head{display:flex;align-items:center;gap:var(--gc-s2);min-height:32px}
+.ap-head>i{display:block;flex:none;width:30px;height:30px}
+.ap-title{flex:1;min-width:0;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ap-have{flex:none;display:flex;align-items:center;gap:var(--gc-s1);height:30px;padding:0 var(--gc-s2) 0 6px;border-radius:var(--gc-r-chip);background:var(--gc-paper-2);
+  font-size:var(--gc-fs-n2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ap-have i{display:block;width:22px;height:22px}
 .ap-rows{display:grid;grid-template-columns:1fr 1fr;gap:var(--gc-s1) var(--gc-s3)}
-.ap-row{grid-column:1/-1;display:flex;align-items:center;gap:0 var(--gc-s1);font-size:15px;min-width:0}
+.ap-row{grid-column:1/-1;display:flex;align-items:center;gap:0 var(--gc-s1);font-size:var(--gc-fs-b);min-width:0}
 .ap-row.bar{flex-wrap:wrap}
 .ap-row.half{grid-column:auto}
-.ap-row i{display:block;flex:none;width:20px;height:20px}
-.ap-l{min-width:0;font-family:var(--gc-font-small);color:var(--gc-wood-soft);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ap-row i{display:block;flex:none;width:22px;height:22px}
+.ap-l{min-width:0;color:var(--gc-ink-sub);font-size:var(--gc-fs-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ap-v{flex:none;margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
-.ap-row.warn .ap-v{color:var(--gc-red)}
-.ap-bar{flex:0 0 100%;height:8px;margin-top:2px;border:2px solid var(--gc-wood);border-radius:var(--gc-r-chip);background:var(--gc-track);overflow:hidden;box-sizing:content-box}
+.ap-row.warn .ap-v{color:var(--gc-danger)}
+.ap-bar{flex:0 0 100%;height:10px;margin-top:3px;box-sizing:border-box;border:2px solid var(--gc-ink);border-radius:var(--gc-r-chip);background:var(--gc-paper-2);overflow:hidden}
 .ap-bar>span{display:block;height:100%;width:0;background:var(--gc-gold)}
-.ap-note{font-family:var(--gc-font-small);font-size:13px;line-height:1.35;color:var(--gc-wood-soft);word-break:keep-all}
+.ap-note{font-size:var(--gc-fs-s);line-height:1.35;color:var(--gc-ink-sub);word-break:keep-all}
 .ap-btns{display:flex;gap:var(--gc-s2)}
-.ap-btn{flex:1 1 0;min-width:0;min-height:52px;padding:var(--gc-s1) var(--gc-s1) 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:17px;line-height:1.1}
-.ap-btn.primary{flex-grow:1.4}
-.ap-btn .gc-kbd{position:absolute;left:-6px;top:-8px}
-.ap-sub{font-size:13px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;opacity:.95}
-.ap-btn.off .ap-sub{color:var(--gc-red);opacity:1;text-shadow:none;background:var(--gc-cream);border-radius:var(--gc-r-chip);padding:1px 6px}
-body.pc .ap{left:0;right:0;width:min(420px,calc(100% - 24px));bottom:76px;margin:0 auto}
-body.pc .ap-btn{min-height:46px}
+.ap-btns:empty{display:none}
+.ap-btn{flex:1 1 0;min-width:0;min-height:56px;padding:var(--gc-s1);display:flex;align-items:center;justify-content:center;gap:var(--gc-s2);line-height:1.1}
+.ap-btn.primary{flex-grow:1.35}
+.ap-tx{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.ap-lb{font-size:var(--gc-fs-n2);white-space:nowrap}
+.ap-sub{font-size:var(--gc-fs-s);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;color:var(--gc-ink-sub)}
+.ap-btn.primary .ap-sub{color:var(--gc-ink)}
+.ap-btn.off .ap-sub{color:var(--gc-off-ink)}
+body.touch .ap-btn.primary,body.touch .ap-btns.pri-only{display:none}
+.ap [hidden]{display:none!important}
+body.pc .ap{left:0;right:0;width:min(440px,calc(100% - 24px));max-width:none;bottom:90px;margin:0 auto}
+body.pc .ap-btn{min-height:52px;justify-content:flex-start;padding-left:var(--gc-s2)}
+body.pc .ap-tx{flex:1}
 body.touch .ap{pointer-events:none}
 body.touch .ap.on .ap-btn{pointer-events:auto}
 .clean .ap{display:none}
@@ -88,8 +103,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 }
 
 interface RowRef { root: HTMLElement; l: HTMLElement; v: HTMLElement; fill: HTMLElement | null; icon: HTMLElement | null }
-/** fit = 마지막으로 폭을 잰 '못 누르는 이유' 글자, tight = 그 글자가 단추에 안 들어감 */
-interface BtnRef { root: HTMLButtonElement; label: HTMLElement; sub: HTMLElement; kbd: HTMLElement | null; fit: string; tight: boolean }
+interface BtnRef { root: HTMLButtonElement; label: HTMLElement; sub: HTMLElement }
 
 /**
  * ui = 화면 덮개(#ui). onPress(id) = 켜진 단추를 누름, onBlocked(why) = 회색 단추를 누름(짧은 이유를 알림으로)
@@ -104,15 +118,17 @@ export function createActionPanel(ui: HTMLElement, onPress: (id: string) => void
   const root = el('div', 'ap gc-panel');
   root.setAttribute('role', 'dialog');
   const head = el('div', 'ap-head');
-  const icon = el('i'), title = el('b');
-  head.append(icon, title);
-  const rowsEl = el('div', 'ap-rows');
+  const icon = el('i'), title = el('b', 'ap-title');
+  const have = el('span', 'ap-have'), haveI = el('i'), haveV = el('b');
+  have.append(haveI, haveV);
+  head.append(icon, title, have);
   const note = el('div', 'ap-note');
+  const rowsEl = el('div', 'ap-rows');
   const btnsEl = el('div', 'ap-btns');
-  root.append(head, rowsEl, note, btnsEl);
+  root.append(head, note, rowsEl, btnsEl);
   ui.appendChild(root);
 
-  // 카드 위 휠·오른쪽 클릭이 게임(확대·시점)으로 새지 않게
+  // 시트 위 휠·오른쪽 클릭이 게임(확대·시점)으로 새지 않게
   root.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
   root.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -121,7 +137,7 @@ export function createActionPanel(ui: HTMLElement, onPress: (id: string) => void
   let rows: RowRef[] = [];
   let btns: BtnRef[] = [];
   let open = false;
-  let iconHtml = '';
+  let iconHtml = '', haveHtml = '';
 
   function press(i: number) {
     const b = view?.buttons[i];
@@ -145,29 +161,33 @@ export function createActionPanel(ui: HTMLElement, onPress: (id: string) => void
       rowsEl.appendChild(root);
       return { root, l, v: val, fill, icon: ic };
     });
+    rowsEl.hidden = rows.length === 0;
+    btnsEl.classList.toggle('pri-only', v.buttons.every((b) => b.primary)); // 폰: 주 단추뿐이면 단추 줄 없음(큰 단추가 대신)
     btns = v.buttons.map((b, i) => {
-      const root = el('button', 'gc-btn ap-btn' + (b.primary ? ' primary' : ''));
+      const root = el('button', 'gc-btn ap-btn' + (b.primary ? ' primary' : ' sub'));
       root.type = 'button';
-      const label = el('span', 'ap-lb'), sub = el('span', 'ap-sub');
-      const kbd = b.key ? el('kbd', 'gc-kbd', b.key) : null;
-      if (kbd) root.appendChild(kbd);
-      root.append(label, sub);
+      const tx = el('span', 'ap-tx'), label = el('span', 'ap-lb'), sub = el('span', 'ap-sub');
+      if (b.key) root.appendChild(el('kbd', 'gc-kbd', b.key));
+      tx.append(label, sub);
+      root.appendChild(tx);
       root.addEventListener('click', () => { root.blur(); press(i); }); // blur: 스페이스가 이 단추를 또 누르지 않게
       btnsEl.appendChild(root);
-      return { root, label, sub, kbd, fit: '', tight: false };
+      return { root, label, sub };
     });
   }
-  /** 화면 크기·기기·글꼴이 바뀌면 단추 폭이 바뀌므로 이유 글자를 다음 그리기 때 다시 잰다 */
-  const refit = () => { for (const b of btns) b.fit = '\u0000'; };
-  addEventListener('resize', refit);
-  onDeviceChange(refit);
-  document.fonts?.addEventListener?.('loadingdone', refit);
 
   const text = (n: HTMLElement, s: string) => { if (n.textContent !== s) n.textContent = s; };
 
   function paint(v: PanelView) {
     if (iconHtml !== v.icon) { iconHtml = v.icon; icon.innerHTML = v.icon; }
     text(title, v.title);
+    have.hidden = !v.have;
+    if (v.have) {
+      if (haveHtml !== v.have.icon) { haveHtml = v.have.icon; haveI.innerHTML = v.have.icon; }
+      text(haveV, v.have.value);
+      have.setAttribute('aria-label', `${v.have.label} ${v.have.value}`);
+      have.title = v.have.label;
+    }
     v.rows.forEach((r, i) => {
       const ref = rows[i];
       if (ref.icon && ref.icon.dataset.k !== r.icon) { ref.icon.dataset.k = r.icon ?? ''; ref.icon.innerHTML = r.icon ?? ''; }
@@ -181,30 +201,23 @@ export function createActionPanel(ui: HTMLElement, onPress: (id: string) => void
     v.buttons.forEach((b, i) => {
       const ref = btns[i];
       text(ref.label, b.label);
-      // 못 누르는 이유가 단추 폭에 안 들어가면(폰의 작은 단추) 잘린 글자 대신 값(sub, 예: '광석 25')을 보인다.
-      // 이유 전체는 누르면 알림으로 나오고 화면 낭독기에도 읽힌다. 재기는 이유 글자가 바뀔 때·화면 크기가 바뀔 때만
-      const why = b.off ? (b.why ?? '') : '';
-      if (why !== ref.fit) {
-        ref.fit = why;
-        ref.tight = false;
-        if (why && b.sub) { text(ref.sub, why); ref.sub.hidden = false; ref.tight = ref.sub.scrollWidth > ref.sub.clientWidth + 1; }
-      }
-      const sub = b.off ? (ref.tight && b.sub ? b.sub : why) : (b.sub ?? '');
+      // 못 누르면 이유(짧게, 단추 안). 이유 전체는 누르면 알림으로도 나오고 화면 낭독기에도 읽힌다
+      const sub = b.off ? (b.why ?? b.sub ?? '') : (b.sub ?? '');
       text(ref.sub, sub);
       ref.sub.hidden = !sub;
       ref.root.classList.toggle('off', !!b.off);
       ref.root.setAttribute('aria-disabled', b.off ? 'true' : 'false');
-      const said = b.off ? why : sub;
-      ref.root.setAttribute('aria-label', b.label + (said ? ` (${said})` : ''));
+      ref.root.setAttribute('aria-label', b.label + (sub ? ` (${sub})` : ''));
     });
   }
 
-  // 행동 카드 높이를 알려 줌: 처음 안내 말풍선(lab/mapGuide.ts)·준비 단추(roundBar.ts)가 카드 위로 비켜 서게.
+  // 시트 높이를 알려 줌: 처음 안내 말풍선(lab/mapGuide.ts)이 시트 위로 비켜 서게.
   // 값은 zoom 전 px(화면 px ÷ uiZoom): 쓰는 쪽도 같은 zoom 이라 그대로 더하면 맞는다(폰은 1)
   const tellHeight = () => document.body.style.setProperty('--gc-ap-h', `${Math.round(root.getBoundingClientRect().height / uiZoom())}px`);
   new ResizeObserver(tellHeight).observe(root);
+  onDeviceChange(tellHeight);
 
-  // PC 글쇠 Z·X·C (F·스페이스는 mapLab 의 기본 행동)
+  // PC 글쇠 Z·X·C (F·스페이스는 mapLab 의 기본 행동 = 주 단추)
   addEventListener('keydown', (e) => {
     if (!open || !view || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const i = view.buttons.findIndex((b) => b.key && KEY_CODE[b.key] === e.code);

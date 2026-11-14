@@ -1,4 +1,5 @@
-// 화면 UI 연결: 정보 상자(src/ui/statusBar) · 행동 카드(src/ui/actionPanel) · 광석 머리 위 고리(src/ui/oreTag).
+// 화면 UI 연결: 지갑 줄·냥님 서랍(src/ui/statusBar) · 행동 시트(src/ui/actionPanel) · 큰 행동 단추(src/ui/actButton) · 광석 머리 위 고리(src/ui/oreTag).
+// 주 단추 하나: 시트의 주 단추(primary) = 폰 큰 행동 단추(같은 글자·상태). 광석 앞에서는 시트 없이 큰 단추만 '캐기'.
 // mapLab 은 createMapPanel 한 번 + 매 프레임 update 한 줄만 한다. 여기서는 지갑·냥님 값을 "보이는 글자"로 바꾸기만 하고,
 // 사고팔기 계산은 mapShop(혼자) / 서버(온라인)가 한다. 숫자는 shared/rules.ts(town·pickaxe·ui).
 import * as THREE from 'three';
@@ -7,6 +8,7 @@ import { GROWTH, type CatGrowthState } from '../shared/growth';
 import { createActionPanel, type PanelButton, type PanelView } from '../src/ui/actionPanel';
 import { createStatusBar } from '../src/ui/statusBar';
 import { createOreTag } from '../src/ui/oreTag';
+import { createActButton } from '../src/ui/actButton';
 import { GC_ICONS } from '../src/ui/icons';
 import { ORE_VALUE, oreHp, type OreType, type Zone } from './mapWorld';
 import type { MineArea } from './mapMine';
@@ -21,8 +23,10 @@ const SIDE_KEYS = ['Z', 'X', 'C']; // 기본 단추(F) 말고 다른 단추의 P
 export interface PanelCtx {
   /** 화면 덮개(#ui) */
   ui: HTMLElement;
-  /** 정보 상자 자리(#hud) */
+  /** 지갑 줄 자리(#hud) */
   hud: HTMLElement;
+  /** 폰 큰 행동 단추(#act) */
+  act: HTMLElement;
   st: LabStats;
   shop: MapShop;
   /** 옷(집사 옷장 카드 · 조공 카드의 정장 확인) */
@@ -50,7 +54,7 @@ export interface FrameInfo {
 }
 export interface MapPanel {
   update(f: FrameInfo): void;
-  /** 행동 카드가 떠 있나(PC 'F 캐기' 칩은 카드가 없을 때만) */
+  /** 행동 시트가 떠 있나(PC 'F 캐기' 칩은 시트가 없을 때만) */
   readonly open: boolean;
 }
 
@@ -61,6 +65,7 @@ const perSec = (sec: number) => (1 / sec).toFixed(1);
 export function createMapPanel(c: PanelCtx): MapPanel {
   const bar = createStatusBar(c.hud);
   const tag = createOreTag(c.ui);
+  const actBtn = createActButton(c.act);
   const panel = createActionPanel(c.ui, (id) => {
     const [what, num] = id.split(':');
     const n = Number(num) || 0;
@@ -72,6 +77,8 @@ export function createMapPanel(c: PanelCtx): MapPanel {
   }, (why) => c.toast(why));
   const v3 = new THREE.Vector3();
 
+  const fmt = (n: number) => n.toLocaleString('ko-KR');
+
   function snackView(): PanelView {
     const st = c.st, price = T.churuPrice;
     const room = T.walletMax.churu - st.snacks;
@@ -82,13 +89,12 @@ export function createMapPanel(c: PanelCtx): MapPanel {
       return { id: `buy:${n}`, label: `${n}개`, key, sub: `광석 ${n * price}`, off, why: full ? '가득 찼어요' : more('광석', n * price - st.coins) };
     };
     const buttons = RULES.ui.buySteps.map((n, i) => btn(n, SIDE_KEYS[i]));
-    buttons.push({ id: 'buy:0', label: '전부', key: 'F', primary: true, sub: `${afford}개`, off: afford < 1, why: full ? '가득 찼어요' : more('광석', price - st.coins) });
+    buttons.push({ id: 'buy:0', label: '사기', key: 'F', primary: true, sub: `${afford}개`, off: afford < 1, why: full ? '가득 찼어요' : more('광석', price - st.coins) });
     return {
       kind: 'snack', title: '진상품 가게', icon: GC_ICONS.churu,
-      rows: [
-        { icon: GC_ICONS.churu, label: '1개', value: `광석 ${price}`, half: true }, // 츄르 그림 + '1개' (폰 반 칸 폭에 한 줄로 들어가게)
-        { icon: GC_ICONS.ore, label: '내 광석', value: st.coins.toLocaleString('ko-KR'), half: true },
-      ],
+      have: { icon: GC_ICONS.ore, value: fmt(st.coins), label: '내 광석' },
+      note: `츄르 1개 = 광석 ${price}`,
+      rows: [],
       buttons,
     };
   }
@@ -98,38 +104,35 @@ export function createMapPanel(c: PanelCtx): MapPanel {
     if (!cost) {
       return {
         kind: 'pickMax', title: '곡괭이 상점', icon: GC_ICONS.pickaxe,
-        rows: [
-          { icon: GC_ICONS.pickaxe, label: '지금', value: `${now.level}단계` },
-          { label: '캐기 힘', value: String(now.power), half: true },
-          { label: '빠르기', value: `1초에 ${perSec(now.swingSec)}번`, half: true },
-        ],
-        note: '더 올릴 수 없는 최고 단계예요',
-        buttons: [{ id: 'up', label: '최고 단계', key: 'F', primary: true, off: true, why: '더 못 올려요' }],
+        have: { icon: GC_ICONS.pickaxe, value: `${now.level}단계`, label: '내 곡괭이' },
+        rows: [],
+        note: `최고 단계예요 · 힘 ${now.power} · 1초에 ${perSec(now.swingSec)}번`,
+        buttons: [{ id: 'up', label: '최고', key: 'F', primary: true, off: true, why: '더 못 올려요' }],
       };
     }
     const nx = pickaxeSpec(st.pick + 1);
     const needFur = Math.max(0, cost.fur - st.fur), needOre = Math.max(0, cost.ore - st.coins);
-    const why = [needFur > 0 ? more('털', needFur) : '', needOre > 0 ? more('광석', needOre) : ''].filter(Boolean).join(' · ');
+    const why = needFur > 0 ? more('털', needFur) : needOre > 0 ? more('광석', needOre) : '';
     return {
       kind: 'pick', title: '곡괭이 상점', icon: GC_ICONS.pickaxe,
+      have: { icon: GC_ICONS.pickaxe, value: `${now.level}단계`, label: '내 곡괭이' },
+      note: `${nx.level}단계: 힘 ${now.power} → ${nx.power} · 1초에 ${perSec(now.swingSec)} → ${perSec(nx.swingSec)}번`,
       rows: [
-        { icon: GC_ICONS.pickaxe, label: '단계', value: `${now.level} → ${nx.level}단계` },
         { icon: GC_ICONS.fur, label: '털', value: `${st.fur}/${cost.fur}`, bar: st.fur / cost.fur, warn: needFur > 0, half: true },
         { icon: GC_ICONS.ore, label: '광석', value: `${st.coins}/${cost.ore}`, bar: st.coins / cost.ore, warn: needOre > 0, half: true },
-        { label: '캐기 힘', value: `${now.power} → ${nx.power}`, half: true },
-        { label: '1초에', value: `${perSec(now.swingSec)} → ${perSec(nx.swingSec)}번`, half: true },
       ],
-      buttons: [{ id: 'up', label: '올리기', key: 'F', primary: true, off: why !== '', why }],
+      buttons: [{ id: 'up', label: '올리기', key: 'F', primary: true, sub: `${nx.level}단계로`, off: why !== '', why }],
     };
   }
 
-  /** 집사 옷장: F = 정장 입기, Z = 광부복 */
+  /** 집사 옷장: F(큰 단추) = 정장 입기, Z = 광부복 */
   function wardrobeView(): PanelView {
     const suit = c.outfit.wear() === 'butler';
     return {
       kind: 'wardrobe', title: '집사 옷장', icon: GC_ICONS.bowtie,
-      rows: [{ icon: GC_ICONS.bowtie, label: '지금 옷', value: suit ? '집사 정장' : '광부복' }],
+      have: { icon: GC_ICONS.bowtie, value: suit ? '정장' : '광부복', label: '지금 옷' },
       note: suit ? '이제 냥님께 조공할 수 있어요' : '정장을 입어야 냥님께 조공할 수 있어요',
+      rows: [],
       buttons: [
         { id: 'wear:miner', label: '광부복', key: SIDE_KEYS[0], off: !suit, why: '입고 있어요' },
         { id: 'wear:butler', label: '정장 입기', key: 'F', primary: true, off: suit, why: '입고 있어요' },
@@ -139,27 +142,23 @@ export function createMapPanel(c: PanelCtx): MapPanel {
 
   function catView(eating: boolean, todayFed: number): PanelView {
     const s = c.st.snacks;
+    const have = { icon: GC_ICONS.churu, value: fmt(s), label: '가진 츄르' };
     if (c.outfit.wear() !== 'butler') { // 정장이 아니면 조공 대신 옷장 안내
       return {
-        kind: 'catNoSuit', title: '냥님께 조공', icon: GC_ICONS.bowl,
-        rows: [{ icon: GC_ICONS.churu, label: '가진 츄르', value: `${s}개` }],
-        note: `${SUIT_TEXT} · 집사 옷장에서 갈아입어요`,
-        buttons: [{ id: 'suit', label: '옷장 안내', key: 'F', primary: true, sub: '정장이 필요해요' }],
+        kind: 'catNoSuit', title: '냥님께 조공', icon: GC_ICONS.bowl, have, rows: [],
+        note: SUIT_TEXT,
+        buttons: [{ id: 'suit', label: '옷장으로', key: 'F', primary: true, sub: '길 안내' }],
       };
     }
     const buttons: PanelButton[] = RULES.ui.tributeSteps.map((n, i) => {
       const k = Math.min(n, T.tributeMax);
-      return { id: `trib:${k}`, label: `${k}개`, key: SIDE_KEYS[i], off: s < k, why: s <= 0 ? '츄르가 없어요' : more('츄르', k - s) };
+      return { id: `trib:${k}`, label: `${k}개`, key: SIDE_KEYS[i], off: s < k, why: s <= 0 ? '츄르 없음' : more('츄르', k - s) };
     });
     const all = tributeCount(s, 0);
-    buttons.push({ id: 'trib:0', label: '전부', key: 'F', primary: true, sub: `${all}개`, off: all < 1, why: '츄르가 없어요' });
+    buttons.push({ id: 'trib:0', label: '바치기', key: 'F', primary: true, sub: all > 0 ? `${all}개` : '', off: all < 1, why: '츄르 없음' });
     return {
-      kind: 'cat', title: '냥님께 조공', icon: GC_ICONS.bowl,
-      rows: [
-        { icon: GC_ICONS.churu, label: '가진 츄르', value: `${s}개`, half: true },
-        { icon: GC_ICONS.bowl, label: '오늘 바친', value: `${todayFed}개`, half: true },
-      ],
-      note: eating ? '냠냠… 냥님이 맛있게 먹고 있어요' : s <= 0 ? '진상품 가게에서 츄르를 사 와요' : `한 번에 ${T.tributeMax}개까지 바칠 수 있어요`,
+      kind: 'cat', title: '냥님께 조공', icon: GC_ICONS.bowl, have, rows: [],
+      note: eating ? '냠냠… 냥님이 맛있게 먹고 있어요' : s <= 0 ? '진상품 가게에서 츄르를 사 와요' : `한 번에 ${T.tributeMax}개까지 · 오늘 바친 츄르 ${fmt(todayFed)}개`,
       buttons,
     };
   }
@@ -183,8 +182,12 @@ export function createMapPanel(c: PanelCtx): MapPanel {
       const on = c.online(), ov = on ? on.view() : null;
       const todayFed = ov ? ov.todayFed : c.shop.fed;
       const k = f.near?.kind;
-      panel.show(k === 'snack' ? snackView() : k === 'pickaxe' ? pickView() : k === 'cat' ? catView(f.eating, todayFed)
-        : k === 'wardrobe' ? wardrobeView() : null);
+      const view = k === 'snack' ? snackView() : k === 'pickaxe' ? pickView() : k === 'cat' ? catView(f.eating, todayFed)
+        : k === 'wardrobe' ? wardrobeView() : null;
+      panel.show(view);
+      // 큰 행동 단추 = 시트의 주 단추(없으면 구역 이름 그대로, 광석은 '캐기')
+      const p = view?.buttons.find((b) => b.primary);
+      actBtn.set(!f.near ? null : p ? { label: p.label, sub: p.off ? p.why : p.sub, off: p.off } : { label: f.near.label });
       if (k === 'ore' && f.near) oreTag(f.near, f.camera, f.near.ore ? f.oreMul?.(f.near.ore.index) : 1); else tag.set(null);
       bar.update({
         ore: c.st.coins, churu: c.st.snacks, fur: c.st.fur, pick: c.st.pick,

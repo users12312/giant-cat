@@ -36,6 +36,8 @@ export interface MapInput {
   stick(): { x: number; z: number };
   /** F·스페이스·마우스 왼쪽·큰 단추를 누르고 있나(광석 계속 캐기용) */
   holding(): boolean;
+  /** 폰 조이스틱을 끝까지 밀고 있나(달리기) */
+  stickRun(): boolean;
   /** 매 프레임: Q·E 시점 돌리기 */
   update(dt: number): void;
 }
@@ -133,6 +135,7 @@ export function createMapInput(c: InputCtx): MapInput {
       return { x, z };
     },
     holding: () => keys.has('KeyF') || keys.has('Space') || btnHold || click !== null,
+    stickRun: () => joyId >= 0 && joy.running,
     update(dt) {
       if (keys.has('KeyQ')) yaw += dt * KEY_YAW;
       if (keys.has('KeyE')) yaw -= dt * KEY_YAW;

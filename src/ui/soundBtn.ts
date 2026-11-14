@@ -1,26 +1,19 @@
-// 소리 켜기·끄기 단추(🏆 명예의 전당 단추 옆, 같은 크기). PC 는 M 키.
+// 소리 켜기·끄기 메뉴 칸(menu.ts 안). PC 는 M 키.
 // 끄기는 src/audio/sfx.ts 의 toggleMute 만 부른다(저장 키 'giant-cat-mute').
-// 자리는 부르는 쪽(hall.ts place)이 정한다. 이 파일은 단추 모양과 누르기만.
 import './theme';
 import { createSfx, type Sfx } from '../audio/sfx';
 
 const STYLE_ID = 'snd-style';
-// 색은 theme.css 변수만. 스피커는 금색, 끄면 물결 대신 빨간 X
+// 스피커는 금색, 끄면 물결 대신 빨간 X(빨강 = '꺼짐/위험')
 const CSS = `
-.snd-btn{position:fixed;left:10px;top:172px;width:44px;height:44px;margin:0;padding:7px;box-sizing:border-box;border:3px solid var(--gc-wood);border-radius:50%;background:var(--gc-cream);
-  box-shadow:var(--gc-shadow);pointer-events:auto;cursor:pointer;z-index:6;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.snd-btn svg{display:block;width:100%;height:100%;pointer-events:none}
-.snd-btn:active{background:var(--gc-gold)}
-.snd-btn:focus-visible{outline:3px solid var(--gc-gold);outline-offset:2px}
-.snd-btn .spk{fill:var(--gc-gold);stroke:var(--gc-wood);stroke-width:2;stroke-linejoin:round}
-.snd-btn .wave{fill:none;stroke:var(--gc-wood);stroke-width:2;stroke-linecap:round}
-.snd-btn .x{display:none;fill:none;stroke:var(--gc-red);stroke-width:2.5;stroke-linecap:round}
-.snd-btn.muted .wave{display:none}
-.snd-btn.muted .x{display:inline}
-.snd-btn.muted .spk{fill:var(--gc-gray)}
-.clean .snd-btn{display:none}
+.snd .spk{fill:var(--gc-gold);stroke:var(--gc-ink);stroke-width:2.4;stroke-linejoin:round}
+.snd .wave{fill:none;stroke:var(--gc-ink);stroke-width:2.4;stroke-linecap:round}
+.snd .x{display:none;fill:none;stroke:var(--gc-danger);stroke-width:3;stroke-linecap:round}
+.snd.muted .wave{display:none}
+.snd.muted .x{display:inline}
+.snd.muted .spk{fill:var(--gc-off)}
 `;
-const SVG = '<svg viewBox="0 0 32 32" aria-hidden="true"><path class="spk" d="M5 12h5l7-6v20l-7-6H5z"/>'
+const SVG = '<svg viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="true"><path class="spk" d="M5 12h5l7-6v20l-7-6H5z"/>'
   + '<path class="wave" d="M21 12q3 4 0 8M24 9q6 7 0 14"/><path class="x" d="M21 12l7 8M28 12l-7 8"/></svg>';
 
 let shared: Sfx | null = null;
@@ -29,8 +22,8 @@ export function uiSfx(): Sfx { return (shared ??= createSfx()); }
 
 let made = false;
 
-/** 단추를 만들어 돌려준다(화면에 붙이기·자리 잡기는 부르는 쪽). 한 번만 부른다 */
-export function createSoundBtn(): HTMLButtonElement {
+/** 메뉴 칸 단추를 만들어 돌려준다(그림 + 글자). cls = 메뉴 칸 class. 한 번만 부른다 */
+export function createSoundBtn(cls = ''): HTMLButtonElement {
   if (!document.getElementById(STYLE_ID)) {
     const s = document.createElement('style');
     s.id = STYLE_ID;
@@ -40,13 +33,17 @@ export function createSoundBtn(): HTMLButtonElement {
   const sfx = uiSfx();
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'snd-btn';
-  btn.innerHTML = SVG;
+  btn.className = `snd ${cls}`;
+  const icon = document.createElement('i');
+  icon.innerHTML = SVG;
+  const label = document.createElement('span');
+  btn.append(icon, label);
   const paint = (muted: boolean) => {
     btn.classList.toggle('muted', muted);
     btn.setAttribute('aria-pressed', String(muted));
-    btn.setAttribute('aria-label', muted ? '소리 켜기' : '소리 끄기');
-    btn.title = muted ? '소리 켜기 (M)' : '소리 끄기 (M)';
+    label.textContent = muted ? '소리 켜기' : '소리 끄기';
+    btn.setAttribute('aria-label', label.textContent);
+    btn.title = `${label.textContent} (M)`;
   };
   paint(sfx.isMuted());
   btn.addEventListener('click', () => { btn.blur(); paint(sfx.toggleMute()); }); // blur: 스페이스가 다시 누르지 않게

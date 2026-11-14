@@ -1,6 +1,7 @@
 // 상점 공용 도구: 색 입힌 도형을 한 덩어리로 합치기 + 자주 쓰는 소품(발바닥·등불·통·공·물고기)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SOFT, softSolid } from '../soft';
 
 /** 상점이 돌려주는 것: 앞(+z)을 보는 묶음, 계산대 앞 서는 자리, 막힘 원들(모두 상점 기준 좌표, m) */
 export interface ShopBuild {
@@ -51,6 +52,8 @@ export class Kit {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     if (!g.attributes.normal) g.computeVertexNormals();
+    if (SOFT && /hedronGeometry$/.test(geo.type)) roundNormals(g); // ?soft=1: 각진 돌·꽃·간식도 둥글게 보이게
+    else if (SOFT && geo.type === 'BoxGeometry') softBox(g); // ?soft=1: 상자 모서리 빛을 부드럽게(삼각형 그대로)
     const pos = g.attributes.position, n = pos.count, arr = new Float32Array(n * 3);
     const shift = jit ? (this.rand() - 0.5) * jit : 0;
     for (let i = 0; i < n; i++) {
@@ -77,7 +80,27 @@ export class Kit {
 export const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 /** 따뜻한 색 그대로 빛나는 재질(등불·창). 늘 같은 재질 하나를 돌려준다 */
 export const glowMat = () => glowMaterial;
-export const solidMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
+export const solidMat = (): THREE.Material => (SOFT ? softSolid() : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }));
+
+/** 상자 법선을 상자 가운데에서 꼭짓점 쪽으로 조금 기울인다 → 면마다 은은한 빛 기울기, 모서리 대비가 줄어 둥글게 깎은 듯 */
+function softBox(g: THREE.BufferGeometry, k = 0.28) {
+  g.computeBoundingBox();
+  const b = g.boundingBox!, c = b.getCenter(new THREE.Vector3()), h = b.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).sub(c).divide(h).normalize();
+    w.fromBufferAttribute(n, i).lerp(v, k).normalize();
+    n.setXYZ(i, w.x, w.y, w.z);
+  }
+}
+
+/** 다면체(가운데가 원점)의 법선을 가운데에서 바깥을 보게(면마다 평평 → 매끈한 조약돌) */
+export function roundNormals(g: THREE.BufferGeometry) {
+  const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+  n.needsUpdate = true;
+  return g;
+}
 
 /** 두 kit 을 메시로 묶어 그룹 만들기 */
 export function finish(solid: Kit, glow: Kit, counter: THREE.Vector3, blockers: ShopBuild['blockers']): ShopBuild {

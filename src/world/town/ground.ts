@@ -4,6 +4,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Kit, M, rng } from '../shops/kit';
 import { pawAt } from './props';
 import { applyPathShader, type PlazaDisc } from './paving';
+import { SOFT, soften } from '../soft';
+import { roundNormals } from '../shops/kit';
 
 export interface Seg { x1: number; z1: number; x2: number; z2: number; w: number }
 export interface Plaza { x: number; z: number; rx: number; rz: number }
@@ -66,7 +68,7 @@ export function buildGround(o: GroundOpt) {
   const merged = mergeGeometries([g.toNonIndexed(), k.build()], false)!;
   const gm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   applyPathShader(gm, o.segs, o.disc);
-  const mesh = new THREE.Mesh(merged, gm);
+  const mesh = new THREE.Mesh(merged, SOFT ? soften(gm, { rim: 0, pastel: 0.1 }) : gm);
   mesh.receiveShadow = true; mesh.name = 'town-ground';
   return { mesh, tris: merged.attributes.position.count / 3 };
 }
@@ -80,7 +82,8 @@ export function buildGrass(a: { x0: number; x1: number; z0: number; z1: number; 
     tk.add(g, (p) => (p.y > 0.4 ? 0xb9d96f : p.y > 0.2 ? 0x8cc060 : 0x5f9a46), M([0, 0, 0.04], 1, [(i - 1) * 0.5, i * 2.1, (i - 1) * 0.25]), 0);
   }
   const tuftGeo = tk.build();
-  const tufts = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), a.tufts);
+  const tm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+  const tufts = new THREE.InstancedMesh(tuftGeo, SOFT ? soften(tm, { rim: 0, pastel: 0.15 }) : tm, a.tufts);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), cc = new THREE.Color();
   let n = 0;
   for (let tries = 0; n < a.tufts && tries < a.tufts * 12; tries++) {
@@ -94,7 +97,10 @@ export function buildGrass(a: { x0: number; x1: number; z0: number; z1: number; 
   // 꽃: 무리지어 핀다
   const cols = [0xf4a3b5, 0xfff1a8, 0xffffff, 0xffc27a, 0xd7b6f0];
   const per = 7, total = a.flowerPatches * per;
-  const fl = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.15, 0).translate(0, 0.17, 0), new THREE.MeshStandardMaterial({ roughness: 0.8 }), total);
+  const flo = new THREE.OctahedronGeometry(0.15, 0);
+  if (SOFT) roundNormals(flo); // ?soft=1: 꽃도 둥글게 보이게(삼각형 그대로)
+  const fm = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+  const fl = new THREE.InstancedMesh(flo.translate(0, 0.17, 0), SOFT ? soften(fm, { rim: 0.1, pastel: 0.15 }) : fm, total);
   let f = 0;
   for (let p = 0; p < a.flowerPatches; p++) {
     let cx = 0, cz = 0, ok = false;

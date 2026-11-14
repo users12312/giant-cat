@@ -13,6 +13,7 @@ import type { ShopBuild } from '../src/world/shops/kit';
 import { MINE as MINE_SHAPE, type OreType } from '../src/world/mine/index';
 import { RULES } from '../shared/rules';
 import { createMineArea } from './mapMine';
+import { SOFT, soften } from '../src/world/soft';
 
 export type { OreType };
 
@@ -64,7 +65,8 @@ export function buildWorld(scene: THREE.Scene) {
   // 땅: 광산 산 둘레만큼 구멍을 내야 내리막 갱도가 땅에 가려지지 않는다(모양 y = -z)
   const gs = new THREE.Shape([new THREE.Vector2(-260, -270), new THREE.Vector2(260, -270), new THREE.Vector2(260, 260), new THREE.Vector2(-260, 260)]);
   gs.holes.push(new THREE.Path(area.footprint.map(([x, z]) => new THREE.Vector2(x, -z))));
-  const ground = new THREE.Mesh(new THREE.ShapeGeometry(gs).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9cc46a, roughness: 0.9 }));
+  const gm = new THREE.MeshStandardMaterial({ color: 0x9cc46a, roughness: 0.9 });
+  const ground = new THREE.Mesh(new THREE.ShapeGeometry(gs).rotateX(-Math.PI / 2), SOFT ? soften(gm, { rim: 0, pastel: 0.15 }) : gm); // ?soft=1 시험
   ground.receiveShadow = true; scene.add(ground);
 
   // 마을(길·광장·집·소품·나무·호수·뒷마당 언덕·숲·먼 산). 광산 산 위에는 숲을 두지 않는다

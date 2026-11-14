@@ -1,26 +1,27 @@
-// 신바람 막대: 캐기 단추 위 얇은 막대. 차는 동안은 금색, 신바람 중엔 주황으로 줄어들며 왼쪽(PC 는 위)에 "신바람!".
-// 이 파일은 그리기만 한다. 값은 lab/mapFever.ts 가 매 프레임 넣는다(바뀐 것만 고침).
-// 폰: 큰 행동 단추(#act, 오른쪽 22px·아래 34px·92px)와 😊 단추(아래 140px) 사이. PC: 'F 캐기' 칩(#keychip) 바로 위 가운데.
-// 행동 카드가 떠 있으면(body.ap-open) 숨긴다.
+// 신바람 표시: 폰은 큰 행동 단추(#act) 둘레 금 고리(차는 만큼 돌아감), PC 는 'F 캐기' 칩 위 막대 + '신바람' 이름.
+// 신바람 중엔 고리가 꽉 찼다가 남은 시간만큼 줄고, 옆에 "신바람 ×2"(치는 빠르기 배율)가 뜬다.
+// 이 파일은 그리기만 한다. 값은 lab/mapFever.ts 가 매 프레임 넣는다(바뀐 것만 고침). 행동 시트가 떠 있으면(body.ap-open) 숨긴다.
 import './theme';
+import { RULES } from '../../shared/rules';
 
 const STYLE_ID = 'gc-fever-style';
+// 폰 고리: #act(오른쪽 22·아래 34·92px) 둘레 8px 바깥 = 오른쪽 14·아래 26·108px
 const CSS = `
-.fv{position:fixed;z-index:4;right:calc(22px + env(safe-area-inset-right));bottom:calc(129px + env(safe-area-inset-bottom));width:92px;height:9px;
-  pointer-events:none;opacity:0;transition:opacity .18s ease-out}
+.fv{position:fixed;z-index:var(--gc-z-hud);right:calc(14px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:108px;height:108px;
+  pointer-events:none;opacity:0;transition:opacity .18s ease-out;--p:0}
 .fv.show{opacity:1}
-.fv-bar{position:absolute;inset:0;box-sizing:border-box;border:2px solid var(--gc-wood);border-radius:var(--gc-r-chip);background:var(--gc-track);overflow:hidden}
-.fv-fill{display:block;height:100%;width:0;background:var(--gc-gold)}
-.fv.on .fv-fill{background:var(--gc-orange)}
-.fv-t{position:absolute;right:calc(100% + 8px);top:50%;transform:translateY(-50%);white-space:nowrap;
-  font:400 18px/1 var(--gc-font);color:var(--gc-orange);-webkit-text-stroke:3px var(--gc-wood);paint-order:stroke fill;
+.fv-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--gc-gold) calc(var(--p) * 1turn),rgba(74,42,20,.35) 0);
+  -webkit-mask:radial-gradient(circle,transparent 47px,#000 47.5px);mask:radial-gradient(circle,transparent 47px,#000 47.5px)}
+.fv-t{position:absolute;right:calc(100% + 4px);bottom:30px;white-space:nowrap;font:400 20px/1 var(--gc-font);color:var(--gc-gold);-webkit-text-stroke:5px var(--gc-ink);paint-order:stroke fill;
   opacity:0;transition:opacity .15s}
-.fv.on .fv-t{opacity:1;animation:gc-fv-pop .32s ease-out}
-@keyframes gc-fv-pop{0%{transform:translateY(-50%) scale(.6)}60%{transform:translateY(-50%) scale(1.15)}100%{transform:translateY(-50%) scale(1)}}
-body.pc .fv{right:auto;left:50%;width:150px;margin-left:-75px;bottom:calc(76px * var(--gc-zoom, 1) + 48px)}
-body.pc .fv-t{right:auto;left:50%;top:auto;bottom:calc(100% + 6px);transform:translateX(-50%)}
-@keyframes gc-fv-pop-pc{0%{transform:translateX(-50%) scale(.6)}60%{transform:translateX(-50%) scale(1.15)}100%{transform:translateX(-50%) scale(1)}}
-body.pc .fv.on .fv-t{animation-name:gc-fv-pop-pc}
+.fv-name{display:none}
+.fv.on .fv-t{opacity:1;animation:gc-fv-pop .32s var(--gc-ease-pop)}
+@keyframes gc-fv-pop{0%{transform:scale(.6)}100%{transform:scale(1)}}
+body.pc .fv{left:0;right:0;margin:0 auto;width:180px;height:12px;bottom:calc(96px * var(--gc-zoom, 1) + 54px)}
+body.pc .fv-ring{box-sizing:border-box;border-radius:var(--gc-r-chip);border:2px solid var(--gc-ink);-webkit-mask:none;mask:none;
+  background:linear-gradient(90deg,var(--gc-gold) calc(var(--p) * 100%),var(--gc-paper-2) 0)}
+body.pc .fv-name{display:block;position:absolute;right:calc(100% + 8px);top:50%;transform:translateY(-50%);font:400 var(--gc-fs-s)/1 var(--gc-font);color:var(--gc-paper);-webkit-text-stroke:4px var(--gc-ink);paint-order:stroke fill}
+body.pc .fv-t{right:auto;left:calc(100% + 8px);bottom:auto;top:50%;margin-top:-10px}
 body.ap-open .fv{opacity:0}
 @media (prefers-reduced-motion: reduce){.fv.on .fv-t{animation:none}}
 .clean .fv{display:none}
@@ -47,15 +48,15 @@ export function createFeverBar(ui: HTMLElement): FeverBar {
   const root = document.createElement('div');
   root.className = 'fv';
   root.setAttribute('aria-hidden', 'true');
-  const bar = document.createElement('span');
-  bar.className = 'fv-bar';
-  const fill = document.createElement('span');
-  fill.className = 'fv-fill';
-  bar.appendChild(fill);
+  const ring = document.createElement('span');
+  ring.className = 'fv-ring';
+  const name = document.createElement('b');
+  name.className = 'fv-name';
+  name.textContent = '신바람';
   const text = document.createElement('b');
   text.className = 'fv-t';
-  text.textContent = '신바람!';
-  root.append(bar, text);
+  text.textContent = `신바람 ×${Math.round(1 / RULES.fever.swingMul)}`;
+  root.append(ring, name, text);
   ui.appendChild(root);
 
   let show = false, on = false, frac = -1;
@@ -64,7 +65,7 @@ export function createFeverBar(ui: HTMLElement): FeverBar {
       if (v.show !== show) { show = v.show; root.classList.toggle('show', show); }
       if (v.on !== on) { on = v.on; root.classList.toggle('on', on); }
       const f = Math.round(Math.min(1, Math.max(0, v.frac)) * 200) / 200; // 0.5% 단위로만 고침
-      if (f !== frac) { frac = f; fill.style.width = `${(f * 100).toFixed(1)}%`; }
+      if (f !== frac) { frac = f; root.style.setProperty('--p', String(f)); }
     },
   };
 }

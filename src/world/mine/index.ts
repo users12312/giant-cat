@@ -9,6 +9,7 @@
 //   mine.fitCamera(head, cam) → 굴 안에서 카메라가 벽 밖·천장 위로 못 나가게(로컬)
 //   mine.ores.setVisible(i, false) / setScale(i, 0.85) → oreSpots[i] 캐면 숨기기, 맞을 때 찌그러짐
 import * as THREE from 'three';
+import { SOFT, softSolid } from '../soft';
 import { Bag, bake, bakedMat, haloMat, Glow } from './kit';
 import { MINE, FOOTPRINT, floorAt, inside, groundY, clampInside, fitCamera, ceilingY, inRock } from './layout';
 import { buildShell } from './shell';
@@ -65,7 +66,7 @@ export function buildMine(opts: { pointLights?: boolean } = {}): Mine {
   });
   const innerMesh = new THREE.Mesh(innerGeo, bakedMat());
   innerMesh.name = 'mine-inner';
-  const outMesh = new THREE.Mesh(out.merge(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
+  const outMesh = new THREE.Mesh(out.merge(), SOFT ? softSolid() : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })); // ?soft=1 시험
   outMesh.geometry.deleteAttribute('glow');
   outMesh.name = 'mine-outside';
   outMesh.receiveShadow = true;

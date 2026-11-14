@@ -12,7 +12,7 @@ import type { LabStats } from './mapOnline';
 const F = RULES.feel;
 const STYLE_ID = 'gc-feel-style';
 const CSS = `
-.gc-float{position:fixed;left:0;top:0;z-index:5;pointer-events:none;display:none;white-space:nowrap;
+.gc-float{position:fixed;left:0;top:0;z-index:var(--gc-z-tag);pointer-events:none;display:none;white-space:nowrap;
   font:400 26px/1 var(--gc-font);color:var(--gc-gold);-webkit-text-stroke:2px var(--gc-wood);paint-order:stroke fill;
   text-shadow:0 2px 0 var(--gc-wood);will-change:transform,opacity}
 .clean .gc-float{display:none!important}

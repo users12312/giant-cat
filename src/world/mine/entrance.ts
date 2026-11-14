@@ -5,32 +5,46 @@ import { Bag, mat, hash, rough } from './kit';
 import { MINE } from './layout';
 import { Bags, WOOD, WOOD_D, WOOD_L, IRON, box, rbox, boulder, wallLantern, crate, barrel, cart, geo } from './props';
 import type { Blocker } from './interior';
+import { SOFT, mixHex } from '../soft';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const PINK = [0xc9a497, 0xbe988a, 0xd2b0a2, 0xb48f82, 0xc7a08f];
 const MOSS = [0x93b04e, 0x7fa243, 0xa5bd5a];
 const GRASS = 0x8fbf63, GRASS_D = 0x79ad57;
+const TREE_BALL = new THREE.SphereGeometry(1, 5, 3); // ?soft=1 산 위 나무 잎(삼각형 20개 = 예전 각진 공과 같음)
 
-/** 큰 바위산: 굴 위를 덮는다. 입구 앞쪽은 구멍(바위 더미가 가림) */
+/** 큰 바위산: 굴 위를 덮는다. 입구 앞쪽은 구멍(바위 더미가 가림).
+ *  ?soft=1: 울퉁불퉁을 줄이고 법선·색을 꼭짓점마다 매끈하게(둥근 풀 언덕 + 옆면 분홍 흙, 삼각형 수 같음) */
 function hill(b: Bag) {
   const { cz, rx, rz, h } = MINE.HILL;
   const g = new THREE.SphereGeometry(1, 34, 11, 0, Math.PI * 2, 0, Math.PI / 2);
   const p = g.attributes.position;
+  const bump = SOFT ? 0.035 : 0.12, wave = SOFT ? 0.035 : 0.05;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const k = y < 0.02 ? 1.04 : 1 + (hash(Math.round(x * 40), Math.round(y * 40), Math.round(z * 40)) - 0.5) * 0.12 + Math.sin(x * 7) * Math.cos(z * 6) * 0.05;
+    const k = y < 0.02 ? 1.04 : 1 + (hash(Math.round(x * 40), Math.round(y * 40), Math.round(z * 40)) - 0.5) * bump + Math.sin(x * 7) * Math.cos(z * 6) * wave;
     p.setXYZ(i, x * k * rx, y < 0.02 ? -0.6 : y * k * h * (1 + 0.12 * Math.sin(x * 4 + 1)), cz + z * k * rz);
   }
-  const ng = g.toNonIndexed(), q = ng.attributes.position, keep: number[] = [];
+  if (SOFT) g.computeVertexNormals(); // 꼭짓점을 나눠 쓰는 상태에서 계산 → 매끈
+  const ng = g.toNonIndexed(), q = ng.attributes.position, qn = ng.attributes.normal, keep: number[] = [], kn: number[] = [];
   for (let t = 0; t < q.count; t += 3) {
     let cx = 0, cy = 0, cz2 = 0;
     for (let v = 0; v < 3; v++) { cx += q.getX(t + v) / 3; cy += q.getY(t + v) / 3; cz2 += q.getZ(t + v) / 3; }
     if (Math.abs(cx) < 4.2 && cy < 7.6 && cz2 > -9) continue;
-    for (let v = 0; v < 3; v++) keep.push(q.getX(t + v), q.getY(t + v), q.getZ(t + v));
+    for (let v = 0; v < 3; v++) { keep.push(q.getX(t + v), q.getY(t + v), q.getZ(t + v)); kn.push(qn.getX(t + v), qn.getY(t + v), qn.getZ(t + v)); }
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
-  b.add(out, (c, n) => {
+  if (SOFT) {
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(kn, 3));
+    const sm = (a: number, c: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (c - a))); return t * t * (3 - 2 * t); };
+    b.add(out, (c, n) => {
+      const w = 0.5 + 0.5 * Math.sin(c.x * 0.21 + c.z * 0.17) * Math.cos(c.z * 0.13 - c.x * 0.05); // 넓고 느린 얼룩
+      const side = mixHex(0xcfae9f, 0xbf9a8b, w), moss = mixHex(0x9fbb5e, 0x8fb257, w), grass = mixHex(0x9bc96e, 0x8cbd63, w);
+      const t1 = sm(0.55, 0.78, n.y), t2 = sm(0.78, 0.92, n.y);
+      return mixHex(mixHex(side, moss, t1), grass, t2);
+    }, undefined, { smooth: true, vcol: true });
+  } else b.add(out, (c, n) => {
     const r = hash(Math.round(c.x), Math.round(c.z), 4);
     if (n.y > 0.9 - r * 0.08) return r > 0.5 ? GRASS : GRASS_D;
     if (n.y > 0.8) return MOSS[Math.floor(r * 3)];
@@ -40,6 +54,11 @@ function hill(b: Bag) {
   for (const [x, z, s] of [[-9, -24, 1.2], [7, -30, 1.4], [-3, -44, 1.3], [12, -48, 1.1], [-13, -50, 1.2], [3, -58, 1.0]]) {
     const top = h * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - ((z - cz) / rz) ** 2)) - 0.4;
     b.add(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 6), 0x8a5d3a, mat([x, top + 0.8 * s, z], s));
+    if (SOFT) { // 매끈한 잎 공 둘(아래 진하고 위 밝게)
+      b.add(TREE_BALL, (_, n) => mixHex(0x5f9e50, 0x86c06a, 0.5 + n.y * 0.5), mat([x, top + 2.5 * s, z], [1.5 * s, 1.35 * s, 1.5 * s]), { vcol: true });
+      b.add(TREE_BALL, (_, n) => mixHex(0x76b25e, 0x9ccf78, 0.5 + n.y * 0.5), mat([x + 0.5 * s, top + 3.3 * s, z - 0.3], 0.95 * s), { vcol: true });
+      continue;
+    }
     b.add(rough(geo.ICO0, 0.08, x * 3), 0x6fae5c, mat([x, top + 2.5 * s, z], [1.5 * s, 1.35 * s, 1.5 * s]));
     b.add(rough(geo.ICO0, 0.08, z * 3), 0x86c06a, mat([x + 0.5 * s, top + 3.3 * s, z - 0.3], 0.95 * s));
   }

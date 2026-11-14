@@ -1,5 +1,5 @@
 // 맵 틀 시험장: 캐기 → 진상품 사기 → 냥님께 조공(뿌리기) → 털 줍기 → 곡괭이 강화.
-// PC: WASD/방향키 이동(Shift 달리기, 폰은 '달리기' 단추 — mapRun.ts), F·스페이스 = 행동(광석은 누르고 있으면 계속 캐기), 광석 앞 마우스 왼쪽 누르기 = 캐기, 마우스 끌기 = 시점, 휠 = 확대·축소 (PC/폰 판단은 src/ui/device.ts, ?device=pc|touch 로 고정).  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추(광석은 꾹 누르면 계속), 두 손가락 = 확대·축소. 입력 코드는 mapInput.ts, 타격 반응은 mapFeel.ts.
+// PC: WASD/방향키 이동(Shift 달리기, 폰은 조이스틱 끝까지 — mapRun.ts), F·스페이스 = 행동(광석은 누르고 있으면 계속 캐기), 광석 앞 마우스 왼쪽 누르기 = 캐기, 마우스 끌기 = 시점, 휠 = 확대·축소 (PC/폰 판단은 src/ui/device.ts, ?device=pc|touch 로 고정).  폰: 왼쪽 엄지 조이스틱, 오른쪽 아래 행동 단추(광석은 꾹 누르면 계속), 두 손가락 = 확대·축소. 입력 코드는 mapInput.ts, 타격 반응은 mapFeel.ts.
 // 한 맵 대결: 서쪽 주황(팀 0)·동쪽 파랑(팀 1) 냥님 둘(mapCats 슬롯 'mine'·'rival'). 혼자 모드에서 나는 팀 0, 온라인은 서버가 정한 팀. 시작 = TEAM_POINTS[팀].spawn, 시점은 북쪽(광산).
 // 주소: /lab/map.html?npc=30&boost=20 (boost = 조공 효과 배율, 성장 확인용) · at=x,z (시작 자리) · spot=mine (광산 입구 앞에서 시작)
 //   size=12 (처음부터 그 크기. 12 이상이면 바로 왕냥) · rsize=8 (상대 냥님 처음 크기, 없으면 size 와 같게·12배 넘으면 1) · evolve=1 (크기 11.5 에서 시작해 몇 초 뒤 자동으로 먹이를 줘서 진화 장면)
@@ -42,6 +42,7 @@ import { createTrain } from './mapTrain';
 import { createMapHall } from './mapHall';
 import { createDayCoat } from './mapCoat';
 import { createRoundBar } from '../src/ui/roundBar';
+import { demoRound } from './mapRoundDemo';
 import { createCatSlot, CAT_Y, type CatSlot } from './mapCats'; // 냥님 슬롯: 모델·크기·방석·그림자·동작·먹기·목소리·거대 밥그릇
 import { createGiantCam } from './mapGiantCam';
 import { createSky } from './mapSky';
@@ -184,7 +185,8 @@ const feel = createMapFeel(document.getElementById('ui')!, area);
 const vein = createMapVein({ scene, zones, area, toast, online: ONLINE, onChange: (i) => npcs.setVein(i) }); // 온라인은 서버가 알린 광석
 const fever = createMapFever(document.getElementById('ui')!, ONLINE);
 // ── 온라인 연결 (?online=1)
-const roundBar = createRoundBar(document.body, (v) => online?.ready(v));
+const roundBar = createRoundBar(document.body, (v) => online?.ready(v), toast); // 맨 위 대결 띠 + 판 시트·3·2·1·결과(혼자 모드도 띠는 보임)
+if (!ONLINE && q.get('round')) demoRound(roundBar, q.get('round')!); // 시험: ?round=lobby|wait|count|play|result|lose 화면만 흉내
 let myFed = 0;
 if (ONLINE) {
   online = createOnline({
@@ -203,7 +205,7 @@ if (ONLINE) {
 }
 
 // ── 입력(mapInput.ts): 키보드·마우스·터치·휠. 카메라 기본은 캐릭터 뒤 가까이, ?cam=top 이면 예전 위에서 내려다보기
-const runIn = createMapRun(document.getElementById('ui')!); // 달리기: PC Shift · 폰 '달리기' 단추(mapRun.ts)
+const runIn = createMapRun(); // 달리기: PC Shift(mapRun.ts) · 폰은 조이스틱을 끝까지 밀기(input.stickRun)
 const TOP = q.get('cam') === 'top';
 const camRig = createCameraRig();
 const btn = document.getElementById('act') as HTMLButtonElement; // 폰 큰 행동 단추
@@ -249,7 +251,7 @@ function act() {
 // ── 루프
 const hud = document.getElementById('hud')!;
 // 정보 상자·행동 카드·광석 고리(mapPanel.ts). 명예의 전당 단추가 정보 상자를 따라 놓이므로 그보다 먼저
-const panel = createMapPanel({ ui: document.getElementById('ui')!, hud, st, shop, outfit, area, online: () => online, toast });
+const panel = createMapPanel({ ui: document.getElementById('ui')!, hud, act: btn, st, shop, outfit, area, online: () => online, toast }); // 큰 행동 단추 글자·상태도 여기서
 createMapHall(document.getElementById('ui')!, hud, { online: ONLINE, day: () => dayCoat.day }); // 🏆 명예의 전당(mapHall.ts)
 const guide = createMapGuide({ ui: document.getElementById('ui')!, zones, area, pos, st, wear: () => outfit.wear(), mode: q.has('clean') ? '0' : q.get('guide') }); // 처음 30초 안내(mapGuide.ts)
 const camOff = new THREE.Vector3(0, Math.sin(0.73), Math.cos(0.73)); // 약 42도 내려다봄
@@ -259,7 +261,7 @@ renderer.setAnimationLoop(() => {
   quality.adapt(rawDt); // 느리면 화질 내리기(자른 dt 가 아니라 실제 프레임 시간으로 잰다)
   // 이동
   const { x: mx, z: mz } = input.stick();
-  const ml = Math.hypot(mx, mz), run = runIn.running();
+  const ml = Math.hypot(mx, mz), run = runIn.running() || input.stickRun(); // PC Shift · 폰 조이스틱 끝까지
   const SPEED = T.moveSpeed * (run ? T.runMul : 1);
   // 시점 = 사용자 시점 + 냥님 쪽으로 돌려 준 만큼(mapCamera createYawAssist). 조공 자리에 멈춰 서 있을 때만 돈다
   assist.update(dt, input.yaw, ml > 0.01, pos, near?.kind === 'cat' ? myCat.center : null);
@@ -297,8 +299,6 @@ renderer.setAnimationLoop(() => {
     if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; }
   }
   if (input.holding() && near?.kind === 'ore') act(); // F·스페이스·마우스·큰 단추를 누르고 있으면 광석만 계속 캐기(간격은 swingCd)
-  btn.textContent = near ? near.label : '·';
-  btn.classList.toggle('on', !!near);
   { const lb = near && near.kind === 'ore' ? near.label : ''; if (lb !== chipLabel) { chipLabel = lb; chipText.textContent = lb; chip.classList.toggle('on', lb !== ''); } } // PC 'F 캐기' 칩: 광석만(가게·조공은 행동 카드에 글쇠 표시)
   vein.update(dt); fever.update(near?.kind === 'ore'); // 반짝 광맥 빛기둥·깜빡임 · 신바람 막대(광석 앞에서만)
   for (const z of zones) if (z.ore && z.ore.respawn > 0) { z.ore.respawn -= dt; if (z.ore.respawn <= 0) { z.ore.hp = oreHp(z.ore.type); area.mine.ores.setVisible(z.ore.index, true); } }
@@ -338,6 +338,7 @@ renderer.setAnimationLoop(() => {
   const rTarget = ONLINE ? rivalSize : currentSize(rivalGrowth);
   rivalCat?.update(dt, { target: rTarget, stage: ONLINE ? stageOfSize(rivalSize) : rivalGrowth.stageIndex, me: me.root.position, minerH: MINER_H, camPos: camera.position, skyBreaking: false });
   const size = myCat.size;
+  if (!ONLINE && !q.has('round')) roundBar.setSizes(currentSize(growth), currentSize(rivalGrowth)); // 혼자 모드 대결 띠(온라인은 서버 'cat' 값)
   npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : size > 25 ? 45 : 75, cam: camera.position }, train.now(), bodies); // NPC 도 닫힌 건널목 앞에서 기다림
 
   // 카메라: 고정 각도로 나를 따라감

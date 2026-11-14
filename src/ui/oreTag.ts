@@ -20,7 +20,7 @@ export interface OreTag { set(v: OreTagView | null): void }
 const STYLE_ID = 'gc-ot-style';
 const R = 17, C = 2 * Math.PI * R; // 고리 반지름(viewBox 단위)·둘레
 const CSS = `
-.ot{position:fixed;left:0;top:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;font-family:var(--gc-font);color:var(--gc-wood);will-change:transform}
+.ot{position:fixed;left:0;top:0;z-index:var(--gc-z-tag);display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;font-family:var(--gc-font);color:var(--gc-wood);will-change:transform}
 .ot[hidden]{display:none}
 .ot-ring{position:relative;width:44px;height:44px}
 .ot-ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}

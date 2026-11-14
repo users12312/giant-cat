@@ -3,6 +3,7 @@
 // 마을 쪽 앞면은 돌 옹벽(걷는 땅 끝), 나머지 세 쪽은 숲 쪽으로 완만하게 내려간다(숲은 forest.ts 가 둘레 바깥에).
 // 한쪽마다 그리기 2번(풀 땅 1 + 옹벽 1), 삼각형 약 1.5천. 화면 밖 쪽은 통째로 안 그린다.
 import * as THREE from 'three';
+import { SOFT, soften } from '../soft';
 import { Kit, M, rng, box, solidMat } from '../shops/kit';
 import { bakeLook } from './look';
 
@@ -61,7 +62,8 @@ function oneSide(o: TerraceOpt, side: -1 | 1) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
-  const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const tgm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const ground = new THREE.Mesh(g, SOFT ? soften(tgm, { rim: 0, pastel: 0.15 }) : tgm);
   ground.receiveShadow = true; ground.name = 'terrace-ground' + side;
 
   // 앞 옹벽: 큰 돌덩이 줄 + 윗돌 + 아래 어두운 받침. 높이는 언덕 높이를 따라 계단처럼 낮아짐
