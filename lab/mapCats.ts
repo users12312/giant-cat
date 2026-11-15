@@ -47,9 +47,10 @@ export function headPoint(center: THREE.Vector3, p: CatPlace, size: number, out:
   const a = RULES.giant.anchor.mouthFrac * CAT_LEN * size;
   return out.set(center.x + p.fx * a, CAT_Y, center.z + p.fz * a);
 }
-/** 팀 털 색: 팀 1(파랑)은 채도를 낮추고 조금 어둡게 */
+/** 팀 털 색: 팀 0(주황)은 기본 털색, 팀 1(파랑)은 채도를 낮추고 조금 어둡게. rules.duel.dayCoat 가 꺼져 있으면 하루 무늬의 색은 쓰지 않는다 */
 export function teamCoat(d: CoatDesign, team: TeamId): CoatDesign {
-  return team === 1 ? { ...d, saturation: d.saturation * RULES.duel.rivalCoatSat, brightness: d.brightness * RULES.duel.rivalCoatVal } : d;
+  const b = RULES.duel.dayCoat ? d : { ...d, hueShiftDeg: 0, saturation: 1, brightness: 1 };
+  return team === 1 ? { ...b, saturation: b.saturation * RULES.duel.rivalCoatSat, brightness: b.brightness * RULES.duel.rivalCoatVal } : b;
 }
 
 /** 팀 단 꾸밈(mapWorld buildWorld 의 teams[팀]): 방석(altar.ts 'cushion'·'cushion1', 술은 방석을 따라감)·깃발. 냥님 크기에 맞춰 슬롯이 옮긴다 */

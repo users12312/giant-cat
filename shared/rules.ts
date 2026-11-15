@@ -260,6 +260,7 @@ export const RULES = {
   duel: {
     teamHat: [0xffa85c, 0x7fc4ff], // 팀 안전모 색(팀 번호 순: 0 주황 · 1 파랑). 화면은 MinerInfo.team 으로 이 색을 쓴다
     hatIndex: [4, 1], // 서버가 MinerInfo.color 에 넣는 안전모 색 번호(lab/mapOnline.ts HATS 에서 teamHat 과 같은 색). 폰이 보낸 색은 무시
+    dayCoat: false, // 하루 무늬의 털 색(색조·채도·명도)을 대결에서도 쓸지. false = 주황 팀은 기본 주황, 파랑 팀은 회색으로 고정(회색 무늬인 날 두 냥님이 똑같아 보이던 것을 막음). 눈·코 색은 그날 것 그대로
     rivalCoatSat: 0.35, // 상대(파랑) 냥님 털 채도(coatShader uSat, 1 = 그대로). 회색 줄무늬 느낌 — 사진 보고 맞춤
     rivalCoatVal: 0.8, // 파랑 팀 냥님 털 밝기(coatShader uVal, 1 = 그대로). 노을빛에서 회색이 갈색으로 보여 주황 냥님과 헷갈리지 않게 조금 어둡게
     daisR: 13.2, // 냥님 돌 단 반지름(m). 앞쪽 반원만 보이고 뒤는 풀밭(뒷마당)으로 이어짐. 털은 이 단의 걷는 땅 쪽에만 떨어진다
