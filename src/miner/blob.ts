@@ -1,4 +1,4 @@
-// 새 광부 '말랑이'(blob) 시험판: 옛 꼬마 광부(miner.ts)와 같은 약속(Miner)을 지켜서 나중에 바꿔 끼우기 쉽게 만든다. 아직 게임에는 안 씀.
+// 게임 캐릭터 '말랑이'(blob): 옛 꼬마 광부(miner.ts)와 같은 약속(Miner)을 지킨다. 고르는 곳은 avatar.ts(?miner=old 면 옛 광부), 먼 거리 모양은 blobLod.ts.
 // 모양 blobShape.ts(고양이 느낌 둥근 생물, 1000 삼각형 이하, 팀 색은 머리 위~등 털 얼룩, 그리기 1번 + 바닥 그림자 1번). 재질은 src/world/soft.ts 의 부드러운 음영.
 // 동작은 모두 코드: 숨쉬기·깜빡임·두리번 / 뒤뚱 걷기(꼬리 살랑) / 달리기(앞으로 기울고 통통, 꼬리 크게·귀 뒤로) / 멈출 때 출렁 / 곡괭이질
 // / 기쁨 깡충 / 던지기(조공). 찌그러짐은 용수철이라 착지·타격 뒤에 젤리처럼 흔들리고, 귀·꼬리는 한 박자 늦게 통 튄다.
@@ -8,13 +8,11 @@ import type { Miner, Outfit } from './miner';
 import { buildBlobGeos, BB, JOINT, PARENT, BK } from './blobShape';
 import { soften } from '../world/soft';
 import { PICK_HEAD } from './parts/colors';
+import { getKit } from './parts/kit';
 
-export interface Blob extends Miner {
-  /** 던지기(조공): 손을 떠나는 순간 onRelease. rate = 빠르기 배율 */
-  toss(onRelease?: () => void, rate?: number): void;
-}
+export type Blob = Miner;
 
-const U = RULES.miner.height * 0.85; // 몸 키 1 → 옛 광부 키의 85%(몸이 통통해서 같은 키면 화면을 너무 가림)
+export const U = RULES.miner.height * 0.85; // 몸 키 1 → 옛 광부 키의 85%(몸이 통통해서 같은 키면 화면을 너무 가림)
 const { sin, cos, abs, min, max, exp, random, PI } = Math;
 const lerp = THREE.MathUtils.lerp;
 const ease = (x: number) => x * x * (3 - 2 * x);
@@ -30,27 +28,29 @@ export function blobMaterial(team: number, pick = 0) {
   const pk = Math.min(PICK_HEAD.length - 1, Math.max(0, Math.floor(pick) || 0)), key = `${team}/${pk}`;
   let m = mats.get(key);
   if (m) return m;
-  const uTeam = { value: furColor(team) }, uPick = { value: new THREE.Color(PICK_HEAD[pk]) };
+  const uTeam = { value: furColor(team) }, uPick = { value: new THREE.Color(PICK_HEAD[pk]) }, uAmb = getKit().amb;
   const lm = new THREE.MeshLambertMaterial({ vertexColors: true });
   lm.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTeam, uPick, uLamp: lampU });
+    Object.assign(sh.uniforms, { uTeam, uPick, uLamp: lampU, uAmb });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aKind;\nattribute vec2 aTeam;\nvarying float vKind;\nvarying vec2 vTeam;')
       .replace('#include <color_vertex>', '#include <color_vertex>\nvKind = aKind; vTeam = aTeam;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uTeam;\nuniform vec3 uPick;\nuniform vec3 uLamp;\nvarying float vKind;\nvarying vec2 vTeam;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uTeam;\nuniform vec3 uPick;\nuniform vec3 uLamp;\nuniform float uAmb;\nvarying float vKind;\nvarying vec2 vTeam;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 diffuseColor.rgb = mix(diffuseColor.rgb, uTeam * vTeam.y, vTeam.x); // 팀 색 털 얼룩(경계는 꼭짓점 사이로 부드럽게 섞임)
 if (vKind > 4.5) diffuseColor.rgb *= uPick;`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vKind > 1.5 && vKind < 2.5) totalEmissiveRadiance += uLamp;');
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${CAVE_LIFT}\nif (vKind > 1.5 && vKind < 2.5) totalEmissiveRadiance += uLamp;`);
   };
-  lm.customProgramCacheKey = () => 'blob-v2';
+  lm.customProgramCacheKey = () => 'blob-v3';
   m = soften(lm, { wrap: 0.65, rim: 0.2, pastel: 0, grain: GRAIN, grainScale: 46 });
   mats.set(key, m);
   return m;
 }
+/** 굴 안 밝히기: 공용 kit.amb(기본 0.22)를 mapMine 이 굴 깊은 곳에서 올리면 그만큼 스스로 밝아짐(굴 점 조명을 끈 대신) */
+export const CAVE_LIFT = 'totalEmissiveRadiance += diffuseColor.rgb * max(uAmb - 0.22, 0.0);';
 /** 팀 색을 털빛으로: 아주 조금 가라앉힘(주황·파랑은 한눈에 구분되게 거의 그대로) */
-function furColor(team: number) {
+export function furColor(team: number) {
   const c = new THREE.Color(team), hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
   return c.setHSL(hsl.h, hsl.s * 0.85, hsl.l * 0.95);
@@ -59,7 +59,7 @@ function furColor(team: number) {
 const GRAIN = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('grain') ?? 0.07) : 0.07;
 
 let shadowMat: THREE.MeshBasicMaterial | null = null;
-function shadowMaterial() {
+export function shadowMaterial() {
   if (shadowMat) return shadowMat;
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -140,6 +140,7 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
     for (let i = 0; i < CH; i++) pose[i] = lerp(pa[i], rest[i], u);
   }
   function start(keys: Keys, sec: number, hitK: number, cb?: () => void, rate = 1) {
+    if (!actDone) { actDone = true; actCb?.(); } // 앞 동작이 타격·손 떠남 전에 끊기면 그 약속(광석 치기·츄르 날리기)은 지금 지킨다
     for (let i = 0; i < CH; i++) from[i] = pose[i];
     act = keys; actT = 0; actSec = sec / max(0.1, rate); actK = hitK; actCb = cb; actDone = false;
   }
@@ -274,7 +275,4 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
   };
 }
 
-/** 거리별 단계(아직 안 씀, 바꿔 끼울 때 할 일): 중간 = 같은 모양을 반지름 줄여 약 300 삼각형(몸 10각·두건 8각, 인스턴싱 + 팀 색 속성),
- *  멀리 = 몸 8×6 돌림 + 두건 6×4 + 발 없음 ≈ 130 삼각형. 동작은 lodPose 의 y(통통)·기울기만 따라 하면 충분하다. */
-export const BLOB_LOD_NOTE = 'mid≈300 far≈130';
 export { BK };

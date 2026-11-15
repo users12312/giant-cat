@@ -16,8 +16,8 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 // 꼬리 등뼈(몸 속에서 시작해 엉덩이 뒤로 나와 옆·위로 살짝 말림). u: 0 = 몸 속 뿌리 → 1 = 끝
 const TAIL = new THREE.CatmullRomCurve3([
-  V(0.0, 0.2, -0.1), V(0.02, 0.19, -0.24), V(0.06, 0.22, -0.35), V(0.09, 0.3, -0.42), V(0.1, 0.4, -0.43), V(0.085, 0.47, -0.39),
-]);
+  V(0.0, 0.2, -0.1), V(0.03, 0.19, -0.26), V(0.075, 0.225, -0.38), V(0.11, 0.315, -0.46), V(0.12, 0.43, -0.47), V(0.1, 0.515, -0.42),
+]); // 뒤에서 봐도 줄무늬가 보이게 시제품보다 조금 길고 굵게(11-15)
 const EYE_Y = 0.765, EAR_X = 0.1, EAR_Y = 0.92, EAR_Z = -0.015;
 export const JOINT = [
   V(0, 0, 0), V(0.085, 0.05, 0.04), V(-0.085, 0.05, 0.04), V(0, 0.12, 0), V(0, 0.55, 0),
@@ -27,14 +27,14 @@ export const JOINT = [
 ];
 export const PARENT = [-1, 0, 0, 0, 3, 4, 4, 4, 3, 3, 9, 3, 11];
 
-export const COL = { cream: 0xfbeedc, creamD: 0xf0dbbd, eye: 0x3b2722, wood: 0xa8754a, tie: 0x2e2a35, white: 0xffffff };
+export const COL = { cream: 0xfcf3ea, creamD: 0xf0e0cf, eye: 0x3b2722, wood: 0xa8754a, tie: 0x2e2a35, white: 0xffffff };
 
 // ── 몸 옆모습(반지름 r, 높이 y): 세로로 긴 조약돌. 아래가 조금 넓고 위로 둥글게 좁아짐, 바닥은 살짝 평평
-const BODY: [number, number][] = [
+export const BODY: [number, number][] = [
   [0, 0.045], [0.12, 0.052], [0.19, 0.08], [0.228, 0.14], [0.246, 0.23], [0.25, 0.34], [0.245, 0.46],
   [0.235, 0.58], [0.222, 0.69], [0.205, 0.79], [0.18, 0.87], [0.142, 0.935], [0.085, 0.978], [0, 0.995],
 ];
-const BODY_Z = 0.88; // 앞뒤로 조금 납작
+export const BODY_Z = 0.88; // 앞뒤로 조금 납작
 const belly = (y: number) => 1 + 0.06 * Math.exp(-(((y - 0.34) / 0.2) ** 2)); // 배가 앞으로 살짝
 /** 몸 반지름(높이 y에서, 옆모습 선을 따라) */
 export function bodyR(y: number) {
@@ -45,10 +45,10 @@ export function bodyR(y: number) {
   return 0;
 }
 /** 몸 앞면까지 깊이(배 볼록 포함) */
-const bodyFront = (y: number) => bodyR(y) * BODY_Z * belly(y);
+export const bodyFront = (y: number) => bodyR(y) * BODY_Z * belly(y);
 
 /** 돌림 도형(위·아래 끝은 한 점으로 모임, 이음매 없음 → 법선이 매끈). j=0 이 앞(+z) */
-function lathe(prof: [number, number][], radial: number, sz = 1): THREE.BufferGeometry {
+export function lathe(prof: [number, number][], radial: number, sz = 1): THREE.BufferGeometry {
   const pos: number[] = [], idx: number[] = [];
   const n = prof.length;
   pos.push(0, prof[0][1], 0);
@@ -108,14 +108,14 @@ function finish(g: THREE.BufferGeometry, o: Paint) {
   g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   return g;
 }
-const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const M = (p: THREE.Vector3, r: [number, number, number] = [0, 0, 0], s: [number, number, number] = [1, 1, 1]) =>
   new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), V(...s));
-const creamAt = (y: number) => (_c.set(COL.cream).lerp(new THREE.Color(COL.creamD), 1 - sm(0.05, 0.32, y)), _c.getHex());
+export const creamAt = (y: number) => (_c.set(COL.cream).lerp(new THREE.Color(COL.creamD), 1 - sm(0.05, 0.32, y)), _c.getHex());
 
 /** 몸 얼룩: 뒤쪽(법선이 뒤를 볼수록) + 위로 갈수록 앞까지 넘어옴(정수리) + 왼쪽(+x) 옆구리로 조금 더. 경계는 한두 줄에 걸쳐 섞임 */
-function spot(p: THREE.Vector3, n: THREE.Vector3): [number, number] {
-  const s = -n.z + 0.22 * sm(0.25, 0.55, p.y) + 0.27 * sm(0.72, 1.0, p.y) + 0.2 * n.x;
+export function spot(p: THREE.Vector3, n: THREE.Vector3, bias = 0): [number, number] {
+  const s = -n.z + 0.22 * sm(0.25, 0.55, p.y) + 0.27 * sm(0.72, 1.0, p.y) + 0.2 * n.x + bias; // bias: 먼 거리 모양은 얼룩을 넓혀 팀 색이 보이게
   return [sm(-0.13, 0.13, s) * sm(0.07, 0.17, p.y), 1 - 0.08 * (1 - sm(0.12, 0.5, p.y))];
 }
 
@@ -123,13 +123,13 @@ function spot(p: THREE.Vector3, n: THREE.Vector3): [number, number] {
 function body() {
   const g = lathe(BODY, 18, BODY_Z), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z > 0) p.setZ(i, z * belly(p.getY(i))); }
-  return finish(g, { col: (q) => creamAt(q.y), team: spot, bone: (q) => [BB.body, BB.top, sm(0.3, 0.75, q.y)] });
+  return finish(g, { col: (q) => creamAt(q.y), team: (q, n) => spot(q, n), bone: (q) => [BB.body, BB.top, sm(0.3, 0.75, q.y)] }); // spot 을 그대로 넘기면 셋째 값(꼭짓점 번호)이 bias 로 들어가 몸 전체가 팀 색이 된다
 }
 
 /** 귀: 끝이 둥근 세모(앞뒤로 조금 납작). 뿌리는 머리 속에 묻혀 몸에서 솟은 듯. 바깥으로 살짝 벌어지고 뒤로 조금 누움 */
-const EAR_P: [number, number][] = [[0, -0.5], [0.88, -0.35], [0.97, 0], [0.84, 0.36], [0.62, 0.66], [0.33, 0.89], [0, 1]];
-function ear(sx: number) {
-  const g = lathe(EAR_P, 6);
+export const EAR_P: [number, number][] = [[0, -0.5], [0.9, -0.35], [0.99, 0.02], [0.88, 0.38], [0.65, 0.68], [0.34, 0.9], [0, 1]];
+function ear(sx: number, radial = 8, prof = EAR_P) {
+  const g = lathe(prof, radial); // 8각: 가장 넓은 곳이 옆에 와서 앞에서 각지지 않음(시제품 6각은 모서리가 보였다)
   g.applyMatrix4(M(V(sx * EAR_X, EAR_Y, EAR_Z), [-0.1, 0, -sx * 0.26], [0.074, 0.14, 0.05]));
   return finish(g, { col: COL.cream, team: [1, 1], bone: sx > 0 ? BB.ear0 : BB.ear1 });
 }
@@ -137,10 +137,10 @@ function ear(sx: number) {
 /** 꼬리: 등뼈를 따라 둥근 고리를 이은 관. 뿌리는 몸 속, 끝은 둥글게 막음. 팀 색 바탕에 조금 진한 줄 3개 */
 const TAIL_U = [0, 0.15, 0.28, 0.375, 0.4375, 0.5, 0.5625, 0.625, 0.6875, 0.75, 0.8125, 0.875, 0.9375, 1];
 const STRIPE = [0.5, 0.6875, 0.875];
-function tail() {
-  const R = 6, fr = TAIL.computeFrenetFrames(64, false);
-  const rad = (u: number) => 0.048 + 0.016 * sm(0.2, 0.85, u);
-  const rings: { c: THREE.Vector3; r: number; u: number; f: number }[] = TAIL_U.map((u) => ({ c: TAIL.getPointAt(u), r: rad(u), u, f: Math.min(64, Math.round(u * 64)) }));
+function tail(R = 6, TU = TAIL_U) {
+  const fr = TAIL.computeFrenetFrames(64, false);
+  const rad = (u: number) => 0.056 + 0.022 * sm(0.2, 0.85, u);
+  const rings: { c: THREE.Vector3; r: number; u: number; f: number }[] = TU.map((u) => ({ c: TAIL.getPointAt(u), r: rad(u), u, f: Math.min(64, Math.round(u * 64)) }));
   const end = rings[rings.length - 1], T = TAIL.getTangentAt(1);
   for (const a of [0.5, 1.05]) rings.push({ c: end.c.clone().addScaledVector(T, end.r * Math.sin(a)), r: end.r * Math.cos(a), u: 1, f: 64 });
   const pos: number[] = [], idx: number[] = [], us: number[] = [];
@@ -163,7 +163,7 @@ function tail() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
-  const shade = (u: number) => 1 - 0.36 * Math.max(...STRIPE.map((c) => Math.exp(-(((u - c) / 0.035) ** 2))));
+  const shade = (u: number) => 1 - 0.46 * Math.max(...STRIPE.map((c) => Math.exp(-(((u - c) / 0.04) ** 2))));
   return finish(g, {
     col: COL.cream, team: (_q, _m, i) => [1, shade(us[i])],
     bone: (_q, _m, i) => (us[i] < 0.3 ? [BB.body, BB.tail0, sm(0.1, 0.3, us[i])] : [BB.tail0, BB.tail1, sm(0.45, 0.8, us[i])]),
@@ -171,13 +171,13 @@ function tail() {
 }
 
 /** 점 눈 둘(세로로 살짝 긴 동그라미, 넓게 떨어져 얼굴 위쪽) — 눈 뼈(깜빡임) */
-function eyes() {
+function eyes(segs = 8) {
   const gs: THREE.BufferGeometry[] = [];
   const y = EYE_Y, r = bodyR(y), rz = bodyFront(y);
   for (const sx of [-1, 1]) {
     const x = sx * 0.105, z = rz * Math.sqrt(1 - (x / r) ** 2);
     const nrm = V(x / (r * r), 0.12, z / (rz * rz)).normalize();
-    const g = new THREE.CircleGeometry(1, 8);
+    const g = new THREE.CircleGeometry(1, segs);
     g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z).addScaledVector(nrm, 0.004),
       new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), nrm), V(0.018, 0.023, 1)));
     g.deleteAttribute('uv'); g.deleteAttribute('normal');
@@ -195,7 +195,7 @@ function arm(sx: number) {
 
 /** 발: 바닥이 평평한 아주 작은 콩(몸 아래에서 앞으로 빼꼼) */
 function foot(sx: number) {
-  const g = ball(5, 4), p = g.attributes.position;
+  const g = ball(5, 3), p = g.attributes.position;
   g.applyMatrix4(M(V(sx * 0.085, 0.035, 0.085), [0, 0, 0], [0.058, 0.048, 0.07]));
   for (let i = 0; i < p.count; i++) p.setY(i, Math.max(0.004, p.getY(i)));
   return finish(g, { col: COL.creamD, bone: sx > 0 ? BB.foot0 : BB.foot1 });
@@ -226,12 +226,12 @@ function bowTie() {
   const y = 0.6, z = bodyFront(y) + 0.006;
   const gs: THREE.BufferGeometry[] = [];
   for (const s of [-1, 1]) {
-    const w = new THREE.ConeGeometry(0.04, 0.072, 6, 1);
+    const w = new THREE.ConeGeometry(0.04, 0.072, 5, 1);
     w.deleteAttribute('uv'); w.deleteAttribute('normal');
     w.applyMatrix4(M(V(s * 0.043, y, z), [0, 0, s * Math.PI / 2], [1, 1, 0.45]));
     gs.push(w.toNonIndexed());
   }
-  const knot = ball(6, 4); knot.applyMatrix4(M(V(0, y, z + 0.006), [0, 0, 0], [0.021, 0.025, 0.02]));
+  const knot = ball(5, 3); knot.applyMatrix4(M(V(0, y, z + 0.006), [0, 0, 0], [0.021, 0.025, 0.02]));
   gs.push(knot.toNonIndexed());
   return finish(mergeGeometries(gs)!, { col: COL.tie, bone: BB.body });
 }
@@ -239,7 +239,7 @@ function bowTie() {
 function merge(gs: THREE.BufferGeometry[]) {
   const all = gs.map((g) => (g.index ? g.toNonIndexed() : g));
   const g = mergeGeometries(all)!;
-  g.boundingSphere = new THREE.Sphere(V(0, 0.5, -0.1), 1.1);
+  g.boundingSphere = new THREE.Sphere(V(0, 0.55, -0.05), 0.9); // 곡괭이질·깡충까지 들어가는 만큼만(너무 크면 화면 밖에서도 그림)
   return g;
 }
 
@@ -250,4 +250,22 @@ export function buildBlobGeos() {
   const butler = merge([...base(), bowTie()]);
   const tris = (g: THREE.BufferGeometry) => g.attributes.position.count / 3;
   return { miner, butler, tris: { miner: tris(miner), butler: tris(butler) } };
+}
+
+/** 중간·먼 거리 모양(뼈 없음, src/miner/blobLod.ts 가 인스턴싱으로 그림. 몸 키 1 단위).
+ *  중간 ≈ 270 삼각형(몸 10각·귀 5각·꼬리·점 눈) / 멀리 ≈ 140(몸 8각·귀 4각·꼬리, 눈 없음). 멀수록 팀 얼룩을 넓힌다 */
+export function buildBlobLod(far: boolean) {
+  const rows = far ? [0, 3, 6, 9, 11, 13] : [0, 2, 4, 6, 8, 10, 11, 12, 13], bias = far ? 0.32 : 0.06;
+  const g = lathe(rows.map((i) => BODY[i]), far ? 8 : 10, BODY_Z), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z > 0) p.setZ(i, z * belly(p.getY(i))); }
+  const parts = [
+    finish(g, { col: (q) => creamAt(q.y), team: (q, n) => spot(q, n, bias), bone: 0 }),
+    ear(1, far ? 4 : 5, far ? [EAR_P[0], EAR_P[2], EAR_P[4], EAR_P[6]] : [EAR_P[0], EAR_P[1], EAR_P[3], EAR_P[5], EAR_P[6]]),
+    ear(-1, far ? 4 : 5, far ? [EAR_P[0], EAR_P[2], EAR_P[4], EAR_P[6]] : [EAR_P[0], EAR_P[1], EAR_P[3], EAR_P[5], EAR_P[6]]),
+    tail(far ? 4 : 5, far ? [0, 0.4, 0.75, 1] : [0, 0.3, 0.55, 0.78, 1]),
+    ...(far ? [] : [eyes(6)]),
+  ];
+  const m = merge(parts);
+  for (const a of ['skinIndex', 'skinWeight', 'aKind']) m.deleteAttribute(a);
+  return m;
 }

@@ -69,7 +69,8 @@ export interface ClaimFeel { k?: number; jackpot?: boolean }
 interface Fly { el: HTMLElement; on: boolean; t: number; dur: number; x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; land: () => void }
 type Pt = { x: number; y: number };
 
-export function createMapFeel(ui: HTMLElement, scene: THREE.Scene, zones: Zone[], area: MineArea, miner: THREE.Object3D, toast?: (s: string) => void): MapFeel {
+export function createMapFeel(ui: HTMLElement, scene: THREE.Scene, zones: Zone[], area: MineArea, miner: THREE.Object3D, toast?: (s: string) => void,
+  handY = 1.1): MapFeel { // handY = 지갑에서 빠져나간 츄르가 날아갈 내 손 높이(m, avatar.ts avatarHandY)
   if (!document.getElementById(STYLE_ID)) {
     const s = document.createElement('style'); s.id = STYLE_ID; s.textContent = CSS; document.head.appendChild(s);
   }
@@ -200,7 +201,7 @@ export function createMapFeel(ui: HTMLElement, scene: THREE.Scene, zones: Zone[]
       }
       if (pendPay > 0) {
         const a = chipAt('churu');
-        v.copy(miner.position).setY(miner.position.y + 1.1).project(camera);
+        v.copy(miner.position).setY(miner.position.y + handY).project(camera);
         if (a && v.z < 1) launch(GC_ICONS.churu, a, { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }, pieces(pendPay), FEEL.fly.paySec, 30, () => {});
         pendPay = 0;
       }

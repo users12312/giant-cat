@@ -1,8 +1,8 @@
-// 광석 세계 좌표 뽑기: 광산 모델의 oreSpots()(광산 로컬) + 입구 자리(shared/mapPoints.ts MINE.door, 지금 (0,-34))
+// 광석 세계 좌표 뽑기(.mjs 시험 도구용): 광산 모델의 oreSpots()(광산 로컬, = shared/mineShape.ts MINE_ORES 표) + 입구 자리(shared/mapPoints.ts MINE.door, 지금 (0,-34))
 //   → 로컬을 세계로 바꾸는 식은 lab/mapMineXf.ts(맵 시험장이 쓰는 것과 같은 파일, 회전 MINE.rot) → shared/mineOres.json
 // 사용(프로젝트 폴더에서): node tools/dump-ores.ts [--door=x,z]
 //   Vite 가 TS 파일들을 불러 준다(브라우저·화면 필요 없음). 다른 입구 자리로 시험할 때만 --door=0,-34 처럼 직접 준다.
-// 광석 순서·종류가 shared/mapPoints.ts 의 ores 와 다르면 파일을 쓰지 않고 실패한다.
+// 광석 순서·종류가 shared/mapPoints.ts 의 ores 와 다르거나 세계 좌표가 MAP_POINTS.orePos 와 다르면 파일을 쓰지 않고 실패한다.
 import * as V from 'vite';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -55,6 +55,8 @@ try {
   }
 
   const ores = spots.map((s) => { const w = xf.mineToWorld(door.x, door.z, s.pos.x, s.pos.z); return [r2(w.x), r2(w.z)]; });
+  const want2 = (pts.MAP_POINTS as unknown as { orePos: [number, number][] | null }).orePos;
+  if (!doorFromArgs() && (!want2 || ores.some(([x, z], i) => Math.abs(x - want2[i][0]) > 0.02 || Math.abs(z - want2[i][1]) > 0.02))) throw new Error('화면 광석 자리와 shared/mapPoints.ts orePos 가 다름(입구 자리·변환 식 확인)');
   console.log(`입구 자리 (${door.x}, ${door.z}) 기준 광석 ${ores.length}개`);
   ores.forEach(([x, z], i) => {
     const out = !pts.inBox(pts.MAP_POINTS.mine, x, z);

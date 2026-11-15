@@ -5,7 +5,7 @@
 // 한 맵 대결: 광석은 두 팀 공용, 조공은 우리 팀 냥님에게만, 가게 순서는 팀마다 짧은 쪽(suitFirst), 비켜 주기는 양 팀 사람 모두에게.
 // 숫자는 shared/rules.ts ai 표. 강화학습은 쓰지 않는다(최적 행동은 기계 같아서). 공개 뒤 실제 사람 기록으로 이 표를 다듬는다.
 import { RULES } from './rules';
-import { MAP_POINTS, MINE, SHOPS, TEAM_POINTS, zoneOf } from './mapPoints';
+import { MAP_POINTS, MINE, SHOPS, TEAM_POINTS, oreRoomCenter, zoneOf } from './mapPoints';
 import { trainWait, trainBotPush, trackNear } from './train';
 import type { TeamId } from './round';
 import type { Anim, OutfitId, ZoneId } from './protocol';
@@ -16,8 +16,10 @@ export interface Pt { x: number; z: number }
 // ───────── 길 그래프(한 맵 대결 배치). 직선으로 가면 가게·분수·굴 벽을 뚫으므로 길목 점을 거친다.
 // 서쪽 반(이름 끝 'W')과 가운데(x = 0)만 적고, 동쪽('E')은 x → -x 거울로 만든다. 가게 계산대 3곳만 거울이 아니라 따로 붙인다.
 // 가게 줄(z ≈ -6): 옷장(-15) · 진상품(0) · 옷장(15). 건물 사이 샛길 x ±7.5. 곡괭이 상점은 광산 입구 동쪽 옆
+// 굴 안: 갱도 끝 → 방 1·2·3 가운데를 한 줄로(방은 둥글어서 가운데에서 어느 광석이든 곧장 간다. 통로 벽에 끼지 않게 가운데 줄로만 지난다)
 const HALF: Record<string, Pt> = {
-  tend: { x: 0, z: -70 }, // 갱도 끝(굴 안. 광석은 여기서 곧장)
+  tend: { x: 0, z: -70 }, // 갱도 끝(방 1 어귀)
+  room1: MINE.rooms[0], room2: MINE.rooms[1], room3: MINE.rooms[2], // 방 가운데(shared/mineShape.ts)
   door: { x: 0, z: -36 }, // 입구 바로 안(광산 구역)
   front: { x: 0, z: -30 }, // 입구 앞 마당
   pn: { x: 0, z: 3 }, ps: { x: 0, z: 19 }, south: { x: 0, z: 30 }, // 분수 북·남, 남쪽 큰길
@@ -30,7 +32,7 @@ const HALF: Record<string, Pt> = {
   nW: { x: -26, z: -22 }, // 주황 단 북동쪽(광산 쪽으로 가는 길)
 };
 const HALF_EDGES: [string, string][] = [
-  ['tend', 'door'], ['door', 'front'], ['front', 'yardW'], ['yardW', 'laneNW'], ['laneNW', 'laneSW'], ['laneSW', 'pn'],
+  ['room3', 'room2'], ['room2', 'room1'], ['room1', 'tend'], ['tend', 'door'], ['door', 'front'], ['front', 'yardW'], ['yardW', 'laneNW'], ['laneNW', 'laneSW'], ['laneSW', 'pn'],
   ['pn', 'plazaW'], ['plazaW', 'ps'], ['plazaW', 'benchW'], ['ps', 'south'], ['laneSW', 'shopSW'],
   ['shopSW', 'spawnW'], ['spawnW', 'catW'], ['catW', 'nW'], ['nW', 'yardW'],
 ];
@@ -95,7 +97,6 @@ export function makeRng(seed: number) {
 }
 const rr = (r: () => number, [a, b]: readonly [number, number]) => a + r() * (b - a);
 const pickOf = <V>(r: () => number, list: readonly V[]): V => list[Math.floor(r() * list.length)];
-const MINE_C = MINE.center; // 동굴 가운데(세계). 광석 앞에 설 때 이쪽에서 다가간다
 const _face: Pt = { x: 0, z: 0 }; // 건널목 앞에서 기다릴 때 볼 곳
 /** 감정 번호(shared/protocol.ts EMOTES 순서) */
 const EM = { heart: 0, thumbs: 1, wow: 2, laugh: 3, sleepy: 4, clap: 5, paw: 6, star: 7 } as const;
@@ -285,7 +286,7 @@ export class Brain {
     if (!pos || cand.length === 0) { this.steps.push({ k: 'wait', sec: rr(this.rand, [0.8, 2]), look: true }); return; } // 다 깨져 있으면 잠깐 기다림
     let x = this.rand() * total;
     const k = (cand.find((c) => (x -= c[1]) < 0) ?? cand[0])[0], [ox, oz] = pos[k];
-    const dx = MINE_C.x - ox, dz = MINE_C.z - oz, len = Math.hypot(dx, dz) || 1;
+    const c = oreRoomCenter(k), dx = c.x - ox, dz = c.z - oz, len = Math.hypot(dx, dz) || 1; // 그 광석이 있는 방 가운데 쪽에 선다
     const stand = this.jit({ x: ox + (dx / len) * 1.3, z: oz + (dz / len) * 1.3 }, 0.3);
     if (i.zone === 'village' && this.rand() < (1 - this.p.skill) * A.lostChance) this.steps.push(this.go(this.jit(N.pick, 3)), this.react()); // 초보는 가끔 엉뚱한 데(곡괭이 상점 쪽)를 들른다
     const giveUp = this.rand() < (1 - this.p.skill) * A.quitChance; // 가끔 덜 캐고 떠남
@@ -302,7 +303,7 @@ export class Brain {
   /** 반짝 광맥으로 달려가 캐기. 깨져 있으면(금방 다시 생김) 곁에서 잠깐 기다렸다 다시 */
   private planVein(i: BotIn, k: number) {
     const [ox, oz] = MAP_POINTS.orePos![k];
-    const dx = MINE_C.x - ox, dz = MINE_C.z - oz, len = Math.hypot(dx, dz) || 1;
+    const c = oreRoomCenter(k), dx = c.x - ox, dz = c.z - oz, len = Math.hypot(dx, dz) || 1;
     const stand = { x: ox + (dx / len) * 1.3, z: oz + (dz / len) * 1.3 };
     if (Math.hypot(stand.x - this.x, stand.z - this.z) > 1.5) {
       this.steps.push({ k: 'wait', sec: rr(this.rand, this.p.react) * 0.5 }, { k: 'go', pts: route({ x: this.x, z: this.z }, this.jit(stand, 0.3), this.rand, 0.5), run: true });

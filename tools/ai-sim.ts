@@ -5,6 +5,8 @@ import { BotCrowd } from '../server/src/roomBots';
 import { newOres } from '../server/src/roomTeam';
 import { settleOre } from '../server/src/roomClaim';
 import { zoneOf, WALK } from '../shared/mapPoints';
+import { MINE_ORES } from '../shared/mineShape';
+const roomBroke = [0, 0, 0]; // 방 1·2·3 에서 깨진 광석 수(AI 가 세 방을 다 쓰나)
 import type { ServerMsg } from '../shared/protocol';
 
 const minutes = Number(process.argv[2] ?? 20), per = Number(process.argv[3] ?? 5);
@@ -42,6 +44,7 @@ const mk = (team: 0 | 1) => new BotCrowd({
     const lastTeam = find(lastN)?.team;
     const c = settleOre(ores[i], i, now, false, find);
     count.ore = (count.ore ?? 0) + 1;
+    roomBroke[MINE_ORES[i]?.room ?? 0]++;
     if (!c) return;
     claim.받음++; oreGot[c.team] += c.got;
     if (c.team !== lastTeam) claim.상대팀_가로챔++;
@@ -81,5 +84,6 @@ const stuck = [...pos.entries()].filter(([, p]) => vt - p.moved > 40_000).map(([
 console.log(`가상 ${minutes}분 · 팀마다 AI ${per}명`, {
   메시지: count, 나타난_AI: [...seen].sort(), 최고속도_mps: Math.round(maxSpeed * 10) / 10, 이상한_좌표: bad, 맵_밖: outside, 뒷마당: inBackyard,
   팀별_조공_츄르: churu, 팀별_광석값: oreGot, 광석다툼: claim, 팀별_fed_알림: fedBy, 깨진_광석상태: ores.filter((o) => o.back > 0).length,
+  방별_깨진_광석: roomBroke,
   가장_오래_멈춤_초: Math.round(stuckMax / 1000), 끼인_AI_40초: stuck,
 });

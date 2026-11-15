@@ -42,6 +42,12 @@ for (const [k, s] of [['snack', SHOPS.snack], ['pickaxe', SHOPS.pickaxe], ['ward
 check('② 광산 입구는 광산 구역', zoneOf(MINE.door.x, MINE.door.z) === 'mine');
 const ores = MAP_POINTS.orePos ?? [];
 check('② 광석이 모두 굴 안', ores.length === MAP_POINTS.ores.length && ores.every(([x, z]) => zoneOf(x, z) === 'mine'), `${ores.length}개`);
+check('① 광석이 좌우 거울(같은 종류가 x → -x 자리에)', ores.every(([x, z], i) => ores.some(([x2, z2], j) => MAP_POINTS.ores[j] === MAP_POINTS.ores[i] && Math.abs(x2 + x) < 0.01 && Math.abs(z2 - z) < 0.01)));
+{ // 광석끼리 너무 붙지 않게(서서 칠 자리가 남게)
+  let min = 1e9;
+  ores.forEach(([x, z], i) => ores.forEach(([x2, z2], j) => { if (j > i) min = Math.min(min, Math.hypot(x - x2, z - z2)); }));
+  check('② 광석끼리 2.4m 넘게 떨어짐', min > 2.4, `가장 가까운 두 광석 ${min.toFixed(2)}m`);
+}
 
 // ③ 길 그래프 거울(가게 계산대 3곳은 예외)
 {

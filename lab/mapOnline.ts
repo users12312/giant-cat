@@ -5,7 +5,8 @@
 //   털·cat 은 우리 팀 것만 온다(cat.rivalSize = 상대 냥님 크기). 내 팀은 welcome.team(판 사이에 바뀌면 welcome 이 다시 옴).
 // 연결(신분증·재접속·살아 있음 확인)은 src/net/client.ts. 메시지 모양은 shared/protocol.ts.
 import * as THREE from 'three';
-import { createMiner, Miner } from '../src/miner/miner';
+import type { Miner } from '../src/miner/miner';
+import { createAvatar } from '../src/miner/avatar';
 import type { MinerLod } from '../src/miner/lod';
 import { createNetClient } from '../src/net/client';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
@@ -148,7 +149,7 @@ export function createOnline(c: OnlineCtx): Online {
     if (i.n === myN) return;
     removeOther(i.n);
     const hat = hatOf(i);
-    const m = createMiner(hat);
+    const m = createAvatar(hat); // 말랑이(팀 색 털 얼룩) · ?miner=old 옛 광부(안전모)
     m.root.scale.setScalar(c.minerScale);
     m.root.position.set(i.x, 0, i.z);
     m.root.rotation.y = i.yaw; // join·welcome 의 yaw 는 라디안, pos 묶음의 yaw 만 0~255
@@ -334,7 +335,7 @@ export function createOnline(c: OnlineCtx): Online {
       o.m.setWalk(o.a === 1 || o.a === 2 || d > 0.15 ? (o.a === 2 ? T.minerAnim.run : T.minerAnim.walk) : 0); // 동작 2 = 달리기
       o.cd -= dt;
       if (o.cd <= 0 && o.a === 3) { o.m.swing(); o.cd = 0.5; }
-      else if (o.cd <= 0 && o.a === 4) { o.m.hop(); o.cd = 0.8; }
+      else if (o.cd <= 0 && o.a === 4) { o.m.toss(); o.cd = 0.8; } // 동작 4 = 조공(던지기)
       o.m.update(dt);
     }
   }

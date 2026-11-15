@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import { getKit, hatMaterial, hairIndex, J, B, bindPos } from './parts/kit';
+import { minerGeos, LAMP_LENS, LANTERN } from './parts/kitGeo';
 
 export type Outfit = 'miner' | 'butler';
 
@@ -26,6 +27,8 @@ export interface Miner {
   swing(onImpact?: () => void, rate?: number): void;
   /** 깡충(돌 받을 때·밥 줄 때 등 작은 기쁨) */
   hop(): void;
+  /** 던지기(조공): 손을 떠나는 순간 onRelease. 옛 광부는 깡충 + 바로 onRelease */
+  toss(onRelease?: () => void, rate?: number): void;
   /** 0(낮)~1(밤): 이마 랜턴(집사 옷은 허리 등불)이 빛난다 */
   setNight(n: number): void;
   update(dt: number): void;
@@ -59,7 +62,7 @@ const KEYS: [number, number[]][] = [
 const HIT_K = 0.6, SWING_SEC = 0.27;
 
 export function createMiner(hatColor = 0xf0b030): Miner {
-  const kit = getKit(), G = kit.geo, M = kit.mat;
+  const kit = getKit(), G = { ...kit.geo, ...minerGeos() }, M = kit.mat;
   const grp = (parent: THREE.Object3D, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
   const root = new THREE.Group();
@@ -95,8 +98,8 @@ export function createMiner(hatColor = 0xf0b030): Miner {
   const headSlot = grp(head, 0, J.headTop, 0);
   /** 빛 번짐: 광부 옷은 이마 랜턴, 집사 옷은 허리 등불 */
   function placeGlow() {
-    if (wear === 'butler') { chest.add(glow); glow.position.copy(J.lantern).add(new THREE.Vector3(0, 0, 0.008)); glow.scale.setScalar(0.16); }
-    else { head.add(glow); glow.position.copy(J.lamp).add(new THREE.Vector3(0, 0, 0.02)); glow.scale.setScalar(0.34); }
+    if (wear === 'butler') { chest.add(glow); glow.position.copy(LANTERN).add(new THREE.Vector3(0, 0, 0.008)); glow.scale.setScalar(0.16); }
+    else { head.add(glow); glow.position.copy(LAMP_LENS).add(new THREE.Vector3(0, 0, 0.02)); glow.scale.setScalar(0.34); }
   }
   placeGlow();
 
@@ -144,6 +147,7 @@ export function createMiner(hatColor = 0xf0b030): Miner {
       swingT = 0; swingRate = Math.max(0.1, rate); impact = onImpact; impacted = false;
     },
     hop() { hopT = 0; },
+    toss(onRelease) { hopT = 0; onRelease?.(); },
     onStep(cb) { stepCb = cb; },
     setNight(n) {
       kit.lamp.value.setRGB(0.6 + n * 2, 0.5 + n * 1.7, 0.25 + n * 1);

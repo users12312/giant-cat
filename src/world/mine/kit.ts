@@ -102,8 +102,9 @@ export class Bag {
 /** 굴 안 빛 하나(랜턴·수정). r = 빛이 닿는 대략의 거리 */
 export interface Glow { p: THREE.Vector3; c: number; i: number; r: number }
 
-/** 꼭짓점 색에 빛을 굽는다. amb(위치, 법선) = 기본 밝기 */
-export function bake(g: THREE.BufferGeometry, lights: Glow[], amb: (p: THREE.Vector3, n: THREE.Vector3) => number) {
+/** 꼭짓점 색에 빛을 굽는다. amb(위치, 법선) = 기본 밝기, tint(위치, out) = 기본 밝기의 색(없으면 살짝 푸른 흰색) */
+export function bake(g: THREE.BufferGeometry, lights: Glow[], amb: (p: THREE.Vector3, n: THREE.Vector3) => number, tint?: (p: THREE.Vector3, out: THREE.Color) => void) {
+  const tc = new THREE.Color(0.94, 0.92, 1.0);
   const p = g.attributes.position, n = g.attributes.normal, col = g.attributes.color, gl = g.attributes.glow;
   const L = lights.map((l) => ({ ...l, col: new THREE.Color(l.c) }));
   const acc = new THREE.Color();
@@ -115,7 +116,8 @@ export function bake(g: THREE.BufferGeometry, lights: Glow[], amb: (p: THREE.Vec
       continue;
     }
     const a = amb(_a, _n);
-    acc.setRGB(a * 0.94, a * 0.92, a * 1.0);
+    if (tint) tint(_a, tc);
+    acc.setRGB(a * tc.r, a * tc.g, a * tc.b);
     for (const l of L) {
       _b.subVectors(l.p, _a);
       const d = _b.length();

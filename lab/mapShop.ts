@@ -53,10 +53,9 @@ export function createMapShop(c: ShopCtx): MapShop {
       const n = tributeCount(st.snacks, want);
       if (n <= 0) { c.toast('바칠 츄르가 없어요'); return; }
       const on = c.online();
-      if (on) { on.tribute(n); on.noteTribute(); c.me.hop(); return; } // 날아가는 츄르는 서버가 "누가 바쳤다(fed)"고 알려 줄 때 보인다
+      if (on) { on.tribute(n); on.noteTribute(); c.me.toss(); return; } // 날아가는 츄르는 서버가 "누가 바쳤다(fed)"고 알려 줄 때 보인다
       st.snacks -= n; fed += n; c.paid?.(n);
-      for (let i = 0; i < n; i++) setTimeout(() => c.throwSnack(c.pos, true), i * 70);
-      c.me.hop();
+      c.me.toss(() => { for (let i = 0; i < n; i++) setTimeout(() => c.throwSnack(c.pos, true), i * 70); }); // 손이 앞으로 나오는 순간 날림
     },
     upgrade() {
       const on = c.online();

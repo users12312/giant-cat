@@ -1,9 +1,10 @@
-// 혼자 모드 NPC 광부(사람이 몰린 느낌·성능 확인용). 한 맵 대결: 반은 주황(팀 0), 반은 파랑(팀 1) — 팀 색 안전모, 자기 팀 냥님에게 츄르를 던진다.
+// 혼자 모드 NPC 캐릭터(사람이 몰린 느낌·성능 확인용, 모양은 src/miner/avatar.ts 가 고름). 한 맵 대결: 반은 주황(팀 0), 반은 파랑(팀 1) — 팀 색 털 얼룩, 자기 팀 냥님에게 츄르를 던진다.
 // 한 바퀴: 광산(굴 길목을 따라) → 진상품 가게(가운데) → 우리 쪽 집사 옷장(정장) → 우리 냥님 얼굴 앞(던지기) → (반복).
 // 마을 안 길은 서버 AI 와 같은 길 그래프(shared/aiBrain.ts route: 가게 사이 샛길 x ±7.5 등)를 따라간다.
 // 광산은 직선으로 가면 벽을 뚫으므로: 입구 바깥 앞 → 입구 → 갱도 끝 → 광석 옆. 돌아올 때는 거꾸로.
 import * as THREE from 'three';
-import { createMiner, Miner } from '../src/miner/miner';
+import type { Miner } from '../src/miner/miner';
+import { createAvatar } from '../src/miner/avatar';
 import type { MinerLod } from '../src/miner/lod';
 import { MINE } from '../src/world/mine/index';
 import { RULES } from '../shared/rules';
@@ -27,6 +28,7 @@ interface Npc {
   held: boolean; // 닫힌 건널목 앞에서 기다리는 중(기차가 꺼져 있으면 늘 false)
   vein: boolean; // 반짝 광맥으로 가는(캐는) 중: 더 오래·더 빨리 캔다
   stall: number; // 막혀서 거의 못 나아간 시간(초). 길게 막히면 그 점에 온 것으로 친다
+  tossCd: number; // 던지기 동작 사이 쉬는 시간(츄르는 더 자주 날아가도 팔은 이 간격으로만 휘두름)
 }
 
 /** NPC 가 츄르를 던질 냥님(mapCats 슬롯): 조공 자리·몸 가운데 */
@@ -66,7 +68,7 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
   /** 마을 목표로 가는 길: 굴 안이면 먼저 굴을 나온다 */
   function goTown(n: Npc, to: THREE.Vector3) {
     n.target = to;
-    const out = n.inMine ? [tunnelEnd(), door(), front()] : [];
+    const out = n.inMine ? [...area.path(n.pos, tunnelEnd()), tunnelEnd(), door(), front()] : []; // 깊은 방이면 방 가운데를 거쳐 나옴
     n.inMine = false;
     n.route = [...out, ...townRoute(out.length ? out[out.length - 1] : n.pos, to)];
   }
@@ -77,7 +79,7 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
     if (n.step === 'toMine') { // 광산 갈 때는 광부복
       n.m.setOutfit('miner'); chooseOre(n);
       const f = front();
-      n.route = [...townRoute(n.pos, f), f, door(), tunnelEnd()];
+      n.route = [...townRoute(n.pos, f), f, door(), tunnelEnd(), ...area.path(tunnelEnd(), n.target)]; // 깊은 방이면 방 가운데를 거쳐 감
     } else if (n.step === 'toShop') {
       const c = SHOPS.snack.counter;
       goTown(n, new THREE.Vector3(c.x + rnd(-2, 2), 0, c.z + rnd(0, 2)));
@@ -94,14 +96,14 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
 
   for (let i = 0; i < count; i++) {
     const team: TeamId = i % 2 === 0 ? 0 : 1, hat = RULES.duel.teamHat[team];
-    const m = createMiner(hat);
+    const m = createAvatar(hat);
     m.root.scale.setScalar(minerScale);
     const sp = TEAM_POINTS[team].spawn;
     const pos = new THREE.Vector3(sp.x + rnd(-6, 6), 0, sp.z + rnd(-6, 10)); // 우리 팀 시작 자리 둘레
     scene.add(m.root);
     lod?.track(m, hat);
     const first = STEPS[Math.floor(Math.random() * STEPS.length)];
-    const n: Npc = { m, pos, target: pos.clone(), team, route: [], step: first, wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false, held: false, vein: false, stall: 0 };
+    const n: Npc = { m, pos, target: pos.clone(), team, route: [], step: first, wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false, held: false, vein: false, stall: 0, tossCd: 0 };
     if (first === 'mine') { chooseOre(n); n.pos.copy(n.target); n.inMine = true; n.m.root.rotation.y = n.face; } // 처음부터 굴 안에서 캐는 중
     else { if (!MOVING.has(first)) n.step = STEPS[STEPS.indexOf(first) - 1]; pick(n); } // 서 있는 단계로 시작하면 그 자리로 가는 길부터
     if (first === 'ward' || first === 'toCat' || first === 'throw') n.m.setOutfit('butler');
@@ -119,7 +121,7 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
         const inside = n.inMine && (n.step === 'mine' || n.step === 'toMine');
         n.step = 'toMine'; n.m.setOutfit('miner'); n.held = false;
         chooseOre(n, i);
-        if (!inside) { const f = front(); n.route = [...townRoute(n.pos, f), f, door(), tunnelEnd()]; } else n.route = [];
+        if (!inside) { const f = front(); n.route = [...townRoute(n.pos, f), f, door(), tunnelEnd(), ...area.path(tunnelEnd(), n.target)]; } else n.route = area.path(n.pos, n.target);
         n.vein = true;
       });
     },
@@ -161,9 +163,11 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
           n.m.setWalk(0);
           n.wait -= dt;
           if (n.step === 'mine' && Math.random() < dt * (n.vein ? 3.2 : 1.6)) n.m.swing(undefined, n.vein ? 2 : 1); // 광맥에선 신바람처럼 빠르게
+          n.tossCd -= dt;
           if (n.step === 'throw' && Math.random() < dt * 5) {
             const c = catOf(n.team).center;
             onThrow(n.pos, n.team); n.m.root.rotation.y = Math.atan2(c.x - n.pos.x, c.z - n.pos.z);
+            if (n.tossCd <= 0) { n.m.toss(undefined, 1.3); n.tossCd = 0.5; }
           }
           if (n.wait <= 0) { n.step = STEPS[(STEPS.indexOf(n.step) + 1) % STEPS.length]; pick(n); }
         }

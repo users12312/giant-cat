@@ -1,57 +1,26 @@
-// 광부 거리별 단계(LOD): 가까이 = 진짜 광부(뼈 있는 도형, 약 2500 삼각형) / 중간 = 단순 광부(약 500) / 멀리 = 아주 단순(약 150).
-// 중간·멀리는 인스턴싱(그리기 1번에 모두), 바닥 동그라미 그림자도 모든 광부를 1번에 그린다.
-// 단순 광부는 진짜 광부의 지금 동작(Miner.lodPose)을 따라 다리·팔·곡괭이를 흔들고, 모자 색은 사람마다 따로 준다.
+// 캐릭터 거리별 단계(LOD): 가까이 = 진짜 캐릭터(뼈 있는 도형) / 중간·멀리 = 단순 모양(LodLook).
+// 모양은 고르는 곳(avatar.ts)이 넘긴다: 기본 말랑이 blobLod.ts(가까이 약 960 · 중간 약 300 · 멀리 약 130) / ?miner=old 옛 광부 parts/lodOld.ts.
+// 중간·멀리는 인스턴싱(그리기 1번에 모두), 바닥 동그라미 그림자도 모든 캐릭터를 1번에 그린다.
+// 단순 모양은 진짜 캐릭터의 지금 동작(Miner.lodPose)을 따라 하고, 팀 색(옛 광부는 모자 색)은 사람마다 따로 준다(iHat).
 import * as THREE from 'three';
-import { Miner } from './miner';
-import { getKit, MC, PICK_HEAD, bindPos, B } from './parts/kit';
-import { buildMinerMid, buildMinerFar } from './parts/lodShape';
+import type { Miner } from './miner';
 
-const CAP = 128; // 한 방 최대 50명이지만 넉넉히
+/** 중간·먼 거리 모양 한 벌. 재질은 인스턴스 속성 iA(leg,a0,a1,y)·iB(gx,gy,z0,z1)·iHat(팀 색)을 읽는다 */
+export interface LodLook {
+  mid: THREE.BufferGeometry; far: THREE.BufferGeometry; mat: THREE.Material;
+  shadowGeo: THREE.BufferGeometry; shadowMat: THREE.Material;
+  /** 바닥 그림자 크기(캐릭터 root 기준) [x, z] 를 s 에 넣음. y = lodPose.y(뛰어오른 높이) */
+  shadow(y: number, s: number[]): void;
+  /** 넘겨받은 팀 색(16진)을 이 모양이 쓸 색으로 바꿈(말랑이: 털빛). 없으면 그대로 */
+  tint?(c: THREE.Color): void;
+}
+
+const CAP = 128; // 한 방 정원(rules.room.capacity)보다 넉넉히
 const NEAR = 12, NEAR_OUT = 14, FAR = 45, FAR_OUT = 41; // 카메라에서 미터(들어갈 때·나올 때 선을 달리해 깜빡임 방지)
 const NEAR_MAX = 6; // 가까운 진짜 광부는 많아야 이만큼(나머지는 중간 단계)
 const T_NEAR = 0, T_MID = 1, T_FAR = 2;
 
 interface Entry { m: Miner; hat: THREE.Color; tier: number; d2: number }
-
-/** 단순 광부 재질: 진짜 광부 재질과 같은 색 규칙 + 다리·팔·곡괭이 흔들기(꼭짓점 부위 번호 aPart) */
-function lodMaterial() {
-  const k = getKit(), P = bindPos();
-  const u = {
-    uLeg0: { value: P[B.leg0] }, uLeg1: { value: P[B.leg1] }, uArm0: { value: P[B.arm0] }, uArm1: { value: P[B.arm1] }, uGrip: { value: P[B.grip] },
-    uPick: { value: new THREE.Color(PICK_HEAD[0]) }, uHair: { value: new THREE.Color(MC.hair) }, uLamp: k.lamp, uAmb: k.amb,
-  };
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-attribute float aKind; attribute float aPart; attribute vec4 iA; attribute vec4 iB; attribute vec3 iHat;
-uniform vec3 uLeg0; uniform vec3 uLeg1; uniform vec3 uArm0; uniform vec3 uArm1; uniform vec3 uGrip;
-varying float vKind; varying vec3 vHatC;
-mat3 rx(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0., 0.,c,s, 0.,-s,c);}
-mat3 ry(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s, 0.,1.,0., s,0.,c);}
-mat3 rz(float a){float c=cos(a),s=sin(a);return mat3(c,s,0., -s,c,0., 0.,0.,1.);}`)
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvKind = aKind; vHatC = iHat;')
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-vec3 lp = position;
-if (aPart > 0.5) {
-  if (aPart < 2.5) { vec3 pv = aPart < 1.5 ? uLeg0 : uLeg1; mat3 R = rx(aPart < 1.5 ? iA.x : -iA.x); lp = R * (lp - pv) + pv; objectNormal = R * objectNormal; }
-  else if (aPart < 3.5) { mat3 R = rx(iA.y) * rz(iB.z); lp = R * (lp - uArm0) + uArm0; objectNormal = R * objectNormal; }
-  else {
-    if (aPart > 4.5) { mat3 G = rx(iB.x) * ry(iB.y); lp = G * (lp - uGrip) + uGrip; objectNormal = G * objectNormal; }
-    mat3 R = rx(iA.z) * rz(iB.w); lp = R * (lp - uArm1) + uArm1; objectNormal = R * objectNormal;
-  }
-}
-lp.y += iA.w;`)
-      .replace('#include <begin_vertex>', 'vec3 transformed = lp;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uPick;\nuniform vec3 uHair;\nuniform vec3 uLamp;\nuniform float uAmb;\nvarying float vKind;\nvarying vec3 vHatC;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vKind > 0.5 && vKind < 1.5) diffuseColor.rgb *= vHatC;\nelse if (vKind > 2.5 && vKind < 3.5) diffuseColor.rgb *= uHair;\nelse if (vKind > 4.5) diffuseColor.rgb *= uPick;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uAmb;\nif (vKind > 1.5 && vKind < 2.5) totalEmissiveRadiance += uLamp;');
-  };
-  m.customProgramCacheKey = () => 'miner-lod-v1';
-  return m;
-}
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material) {
   geo.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4).setUsage(THREE.DynamicDrawUsage));
@@ -64,10 +33,12 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material) {
 }
 
 /** on=false 면 전부 진짜 광부로 그림(성능 비교용 ?lod=0) */
-export function createMinerLod(scene: THREE.Scene, on = true) {
-  const k = getKit(), mat = lodMaterial();
-  const mid = instanced(buildMinerMid(), mat), far = instanced(buildMinerFar(), mat);
-  const shadow = new THREE.InstancedMesh(k.geo.shadow, k.mat.shadow, CAP);
+export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true) {
+  const mat = look.mat, sc = [0, 0];
+  const color = (hex: number) => { const c = new THREE.Color(hex); look.tint?.(c); return c; };
+  const mid = instanced(look.mid, mat), far = instanced(look.far, mat);
+  mid.name = 'miner-lod-mid'; far.name = 'miner-lod-far';
+  const shadow = new THREE.InstancedMesh(look.shadowGeo, look.shadowMat, CAP);
   shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   shadow.count = 0; shadow.frustumCulled = false; shadow.renderOrder = -1;
   scene.add(mid, far, shadow);
@@ -117,9 +88,9 @@ export function createMinerLod(scene: THREE.Scene, on = true) {
 
   return {
     /** 광부를 단계 관리에 올린다(그림자·몸 그리기는 이제 여기서 정한다). 장면에 이미 add 된 상태여야 한다 */
-    track(m: Miner, hat: number) { if (!on) return; m.ownShadow(false); list.set(m, { m, hat: new THREE.Color(hat), tier: T_NEAR, d2: 0 }); },
+    track(m: Miner, hat: number) { if (!on) return; m.ownShadow(false); list.set(m, { m, hat: color(hat), tier: T_NEAR, d2: 0 }); },
     untrack(m: Miner) { if (list.delete(m)) { m.showFull(true); m.ownShadow(true); } },
-    setHat(m: Miner, hat: number) { list.get(m)?.hat.set(hat); },
+    setHat(m: Miner, hat: number) { const e = list.get(m); if (e) e.hat.copy(color(hat)); },
     /** 매 프레임, 광부들 update 뒤에. 안 보이는 광부(root.visible = false)는 건너뛴다 */
     update(cam: THREE.Vector3) {
       cand.length = 0;
@@ -151,9 +122,9 @@ export function createMinerLod(scene: THREE.Scene, on = true) {
         if (t === T_MID && nm < CAP) put(mid, nm++, e);
         else if (t === T_FAR && nf < CAP) put(far, nf++, e);
         if (ns < CAP) {
-          // 그림자(모든 단계 공통): 진짜 광부 안의 그림자와 같은 자리·크기
-          const y = e.m.lodPose.y;
-          _s.makeScale(0.105 * (1 - y * 3), 1, 0.09 * (1 - y * 3)).setPosition(0, 0.004, 0);
+          // 그림자(모든 단계 공통): 진짜 캐릭터 안의 그림자와 같은 자리·크기
+          look.shadow(e.m.lodPose.y, sc);
+          _s.makeScale(sc[0], 1, sc[1]).setPosition(0, 0.004, 0);
           shadow.setMatrixAt(ns++, _m.multiplyMatrices(e.m.root.matrixWorld, _s));
         }
       }

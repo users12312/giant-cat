@@ -200,7 +200,7 @@ export const RULES = {
     waitSec: 10, countSec: 3, playSec: 480, resultSec: 12, nextSec: 8, // 대기 · 3·2·1 · 진행(최대) · 결과 · 다음 판 기다림
     teamMin: 4, teamMax: 8, // 한 팀 인원(사람+AI). 모자라면 AI 로 채움
     targetSize: 12, // 이 크기에 먼저 닿으면 그 자리에서 승리(12 = 왕냥 진화가 결승선. 한 맵 대결 docs/한맵-계획.md 8장)
-    feedMul: 8.0, // 츄르 가치 배율. 12배 목표에서 AI 만으로 약 6분 25초에 끝나게 맞춘 값(tools/round-sim.ts 가 끝에 후보를 찍어 줌). 11-15 광석 다툼·연속·대박을 넣고 8.5 → 8.0
+    feedMul: 9.0, // 츄르 가치 배율. 12배 목표에서 AI 만으로 약 6분 25초에 끝나게 맞춘 값(tools/round-sim.ts 가 끝에 후보를 찍어 줌). 11-15 광석 다툼·연속·대박을 넣고 8.5 → 8.0. 11-15 광산 방 3개·광석 36개(더 멀어짐) 8.0 → 9.0(300판 평균 384초, 승률 반반)
     baseTeam: 5, // 이 인원일 때 feedMul 그대로, 인원이 다르면 baseTeam ÷ 인원을 곱함
     aiShare: 1, // AI 조공의 성장 반영 몫(사람과 같게)
     underdogRatio: 0.75, underdogMul: 1.25, // 우리 냥님 몸무게가 상대의 이 비율보다 작으면 츄르 가치 ×이 값

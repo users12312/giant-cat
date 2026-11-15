@@ -1,12 +1,7 @@
-// 광부 공용 부품: 모든 광부가 도형(옷마다 한 벌)·재질(모자 색 × 머리색마다 1개)을 함께 쓴다.
-// 온몸(머리·모자·랜턴·몸·팔다리·곡괭이)을 뼈가 있는 도형 하나로 합쳐서 광부 한 명 = 그리기 1번(+ 바닥 그림자 1번).
-// 옷은 두 벌: 광부 옷(geo.miner) / 집사 옷(geo.butler). 뼈대가 같아서 도형만 바꿔 끼우면 같은 동작으로 움직인다.
+// 광부 공용 부품(가벼운 것만): 뼈대 자리·재질(모자 색 × 머리색마다 1개)·바닥 그림자·랜턴 빛·스스로 밝기(kit.amb, 굴 안에서 mapMine 이 올림 — 말랑이도 따라 밝아짐).
+// 옛 사람 광부의 몸 도형(머리·모자·몸·팔다리·곡괭이, 옷 두 벌)은 kitGeo.ts 에 있다(?miner=old 일 때만 내려받음).
 // 색은 꼭짓점 색. 모자·머리카락·나비넥타이 자리는 재질의 색을 곱하고, 랜턴(등불) 유리는 스스로 빛난다(밤에 더 밝게).
 import * as THREE from 'three';
-import { merge, seg } from './shape';
-import { buildHead, buildEyes, LAMP_LENS } from './head';
-import { buildTorso, buildLeg, buildArm, buildPick } from './body';
-import { buildButlerTorso, buildTails, buildButlerArm, buildButlerLeg, buildButlerHead, LANTERN } from './butler';
 import { MC, HAIR, TIE, PICK_HEAD } from './colors';
 export { MC, HAIR, TIE, PICK_HEAD };
 
@@ -25,8 +20,6 @@ export const J = {
   eyeY: 0.046, // 머리 기준 눈 높이(깜빡임 축)
   headTop: 0.16, // 머리 기준 모자 꼭대기
   hairTop: 0.15, // 머리 기준 집사 머리 꼭대기(모자 없음)
-  lamp: LAMP_LENS, // 머리 기준 랜턴 유리
-  lantern: LANTERN, // 가슴 기준 집사 등불 유리(오른쪽 엉덩이)
 };
 
 /** 뼈 번호. 팔 0 = 빈손(+x, 몸 왼쪽), 팔 1 = 곡괭이 든 오른손(-x, 정면에서 화면 왼쪽). tails = 연미복 꼬리(광부 옷엔 도형 없음) */
@@ -42,44 +35,6 @@ export function bindPos(): THREE.Vector3[] {
   return [V(0, 0, 0), V(LEG_SX[0] * J.legX, J.hipY, 0), V(LEG_SX[1] * J.legX, J.hipY, 0), hip, hip.clone(),
     arm(ARM_SX[0]), arm(ARM_SX[1]), arm(ARM_SX[1]).add(V(0, J.hand, 0.004)), head, head.clone().add(V(0, J.eyeY, 0)),
     V(0, J.hipY + J.tails.y, J.tails.z)];
-}
-
-/** 부위별 삼각형 수(확인용, 시험장 ?parts=1). 집사 옷 부위는 'b.' 로 시작 */
-export const segTris: Record<string, number> = {};
-function finish(parts: THREE.BufferGeometry[], names: string[], prefix: string) {
-  names.forEach((n, i) => { segTris[prefix + n] = parts[i].index!.count / 3; });
-  const g = merge(parts);
-  g.boundingSphere = new THREE.Sphere(V(0, 0.17, 0), 0.32); // 곡괭이를 휘둘러도 잘리지 않게 넉넉히
-  return g;
-}
-function buildMiner() {
-  const P = bindPos();
-  const parts = [
-    seg(B.leg0, P[B.leg0], buildLeg(LEG_SX[0])),
-    seg(B.leg1, P[B.leg1], buildLeg(LEG_SX[1])),
-    seg(B.chest, P[B.chest], buildTorso()),
-    seg(B.arm0, P[B.arm0], buildArm(J.hand)),
-    seg(B.arm1, P[B.arm1], buildArm(J.hand)),
-    seg(B.grip, P[B.grip], buildPick()),
-    seg(B.head, P[B.head], buildHead()),
-    seg(B.eyes, P[B.eyes], buildEyes(J.eyeY)),
-  ];
-  return finish(parts, ['leg0', 'leg1', 'torso', 'arm0', 'arm1', 'pick', 'head', 'eyes'], '');
-}
-/** 집사 옷: 같은 뼈대, 곡괭이 없음, 연미복 꼬리는 꼬리 뼈에 */
-function buildButler() {
-  const P = bindPos();
-  const parts = [
-    seg(B.leg0, P[B.leg0], buildButlerLeg(LEG_SX[0])),
-    seg(B.leg1, P[B.leg1], buildButlerLeg(LEG_SX[1])),
-    seg(B.chest, P[B.chest], buildButlerTorso()),
-    seg(B.tails, P[B.tails], buildTails()),
-    seg(B.arm0, P[B.arm0], buildButlerArm(J.hand)),
-    seg(B.arm1, P[B.arm1], buildButlerArm(J.hand)),
-    seg(B.head, P[B.head], buildButlerHead()),
-    seg(B.eyes, P[B.eyes], buildEyes(J.eyeY)),
-  ];
-  return finish(parts, ['leg0', 'leg1', 'torso', 'tails', 'arm0', 'arm1', 'head', 'eyes'], 'b.');
 }
 
 function blobTexture() {
@@ -100,8 +55,6 @@ function glowTexture() {
 function makeKit() {
   return {
     geo: {
-      miner: buildMiner(),
-      butler: buildButler(),
       shadow: new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2),
     },
     /** 랜턴 유리 빛(모든 광부 공통, setNight 가 바꾼다) */

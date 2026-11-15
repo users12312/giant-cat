@@ -2,7 +2,7 @@
 // 광산 로컬: 입구 = 원점, +z = 바깥, 굴은 -z. 한 맵 대결: 입구는 걷는 땅 북쪽 (0,-34), 돌림 0 → 로컬 +z = 세계 +z(남쪽, 마을 쪽), 굴은 북쪽.
 // 자리·돌림은 shared/mapPoints.ts MINE(mapMineXf.ts 가 읽음). 광산은 이미 실제 m 단위라 맵 배율(K) 그룹이 아니라 scene 에 바로 넣는다.
 import * as THREE from 'three';
-import { buildMine, FOOTPRINT } from '../src/world/mine/index';
+import { buildMine, FOOTPRINT, MINE, ROOMS, nearRoom } from '../src/world/mine/index';
 import type { Mine } from '../src/world/mine/index';
 import { getKit } from '../src/miner/parts/kit';
 import { MINE_ROT, mineToLocal, mineToWorld } from './mapMineXf';
@@ -25,6 +25,8 @@ export interface MineArea {
   constrain(pos: THREE.Vector3, r?: number): boolean;
   /** 굴 안에서 카메라가 벽·천장 밖으로 안 나가게(세계 좌표 그대로 넣는다) */
   fitCamera(head: THREE.Vector3, cam: THREE.Vector3): void;
+  /** 굴 안 from → to 사이에 거쳐 갈 방 가운데들(세계, 끝 to 는 뺌). 방이 같거나 둘 다 갱도면 빈 배열. 통로 벽에 끼지 않게(혼자 모드 NPC) */
+  path(from: XZ, to: XZ): THREE.Vector3[];
   /** 매 프레임 내 자리(x,z)로 부른다: 굴 깊은 곳이면 광부 스스로 밝기(kit.amb)를 올려 점 조명 대신 밝힌다 */
   caveLight(x: number, z: number, dt: number): void;
 }
@@ -57,12 +59,12 @@ export function createMineArea(scene: THREE.Scene, ox: number, oz: number): Mine
     groundY(x, z) { const l = toLocal(x, z, _a); return mine.groundY(l.x, l.z); },
     open(x, z) {
       const l = toLocal(x, z, _a);
-      return mine.inside(l.x, l.z) || (Math.abs(l.x) < 4 && l.z < 3 && l.z > -1);
+      return mine.inside(l.x, l.z) || (Math.abs(l.x) < MINE.HW + 1 && l.z < 3 && l.z > -1);
     },
     deep(x, z) { const l = toLocal(x, z, _a); return l.z < -4 && mine.inside(l.x, l.z); },
     constrain(pos, r = 0.5) {
       const l = toLocal(pos.x, pos.z, _a);
-      if (Math.abs(l.x) > 30 || l.z > 12 || l.z < -80) return false;
+      if (Math.abs(l.x) > 32 || l.z > 12 || l.z < -126) return false; // 방 3 뒷벽(로컬 z 약 -110)까지
       _p.set(l.x, pos.y, l.z);
       mine.clampInside(_p, r);
       for (const b of mine.blockers) {
@@ -79,6 +81,14 @@ export function createMineArea(scene: THREE.Scene, ox: number, oz: number): Mine
       mine.fitCamera(_h, _c);
       const w = toWorld(_c.x, _c.z, _a);
       cam.set(w.x, _c.y, w.z);
+    },
+    path(from, to) {
+      const room = (p: XZ) => { const l = toLocal(p.x, p.z, _a); return l.z > ROOMS[0].z + ROOMS[0].r ? -1 : nearRoom(l.z); };
+      const a = room(from), b = room(to), out: THREE.Vector3[] = [];
+      if (a === b) return out;
+      const s0 = Math.max(a, 0), s1 = Math.max(b, 0), st = s0 <= s1 ? 1 : -1;
+      for (let i = s0; i !== s1 + st; i += st) { const w = toWorld(0, ROOMS[i].z); out.push(new THREE.Vector3(w.x, 0, w.z)); }
+      return out;
     },
     caveLight(x, z, dt) {
       const l = toLocal(x, z, _a);

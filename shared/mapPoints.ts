@@ -1,40 +1,19 @@
 // 맵 자리(세계 좌표, m). 폰(화면)과 서버(거리 검사)·AI 가 같이 쓴다. 맵이 바뀌면 여기만 고친다(한 맵 대결 배치 = docs/한맵-계획.md 1·8장).
 // 좌표: +x 동쪽, -z 북쪽. 거울선 x = 0: 서쪽 = 주황 팀(0), 동쪽 = 파랑 팀(1). 북쪽 가운데 = 광산(공용), 가운데 = 가게 한 줄 + 분수 광장(공용).
 // 팀 자리는 팀 0 만 손으로 적고 팀 1 은 x → -x 거울 복사로 만든다(두 번 적지 않는다). 거울이 아닌 것은 곡괭이 상점뿐(광산 입구 동쪽 옆). 진상품 가게는 거울선 위, 옷장은 양쪽에 한 채씩.
-// 광석 세계 좌표(orePos)는 손으로 적지 않는다: `node tools/dump-ores.ts` 가 shared/mineOres.json 을 뽑고, 여기서 읽는다.
-import oreFile from './mineOres.json';
+// 광산 모양·광석 자리는 shared/mineShape.ts 표 하나(광산 로컬)에서 온다. 여기서는 입구 자리(MINE.door·rot)로 세계 좌표로 바꾼다.
+// shared/mineOres.json 은 그 결과를 시험 도구(.mjs)용으로 적어 둔 것(`node tools/dump-ores.ts` 가 만들고 화면과 맞는지 확인).
 import { RULES, catBodyRadius } from './rules';
 import type { TeamId } from './round';
+import { MINE_ORES, MINE_ROOMS, MINE_SLACK, mineDepth, type OreType } from './mineShape';
 
-export type OreType = 'stone' | 'copper' | 'gold' | 'diamond';
+export type { OreType };
 
 /**
- * 광석 순서와 종류. src/world/mine/interior.ts 의 oreSpots() 순서와 같아야 한다(폰은 이 번호로 "몇 번 광석을 쳤다"를 보냄).
- * 벽 15개(돌4·구리4·금4·다이아3) + 바닥 6개(돌2·구리2·금2). tools/dump-ores.ts 가 순서가 같은지 확인한다.
- * 한 맵 대결: 방 하나에 광석 배열 하나(두 팀이 같은 광석을 나눠 캔다).
+ * 광석 순서와 종류(= shared/mineShape.ts MINE_ORES 순서). 폰은 이 번호로 "몇 번 광석을 쳤다"를 보낸다.
+ * 36개 = 방 1 돌8·구리6 / 방 2 돌2·구리4·금6 / 방 3 금4·다이아6. 한 맵 대결: 방 하나에 광석 배열 하나(두 팀이 같은 광석을 나눠 캔다).
  */
-const ORE_LIST: OreType[] = [
-  'stone', 'stone', 'stone', 'stone',
-  'copper', 'copper', 'copper', 'copper',
-  'gold', 'gold', 'gold', 'gold',
-  'diamond', 'diamond', 'diamond',
-  'stone', 'stone', 'copper', 'copper', 'gold', 'gold',
-];
-
-/** mineOres.json 의 좌표. 비었거나 개수·종류가 안 맞으면 null(서버는 '광산 안이면 통과'로 임시 처리) */
-function loadOrePos(): [number, number][] | null {
-  const file = oreFile as { ores: unknown; types?: unknown };
-  const list = file.ores;
-  if (!Array.isArray(list) || list.length !== ORE_LIST.length) return null;
-  const types = file.types;
-  if (Array.isArray(types) && types.some((t, i) => t !== ORE_LIST[i])) return null; // 옛 파일
-  const out: [number, number][] = [];
-  for (const p of list) {
-    if (!Array.isArray(p) || typeof p[0] !== 'number' || typeof p[1] !== 'number') return null;
-    out.push([p[0], p[1]]);
-  }
-  return out;
-}
+const ORE_LIST: OreType[] = MINE_ORES.map((o) => o.type);
 
 /** 점 */
 export interface XZ { x: number; z: number }
@@ -50,15 +29,40 @@ export const WALK: Box = { minX: -40, maxX: 40, minZ: -40, maxZ: 56 };
  * 광산(공용). 입구는 걷는 땅 북쪽, 남쪽(+z, 마을 쪽)을 보고, 굴은 북쪽(-z)으로 뻗는다.
  * lab/mapMineXf.ts 가 rot·door 로 광산 로컬 ↔ 세계를 바꾼다(로컬 +z = 바깥 = 세계 +z, 회전 0).
  */
+const DOOR: XZ = { x: 0, z: -34 }, ROT = 0;
+const MC = Math.cos(ROT), MS = Math.sin(ROT);
+/** 광산 로컬 → 세계(lab/mapMineXf.ts mineToWorld 와 같은 식) */
+export function mineWorld(lx: number, lz: number): XZ { return { x: DOOR.x + lx * MC + lz * MS, z: DOOR.z - lx * MS + lz * MC }; }
+const _l: XZ = { x: 0, z: 0 };
+/** 세계 → 광산 로컬(out 을 고쳐 돌려줌) */
+export function mineLocal(x: number, z: number, out: XZ = _l): XZ {
+  const dx = x - DOOR.x, dz = z - DOOR.z;
+  out.x = dx * MC - dz * MS; out.z = dx * MS + dz * MC;
+  return out;
+}
+const deepest = MINE_ROOMS[MINE_ROOMS.length - 1];
 export const MINE = {
-  door: { x: 0, z: -34 } as XZ, // 입구(갱도가 땅과 만나는 곳)
-  rot: 0, // 광산 모델 rotation.y (예전 서쪽 입구는 π/2)
-  center: { x: 0, z: -83.5 } as XZ, // 동굴 가운데(로컬 z -49.5)
+  door: DOOR, // 입구(갱도가 땅과 만나는 곳)
+  rot: ROT, // 광산 모델 rotation.y (예전 서쪽 입구는 π/2)
+  center: mineWorld(0, MINE_ROOMS[0].z), // 방 1 가운데(세계)
+  /** 방 가운데(세계). [0] 방 1(돌·구리) · [1] 방 2(금) · [2] 방 3(다이아) */
+  rooms: MINE_ROOMS.map((m) => mineWorld(0, m.z)),
   /** 입구 ~ 걷는 땅 북쪽 끝 사이 갱도(걷는 땅과 겹침). 여기부터 '광산' 구역이다(위치는 같은 구역 사람에게만 감) */
   mouth: { minX: -4.5, maxX: 4.5, minZ: -40, maxZ: -34 } as Box,
-  /** 굴 안(대충 크게 잡음). 광석은 모두 이 안에 있어야 한다(dump-ores 가 확인) */
-  box: { minX: -38, maxX: 38, minZ: -124, maxZ: -40 } as Box,
+  /** 굴 안을 감싸는 네모(빠른 거르기). 실제로 걸을 수 있는지는 shared/mineShape.ts 걷는 표(inMineWalk) */
+  box: { minX: -16, maxX: 16, minZ: DOOR.z + deepest.z - deepest.r - 2, maxZ: -40 } as Box,
 };
+
+/** 세계 (x,z) 가 광산 걷는 범위 안인가(서버 이동 검사 여유 MINE_SLACK 포함). 화면의 막힘과 같은 표 */
+export function inMineWalk(x: number, z: number): boolean {
+  const l = mineLocal(x, z);
+  return mineDepth(l.x, l.z) >= -MINE_SLACK;
+}
+
+/** 광석 세계 좌표 [x, z](MINE_ORES 순서) */
+const ORE_POS: [number, number][] = MINE_ORES.map((o) => { const w = mineWorld(o.x, o.z); return [w.x, w.z]; });
+/** k 번 광석이 있는 방의 가운데(세계). 광석 앞에 설 때 이쪽에서 다가간다 */
+export const oreRoomCenter = (k: number): XZ => MINE.rooms[MINE_ORES[k]?.room ?? 0];
 
 /** 공용 가게 하나: at = 건물 가운데, rot = 모델 rotation.y(0 = 앞(계산대)이 남쪽), counter = 계산대 앞 서는 자리, r = 서버가 보는 반지름(계산대 기준, 여유 net.reachSlack 은 따로) */
 export interface Shop { at: XZ; rot: number; counter: XZ; r: number }
@@ -167,8 +171,8 @@ export const MAP_POINTS = {
   pickaxeShop: { ...SHOPS.pickaxe.counter, r: SHOPS.pickaxe.r } as Spot,
   /** 광석 종류(번호 = 폰이 보내는 hit 의 i) */
   ores: ORE_LIST,
-  /** 광석 세계 좌표 [x, z] (ores 와 같은 순서). null 이면 서버는 "광산 안에 있나"만 본다 */
-  orePos: loadOrePos(),
+  /** 광석 세계 좌표 [x, z] (ores 와 같은 순서). null 이면 서버는 "광산 안에 있나"만 본다(지금은 늘 있음) */
+  orePos: ORE_POS as [number, number][] | null,
 };
 
 /** 범위 안인가 */
@@ -176,10 +180,10 @@ export function inBox(b: Box, x: number, z: number): boolean {
   return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
 }
 
-/** 마을인지 광산인지(둘 다 아니면 null = 갈 수 없는 곳). 입구 갱도(mouth)는 걷는 땅과 겹치지만 광산으로 친다 */
+/** 마을인지 광산인지(둘 다 아니면 null = 갈 수 없는 곳). 입구 갱도(mouth)는 걷는 땅과 겹치지만 광산으로 친다. 굴 안은 방·통로 모양대로 */
 export function zoneOf(x: number, z: number): 'village' | 'mine' | null {
   if (inBox(MINE.mouth, x, z)) return 'mine';
   if (inBox(WALK, x, z)) return 'village';
-  if (inBox(MINE.box, x, z)) return 'mine';
+  if (inBox(MINE.box, x, z) && inMineWalk(x, z)) return 'mine';
   return null;
 }

@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { enableShadowLayer } from '../src/cat/catLod';
 import { createQuality, type Tier } from '../src/core/quality';
 import { KING_STAGE } from '../src/cat/stages';
-import { createMiner } from '../src/miner/miner';
+import { loadAvatar, createAvatar, avatarLodLook, avatarHeight, avatarHandY } from '../src/miner/avatar'; // 캐릭터: 말랑이(기본) · ?miner=old 옛 광부
 import { createMinerLod } from '../src/miner/lod';
 import { initDevice, isPc } from '../src/ui/device';
 import { newGrowthState, applyFood, currentSize, massFromSize, stageOfSize, GROWTH, type CatGrowthState } from '../shared/growth';
@@ -58,7 +58,9 @@ const ONLINE = q.get('online') === '1';
 const BOOST = Number(q.get('boost') ?? 1);
 const T = RULES.town; // 게임 숫자(값·가격·거리)는 shared/rules.ts town 에서 읽는다
 const CAT_LEN = T.catLength; // 1배 = 사람만 한 고양이(몸길이 m)
-const MINER_H = 1.4, MS = MINER_H / 0.35; // 이동 속도는 루프에서 T.moveSpeed(달리면 × T.runMul)
+const MS = 1.4 / 0.35; // 캐릭터 크기 배율(옛 광부 키 1.4m). 이동 속도는 루프에서 T.moveSpeed(달리면 × T.runMul)
+await loadAvatar(); // ?miner=old 일 때만 옛 광부 코드를 받음
+const MINER_H = avatarHeight(MS), HAND_Y = avatarHandY(MS); // 캐릭터 키(말풍선·연기·카메라·냥님 눈길) · 츄르가 손을 떠나는 높이
 
 // ── 화면
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -135,7 +137,7 @@ let skyT = q.get('sky') === '1' && !ONLINE ? 3 : -1;
 let hideCave = false;
 
 // ── 나
-const me = createMiner(RULES.duel.teamHat[myTeam]); // 안전모 = 팀 색(온라인은 welcome 에서 다시)
+const me = createAvatar(RULES.duel.teamHat[myTeam]); // 팀 색 = 말랑이 등 털 얼룩(옛 광부는 안전모). 온라인은 welcome 에서 다시
 me.root.scale.setScalar(MS);
 const pos = new THREE.Vector3(TEAM_POINTS[myTeam].spawn.x, 0, TEAM_POINTS[myTeam].spawn.z);
 const SPOT_MINE = q.get('spot') === 'mine'; // 광산 입구 바로 앞에서 입구를 보며 시작
@@ -157,7 +159,7 @@ function throwSnack(from: THREE.Vector3, mine: boolean, food?: number, team: Tea
   const m = new THREE.Mesh(snackGeo, snackMat); m.scale.setScalar(0.5); scene.add(m);
   const f = catSpot(team, 1).face;
   const to = catOf(team)?.snackTarget() ?? new THREE.Vector3(f.x, CAT_Y + 1, f.z); // 입 둘레(거대하면 큰 밥그릇 안)
-  flies.push({ m, from: from.clone().setY(from.y + 1.4), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine, team, food });
+  flies.push({ m, from: from.clone().setY(from.y + HAND_Y), to, t: 0, dur: 0.55 + Math.random() * 0.25, mine, team, food });
 }
 /** 우리 냥님 털 n 개 떨어뜨림 (덩어리 크기는 냥님 크기에 따라, 자리는 우리 단 앞) */
 const dropFur = (n: number) => furs.drop(n, myCat.size, myTeam);
@@ -177,14 +179,14 @@ const shop = createMapShop({ st, me, pos, online: () => online, toast, throwSnac
 const trainQ = q.get('train'), trainT = trainQ === 'now' ? 0 : Number(trainQ);
 const trainShift = !ONLINE && trainQ !== null && Number.isFinite(trainT) ? trainT * 1000 - (Date.now() % (RULES.train.periodSec * 1000)) : 0;
 const train = createTrain(scene, renderer, () => Date.now() + trainShift + (online?.clockOffset() ?? 0));
-const minerLod = createMinerLod(scene, q.get('lod') !== '0'); // 남의 광부는 거리별로 단순하게(그림자는 모두 한꺼번에)
+const minerLod = createMinerLod(scene, avatarLodLook(), q.get('lod') !== '0'); // 남의 광부는 거리별로 단순하게(그림자는 모두 한꺼번에)
 // ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
 // 반은 주황·반은 파랑, 자기 팀 냥님에게 던진다. 상대 냥님이 아직 안 왔으면 1배 자리로 던짐
 const npcCat = (t: TeamId) => catOf(t) ?? { face: () => catSpot(t, 1).face, center: new THREE.Vector3(TEAM_POINTS[t].body1.x, 0, TEAM_POINTS[t].body1.z) };
 const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), MS, (p, t) => throwSnack(p, false, undefined, t), area, npcCat, emotes.say, minerLod);
 
 // ── 타격 반응(mapFeel.ts): 소리·진동·화면 떨림·떠오르는 '+N'. 온라인은 서버 메시지로 같은 함수를 부른다
-const feel = createMapFeel(document.getElementById('ui')!, scene, zones, area, me.root, toast);
+const feel = createMapFeel(document.getElementById('ui')!, scene, zones, area, me.root, toast, HAND_Y);
 const tribFx = createTributeFeel(feel.fx); // 조공: 츄르 뿅 · 입에 닿으면 부스러기·꿀꺽·몸 꿀렁(mapTributeFeel.ts)
 const steps = createFootsteps(scene, area, me); // 내 발소리·발밑 먼지(mapFootstep.ts)
 const vein = createMapVein({ scene, zones, area, toast, online: ONLINE, onChange: (i) => npcs.setVein(i) }); // 온라인은 서버가 알린 광석

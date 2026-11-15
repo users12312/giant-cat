@@ -20,7 +20,19 @@ const V = RULES.vein, F = RULES.fever, O = RULES.town.ore, NET = RULES.net, PK =
 const SWING = PK.swingSec * 1000, MIN_OK = SWING * NET.cooldownSlack, MIN_FEVER = MIN_OK * F.swingMul;
 const PLAY_MS = RULES.round.playSec * SCALE * 1000, VEIN_FIRST = V.firstSec * SCALE * 1000, VEIN_EVERY = V.everySec * SCALE * 1000, VEIN_LAST = V.lastSec * SCALE * 1000;
 const POS = oreFile.ores, TYPE = oreFile.types;
-const SPOT = { x: -1.9, z: -93.4 }; // 광산 안쪽, 광석 셋(13·14·20) 사이. 한 맵 대결: 입구 (0,-34), 굴은 북쪽(-z)
+const SPOT = { x: -6.1, z: -107.35 }; // 광산 방 2(가운데 방) 서쪽, 광석 셋(19·21·25) 사이 — 어느 방 광석이든 한 번에 뛰어갈 거리(서버 한도 약 37m) 안
+// 광산 방 가운데(세계 z) = shared/mineShape.ts 방 z(-46·-72·-98) + 입구 z(-34). 방이 다르면 가운데 줄로 방 가운데를 거쳐 간다(통로 벽을 뚫으면 서버가 거절)
+const ROOM_Z = [-80, -106, -132];
+const roomOf = (z) => (z > -69 ? -1 : ROOM_Z.reduce((b, rz, i) => (Math.abs(rz - z) < Math.abs(ROOM_Z[b] - z) ? i : b), 0));
+function viaRooms(fx, fz, tx, tz) {
+  const a = roomOf(fz), b = roomOf(tz), out = [];
+  if (a !== b) {
+    const from = a < 0 ? 0 : a, to = b < 0 ? 0 : b, s = from <= to ? 1 : -1;
+    for (let i = from; i !== to + s; i += s) out.push([0, ROOM_Z[i]]);
+  }
+  out.push([tx, tz]);
+  return out;
+}
 const REACH = O.reach + NET.reachSlack;
 const NEAR = POS.map((p, i) => [i, Math.hypot(p[0] - SPOT.x, p[1] - SPOT.z)]).filter(([, d]) => d < REACH - 0.4).map(([i]) => i);
 const FAR = 0; // 광산 입구 쪽 돌(약 20m)
@@ -89,6 +101,10 @@ const fever = (c) => Date.now() < c.feL;
 
 /** 걸어가기(초당 20m 이하 = 서버 한도 안). 건널목이 닫혀 있으면 'fix' 로 돌아와서 다시 시도 */
 async function go(c, x, z) {
+  for (const [wx, wz] of viaRooms(c.pos.x, c.pos.z, x, z)) if (!(await go1(c, wx, wz))) return false;
+  return true;
+}
+async function go1(c, x, z) {
   for (let n = 0; n < 500 && c.phase === 'play'; n++) {
     const dx = x - c.pos.x, dz = z - c.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.05) return true;

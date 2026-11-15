@@ -1,6 +1,8 @@
-// 광산 시험장: 밖에서 입구 → 갱도 내리막 → 큰 동굴까지 걸어 들어가 본다.
+// 광산 시험장: 밖에서 입구 → 갱도 내리막 → 방 1(돌·구리) → 방 2(금) → 방 3(다이아)까지 걸어 들어가 본다.
 // PC: WASD 이동, 마우스 끌기·Q/E 시점, 휠 확대, F = 가장 가까운 광석 숨기기(3초 뒤 다시 나타남).
-// 주소: ?auto=1(앞으로 자동 걷기) &at=x,z(시작 자리) &yaw=도(카메라 방향, 0 = 굴 안쪽) &zoom=7 &cam=over(위에서 전체) &xray=1(바깥 산 숨김) &clean=1
+// 주소: ?auto=1(앞으로 자동 걷기) &at=x,z(시작 자리) &yaw=도(카메라 방향, 0 = 굴 안쪽) &zoom=7 &cam=over(비스듬히 위에서, cp·ct 로 바꿈) &cam=top(바로 위에서 세 방 전체)
+//   &xray=1(바깥 산 숨김) &pl=0(굴 안 점 조명 끄기 = 게임과 같음) &clean=1
+// 방 가운데(로컬): 방 1 z -46 · 방 2 -72 · 방 3 -98 (shared/mineShape.ts)
 import * as THREE from 'three';
 import { createMiner } from '../src/miner/miner';
 import { createJoystick } from '../src/ui/joystick';
@@ -28,13 +30,13 @@ addEventListener('resize', resize); resize();
 
 // 바깥 땅(시험용)
 // 바깥 땅(시험용): 산 둘레만큼 구멍(FOOTPRINT)을 낸다
-const gs = new THREE.Shape([new THREE.Vector2(-100, -120), new THREE.Vector2(100, -120), new THREE.Vector2(100, 80), new THREE.Vector2(-100, 80)]);
+const gs = new THREE.Shape([new THREE.Vector2(-100, -120), new THREE.Vector2(100, -120), new THREE.Vector2(100, 200), new THREE.Vector2(-100, 200)]); // z 120 ~ -200(산 뒤 방 3 까지)
 gs.holes.push(new THREE.Path(FOOTPRINT.map(([x, z]) => new THREE.Vector2(x, -z))));
 const ground = new THREE.Mesh(new THREE.ShapeGeometry(gs).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9cc46a, roughness: 1 }));
 scene.add(ground);
 
 const t0 = performance.now();
-const mine = buildMine();
+const mine = buildMine({ pointLights: q.get('pl') !== '0' });
 const buildMs = performance.now() - t0;
 scene.add(mine.group);
 const outside = mine.group.getObjectByName('mine-outside')!;
@@ -91,7 +93,7 @@ function hitNearest() {
 }
 
 const hud = document.getElementById('hud')!;
-const OVER = q.get('cam') === 'over';
+const OVER = q.get('cam') === 'over', TOP = q.get('cam') === 'top';
 const clock = new THREE.Clock();
 let frames = 0, fpsT = 0, fps = 0;
 renderer.setAnimationLoop(() => {
@@ -121,7 +123,9 @@ renderer.setAnimationLoop(() => {
 
   if (keys.has('KeyQ')) yaw += dt * 1.8;
   if (keys.has('KeyE')) yaw -= dt * 1.8;
-  if (OVER) {
+  if (TOP) {
+    camera.position.set(0, 128, -66); camera.up.set(0, 0, -1); camera.lookAt(0, -7, -67);
+  } else if (OVER) {
     const [cx, cy, cz] = (q.get('cp') ?? '34,46,22').split(',').map(Number);
     const [tx, ty, tz] = (q.get('ct') ?? '0,-6,-30').split(',').map(Number);
     camera.position.set(cx, cy, cz); camera.lookAt(tx, ty, tz);

@@ -13,11 +13,24 @@ const ORE_POS = oreFile.ores; // 광석 세계 좌표(공용)
 // 자리(shared/mapPoints.ts 에서 옮겨 적음 — 이 파일은 .mjs 라 TS 를 못 불러옴): 팀별 조공 자리(얼굴 앞) · 광산 입구 · 갱도 끝
 const FACE = [{ x: -38, z: -10 }, { x: 38, z: -10 }];
 const MINE_PATH = [[0, -28], [0, -36], [0, -70]];
-const SPOT = { x: -1.9, z: -93.4 }; // 광산 안쪽, 광석 셋(다이아 13·14, 금 20) 사이(tools/vein-cheat.mjs 와 같은 자리)
+const SPOT = { x: -6.1, z: -107.35 }; // 광산 방 2(금 방) 서쪽, 체력 3 광석 셋(구리 19 · 금 21 · 금 25) 사이(tools/vein-cheat.mjs 와 같은 자리)
+// 광산 방 가운데(세계 z) = shared/mineShape.ts 방 z(-46·-72·-98) + 입구 z(-34). 방이 다르면 가운데 줄로 방 가운데를 거쳐 간다(통로 벽을 뚫으면 서버가 거절)
+const ROOM_Z = [-80, -106, -132];
+const roomOf = (z) => (z > -69 ? -1 : ROOM_Z.reduce((b, rz, i) => (Math.abs(rz - z) < Math.abs(ROOM_Z[b] - z) ? i : b), 0));
+function viaRooms(fx, fz, tx, tz) {
+  const a = roomOf(fz), b = roomOf(tz), out = [];
+  if (a !== b) {
+    const from = a < 0 ? 0 : a, to = b < 0 ? 0 : b, s = from <= to ? 1 : -1;
+    for (let i = from; i !== to + s; i += s) out.push([0, ROOM_Z[i]]);
+  }
+  out.push([tx, tz]);
+  return out;
+}
+
 const NEAR = ORE_POS.map((p, i) => [i, Math.hypot(p[0] - SPOT.x, p[1] - SPOT.z)]).filter(([, d]) => d < RULES.town.ore.reach + RULES.net.reachSlack - 0.4).map(([i]) => i);
 const R = RULES.round, TARGET = R.targetSize;
 // 자유 시간에 1배 → 목표까지 필요한 츄르(+여유: 마지막 한 번에 tributeMax 개까지 넘쳐 먹으므로 tributeMax + 4). 대기실 팀 인원은 0 → teamMin 으로 셈(shared/round.ts feedFactor)
-const NEED_CHURU = Math.ceil((massFromSize(TARGET) - GROWTH.M0) / (GROWTH.foodValue.churu * RULES.town.feedMul * R.feedMul * (R.baseTeam / R.teamMin))) + RULES.town.tributeMax + 4;
+const NEED_CHURU = Math.ceil((massFromSize(TARGET) - GROWTH.M0) / (GROWTH.foodValue.churu * RULES.town.feedMul * R.feedMul * (R.baseTeam / R.teamMin))) + RULES.town.tributeMax * 2 + 4; // 여유 두 번치(마지막 묶음이 넘쳐 먹고, 다 큰 뒤 조공 시험에 몇 개 남겨야 함)
 const TYPE = oreFile.types; // 광석 종류(공용 순서)
 // 'mined' 의 기대 값: 광석 값 × 곡괭이 1 × 신바람(fe) × 연속(k, rules.oreClaim.streak) × 대박(j). 서버 shared/oreClaim.ts 와 같은 식
 const streakMul = (k = 1) => RULES.oreClaim.streak.reduce((m, [at, x]) => (k >= at ? x : m), 1);
@@ -62,7 +75,8 @@ function connect(tk, name, keep = true) {
   /** 조건이 참이 될 때까지 기다림(ms). 안 되면 false */
   p.until = async (pred, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (pred()) return true; await sleep(100); } return pred(); };
   /** (x, z) 까지 0.2초마다 3m 씩 걸어감(서버 속도 한도 안). 'fix' 를 받으면 그 자리에서 다시 */
-  p.walk = async (x, z) => {
+  p.walk = async (x, z) => { for (const [wx, wz] of viaRooms(p.x, p.z, x, z)) if (!(await p.walk1(wx, wz))) return false; return true; };
+  p.walk1 = async (x, z) => {
     for (let k = 0; k < 600; k++) {
       const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
       if (d < 0.05) return true;
@@ -123,7 +137,7 @@ const phase = (p) => p.round?.phase;
   await sleep(4000);
 }
 
-// ───────── ⑧ 광석 다툼(자유 시간이라 AI·반짝 광맥이 쉼 → 정해진 대로 나옴). 세 사람이 광산 안쪽(금 20 · 다이아 13·14)과 돌 16 에서 친다
+// ───────── ⑧ 광석 다툼(자유 시간이라 AI·반짝 광맥이 쉼 → 정해진 대로 나옴). 세 사람이 방 2 서쪽(금 21 · 구리 19 · 금 25)과 돌 15 에서 친다
 {
   const ps = [connect(await newToken(), 'x'), connect(await newToken(), 'y'), connect(await newToken(), 'z')];
   for (const c of ps) await c.until(() => c.welcomes.length > 0, 5000);
@@ -145,7 +159,7 @@ const phase = (p) => p.round?.phase;
     const since = (c, from, t, i) => c.msgs.slice(from).filter((m) => m.t === t && m.i === i);
     const mark = () => ps.map((c) => c.msgs.length);
     const [X, Y] = diff.map((k) => ps[k]), [S1, S2] = same.map((k) => ps[k]), O = ps.find((c) => c.team !== S1.team);
-    const G = 20, D1 = 13, D2 = 14, ST = 16;
+    const G = 21, D1 = 19, D2 = 25, ST = 15; // 모두 방 2 서쪽(shared/mineShape.ts 순서). G·D1·D2 = 체력 3, ST = 돌(체력 2)
     // A. 금(체력 3): X 2번 → Y 1번(깸). X 팀 2 : Y 팀 1 → X 가 받고 Y 는 'lost'(w = X 팀)
     await X.until(() => live(X, G), 4000);
     let f = mark();

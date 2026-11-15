@@ -4,7 +4,8 @@
 // 참고그림 비교: &ref=1(회색 배경·몸 전체 크게) &tpose=1(팔을 옆으로 쭉) &bar=0(단추 숨김)
 import * as THREE from 'three';
 import { createMiner, type Outfit } from '../src/miner/miner';
-import { triCount, B, segTris, HAIR } from '../src/miner/parts/kit';
+import { triCount, B, HAIR } from '../src/miner/parts/kit';
+import { segTris } from '../src/miner/parts/kitGeo';
 import { RULES } from '../shared/rules';
 
 const q = new URLSearchParams(location.search);
