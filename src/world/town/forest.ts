@@ -1,8 +1,8 @@
 // 가장자리 숲: 못 나가는 곳(걷는 땅·냥님 뒷마당 언덕 바깥)을 질 좋은 나무 3종(폭신한 활엽수·층층 침엽수·하얀 자작나무)으로 빽빽하게 막는다.
 // 자리는 "가장자리에서 얼마나 떨어졌나(dist)"로만 정한다: 가까운 줄은 빽빽, 먼 줄은 성기게. 광산 산·호수 등은 dist 가 음수(못 둠)로 막는다.
-// 방향(북·서·동·남)마다 종류별 InstancedMesh 1번씩 → 화면 밖 방향은 통째로 안 그림. + 앞줄 덤불 1번 + 숲 바닥 1번. 그림자 없음.
+// 기준점에서 본 각도 16조각마다 나무·덤불을 한 메시로 합쳐 그림 → 화면 밖 조각은 통째로 안 그림. + 숲 바닥 1번. 그림자 없음.
 import * as THREE from 'three';
-import { Kit, M, rng, solidMat, cyl } from '../shops/kit';
+import { Kit, M, rng, solidMat, cyl, dropGroundFaces } from '../shops/kit';
 import { bakeLook } from './look';
 import { SOFT, soften } from '../soft';
 import { softBlob, leafGrad } from './trees';
@@ -72,7 +72,7 @@ function undergrowth(): THREE.BufferGeometry {
   return finish(k);
 }
 
-function finish(k: Kit) { const g = k.build(); bakeLook(g, 1.1); return g; }
+function finish(k: Kit) { const g = dropGroundFaces(k.build()); bakeLook(g, 1.1); return g; } // 땅속 밑면(줄기 밑 등)은 빼고
 
 const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const hash = (i: number, j: number) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -106,6 +106,28 @@ function forestFloor(o: ForestOpt): THREE.Mesh {
   return m;
 }
 
+/** 놓을 자리(행렬)·밝기를 받아 도형들을 한 덩어리로(꼭짓점 색 × 밝기) */
+function mergePuts(list: { g: THREE.BufferGeometry; m: THREE.Matrix4; c: number }[]): THREE.BufferGeometry {
+  const n = list.reduce((a, p) => a + p.g.attributes.position.count, 0);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  let o = 0;
+  for (const { g, m, c } of list) {
+    const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;
+    nm.getNormalMatrix(m);
+    for (let i = 0; i < P.count; i++, o += 3) {
+      v.fromBufferAttribute(P, i).applyMatrix4(m); pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
+      v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z;
+      col[o] = C.getX(i) * c; col[o + 1] = C.getY(i) * c; col[o + 2] = C.getZ(i) * c;
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return out;
+}
+
 export function buildForest(scene: THREE.Scene, o: ForestOpt) {
   const rand = rng(404);
   type P = { x: number; z: number; s: number; yaw: number; row: number; side: number };
@@ -135,35 +157,39 @@ export function buildForest(scene: THREE.Scene, o: ForestOpt) {
     buckets[p.side][t].push(p);
   }
   const mat = solidMat();
-  const geos = [broadleaf(), conifer(), birch()];
-  const group = new THREE.Group(); group.name = 'forest';
+  const geos = [broadleaf(), conifer(), birch()], ug = undergrowth();
+  // 그리기 덩어리: 기준점에서 본 각도로 16조각(폰 세로 화면은 옆 시야가 약 30° 라 조각이 작을수록 화면 밖 조각을 많이 안 그림).
+  // 조각마다 나무·덤불을 한 메시로 미리 합친다(예전 인스턴싱과 자리·크기·색이 같다: 인스턴스 색 = 꼭짓점 색에 곱해 둠)
+  const SECT = 16, chunk = (x: number, z: number) => Math.floor(((Math.atan2(z - o.center.z, x - o.center.x) / (Math.PI * 2)) + 1) * SECT) % SECT;
+  type Put = { g: THREE.BufferGeometry; m: THREE.Matrix4; c: number };
+  const chunks: Put[][] = Array.from({ length: SECT }, () => []);
+  const q = new THREE.Quaternion(), e = new THREE.Euler();
   let tris = 0, draws = 1; // 숲 바닥
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), cc = new THREE.Color();
   for (const sideB of buckets) geos.forEach((g, i) => {
-    const list = sideB[i];
-    if (!list.length) return;
-    const im = new THREE.InstancedMesh(g, mat, list.length);
-    list.forEach((p, n) => {
+    for (const p of sideB[i]) { // 난수를 예전과 같은 차례로 뽑는다(자리·색이 그대로)
       const sy = p.s * (0.9 + rand() * 0.25);
-      m.compose(new THREE.Vector3(p.x, o.y(p.x, p.z) - 0.1, p.z), q.setFromEuler(e.set(0, p.yaw, 0)), new THREE.Vector3(p.s, sy, p.s));
-      im.setMatrixAt(n, m);
-      im.setColorAt(n, cc.setScalar(1 - p.row * 0.16 - rand() * 0.1)); // 뒷줄일수록 어둡게
-    });
-    im.computeBoundingSphere(); im.name = `forest-${i}`; draws++;
-    group.add(im);
-    tris += list.length * g.attributes.position.count / 3;
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, o.y(p.x, p.z) - 0.1, p.z), q.setFromEuler(e.set(0, p.yaw, 0)), new THREE.Vector3(p.s, sy, p.s));
+      chunks[chunk(p.x, p.z)].push({ g, m, c: 1 - p.row * 0.16 - rand() * 0.1 }); // 뒷줄일수록 어둡게
+    }
   });
   // 앞줄 덤불: 가장자리 바로 바깥에 띄엄띄엄(나무 줄 앞)
-  const ug = undergrowth(), bushes: P[] = [];
+  const bushes: P[] = [];
   for (let x = x0; x < x1; x += 3.2) for (let z = z0; z < z1; z += 3.2) {
     const px = x + rand() * 2.4, pz = z + rand() * 2.4, d = o.dist(px, pz);
     if (d < 0.8 || d > o.start(px, pz) + 1.5 || rand() > 0.35) continue;
     bushes.push({ x: px, z: pz, s: 0.9 + rand() * 0.6, yaw: rand() * 6.28, row: 0, side: 0 });
   }
-  const bm = new THREE.InstancedMesh(ug, mat, Math.max(1, bushes.length));
-  bushes.forEach((p, n) => { m.compose(new THREE.Vector3(p.x, o.y(p.x, p.z), p.z), q.setFromEuler(e.set(0, p.yaw, 0)), new THREE.Vector3(p.s, p.s, p.s)); bm.setMatrixAt(n, m); bm.setColorAt(n, cc.setScalar(0.85 + rand() * 0.2)); });
-  bm.count = bushes.length; bm.computeBoundingSphere(); bm.name = 'forest-bush'; group.add(bm); draws++;
-  tris += bushes.length * ug.attributes.position.count / 3;
+  for (const p of bushes) {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, o.y(p.x, p.z), p.z), q.setFromEuler(e.set(0, p.yaw, 0)), new THREE.Vector3(p.s, p.s, p.s));
+    chunks[chunk(p.x, p.z)].push({ g: ug, m, c: 0.85 + rand() * 0.2 });
+  }
+  const group = new THREE.Group(); group.name = 'forest';
+  chunks.forEach((list, ci) => {
+    if (!list.length) return;
+    const mesh = new THREE.Mesh(mergePuts(list), mat); mesh.name = `forest-${ci}`;
+    group.add(mesh); draws++;
+    tris += mesh.geometry.attributes.position.count / 3;
+  });
   const floor = forestFloor(o);
   scene.add(group, floor);
   tris += floor.geometry.attributes.position.count / 3;

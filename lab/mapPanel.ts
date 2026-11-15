@@ -8,7 +8,7 @@ import { GROWTH, type CatGrowthState } from '../shared/growth';
 import { createActionPanel, type PanelButton, type PanelView } from '../src/ui/actionPanel';
 import { createStatusBar } from '../src/ui/statusBar';
 import { createOreTag } from '../src/ui/oreTag';
-import { createActButton } from '../src/ui/actButton';
+import { createActButton, type ActView } from '../src/ui/actButton';
 import { GC_ICONS } from '../src/ui/icons';
 import { ORE_VALUE, oreHp, type OreType, type Zone } from './mapWorld';
 import type { MineArea } from './mapMine';
@@ -53,6 +53,8 @@ export interface FrameInfo {
   oreMul?: (index: number) => number;
   /** 광석 번호 → 두 팀이 깎은 양(팀 번호 순, 온라인만). 광석 고리가 두 팀 비율을 팀 색으로 보임 */
   oreShare?: (index: number) => [number, number] | null;
+  /** 낚시 단추(나루 끝·낚시 중일 때만, lab/mapFish.ts). 다른 행동 구역이 없을 때 큰 단추가 이것 */
+  fish?: ActView | null;
 }
 export interface MapPanel {
   update(f: FrameInfo): void;
@@ -189,7 +191,7 @@ export function createMapPanel(c: PanelCtx): MapPanel {
       panel.show(view);
       // 큰 행동 단추 = 시트의 주 단추(없으면 구역 이름 그대로, 광석은 '캐기')
       const p = view?.buttons.find((b) => b.primary);
-      actBtn.set(!f.near ? null : p ? { label: p.label, sub: p.off ? p.why : p.sub, off: p.off } : { label: f.near.label });
+      actBtn.set(!f.near ? f.fish ?? null : p ? { label: p.label, sub: p.off ? p.why : p.sub, off: p.off } : { label: f.near.label });
       if (k === 'ore' && f.near) oreTag(f.near, f.camera, f.near.ore ? f.oreMul?.(f.near.ore.index) : 1, f.near.ore ? f.oreShare?.(f.near.ore.index) ?? null : null); else tag.set(null);
       bar.update({
         ore: c.st.coins, churu: c.st.snacks, fur: c.st.fur, pick: c.st.pick,

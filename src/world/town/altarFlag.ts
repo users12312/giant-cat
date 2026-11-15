@@ -57,7 +57,7 @@ export function createFlagMeshes(objs: THREE.Group[], variants: [number, number,
     if (!mine.length) return;
     const geo = flagGeo(...v);
     const mesh = new THREE.InstancedMesh(geo, mat, mine.length);
-    mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'altarFlags' + vi;
+    mesh.receiveShadow = true; mesh.name = 'altarFlags' + vi;
     const last = new Float32Array(mine.length * 2).fill(NaN), m4 = new THREE.Matrix4();
     const sync = () => {
       let dirty = false;
@@ -66,9 +66,12 @@ export function createFlagMeshes(objs: THREE.Group[], variants: [number, number,
         last[i * 2] = o.position.x; last[i * 2 + 1] = o.position.z; dirty = true;
         mesh.setMatrixAt(i, m4.makeTranslation(o.position.x, 0, o.position.z).multiply(rot));
       });
-      if (dirty) mesh.instanceMatrix.needsUpdate = true;
+      if (dirty) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); } // 시야 검사용 공도 새 자리로(화면 밖이면 안 그림)
     };
-    mesh.onBeforeRender = sync; sync();
+    // 매 프레임 따라가기: 시야 검사 전에 모든 물체가 지나는 updateMatrixWorld 에서(화면 밖이라 안 그려질 때도 자리를 맞춤)
+    const umw = mesh.updateMatrixWorld.bind(mesh);
+    mesh.updateMatrixWorld = (force?: boolean) => { sync(); umw(force); };
+    sync();
     tris += (geo.attributes.position.count / 3) * mine.length;
     meshes.push(mesh);
   });

@@ -17,6 +17,7 @@ export interface DecoCtx {
   g: Kit; // 불빛
   rand: () => number;
   blockers: DecoBlocker[];
+  statue?: Kit; // the whole plaza fountain goes here when given (its own mesh, so the camera can fade it)
 }
 
 const face = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z);
@@ -27,7 +28,7 @@ export function placeDeco(c: DecoCtx) {
   const fence = WALK.maxX - 0.6; // 울타리 |x|
 
   // ── 광장(가운데): 고양이 석상 분수 + 남쪽 반 둥근 돌 테두리(북쪽은 큰길과 이어짐)
-  fountain(R(PLAZA.x, PLAZA.z), g, PLAZA.x, PLAZA.z); block(PLAZA.x, PLAZA.z, 2.9);
+  fountain(c.statue ?? R(PLAZA.x, PLAZA.z), g, PLAZA.x, PLAZA.z); block(PLAZA.x, PLAZA.z, 2.9);
   plazaCurb(R(PLAZA.x, PLAZA.z + 5), PLAZA.x, PLAZA.z, PLAZA.r - 0.3, (x, z) => z < PLAZA.z + 1.5 || Math.abs(x - PLAZA.x) < 3.2);
   noticeBoard(R(7.6, 21.6), 7.6, 21.6, face(7.6, 21.6, 0, 11)); block(7.6, 21.6, 1.3);
   signpost(R(-7.4, 21.8), -7.4, 21.8, 0.4);

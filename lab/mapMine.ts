@@ -7,6 +7,7 @@ import type { Mine } from '../src/world/mine/index';
 import { getKit } from '../src/miner/parts/kit';
 import { MINE_ROT, mineToLocal, mineToWorld } from './mapMineXf';
 import type { XZ } from './mapMineXf';
+import { chunkMine } from './mapMineCull';
 
 export type { XZ };
 export interface MineArea {
@@ -39,6 +40,7 @@ const CAVE_AMB_RATE = 3; // 바뀌는 빠르기(mapLab 의 굴 안 hemi 줄이�
 export function createMineArea(scene: THREE.Scene, ox: number, oz: number): MineArea {
   // 점 조명은 끈다: 빛 받는 모든 재질이 화소마다 3개를 더 계산해서(굴 안쪽은 빛을 구워 둠). 광부는 caveLight 로 보정
   const mine = buildMine({ pointLights: false });
+  chunkMine(mine); // 그리기만 z 띠로 나눔(화면 밖 띠는 안 그림, 굴 안쪽·산 몸통은 mapLab 이 켜고 끔)
   mine.group.position.set(ox, 0, oz);
   mine.group.rotation.y = MINE_ROT;
   scene.add(mine.group);

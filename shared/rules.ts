@@ -200,7 +200,7 @@ export const RULES = {
     waitSec: 10, countSec: 3, playSec: 480, resultSec: 12, nextSec: 8, // 대기 · 3·2·1 · 진행(최대) · 결과 · 다음 판 기다림
     teamMin: 4, teamMax: 8, // 한 팀 인원(사람+AI). 모자라면 AI 로 채움
     targetSize: 12, // 이 크기에 먼저 닿으면 그 자리에서 승리(12 = 왕냥 진화가 결승선. 한 맵 대결 docs/한맵-계획.md 8장)
-    feedMul: 9.0, // 츄르 가치 배율. 12배 목표에서 AI 만으로 약 6분 25초에 끝나게 맞춘 값(tools/round-sim.ts 가 끝에 후보를 찍어 줌). 11-15 광석 다툼·연속·대박을 넣고 8.5 → 8.0. 11-15 광산 방 3개·광석 36개(더 멀어짐) 8.0 → 9.0(300판 평균 384초, 승률 반반)
+    feedMul: 9.6, // 츄르 가치 배율. 12배 목표에서 AI 만으로 약 6분 25초에 끝나게 맞춘 값(tools/round-sim.ts 가 끝에 후보를 찍어 줌). 11-15 광석 다툼·연속·대박을 넣고 8.5 → 8.0. 11-15 광산 방 3개·광석 36개(더 멀어짐) 8.0 → 9.0(300판 평균 384초, 승률 반반). 11-16 낚시를 넣고(AI 일부가 낚시, 광석 값의 약 19%) 9.0 → 9.6(300판 평균 382~386초, 팀0 승 46~48%)
     baseTeam: 5, // 이 인원일 때 feedMul 그대로, 인원이 다르면 baseTeam ÷ 인원을 곱함
     aiShare: 1, // AI 조공의 성장 반영 몫(사람과 같게)
     underdogRatio: 0.75, underdogMul: 1.25, // 우리 냥님 몸무게가 상대의 이 비율보다 작으면 츄르 가치 ×이 값
@@ -230,6 +230,26 @@ export const RULES = {
     streakSec: 6,
     streak: [[3, 1.1], [6, 1.2], [10, 1.3]] as readonly (readonly [number, number])[],
     jackpotChance: 0.07, jackpotMul: 2,
+  },
+  // 낚시(계산 shared/fish.ts 한 곳 → 서버 server/src/roomFish.ts · AI server/src/roomBots.ts · 화면·혼자 모드 lab/mapFish.ts · 가상 시합 tools/*-sim.ts).
+  // 남쪽 호수 나루 끝(shared/mapPoints.ts fishSpot)에서 던지면 waitSec 사이 아무 때나 문다(서버만 앎, 무는 순간 'bite').
+  // 무는 시각 기준 -earlySec ~ +windowSec(+ 통신 여유 slackSec) 안에 당기면 kinds 중 하나(p 확률)를 낚아 value 만큼 광석. 곡괭이·신바람·광맥·연속·대박 배수 없음
+  fish: {
+    kinds: [
+      { id: 'small', p: 0.7, value: 6 }, // 작은 물고기
+      { id: 'big', p: 0.25, value: 15 }, // 큰 물고기
+      { id: 'gold', p: 0.05, value: 40 }, // 황금 물고기
+    ],
+    waitSec: [2.5, 6] as readonly [number, number], // 던진 뒤 무는 때(이 사이 고르게)
+    earlySec: 0.15, windowSec: 1.0, slackSec: 0.4, // 당기기 판정 창(서버는 slackSec 까지, 혼자 모드는 windowSec 까지)
+    cancelM: 1.5, // 던진 자리에서 이만큼 넘게 움직이면 낚시를 그만둠(조용히)
+    castGapSec: 0.6, // 한 번 끝나고 다시 던지기까지 쉬는 시간
+    spotR: 1.6, // 나루 끝 낚시 자리 반지름(m). 서버는 + net.reachSlack
+    // AI: 캐러 가는 대신 낚시하러 갈 확률(성격 id 별: 초보 newbie·구경꾼 fan 0.35, 고수 pro 0.05, 나머지는 그 사이)
+    ai: { newbie: 0.35, fan: 0.35, chatty: 0.2, steady: 0.12, pro: 0.05 } as Readonly<Record<string, number>>,
+    aiCasts: [3, 6] as readonly [number, number], // 한 번 가면 던지는 횟수
+    aiReact: [0.25, 0.75] as readonly [number, number], // AI 가 무는 걸 보고 당기기까지(초)
+    aiMiss: 0.3, // (1 - 솜씨) × 이 확률로 놓침(반은 너무 일찍, 반은 늦게)
   },
   // 마을 둘레를 한 바퀴 도는 꼬마 기차(lasttrain.kr). 위치는 시계로만 계산(shared/train.ts) → 서버·폰 메시지 0개.
   // 선로는 늘 벽이고 건널목 2곳(남쪽 큰길·광산 입구 앞)만 뚫려 있다. 건널목은 기차가 오기 warnSec 전 ~ 꼬리가 지나고 clearSec 뒤까지 닫힌다

@@ -1,7 +1,7 @@
 // 게임 캐릭터 '말랑이'(blob): 옛 꼬마 광부(miner.ts)와 같은 약속(Miner)을 지킨다. 고르는 곳은 avatar.ts(?miner=old 면 옛 광부), 먼 거리 모양은 blobLod.ts.
 // 모양 blobShape.ts(고양이 느낌 둥근 생물, 1000 삼각형 이하, 팀 색은 머리 위~등 털 얼룩, 그리기 1번 + 바닥 그림자 1번). 재질은 src/world/soft.ts 의 부드러운 음영.
 // 동작은 모두 코드: 숨쉬기·깜빡임·두리번 / 뒤뚱 걷기(꼬리 살랑) / 달리기(앞으로 기울고 통통, 꼬리 크게·귀 뒤로) / 멈출 때 출렁 / 곡괭이질
-// / 기쁨 깡충 / 던지기(조공). 찌그러짐은 용수철이라 착지·타격 뒤에 젤리처럼 흔들리고, 귀·꼬리는 한 박자 늦게 통 튄다.
+// / 기쁨 깡충 / 던지기(조공) / 낚싯대 쥐기(fishPose: 던지기는 toss, 당기기는 swing 을 그대로 씀). 찌그러짐은 용수철이라 착지·타격 뒤에 젤리처럼 흔들리고, 귀·꼬리는 한 박자 늦게 통 튄다.
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { Miner, Outfit } from './miner';
@@ -80,6 +80,7 @@ function step(s: Spring, target: number, k: number, c: number, dt: number) {
 const CH = 8;
 const REST_MINER = [-0.35, 0.25, 0, 0, 0, 0, 0.05, 0];
 const REST_BUTLER = [0, 0, 0, 0, 0, 0, 0, 0];
+const REST_FISH = [-1.05, 0.3, 0.06, 0, -0.95, 0.12, -0.08, -0.22]; // 낚싯대: 두 손을 앞으로 모아 쥠(몸은 살짝 앞으로)
 type Keys = [number, number[]][];
 // 곡괭이질: 예비 동작(뒤로 젖히며 키가 늘어남) → 내려치기(앞으로 꾹 찌그러짐, 이 순간 타격) → 튕김
 const SWING: Keys = [
@@ -119,6 +120,8 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
   const J = JOINT;
   const headSlot = new THREE.Group(); headSlot.position.set(0, HEAD_Y - J[BB.top].y, 0); top.add(headSlot);
   const back = new THREE.Group(); back.position.set(0, 0.36, -0.25); bodyB.add(back);
+  const hand = new THREE.Group(); hand.position.copy(J[BB.grip]).sub(J[BB.arm1]); arm1.add(hand); // 낚싯대 쥐는 손(곡괭이 손잡이 자리)
+  let fishing = false;
   const lodPose = { leg: 0, a0: 0, a1: -0.3, gx: 0, gy: 0, z0: 0, z1: 0, y: 0 };
 
   // 상태
@@ -148,7 +151,13 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
 
   return {
     root, lodPose,
-    slots: { head: headSlot, back },
+    slots: { head: headSlot, back, hand },
+    fishPose(on) {
+      if (on === fishing) return;
+      fishing = on;
+      grip.scale.setScalar(on ? 0.001 : 1); // 낚시하는 동안 곡괭이는 손 속에 숨김
+      rest = on ? REST_FISH : wear === 'butler' ? REST_BUTLER : REST_MINER;
+    },
     showFull(v) { mesh.visible = v; },
     ownShadow(v) { shadow.visible = v; },
     setHatColor(c) { team = c; setMat(); },
@@ -156,7 +165,7 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
     setOutfit(o) {
       wear = o === 'butler' ? 'butler' : 'miner';
       mesh.geometry = wear === 'butler' ? G.butler : G.miner;
-      rest = wear === 'butler' ? REST_BUTLER : REST_MINER;
+      rest = fishing ? REST_FISH : wear === 'butler' ? REST_BUTLER : REST_MINER;
     },
     outfit: () => wear,
     setHairColor() { /* 말랑이는 머리카락이 없다(약속만 지킴) */ },

@@ -64,7 +64,7 @@ function tasselMesh(cushion: THREE.Object3D, rug: number) {
   k.add(new THREE.ConeGeometry(0.15, 0.04, 6, 1, true).rotateX(Math.PI), AC.gold, M([0, -0.07, 0]), 0);
   const geo = k.build();
   const im = new THREE.InstancedMesh(geo, solidMat(), 4);
-  im.name = 'cushionTassels'; im.frustumCulled = false;
+  im.name = 'cushionTassels';
   const last = [NaN, NaN, NaN, NaN, NaN, NaN];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3();
   const sync = () => {
@@ -78,9 +78,12 @@ function tasselMesh(cushion: THREE.Object3D, rug: number) {
       v.set(Math.sin(t) * 1.8 * sc.x, 0.3 * sc.y, Math.cos(t) * 1.8 * sc.z).applyQuaternion(q).add(c);
       im.setMatrixAt(i, m4.compose(v, q, one));
     }
-    im.instanceMatrix.needsUpdate = true;
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); // 화면 밖이면 안 그리게(시야 검사용 공을 새 자리로)
   };
-  im.onBeforeRender = sync; sync();
+  // 매 프레임 따라가기: 시야 검사 전에 모든 물체가 지나는 updateMatrixWorld 에서(화면 밖이라 안 그려질 때도 자리를 맞춤)
+  const umw = im.updateMatrixWorld.bind(im);
+  im.updateMatrixWorld = (force?: boolean) => { sync(); umw(force); };
+  sync();
   return im;
 }
 

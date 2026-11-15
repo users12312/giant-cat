@@ -102,10 +102,30 @@ export function roundNormals(g: THREE.BufferGeometry) {
   return g;
 }
 
+/** 땅에 닿은 아래쪽 면(상자·통·기둥 밑면 등: 아래를 보고 꼭짓점이 모두 땅 높이 이하)은 위에서는 절대 안 보인다 → 뺀다. 나머지는 그대로 */
+export function dropGroundFaces(g: THREE.BufferGeometry, maxY = 0.03): THREE.BufferGeometry {
+  const p = g.attributes.position, n = p.count / 3, keep: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t = 0; t < n; t++) {
+    a.fromBufferAttribute(p, t * 3); b.fromBufferAttribute(p, t * 3 + 1); c.fromBufferAttribute(p, t * 3 + 2);
+    if (Math.max(a.y, b.y, c.y) < maxY && c.sub(a).cross(b.sub(a)).normalize().y > 0.95) continue; // (c-a)×(b-a) = 바깥 법선의 반대 → y>0 이면 아래를 봄
+    keep.push(t);
+  }
+  if (keep.length === n) return g;
+  const out = new THREE.BufferGeometry();
+  for (const [name, at] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+    const s = at.itemSize * 3, src = at.array as Float32Array, dst = new Float32Array(keep.length * s);
+    keep.forEach((t, i) => dst.set(src.subarray(t * s, t * s + s), i * s));
+    out.setAttribute(name, new THREE.BufferAttribute(dst, at.itemSize, at.normalized));
+  }
+  g.dispose();
+  return out;
+}
+
 /** 두 kit 을 메시로 묶어 그룹 만들기 */
 export function finish(solid: Kit, glow: Kit, counter: THREE.Vector3, blockers: ShopBuild['blockers']): ShopBuild {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(solid.build(), solidMat());
+  const body = new THREE.Mesh(dropGroundFaces(solid.build()), solidMat());
   body.receiveShadow = true; body.name = 'shopBody';
   group.add(body);
   let tris = body.geometry.attributes.position.count / 3, draws = 1;

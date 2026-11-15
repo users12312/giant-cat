@@ -2,6 +2,7 @@
 // 끄기는 src/audio/sfx.ts 의 toggleMute 만 부른다(저장 키 'giant-cat-mute').
 import './theme';
 import { createSfx, type Sfx } from '../audio/sfx';
+import { createFishSfx, type FishSfx } from '../audio/sfxFish';
 
 const STYLE_ID = 'snd-style';
 // 스피커는 금색, 끄면 물결 대신 빨간 X(빨강 = '꺼짐/위험')
@@ -19,6 +20,9 @@ const SVG = '<svg viewBox="0 0 32 32" width="100%" height="100%" aria-hidden="tr
 let shared: Sfx | null = null;
 /** 화면 단추와 같은 소리 묶음(새로 소리를 만드는 곳은 이걸 쓰면 단추를 누를 때 바로 같이 꺼진다) */
 export function uiSfx(): Sfx { return (shared ??= createSfx()); }
+let fish: FishSfx | null = null;
+/** 낚시 소리(src/audio/sfxFish.ts): uiSfx() 의 음소거·크기를 그대로 따른다 */
+export function fishSfx(): FishSfx { return (fish ??= createFishSfx(uiSfx())); }
 
 let made = false;
 

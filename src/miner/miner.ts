@@ -35,7 +35,9 @@ export interface Miner {
   /** 발이 땅에 닿는 순간마다 부름(run 0 걷기 ~ 1 달리기). 내 광부 발소리·먼지(lab/mapFootstep.ts) */
   onStep(cb: ((run: number) => void) | null): void;
   /** 꾸미기 자리: head(모자 위, 고양이 귀 머리띠 등) / back(가방 위) — 여기에 물건을 add 하면 같이 움직인다 */
-  slots: { head: THREE.Group; back: THREE.Group };
+  slots: { head: THREE.Group; back: THREE.Group; hand?: THREE.Object3D }; // hand = 낚싯대 쥐는 손(말랑이만, 낚싯대 그림은 lab/mapFish.ts)
+  /** 낚싯대를 든 자세(두 손 앞으로, 곡괭이 숨김). 말랑이만, 옛 광부는 없음(낚싯대만 보임) */
+  fishPose?(on: boolean): void;
   /** 멀리서 그릴 때(lod.ts) 몸·그림자를 끄고 켠다. root 는 그대로(말풍선 자리·위치용) */
   showFull(v: boolean): void;
   /** 바닥 그림자를 광부 안에서 그릴지(lod.ts 가 대신 한꺼번에 그릴 땐 끈다) */

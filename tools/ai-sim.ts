@@ -4,7 +4,7 @@
 import { BotCrowd } from '../server/src/roomBots';
 import { newOres } from '../server/src/roomTeam';
 import { settleOre } from '../server/src/roomClaim';
-import { zoneOf, WALK } from '../shared/mapPoints';
+import { zoneOf, WALK, fishSpot, inWater } from '../shared/mapPoints';
 import { MINE_ORES } from '../shared/mineShape';
 const roomBroke = [0, 0, 0]; // 방 1·2·3 에서 깨진 광석 수(AI 가 세 방을 다 쓰나)
 import type { ServerMsg } from '../shared/protocol';
@@ -26,6 +26,8 @@ const oreGot: [number, number] = [0, 0], claim = { 받음: 0, 상대팀_가로�
 const fedBy: [number, number] = [0, 0]; // 'fed' 알림 수(보낸 AI 의 팀별)
 const teamOf = new Map<number, 0 | 1>();
 let stuckMax = 0;
+const fishing = { 던짐: 0, 낚음: 0, 놓침: 0, 광석값: 0, 물위: 0 }; // 낚시(shared/fish.ts) · 물위 = 물 위 좌표(0 이어야)
+const lastFish = new Map<number, number>(); // 낚시 자리에 마지막으로 있던 시각(낚시 중 멈춤은 끼임이 아님)
 
 const mk = (team: 0 | 1) => new BotCrowd({
   team,
@@ -39,6 +41,7 @@ const mk = (team: 0 | 1) => new BotCrowd({
   usedNumbers: () => new Set<number>(),
   humans: () => [{ x: 0, z: -22 }], schedulePos: () => {},
   remainSec: () => 300, lead: () => 1,
+  fished: (got, miss) => { fishing.던짐++; if (miss) fishing.놓침++; else { fishing.낚음++; fishing.광석값 += got; } },
   oreBroke: (i, lastN, now) => {
     const find = (n: number) => crowds[0].claimant(n) ?? crowds[1].claimant(n);
     const lastTeam = find(lastN)?.team;
@@ -68,6 +71,8 @@ while (queue.length && vt < end) {
     const [n, x10, z10] = r.row, x = x10 / 10, z = z10 / 10;
     if (!Number.isFinite(x) || !Number.isFinite(z)) bad++;
     if (zoneOf(x, z) === null) outside++;
+    if (inWater(x, z)) fishing.물위++;
+    if (fishSpot(x, z) >= 0) lastFish.set(n, vt);
     if (Math.abs(x) > WALK.maxX) inBackyard++; // 걷는 땅 밖(냥님 뒷마당) — 0 이어야
     const p = pos.get(n);
     let moved = p?.moved ?? vt;
@@ -80,10 +85,10 @@ while (queue.length && vt < end) {
   }
   for (const p of pos.values()) stuckMax = Math.max(stuckMax, vt - p.moved);
 }
-const stuck = [...pos.entries()].filter(([, p]) => vt - p.moved > 40_000).map(([n, p]) => `${n}@(${p.x},${p.z})`);
+const stuck = [...pos.entries()].filter(([n, p]) => vt - p.moved > 40_000 && !(vt - (lastFish.get(n) ?? -1e12) < 1000)).map(([n, p]) => `${n}@(${p.x},${p.z})`);
 console.log(`가상 ${minutes}분 · 팀마다 AI ${per}명`, {
   메시지: count, 나타난_AI: [...seen].sort(), 최고속도_mps: Math.round(maxSpeed * 10) / 10, 이상한_좌표: bad, 맵_밖: outside, 뒷마당: inBackyard,
   팀별_조공_츄르: churu, 팀별_광석값: oreGot, 광석다툼: claim, 팀별_fed_알림: fedBy, 깨진_광석상태: ores.filter((o) => o.back > 0).length,
   방별_깨진_광석: roomBroke,
-  가장_오래_멈춤_초: Math.round(stuckMax / 1000), 끼인_AI_40초: stuck,
+  가장_오래_멈춤_초: Math.round(stuckMax / 1000), 끼인_AI_40초: stuck, 낚시: fishing,
 });

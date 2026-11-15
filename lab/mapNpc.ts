@@ -8,7 +8,8 @@ import { createAvatar } from '../src/miner/avatar';
 import type { MinerLod } from '../src/miner/lod';
 import { MINE } from '../src/world/mine/index';
 import { RULES } from '../shared/rules';
-import { TEAM_POINTS, SHOPS, nearWardrobe } from '../shared/mapPoints';
+import { TEAM_POINTS, SHOPS, nearWardrobe, onPier, pondPush, POND } from '../shared/mapPoints';
+import { PIER_DECK_Y } from '../src/world/town/pond';
 import { route } from '../shared/aiBrain';
 import type { TeamId } from '../shared/round';
 import { trainWait } from '../shared/train';
@@ -185,16 +186,19 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
   };
 }
 
-/** 원 모양 막힘에서 밀어내기 */
+/** 원 모양 막힘에서 밀어내기 + 호수 물 위면 물가·나루 판자로(shared/mapPoints.ts pondPush, 서버 zoneOf 와 같은 물 모양) */
 export function pushOut(p: THREE.Vector3, blockers: Blocker[], r: number) {
   for (const b of blockers) {
     const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), min = b.r + r;
     if (d < min && d > 1e-4) { p.x = b.x + (dx / d) * min; p.z = b.z + (dz / d) * min; }
   }
+  pondPush(p, r * 0.5);
 }
 
-/** 맵 바닥 높이: 굴 안이면 굴 바닥(내리막), 아니면 두 팀 냥님 돌 단·둘레 계단 높이(mapWorld daisGroundY), 그 밖 0 */
+/** 맵 바닥 높이: 굴 안이면 굴 바닥(내리막), 나루 위면 판자 높이(뭍 쪽 끝 0.6m 는 비탈), 아니면 두 팀 냥님 돌 단·둘레 계단 높이(mapWorld daisGroundY), 그 밖 0 */
 export function groundY(p: THREE.Vector3, area: MineArea) {
   const g = area.groundY(p.x, p.z);
-  return g !== null ? g : daisGroundY(p.x, p.z);
+  if (g !== null) return g;
+  if (p.z > POND.z - POND.rz - 4 && onPier(p.x, p.z, -0.2)) return PIER_DECK_Y * THREE.MathUtils.clamp((p.z - POND.piers[0][1] + 0.5) / 0.9, 0, 1);
+  return daisGroundY(p.x, p.z);
 }

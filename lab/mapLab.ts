@@ -39,6 +39,7 @@ import { createTributeFeel } from './mapTributeFeel';
 import { createFootsteps } from './mapFootstep';
 import { createMapVein } from './mapVein'; // 반짝 광맥 빛기둥·깜빡임·알림
 import { createMapFever } from './mapFever'; // 신바람 막대
+import { createMapFish } from './mapFish'; // 낚시(남쪽 호수 나루 끝)
 import { oreGain, oreRespawnSec } from '../shared/vein';
 import { claimMul, jackpotRoll, newStreak, streakClaim } from '../shared/oreClaim';
 import { createTrain } from './mapTrain';
@@ -50,6 +51,7 @@ import { createCatSlot, CAT_Y, type CatSlot } from './mapCats'; // 냥님 슬롯
 import { createGiantCam } from './mapGiantCam';
 import { createSky } from './mapSky';
 import { applyLook, SUN_BASE, HEMI_BASE, lookGround } from './mapLook';
+import { doorHidden } from './mapMineCull'; // 굴 입구가 깡통 가게에 가렸나(굴 안쪽 그리기 끄기)
 
 const q = new URLSearchParams(location.search);
 initDevice(); // PC·폰 판단(body 에 pc/touch). ?device=pc|touch 로 고정 가능
@@ -103,7 +105,7 @@ if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camer
   get cats() { return { mine: myCat, rival: rivalCat, myTeam }; }, get pos() { return pos; }, get st() { return st; }, get near() { return near; }, get online() { return online; }, act: () => act() } });
 // 마을 장면(굴 깊이 들어가면 끔) · 굴 안쪽 모양(굴에서 멀면 끔): 안 보이는 것은 그리지 않아 삼각형을 아낀다
 const townObjs = scene.children.filter((c) => !(c as THREE.Light).isLight && c !== sun.target && c !== area.mine.group);
-const mineInner = area.mine.group.getObjectByName('mine-inner')!;
+const mineInner = area.mine.group.getObjectByName('mine-inner')!, mineHill = area.mine.group.getObjectByName('mine-hill')!; // 띠 나누기는 mapMineCull.ts
 // 조공 구역은 우리 팀 냥님 것 하나만(상대 냥님에게는 조공 못 함 — 서버도 'far'). 자리·크기는 매 프레임 우리 냥님 슬롯이 맞춘다
 for (let i = zones.length - 1; i >= 0; i--) if (zones[i].kind === 'cat') zones.splice(i, 1);
 const catZone: Zone = { kind: 'cat', pos: new THREE.Vector3(), r: 2, label: '바치기' };
@@ -189,6 +191,8 @@ const npcs = createNpcs(scene, ONLINE ? 0 : Number(q.get('npc') ?? 24), MS, (p, 
 const feel = createMapFeel(document.getElementById('ui')!, scene, zones, area, me.root, toast, HAND_Y);
 const tribFx = createTributeFeel(feel.fx); // 조공: 츄르 뿅 · 입에 닿으면 부스러기·꿀꺽·몸 꿀렁(mapTributeFeel.ts)
 const steps = createFootsteps(scene, area, me); // 내 발소리·발밑 먼지(mapFootstep.ts)
+const fish = createMapFish({ scene, ui: document.getElementById('ui')!, me, pos, st, feel, minerH: MINER_H, handY: HAND_Y, toast, // 낚시(mapFish.ts): 나루 끝에서 던지기·당기기
+  face: (y) => mover.face(y), toMiner: () => outfit.change('miner'), online: () => online });
 const vein = createMapVein({ scene, zones, area, toast, online: ONLINE, onChange: (i) => npcs.setVein(i) }); // 온라인은 서버가 알린 광석
 const fever = createMapFever(document.getElementById('ui')!, ONLINE);
 // ── 온라인 연결 (?online=1)
@@ -199,7 +203,7 @@ if (ONLINE) {
   online = createOnline({
     scene, zones, area, furs, me, pos, st, minerScale: MS, lod: minerLod,
     room: q.get('room') ?? undefined, newId: q.has('newid'),
-    say: emotes.say, toast, throwSnack: (from, mine, team) => throwSnack(from, mine, undefined, team), catSize: () => myCat.size, outfit, feel, vein, fever,
+    say: emotes.say, toast, throwSnack: (from, mine, team) => throwSnack(from, mine, undefined, team), catSize: () => myCat.size, outfit, feel, vein, fever, fish,
     onTeam: (t) => { setMyTeam(t); me.setHatColor(RULES.duel.teamHat[t]); },
     onCat: (v) => { growth = { mass: v.mass, stageIndex: v.stage }; mySize = v.size; if (v.rivalSize !== undefined) rivalSize = v.rivalSize; if (v.day) dayCoat.setServerDay(v.day); roundBar.setSizes(v.size, v.rivalSize ?? v.size); }, // 냥님 크기는 서버 값(아래 루프가 따라감), 무늬는 서버 날짜
     onRound: (r, off) => {
@@ -231,7 +235,7 @@ let swingCd = 0;
 const soloStreak = newStreak(); // 혼자 모드 연속 채굴
 const DEMO_SHARE = !ONLINE && q.get('share') ? (q.get('share')!.split(',').map(Number).slice(0, 2) as [number, number]) : null; // 시험: ?share=2,1 광석 고리 두 팀 비율만 흉내
 function act() {
-  if (!near) return;
+  if (!near) { fish.act(); return; } // 나루 끝이면 낚시(던지기·당기기)
   if (near.kind === 'ore' && near.ore && near.ore.respawn <= 0 && swingCd <= 0) {
     const { power, swingSec } = pickaxeSpec(st.pick); // 단계별 캐기 힘·치는 간격 (shared/rules.ts)
     const fm = fever.swingMul(); // 신바람이면 간격·동작 모두 절반
@@ -272,7 +276,7 @@ renderer.setAnimationLoop(() => {
   const ml = Math.hypot(mx, mz), run = runIn.running() || input.stickRun(); // PC Shift · 폰 조이스틱 끝까지
   const SPEED = T.moveSpeed * (run ? T.runMul : 1);
   // 시점 = 사용자 시점 + 냥님 쪽으로 돌려 준 만큼(mapCamera createYawAssist). 조공 자리에 멈춰 서 있을 때만 돈다
-  assist.update(dt, input.yaw, ml > 0.01, pos, near?.kind === 'cat' ? myCat.center : null);
+  assist.update(dt, input.yaw, ml > 0.01, pos, near?.kind === 'cat' ? myCat.center : fish.look()); // 나루 끝에서는 호수 쪽
   const yaw = input.yaw + assist.off;
   { // 카메라 방향 기준으로 돌려서 움직인다(위로 밀면 화면 안쪽으로). 속도·몸 방향은 mover 가 부드럽게 따라감
     const k = ml > 0.01 ? Math.min(ml, 1) / ml : 0;
@@ -294,9 +298,10 @@ renderer.setAnimationLoop(() => {
   steps.update(dt, pos, T.moveSpeed);
   online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y, run); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
 
-  // 굴 그리기 정리: 입구에서 멀면 굴 안쪽을 끄고, 굴 깊이(입구에서 12m↑) 들어가면 마을을 끈다(위에서 보기는 전부 켬)
+  // 굴 그리기 정리: 입구 구멍이 안 보이면(멀고 깡통 가게에 가림) 굴 안쪽(광석 포함)을 끄고, 굴 깊이(입구에서 12m↑) 들어가면 마을·바깥 산 몸통을 끈다(위에서 보기는 전부 켬)
   { const l = area.toLocal(pos.x, pos.z), inCave = area.mine.inside(l.x, l.z) && l.z < -12;
-    mineInner.visible = TOP || ONLINE || (Math.abs(l.x) < 30 && l.z < 16);
+    mineInner.visible = TOP || (Math.abs(l.x) < 30 && l.z < 16) || !doorHidden(camera, area.toWorld); // 입구 구멍이 보이면 켬(화면 밖 띠는 three 가 뺌)
+    mineHill.visible = TOP || !inCave;
     for (const o of townObjs) o.visible = TOP || !inCave;
     hideCave = !mineInner.visible; }
 
@@ -308,7 +313,8 @@ renderer.setAnimationLoop(() => {
     if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; }
   }
   if (input.holding() && near?.kind === 'ore') act(); // F·스페이스·마우스·큰 단추를 누르고 있으면 광석만 계속 캐기(간격은 swingCd)
-  { const lb = near && near.kind === 'ore' ? near.label : ''; if (lb !== chipLabel) { chipLabel = lb; chipText.textContent = lb; chip.classList.toggle('on', lb !== ''); } } // PC 'F 캐기' 칩: 광석만(가게·조공은 행동 카드에 글쇠 표시)
+  const fishV = near ? null : fish.view(); // 낚시 단추(나루 끝·낚시 중)
+  { const lb = near && near.kind === 'ore' ? near.label : fishV?.label ?? ''; if (lb !== chipLabel) { chipLabel = lb; chipText.textContent = lb; chip.classList.toggle('on', lb !== ''); chip.classList.toggle('hot', !!fishV?.hot); } } // PC 'F 캐기' 칩: 광석·낚시만(가게·조공은 행동 카드에 글쇠 표시)
   vein.update(dt); fever.update(near?.kind === 'ore'); // 반짝 광맥 빛기둥·깜빡임 · 신바람 막대(광석 앞에서만)
   for (const z of zones) if (z.ore && z.ore.respawn > 0) { z.ore.respawn -= dt; if (z.ore.respawn <= 0) { z.ore.hp = oreHp(z.ore.type); area.mine.ores.setVisible(z.ore.index, true); } }
 
@@ -387,6 +393,7 @@ renderer.setAnimationLoop(() => {
   train.update(dt, myCat.body()); // 거대 냥님 몸 속 칸은 숨김
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
   feel.update(dt, camera); // 떨림 값(다음 프레임에 더함)·떠오르는 '+N' 자리
+  fish.update(dt, camera); // 낚싯대·찌·물고기(그리기 1번)·'!'
   outfit.update(dt, near, camera); // 연기·옷 바꾸기·광산 자동 광부복·옷장 화살표
   dayCoat.update(dt);
   if (growth.stageIndex >= KING_STAGE - 1 && (!ONLINE || GROWTH.stageSizes[KING_STAGE] <= RULES.round.targetSize)) myCat.askKing(); // 목표가 왕냥 크기 이상일 때만 미리 받음
@@ -396,7 +403,7 @@ renderer.setAnimationLoop(() => {
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   panel.update({ near, camera, size, growth, goal: ONLINE ? RULES.round.targetSize : undefined, roundFed: ONLINE ? myFed : undefined, eating: myCat.eating,
     oreMul: (i) => (vein.isOn(i) ? veinMulOf(i) : 1) * (fever.on() ? RULES.fever.valueMul : 1), // 광석 고리의 값 = 받을 값
-    oreShare: (i) => online?.oreShare(i) ?? DEMO_SHARE, // 두 팀이 깎은 양(온라인)
+    oreShare: (i) => online?.oreShare(i) ?? DEMO_SHARE, fish: fishV, // 두 팀이 깎은 양(온라인) · 낚시 단추
     debug: q.has('stats') ? `먹은 양 ${Math.round(growth.mass - GROWTH.M0)} · ${dayCoat.label()}\n삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}` : null }); // ?stats=1: 지난 프레임 값
   renderer.render(scene, camera);
 });

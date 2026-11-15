@@ -44,6 +44,10 @@ export function parseClientMsg(text: string): ClientMsg | null {
     }
     case 'upgrade':
       return { t: 'upgrade' };
+    case 'cast':
+      return { t: 'cast' };
+    case 'reel':
+      return { t: 'reel' };
     case 'emote': {
       const e = m.e;
       return isInt(e, 0, EMOTES.length - 1) ? { t: 'emote', e } : null;

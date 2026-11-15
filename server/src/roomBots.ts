@@ -7,13 +7,15 @@
 import { RULES, pickaxeSpec } from '../../shared/rules';
 import { MAP_POINTS, TEAM_POINTS, zoneOf } from '../../shared/mapPoints';
 import type { TeamId } from '../../shared/round';
-import type { MinerInfo, OutfitId, PosRow, ServerMsg, ZoneId } from '../../shared/protocol';
+import type { Anim, MinerInfo, OutfitId, PosRow, ServerMsg, ZoneId } from '../../shared/protocol';
 import { Brain, makeRng, rollPersona, type BotAct, type Pt } from '../../shared/aiBrain';
 import { catFace, nearCatFace, nearOre, nearSpot, nearWardrobe, q10, yaw8 } from './roomCheck';
 import { feverHit, feverOn, feverSwingMul, newFever, type FeverState } from '../../shared/fever';
 import { veinChaser } from '../../shared/vein';
 import { newStreak, type Streak } from '../../shared/oreClaim';
 import { cutOre, reviveOre, type Claimant, type ClaimOre } from './roomClaim';
+import { aiReelAt, fishValue, lateAfterMs, reelJudge, rollFish, type FishKind } from '../../shared/fish';
+import { fishSpot } from '../../shared/mapPoints';
 
 const A = RULES.ai, T = RULES.town;
 export type OreState = ClaimOre;
@@ -33,16 +35,19 @@ export interface CrowdApi {
   lead(): number; // 우리 냥님 크기 ÷ 상대 냥님 크기
   vein?(): number; // 지금 반짝 광맥 광석 번호(-1 = 없음). 없으면 광맥 없음(시험용 가짜 방)
   oreBroke(i: number, lastN: number, now: number): void; // i 번 광석이 lastN 번 타격에 깨짐 → 방이 받을 사람을 정하고 알림(roomClaim.settleOre)
+  fished?(got: number, miss: boolean): void; // AI 낚시 결과(가상 시합 집계용. 방은 안 씀)
 }
 
 interface Bot {
   n: number; nick: [number, number]; team: TeamId; outfit: OutfitId; zone: ZoneId;
-  x: number; z: number; yaw: number; a: 0 | 1 | 2 | 3 | 4;
+  x: number; z: number; yaw: number; a: Anim;
   w: { ore: number; churu: number; fur: number; pick: number };
   brain: Brain; on: boolean; until: number; // on 이면 접속 중, until = 접속 끝(또는 다음 접속) 시각
   hitAt: number; tribAt: number; emoteAt: number; moved: boolean;
   fv: FeverState; // 신바람(사람과 같은 식)
   st: Streak; // 연속 채굴(사람과 같은 식)
+  fish: { bite: number; k: FishKind; x: number; z: number; reelAt: number } | null; // 낚시 중(사람과 같은 shared/fish.ts 식. reelAt = AI 가 당길 시각)
+  fishAt: number;
 }
 
 
@@ -78,7 +83,7 @@ export class BotCrowd {
   /** 새 판: 지갑·옷·두뇌를 처음 상태로, 자리는 우리 팀 시작 지점 근처로 */
   newRound(now: number) {
     for (const b of this.bots) {
-      b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.hitAt = 0; b.tribAt = 0; b.fv = newFever(); b.st = newStreak();
+      b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.hitAt = 0; b.tribAt = 0; b.fv = newFever(); b.st = newStreak(); b.fish = null;
       if (!b.on) continue;
       const r = makeRng(b.n * 17 + (now % 9973));
       this.place(b, r);
@@ -132,7 +137,7 @@ export class BotCrowd {
       n: this.base + i, nick, team: this.api.team, outfit: 'miner', zone: 'village',
       x: 0, z: 0, yaw: 0, a: 0, w: { ore: 0, churu: 0, fur: 0, pick: 1 },
       brain: new Brain(rollPersona(rnd), Math.floor(rnd() * 1e9), TEAM_POINTS[this.api.team].spawn), on: false, until: 0, hitAt: 0, tribAt: 0, emoteAt: 0, moved: false,
-      fv: newFever(), st: newStreak(),
+      fv: newFever(), st: newStreak(), fish: null, fishAt: 0,
     };
     this.bots.push(b);
     return b;
@@ -149,7 +154,7 @@ export class BotCrowd {
     b.on = true; b.outfit = 'miner'; b.a = 0;
     this.place(b, r);
     b.yaw = Math.PI * r();
-    b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.fv = newFever(); b.st = newStreak();
+    b.w = { ore: 0, churu: 0, fur: 0, pick: 1 }; b.fv = newFever(); b.st = newStreak(); b.fish = null;
     b.brain = new Brain(b.brain.p, Math.floor(r() * 1e9), { x: b.x, z: b.z });
     b.moved = true;
     this.api.broadcast({ t: 'join', m: info(b) });
@@ -189,6 +194,7 @@ export class BotCrowd {
       oreUp: (i) => { const o = this.api.ores[i]; return !!o && !(o.back > now); },
       humans: this.api.humans(), remainSec: this.api.remainSec(), lead: this.api.lead(),
       vein: veinChaser(b.n - this.base) ? (this.api.vein?.() ?? -1) : -1, fever: feverOn(b.fv, now), // 광맥은 정해 둔 약 1/3 만 쫓아감
+      fishing: b.fish !== null,
     });
     if (out.x !== b.x || out.z !== b.z || out.yaw !== b.yaw || out.a !== b.a) b.moved = true;
     b.x = out.x; b.z = out.z; b.yaw = out.yaw; b.a = out.a;
@@ -196,7 +202,13 @@ export class BotCrowd {
     if (zone !== b.zone) { b.zone = zone; this.api.broadcast({ t: 'zone', n: b.n, zone, x: Math.round(b.x * 10) / 10, z: Math.round(b.z * 10) / 10 }); }
     if (b.zone === 'mine' && b.outfit !== 'miner') this.setOutfit(b, 'miner'); // 광산에 들어가면 광부복(사람과 같은 규칙)
     if (out.act) this.act(b, out.act, now, size);
+    if (b.fish) this.reel(b, now);
     if (b.moved) this.api.schedulePos();
+  }
+
+  private reel(b: Bot, now: number) {
+    const r = reelBot(b, now);
+    if (r) this.api.fished?.(r.got, r.miss);
   }
 
   setOutfit(b: Bot, o: OutfitId) { b.outfit = o; this.api.broadcast({ t: 'outfit', n: b.n, o }); }
@@ -227,6 +239,13 @@ export class BotCrowd {
         this.api.broadcast({ t: 'fed', n: b.n, count: n });
         break;
       }
+      case 'cast': { // 낚시: 사람 roomFish.cast 와 같은 검사(나루 끝 · 낚시 중 아님 · 쉬는 시간). 무는 시각·종류도 같은 식
+        if (b.fish || now - b.fishAt < RULES.fish.castGapSec * 1000 || fishSpot(b.x, b.z, RULES.net.reachSlack) < 0) return;
+        const r = rollFish(Math.random), bite = now + r.waitMs;
+        b.fish = { bite, k: r.k, x: b.x, z: b.z, reelAt: aiReelAt(bite, b.brain.p.skill, Math.random) };
+        if (b.outfit !== 'miner') this.setOutfit(b, 'miner');
+        break;
+      }
       case 'hit': { // 공용 광석: 사람 roomActs.mineHit 와 같은 검사·깎기. 깨지면 방이 더 많이 깎은 팀에게 준다(roomClaim)
         const o = this.api.ores[a.i];
         if (!o || o.back > now || !nearOre(b.x, b.z, a.i)) return;
@@ -240,6 +259,16 @@ export class BotCrowd {
       }
     }
   }
+}
+
+/** AI 낚시: 정해 둔 시각에 당기거나, 끝내 안 당기면 늦음(사람과 같은 판정, 통신 여유 없이) */
+function reelBot(b: Bot, now: number): { got: number; miss: boolean } | null {
+  const f = b.fish!;
+  if (now < f.reelAt && now <= f.bite + lateAfterMs(false)) return null;
+  const at = Math.min(now, f.reelAt), r = reelJudge(at, f.bite, false), got = r === 'ok' ? fishValue(f.k) : 0;
+  b.fish = null; b.fishAt = now;
+  if (got > 0) b.w.ore = Math.min(T.walletMax.ore, b.w.ore + got);
+  return { got, miss: r !== 'ok' };
 }
 
 export function info(b: Bot): MinerInfo {

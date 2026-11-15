@@ -1,14 +1,14 @@
 // 방 서버 경우별 확인(내 컴퓨터 wrangler dev 에서만, 접속 1~3개짜리 — 부하 시험 아님).
 // 서버를 시간 줄여서 켠 뒤 돌린다:  cd server && npx wrangler dev --local --port 8787 --var ROUND_SCALE:0.1
-// 사용: node tools/room-cases.mjs [주소]      (전체 3~4분. 끝에 통과/실패 요약)
-// 확인하는 것: ⑧ 광석 다툼(더 많이 깎은 팀 · 같으면 마지막에 친 팀 · 팀 안에서 가장 많이 깎은 사람 · 연속 3번째 ×1.1 · 6초 쉬면 풀림 · 대박 1배/2배) ⑦ 자유 시간(준비 없이 캐기·조공 → 냥님 자람 → 목표에서 멈춤 → 대결 시작 때 초기화 → 판 뒤 대기실은 1배) ① 팀 섞기(연결 유지 + 준비 유지) ⑥ 한 맵 대결(상대 팀 위치·광석 알림이 옴 · 상대 냥님 조공은 'far' · 털은 자기 팀만)
+// 사용: node tools/room-cases.mjs [주소]      (전체 약 8분. 끝에 통과/실패 요약. ONLY=fish 면 ⑨ 낚시만 약 1분)
+// 확인하는 것: ⑨ 낚시(나루 끝만 · 낚시 중 또 던지기 거절 · 물기 전 당기면 early · 시간 안이면 6·15·40 그대로 · 늦으면 late · 1.5m 움직이면 취소 · 자유 시간에도 됨) ⑧ 광석 다툼(더 많이 깎은 팀 · 같으면 마지막에 친 팀 · 팀 안에서 가장 많이 깎은 사람 · 연속 3번째 ×1.1 · 6초 쉬면 풀림 · 대박 1배/2배) ⑦ 자유 시간(준비 없이 캐기·조공 → 냥님 자람 → 목표에서 멈춤 → 대결 시작 때 초기화 → 판 뒤 대기실은 1배) ① 팀 섞기(연결 유지 + 준비 유지) ⑥ 한 맵 대결(상대 팀 위치·광석 알림이 옴 · 상대 냥님 조공은 'far' · 털은 자기 팀만)
 //             ② 같은 아이디 이어받기(판 유지) ③ 혼자 끊겼다 돌아오기(자동으로 다시 시작) ④ 자리 비움 → 쉬기 → 대기실 ⑤ 오래 쉬면 연결 끊기(4006)
 import oreFile from '../shared/mineOres.json' with { type: 'json' };
 import { RULES } from '../shared/rules.ts'; // Node 22.6 이상(타입 지우기)
 import { GROWTH, massFromSize } from '../shared/growth.ts';
 
 const base = process.argv[2] || 'http://127.0.0.1:8787';
-const PV = process.env.PV || 10; // shared/protocol.ts PROTOCOL_VERSION
+const PV = process.env.PV || 11; // shared/protocol.ts PROTOCOL_VERSION
 const ORE_POS = oreFile.ores; // 광석 세계 좌표(공용)
 // 자리(shared/mapPoints.ts 에서 옮겨 적음 — 이 파일은 .mjs 라 TS 를 못 불러옴): 팀별 조공 자리(얼굴 앞) · 광산 입구 · 갱도 끝
 const FACE = [{ x: -38, z: -10 }, { x: 38, z: -10 }];
@@ -91,6 +91,53 @@ function connect(tk, name, keep = true) {
   return p;
 }
 const phase = (p) => p.round?.phase;
+
+// ───────── ⑨ 낚시(자유 시간). 나루 끝 = shared/mapPoints.ts FISH_SPOTS(나루 x ±10, 끝 z 41.2). 무는 때 2.5~6초는 서버만 앎
+{
+  const FISH_Z = 35.5 + 7 - 1.3, VALUES = RULES.fish.kinds.map((k) => k.value);
+  const p = connect(await newToken(), 'fish');
+  await p.until(() => p.welcomes.length > 0, 5000);
+  const px = p.team === 0 ? -10 : 10, last = (t, from) => p.msgs.slice(from).filter((m) => m.t === t);
+  const wait = (from, pred, ms) => p.until(() => p.msgs.slice(from).some(pred), ms);
+  await p.walk(px, 30);
+  let k = p.msgs.length; p.send({ t: 'cast' }); await sleep(600);
+  check('⑨ 나루 끝이 아니면 던지기 거절(far)', last('no', k).some((m) => m.what === 'cast' && m.why === 'far'), JSON.stringify(last('no', k)));
+  await p.walk(px, 34); const okWalk = await p.walk(px, FISH_Z);
+  check('⑨ 나루 끝까지 걸어감(물 위는 막힘 · 나루는 열림)', okWalk && !p.msgs.some((m) => m.t === 'fix'), `(${p.x}, ${p.z})`);
+  k = p.msgs.length; p.send({ t: 'move', x: px + 4, z: FISH_Z, yaw: 0, a: 1 }); await sleep(500); // 나루 옆 물 위로
+  check('⑨ 물 위로는 못 감(fix)', last('fix', k).length > 0); p.x = px; p.z = FISH_Z;
+  p.send({ t: 'move', x: px, z: FISH_Z, yaw: 0, a: 0 }); await sleep(800);
+  k = p.msgs.length; p.send({ t: 'cast' }); await sleep(300); p.send({ t: 'cast' }); await sleep(400);
+  check('⑨ 낚시 중 또 던지면 거절(wait)', last('no', k).filter((m) => m.what === 'cast').length === 1 && last('no', k)[0].why === 'wait', JSON.stringify(last('no', k)));
+  k = p.msgs.length; p.send({ t: 'reel' }); await wait(k, (m) => m.t === 'fish', 1500);
+  check('⑨ 물기 전에 당기면 early', last('fish', k)[0]?.miss === 'early' && last('bite', k).length === 0, JSON.stringify(last('fish', k)));
+  const gots = [];
+  for (let n = 0; n < 3; n++) { // 시간 안에 당기기 × 3
+    await sleep(800);
+    const ore0 = p.w?.ore ?? 0;
+    k = p.msgs.length; p.send({ t: 'cast' });
+    const bit = await wait(k, (m) => m.t === 'bite', 7000);
+    await sleep(150); p.send({ t: 'reel' });
+    await wait(k, (m) => m.t === 'fish', 2000); await sleep(400);
+    const f = last('fish', k)[0];
+    gots.push(`${bit ? '' : '(안 묾)'}${f?.got ?? f?.miss}/지갑+${(p.w?.ore ?? 0) - ore0}`);
+    if (!(bit && VALUES.includes(f?.got) && f.got === VALUES[f.k] && (p.w?.ore ?? 0) - ore0 === f.got)) { gots.push('×'); break; }
+  }
+  check('⑨ 시간 안에 당기면 값 6·15·40 그대로 지갑에(배수 없음) · 자유 시간', !gots.includes('×') && phase(p) === 'lobby', gots.join(' '));
+  await sleep(800);
+  k = p.msgs.length; p.send({ t: 'cast' });
+  await wait(k, (m) => m.t === 'bite', 7000);
+  const lateOk = await wait(k, (m) => m.t === 'fish', 2500);
+  check('⑨ 물었는데 안 당기면 late', lateOk && last('fish', k)[0]?.miss === 'late', JSON.stringify(last('fish', k)));
+  await sleep(800);
+  k = p.msgs.length; p.send({ t: 'cast' }); await sleep(300);
+  await p.walk(px, FISH_Z - 2); // 2m 물러남
+  await sleep(6500); p.send({ t: 'reel' }); await sleep(600);
+  check('⑨ 1.5m 넘게 움직이면 취소(bite·결과 없음)', last('bite', k).length === 0 && last('fish', k).length === 0 && last('no', k).length === 0, JSON.stringify(p.msgs.slice(k).filter((m) => m.t !== 'pos').map((m) => m.t)));
+  p.close();
+  await sleep(3000);
+  if (process.env.ONLY === 'fish') { log(`끝(낚시만): ${results.filter(([, ok]) => ok).length}/${results.length} 통과`); process.exit(results.every(([, ok]) => ok) ? 0 : 1); } // ONLY=fish 면 ⑨ 만
+}
 
 // ───────── ⑦ 자유 시간(lobby): 준비 없이 캐기·사기·조공 → 냥님이 자람 → 목표 배수에서 멈춤(승패 없음)
 //            → 대결 시작(count) 때 냥님·지갑 처음부터 → 판이 끝나 대기실로 오면 1배

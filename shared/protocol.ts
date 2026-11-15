@@ -5,7 +5,7 @@
 /** 바뀌면 숫자를 올린다. 서버와 다르면 폰에 "새로고침" 안내 */
 import type { Phase, TeamId } from './round';
 
-export const PROTOCOL_VERSION = 10; // 10: 광석 다툼('hp'.d 두 팀 깎은 양 · 'mined'.k 연속·j 대박 · 'lost' 새 메시지 — 더 많이 깎은 팀이 가져감, shared/oreClaim.ts) / 9: 한 맵 대결(두 팀이 한 마을·광산에서 서로 보임). MinerInfo.team · 광석 배열 방 하나 · 아래 '받는 사람' 표 / 8: 반짝 광맥('vein' 메시지 · welcome.vein) + 신바람(hp·mined 의 g·fe) / 7: 기차가 마을 둘레 고리를 돎(선로 벽·건널목 판정이 바뀌어 옛 폰은 새로고침) / 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
+export const PROTOCOL_VERSION = 11; // 11: 낚시(ClientMsg 'cast'·'reel' · ServerMsg 'bite'·'fish' · Anim 5 = 낚시 중, shared/fish.ts) / 10: 광석 다툼('hp'.d 두 팀 깎은 양 · 'mined'.k 연속·j 대박 · 'lost' 새 메시지 — 더 많이 깎은 팀이 가져감, shared/oreClaim.ts) / 9: 한 맵 대결(두 팀이 한 마을·광산에서 서로 보임). MinerInfo.team · 광석 배열 방 하나 · 아래 '받는 사람' 표 / 8: 반짝 광맥('vein' 메시지 · welcome.vein) + 신바람(hp·mined 의 g·fe) / 7: 기차가 마을 둘레 고리를 돎(선로 벽·건널목 판정이 바뀌어 옛 폰은 새로고침) / 6: 자리 비움(NoReason 'afk' · CLOSE.idle), 팀 옮기기는 끊지 않고 welcome 을 다시 보냄(CLOSE.team 없어짐) / 5: 준비(ClientMsg 'ready' · RoundMsg.ready/readyN · Phase 'lobby' · NoReason 'notready') / 4: 팀 대결(welcome.team·round · 'round' 메시지 · CatView.rival* · NoReason 'round' · CLOSE.team) / 2: MinerInfo.zone · 'zone' 메시지 추가 / 3: 옷(MinerInfo.outfit · 'outfit' 메시지 · 조공은 정장만)
 
 /** 연결을 닫을 때 쓰는 번호(4000번대는 우리 것) */
 export const CLOSE = {
@@ -22,9 +22,9 @@ export const CLOSE = {
 export const EMOTES = ['heart', 'thumbs', 'wow', 'laugh', 'sleepy', 'clap', 'paw', 'star'] as const; // 순서 = src/ui/emotes.ts EMOTE_LIST
 export type Emote = typeof EMOTES[number];
 
-/** 0 서 있기 · 1 걷기 · 2 달리기 · 3 캐기 · 4 조공 */
-export type Anim = 0 | 1 | 2 | 3 | 4;
-export const ANIM_MAX = 4;
+/** 0 서 있기 · 1 걷기 · 2 달리기 · 3 캐기 · 4 조공 · 5 낚시 중(낚싯대를 든 모습. 던지면 서버가 5, 끝나면 0) */
+export type Anim = 0 | 1 | 2 | 3 | 4 | 5;
+export const ANIM_MAX = 5;
 
 /** 개인 지갑(매일 초기화 안 됨) */
 export interface Wallet {
@@ -99,7 +99,9 @@ export type ClientMsg =
   | { t: 'upgrade' } // 곡괭이 올리기
   | { t: 'emote'; e: number } // 감정 표현(EMOTES 번호)
   | { t: 'ready'; v: boolean } // 준비 누르기(true) · 쉬기(false). 준비한 사람만 판에 참여
-  | { t: 'outfit'; o: OutfitId }; // 옷 바꾸기(정장은 옷장 앞에서만. 광산에 들어가면 서버가 광부복으로 바꿈)
+  | { t: 'outfit'; o: OutfitId } // 옷 바꾸기(정장은 옷장 앞에서만. 광산에 들어가면 서버가 광부복으로 바꿈)
+  | { t: 'cast' } // 낚싯대 던지기(나루 끝에서만. 무는 시각·종류는 서버가 뽑아 혼자 가짐)
+  | { t: 'reel' }; // 당기기(서버 시각으로 판정)
 // 살아 있나 확인은 JSON 이 아니라 글자 'p' 를 보내면 'q' 가 온다(서버가 깨지 않고 자동 답장).
 
 // ───────── 서버 → 폰
@@ -107,7 +109,7 @@ export type ClientMsg =
 //   방 전체(두 팀 모두) = join · leave · zone · outfit · ore · fed · emote · vein · round
 //   같은 구역(마을/광산) 사람만, 팀 구분 없이 = pos
 //   자기 팀만 = fur · furGone · cat(우리 냥님 + rivalSize) · reset
-//   나에게만 = welcome · fix · wallet · hp · mined · lost · no
+//   나에게만 = welcome · fix · wallet · hp · mined · lost · no · bite · fish
 //   welcome.miners = 방 안 모든 사람 + 두 팀 AI(team 으로 구분) · welcome.ores = 방에 하나뿐인 광석 배열 · welcome.furs = 우리 팀 털만
 //   'fed' 의 n 으로 MinerInfo.team 을 보면 어느 냥님에게 날아가는 츄르인지 안다. 상대 냥님에게는 조공할 수 없다(서버가 'far')
 export type NoReason = 'far' | 'poor' | 'gone' | 'max' | 'wait' | 'suit' | 'round' | 'notready' | 'afk'; // suit = 정장이 아니라 조공 못 함 · round = 지금은 판 진행 중이 아님 · afk = 한참 가만히 있어서 쉬기로 바뀜
@@ -140,6 +142,8 @@ export type ServerMsg =
   | { t: 'outfit'; n: number; o: OutfitId } // n 번의 옷이 바뀜(방 전체, 본인 포함. 거절됐을 때는 본인에게만 지금 옷)
   | { t: 'reset'; day: string } // 새벽 초기화: 새 고양이
   | { t: 'round'; r: RoundMsg } // 판 단계가 바뀔 때(그 사이 시간은 폰이 스스로 셈)
+  | { t: 'bite' } // 낚시: 지금 물었다(나에게만, 무는 순간에 보냄 — 미리 알려 주지 않는다)
+  | { t: 'fish'; k?: number; got?: number; miss?: 'early' | 'late' } // 낚시 결과(나에게만): k = 종류(rules.fish.kinds 번호)·got = 받은 광석 값, 또는 miss. 지갑은 'wallet' 이 뒤따름
   | { t: 'no'; why: NoReason; what: ClientMsg['t'] }; // 안 됨(이유)
 
 /** 판 상태. endsAt = 이 단계가 끝나는 서버 시각(ms) — 폰은 CatView.serverTime 으로 시계 차이를 맞춘다 */

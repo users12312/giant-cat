@@ -90,8 +90,52 @@ export function nearWardrobe(x: number, z: number): Shop {
 /** 분수 광장 가운데(지금 자리 그대로, src/world/town/village.ts). r 은 대충 */
 export const PLAZA: Spot = { x: 0, z: 11, r: 9 };
 
-/** South pond (ellipse) and the two piers that run from the shore toward the water. Fishing (stage 3) reads these too. */
-export const POND: { x: number; z: number; rx: number; rz: number; piers: [number, number][]; pierLen: number } = { x: 0, z: 46, rx: 15, rz: 10, piers: [[-10, 35.5], [10, 35.5]], pierLen: 7 };
+/**
+ * 남쪽 호수(타원 물) + 뭍에서 남쪽(+z)으로 뻗은 나무 나루 둘(뭍 쪽 끝 자리 piers, 길이 pierLen, 판자 반폭 pierHalfW, 끝 말뚝 앞 pierTip 은 못 감).
+ * 물 위는 못 걷고(inWater, 화면 pondPush · 서버 zoneOf 같은 식), 나루 판자 위는 걷는다. 나루 끝이 낚시 자리(fishSpot). 그림은 src/world/town/pond.ts
+ */
+export const POND: { x: number; z: number; rx: number; rz: number; piers: [number, number][]; pierLen: number; pierHalfW: number; pierTip: number } = {
+  x: 0, z: 46, rx: 15, rz: 10, piers: [[-10, 35.5], [10, 35.5]], pierLen: 7, pierHalfW: 1.2, pierTip: 0.3,
+};
+/** 서버가 보는 물 여유(m): 물을 이만큼 좁게, 나루를 이만큼 넓게(폰 위치와 조금 달라도 되돌리지 않게) */
+const WATER_SLACK = 0.6;
+
+/** 나루 판자 위인가. pad > 0 이면 판자를 그만큼 좁게(몸 반지름), < 0 이면 넓게 */
+export function onPier(x: number, z: number, pad = 0): boolean {
+  for (const [px, pz] of POND.piers) {
+    if (Math.abs(x - px) <= POND.pierHalfW - pad && z >= pz - 0.5 && z <= pz + POND.pierLen - POND.pierTip - pad) return true;
+  }
+  return false;
+}
+
+/** 물 위(걷지 못함)인가. pad > 0 이면 물을 그만큼 넓게(화면: 몸 반지름), < 0 이면 좁게(서버 여유). 나루 판자 위는 물이 아니다 */
+export function inWater(x: number, z: number, pad = 0): boolean {
+  const rx = POND.rx + pad, rz = POND.rz + pad;
+  if (((x - POND.x) / rx) ** 2 + ((z - POND.z) / rz) ** 2 >= 1) return false;
+  return !onPier(x, z, pad);
+}
+
+/** 화면 밀어내기: 물 위면 가까운 물가(타원 밖) 또는 나루 판자 위로 옮긴다. 옮겼으면 true. 나·NPC 가 같이 씀(lab/mapNpc.ts pushOut) */
+export function pondPush(p: XZ, pad = 0.25): boolean {
+  if (!inWater(p.x, p.z, pad)) return false;
+  const dx = p.x - POND.x, dz = p.z - POND.z, rx = POND.rx + pad, rz = POND.rz + pad;
+  const e = Math.sqrt((dx / rx) ** 2 + (dz / rz) ** 2) || 1e-3, k = 1.001 / e;
+  let bx = POND.x + (e > 1e-3 ? dx : 0) * k, bz = POND.z + (e > 1e-3 ? dz : -rz) * k, bd = Math.hypot(bx - p.x, bz - p.z);
+  for (const [px, pz] of POND.piers) { // 나루 판자 위 가장 가까운 점
+    const hw = POND.pierHalfW - pad, cx = Math.min(px + hw, Math.max(px - hw, p.x)), cz = Math.min(pz + POND.pierLen - POND.pierTip - pad, Math.max(pz, p.z));
+    const d = Math.hypot(cx - p.x, cz - p.z);
+    if (d < bd) { bd = d; bx = cx; bz = cz; }
+  }
+  p.x = bx; p.z = bz;
+  return true;
+}
+
+/** 나루 끝 낚시 자리(나루 순서). 서버 거리 검사·화면 단추·AI 가 같이 쓴다. r = rules.fish.spotR */
+export const FISH_SPOTS: readonly Spot[] = POND.piers.map(([px, pz]) => ({ x: px, z: pz + POND.pierLen - 1.3, r: RULES.fish.spotR }));
+/** (x, z) 가 몇 번 나루 끝 낚시 자리인가(-1 = 아님). slack = 여유(m, 서버는 net.reachSlack) */
+export function fishSpot(x: number, z: number, slack = 0): number {
+  return FISH_SPOTS.findIndex((s) => Math.hypot(x - s.x, z - s.z) <= s.r + slack);
+}
 
 /**
  * 팀 하나의 자리. 팀 0(주황·서쪽)만 손으로 적고 팀 1(파랑·동쪽)은 mirrorTeam 으로 만든다.
@@ -183,10 +227,10 @@ export function inBox(b: Box, x: number, z: number): boolean {
   return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
 }
 
-/** 마을인지 광산인지(둘 다 아니면 null = 갈 수 없는 곳). 입구 갱도(mouth)는 걷는 땅과 겹치지만 광산으로 친다. 굴 안은 방·통로 모양대로 */
+/** 마을인지 광산인지(둘 다 아니면 null = 갈 수 없는 곳). 입구 갱도(mouth)는 걷는 땅과 겹치지만 광산으로 친다. 굴 안은 방·통로 모양대로. 호수 물 위는 null(나루 판자 위는 마을) */
 export function zoneOf(x: number, z: number): 'village' | 'mine' | null {
   if (inBox(MINE.mouth, x, z)) return 'mine';
-  if (inBox(WALK, x, z)) return 'village';
+  if (inBox(WALK, x, z)) return inWater(x, z, -WATER_SLACK) ? null : 'village';
   if (inBox(MINE.box, x, z) && inMineWalk(x, z)) return 'mine';
   return null;
 }

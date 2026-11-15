@@ -42,6 +42,8 @@ export interface MapFeel {
   hit(z: Zone): void;
   /** 광석이 깨짐: got = 받은 광석 값(0 이면 깨짐 소리·연출만, '+N' 없음) · o = 연속 수(k)·대박(shared/oreClaim.ts) */
   broke(z: Zone, got: number, o?: ClaimFeel): void;
+  /** 광석 말고 다른 데서 번 광석 값(낚시): p 자리에 '+N' 이 뜨고 광석 조각이 지갑으로 날아간다(숫자는 닿을 때 오름) */
+  gain(p: THREE.Vector3, got: number): void;
   /** 연속(3·6·10 에 닿을 때)·대박 알림만(광석 자리를 모를 때) */
   claimNote(o: ClaimFeel): void;
   coin(): void;
@@ -135,6 +137,14 @@ export function createMapFeel(ui: HTMLElement, scene: THREE.Scene, zones: Zone[]
     if (s) toast?.(s);
   }
 
+  /** '+N' 을 at 자리에서 띄우고 광석 조각을 지갑으로(숫자는 조각이 닿을 때 오른다) */
+  function reward(got: number) {
+    el.textContent = `+${got}`;
+    floatT = 0;
+    if (canFly() && chipAt('ore')) { pendOre = { n: got }; send({ k: 'ore', hold: FEEL.fly.sec * 1000 + 40 }); }
+    else sfx.coin();
+  }
+
   return {
     hit(z) {
       if (z.ore) sfx.pickaxeHit(z.ore.type);
@@ -149,13 +159,9 @@ export function createMapFeel(ui: HTMLElement, scene: THREE.Scene, zones: Zone[]
       if (!calm.matches) { shakeT = shakeDur = FEEL.breakShakeSec; shakeAmp = F.shakeM * FEEL.breakShakeMul * big; }
       fx.broke(z, big);
       claimNote(o);
-      if (got <= 0) return;
-      at.set(z.pos.x, oreY(z) + F.floatLift, z.pos.z);
-      el.textContent = `+${got}`;
-      floatT = 0;
-      if (canFly() && chipAt('ore')) { pendOre = { n: got }; send({ k: 'ore', hold: FEEL.fly.sec * 1000 + 40 }); } // 숫자는 조각이 닿을 때 오른다
-      else sfx.coin();
+      if (got > 0) { at.set(z.pos.x, oreY(z) + F.floatLift, z.pos.z); reward(got); }
     },
+    gain(p, got) { if (got > 0) { at.copy(p); reward(got); } },
     claimNote,
     coin: () => sfx.coin(),
     bought,

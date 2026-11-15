@@ -64,6 +64,8 @@ export interface OnlineCtx {
   vein: { set(i: number, end: number, off: number): void; clear(): void };
   /** 신바람(mapFever): 캐기 응답에 실린 게이지로 맞춤 */
   fever: { fromServer(g: number, fe: number | undefined, off: number): void };
+  /** 낚시(mapFish): 서버가 알린 입질·결과·던지기 거절, 내가 낚시 중인가(동작 번호 5) */
+  fish?: { bite(): void; result(k: number | undefined, got: number | undefined, miss: 'early' | 'late' | undefined): void; rejected(): void; fishing(): boolean };
 }
 
 export interface Online {
@@ -82,6 +84,11 @@ export interface Online {
   /** 털 줍기를 서버에 물어본다(mapFur.update 의 ask) */
   askPick(id: number): void;
   noteSwing(): void;
+  /** 낚싯대 던지기 · 당기기(판정은 서버) */
+  cast(): void;
+  reel(): void;
+  /** 지금 보이는 남 중 낚시 중(동작 5)인 사람(mapFish 가 낚싯대를 그림) */
+  anglers(): Miner[];
   /** i 번 광석을 두 팀이 깎은 양(팀 번호 순, 내가 친 응답 'hp' 에서). 모르면 null → 광석 고리가 두 팀 비율을 보임 */
   oreShare(i: number): [number, number] | null;
   /** 서버 시계 - 내 시계(ms). 아직 모르면 0. 기차 시간표를 서버와 맞출 때 쓴다 */
@@ -287,10 +294,14 @@ export function createOnline(c: OnlineCtx): Online {
     const o = others.get(m.n);
     if (o) c.outfit.other(o.m, m.o);
   });
+  net.on('bite', () => c.fish?.bite()); // 낚시: 지금 물었다(서버가 무는 순간에 보냄)
+  net.on('fish', (m) => c.fish?.result(m.k, m.got, m.miss));
   net.on('reset', () => { c.toast('새 날이에요! 새 냥님이 왔어요'); c.furs.clear(); });
   net.on('no', (m) => {
     // 털은 가까이 가면 저절로 줍는 거라, 멀다·이미 없다는 말은 하지 않는다
     if (m.what === 'pick' && m.why !== 'max') return;
+    if (m.what === 'cast') c.fish?.rejected();
+    if (m.what === 'reel') { c.fish?.rejected(); if (m.why === 'round' || m.why === 'notready') c.toast(noText(m.why, m.what)); return; }
     c.toast(noText(m.why, m.what));
   });
   net.onState((s) => {
@@ -308,6 +319,7 @@ export function createOnline(c: OnlineCtx): Online {
   // ───────── 내 이동 보내기
   function myAnim(move: number, run: boolean): Anim {
     if (move > 0.01) return run ? 2 : 1; // 1 걷기 · 2 달리기
+    if (c.fish?.fishing()) return 5; // 낚시 중
     if (swingT > 0) return 3;
     if (tribT > 0) return 4;
     return 0;
@@ -336,6 +348,7 @@ export function createOnline(c: OnlineCtx): Online {
       o.cd -= dt;
       if (o.cd <= 0 && o.a === 3) { o.m.swing(); o.cd = 0.5; }
       else if (o.cd <= 0 && o.a === 4) { o.m.toss(); o.cd = 0.8; } // 동작 4 = 조공(던지기)
+      o.m.fishPose?.(o.a === 5); // 동작 5 = 낚시 중(낚싯대는 mapFish 가 그림)
       o.m.update(dt);
     }
   }
@@ -368,6 +381,9 @@ export function createOnline(c: OnlineCtx): Online {
     askPick: (id) => { net.send({ t: 'pick', id }); },
     clockOffset: () => clockOff ?? 0,
     noteSwing: () => { swingT = ACT_SEC; },
+    cast: () => { net.send({ t: 'cast' }); },
+    reel: () => { net.send({ t: 'reel' }); },
+    anglers: () => { const out: Miner[] = []; for (const o of others.values()) if (o.a === 5 && o.m.root.visible) out.push(o.m); return out; },
     oreShare: (i) => shares.get(i) ?? null,
     noteTribute: () => { tribT = ACT_SEC; },
     view() {

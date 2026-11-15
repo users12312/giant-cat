@@ -1,6 +1,6 @@
 // 반짝 광맥·신바람 속임수 시험(내 컴퓨터 wrangler dev 에서만, 접속 1~2개짜리 — 부하 시험 아님).
 // 서버를 시간 줄여서 켠 뒤 돌린다:  cd server && npx wrangler dev --local --port 8787 --var ROUND_SCALE:0.1
-// 사용: node tools/vein-cheat.mjs [주소]   (PV=10 = shared/protocol.ts PROTOCOL_VERSION, SCALE=0.1 = 서버 ROUND_SCALE)  약 3~4분
+// 사용: node tools/vein-cheat.mjs [주소]   (PV=11 = shared/protocol.ts PROTOCOL_VERSION, SCALE=0.1 = 서버 ROUND_SCALE)  약 3~4분
 // ROUND_SCALE 은 판·광맥 시간표만 줄인다(판 48초, 광맥은 판 시작 2.5초 뒤 처음·3.5초마다·1.5초 동안).
 // 휘두르기 간격·신바람(18초 채움·8초)·다시 생김(2.5초·광맥 0.4초)은 줄지 않는다. 숫자는 shared/rules.ts 에서 읽는다.
 // 확인: ① 신바람 아닐 때 절반 간격·도배 → 받아 준 간격이 휘두르기 × cooldownSlack 아래로 안 내려감
@@ -14,7 +14,7 @@ import { RULES, pickaxeSpec } from '../shared/rules.ts';
 import oreFile from '../shared/mineOres.json' with { type: 'json' };
 
 const base = process.argv[2] || 'http://127.0.0.1:8787';
-const PV = process.env.PV || 10;
+const PV = process.env.PV || 11;
 const SCALE = Number(process.env.SCALE || 0.1);
 const V = RULES.vein, F = RULES.fever, O = RULES.town.ore, NET = RULES.net, PK = pickaxeSpec(1);
 const SWING = PK.swingSec * 1000, MIN_OK = SWING * NET.cooldownSlack, MIN_FEVER = MIN_OK * F.swingMul;

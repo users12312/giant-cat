@@ -9,6 +9,7 @@ import type { Bucket } from './roomCheck';
 import type { FeederRow, RoomReport } from './cat';
 import { newFever, type FeverState } from '../../shared/fever';
 import { newStreak, type Streak } from '../../shared/oreClaim';
+import type { FishCast } from './roomFish';
 
 const N = RULES.net;
 export const STARTER = (): Wallet => ({ ore: 0, churu: 0, fur: 0, pick: 1 });
@@ -28,6 +29,8 @@ export interface Att extends PlayerSave, Bucket {
   rfed: number; // 이번 판에 바친 츄르(MVP·팀 섞기용. 저장 안 함)
   fv: FeverState; // 신바람 게이지(shared/fever.ts. 판마다 처음부터, 저장 안 함)
   st?: Streak; // 연속 채굴(shared/oreClaim.ts. 판마다 처음부터, 저장 안 함. 옛 attachment 에는 없을 수 있어 방이 채움)
+  fish?: FishCast | null; // 낚시 중(던진 자리·무는 시각·종류는 서버만 앎, roomFish.ts). 없으면 낚시 안 함
+  fishAt?: number; // 마지막 낚시가 끝난 시각(다시 던지기 쉬는 시간)
   saveAt: number; dirty: boolean; // D1 저장이 필요한가
   fedDirty: boolean; // 고양이 서버에 아직 안 알린 조공이 있나
 }
@@ -85,7 +88,7 @@ export function freeNumber(players: Iterable<Att>): number {
 
 /** 새 판 시작: 지갑·옷·자리를 처음으로(위치는 자기 팀 시작 지점 근처) */
 export function resetForRound(a: Att, now: number): void {
-  a.w = STARTER(); a.rfed = 0; a.hitAt = 0; a.tribAt = 0; a.furCnt = 0; a.fv = newFever(); a.st = newStreak();
+  a.w = STARTER(); a.rfed = 0; a.hitAt = 0; a.tribAt = 0; a.furCnt = 0; a.fv = newFever(); a.st = newStreak(); a.fish = null; a.fishAt = 0;
   toSpawn(a, now);
 }
 

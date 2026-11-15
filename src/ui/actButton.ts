@@ -8,6 +8,8 @@ export interface ActView {
   /** 작은 글자(개수·이유) */
   sub?: string;
   off?: boolean;
+  /** 지금 눌러야 함(낚시 입질 '당기기!'): 금색이 통통 뛰며 빛남 */
+  hot?: boolean;
 }
 export interface ActButton { set(v: ActView | null): void }
 
@@ -22,6 +24,9 @@ const CSS = `
 #act.on:active{transform:translateY(3px);box-shadow:var(--gc-shine),0 2px 0 var(--gc-gold-lip);transition-duration:.06s}
 #act.off{background:var(--gc-off);box-shadow:0 5px 0 var(--gc-off-lip);color:var(--gc-off-ink)}
 #act.on.off:active{box-shadow:0 2px 0 var(--gc-off-lip)}
+#act.on.hot{animation:act-hot .42s ease-in-out infinite alternate;box-shadow:var(--gc-shine),0 5px 0 var(--gc-gold-lip),0 0 0 6px rgba(255,214,90,.55),0 0 26px 8px rgba(255,200,60,.65)}
+#act.hot .act-lb{font-size:19px}
+@keyframes act-hot{from{transform:scale(1)}to{transform:scale(1.14)}}
 .act-lb{font-size:21px;line-height:1;white-space:nowrap}
 .act-sub{max-width:78px;font-size:var(--gc-fs-s);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .act-sub:empty{display:none}
@@ -31,7 +36,8 @@ const CSS = `
 #keychip kbd{min-width:26px;height:26px;padding:0 4px;box-sizing:border-box;border-radius:var(--gc-r-key);border:2px solid var(--gc-ink);background:var(--gc-paper);font:400 var(--gc-fs-s)/22px var(--gc-font);text-align:center}
 body.pc #act,body.pc .joy{display:none!important}
 body.pc #keychip.on{display:flex}
-@media (prefers-reduced-motion:reduce){#act{transition:none}}
+#keychip.hot{animation:act-hot .42s ease-in-out infinite alternate;box-shadow:var(--gc-shine),0 4px 0 var(--gc-gold-lip),0 0 18px 6px rgba(255,200,60,.65)}
+@media (prefers-reduced-motion:reduce){#act,#act.on.hot,#keychip.hot{transition:none;animation:none}}
 .clean #act,.clean #keychip{display:none!important}
 `;
 
@@ -43,11 +49,12 @@ export function createActButton(btn: HTMLElement): ActButton {
   let key = '';
   return {
     set(v) {
-      const k = v ? `${v.label}|${v.sub ?? ''}|${v.off ? 1 : 0}` : '';
+      const k = v ? `${v.label}|${v.sub ?? ''}|${v.off ? 1 : 0}|${v.hot ? 1 : 0}` : '';
       if (k === key) return;
       key = k;
       btn.classList.toggle('on', !!v);
       btn.classList.toggle('off', !!v?.off);
+      btn.classList.toggle('hot', !!v?.hot);
       if (!v) return; // 내려가는 동안은 마지막 글자 그대로
       lb.textContent = v.label;
       sub.textContent = v.sub ?? '';

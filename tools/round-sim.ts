@@ -17,6 +17,7 @@ const queue: { at: number; fn: () => void }[] = [];
 (globalThis as any).clearTimeout = (h: { at: number }) => { const i = queue.indexOf(h as never); if (i >= 0) queue.splice(i, 1); };
 
 const R = RULES.round;
+let mineOre = 0, fishOre = 0, fishTry = 0, fishMiss = 0; // 광석 값을 어디서 벌었나(캐기 · 낚시)
 const res: { sec: number; byTarget: boolean; win: number; a: number; b: number; churu: [number, number] }[] = [];
 for (let r = 0; r < rounds; r++) {
   queue.length = 0;
@@ -31,7 +32,8 @@ for (let r = 0; r < rounds; r++) {
     usedNumbers: () => new Set<number>(),
     humans: () => [], schedulePos: () => {},
     remainSec: () => Math.max(0, (end - vt) / 1000), lead: () => teams[t].size / teams[t === 0 ? 1 : 0].size,
-    oreBroke: (i, _n, now) => { settleOre(ores[i], i, now, false, (n) => teams[0].bots.claimant(n) ?? teams[1].bots.claimant(n)); }, // 서버와 같은 광석 다툼·연속·대박
+    oreBroke: (i, _n, now) => { const c = settleOre(ores[i], i, now, false, (n) => teams[0].bots.claimant(n) ?? teams[1].bots.claimant(n)); if (c) mineOre += c.got; }, // 서버와 같은 광석 다툼·연속·대박
+    fished: (got, miss) => { fishOre += got; fishTry++; if (miss) fishMiss++; }, // 낚시(shared/fish.ts, 서버와 같은 식)
   }, ores, r * 2 + t + 1);
   function feed(t: 0 | 1, n: number) {
     if (done) return;
@@ -58,6 +60,7 @@ for (let r = 0; r < rounds; r++) {
 const avg = (k: 'sec' | 'a' | 'b') => Math.round((res.reduce((s, x) => s + x[k], 0) / res.length) * 100) / 100;
 console.log(`가상 ${rounds}판 · 팀 ${size}명(AI만, 광석 공용) · 목표 ${R.targetSize}배 · feedMul ${R.feedMul}`);
 console.log({ 평균_판_길이_초: avg('sec'), 목표로_끝난_판: res.filter((x) => x.byTarget).length, 팀0_승: res.filter((x) => x.win === 0).length, 팀1_승: res.filter((x) => x.win === 1).length, 무승부: res.filter((x) => x.win === -1).length, 평균_크기: [avg('a'), avg('b')] });
+console.log(`광석 값: 캐기 ${mineOre} · 낚시 ${fishOre} (낚시 비율 ${((fishOre / Math.max(1, mineOre + fishOre)) * 100).toFixed(1)}%) · 낚시 ${fishTry}번 중 놓침 ${fishMiss}`);
 console.log(res.slice(0, 8).map(({ churu, ...x }) => ({ ...x, 츄르: churu })));
 
 // ───────── feedMul 후보(대략): 한 팀이 1초에 바치는 츄르 수가 feedMul 과 상관없다고 보고 셈

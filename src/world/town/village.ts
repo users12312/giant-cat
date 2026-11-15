@@ -1,8 +1,8 @@
 // 마을 꾸미기(한 맵 대결, 냥님·상점·광산 빼고): 땅 무늬·벽돌길, 광장, 집·소품·나무(좌우 거울, townDeco.ts), 호수(pond.ts),
 // 냥님 뒷마당 언덕(terrace.ts), 가장자리 숲(forest.ts), 먼 산. 좌표는 모두 세상 m, 자리는 shared/mapPoints.ts.
-// 마을 몸체는 네 구역(북서·북동·남서·남동)으로 나눠 그린다 → 화면 밖 구역은 통째로 안 그림. 불빛은 한 덩어리.
+// 마을 몸체는 4×5 칸으로 나눠 그린다 → 화면 밖 칸은 통째로 안 그림. 불빛은 한 덩어리.
 import * as THREE from 'three';
-import { Kit, rng, solidMat, glowMat } from '../shops/kit';
+import { Kit, rng, solidMat, glowMat, dropGroundFaces } from '../shops/kit';
 import { buildGround, buildGrass, makePathField, type Seg, type Plaza } from './ground';
 import { buildBackdrop } from './backdrop';
 import { buildForest } from './forest';
@@ -46,6 +46,9 @@ export function roadSegs(): Seg[] {
   return S;
 }
 
+/** Plaza fountain (cat statue + basin) as its own mesh: lab/mapCamera.ts fades it when it stands between me and the camera. */
+export const plazaStatue: { mesh: THREE.Mesh | null } = { mesh: null };
+
 export function buildTown(scene: THREE.Scene, o: TownOpt) {
   const rand = rng(2026), g = new Kit(rand, 0);
   const blockers: TownBlocker[] = [];
@@ -53,21 +56,29 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   const plazas: Plaza[] = [{ x: PLAZA.x, z: PLAZA.z, rx: PLAZA.r, rz: PLAZA.r }];
   const field = makePathField(segs, plazas);
 
-  // 구역 Kit 넷: 북서·북동·남서·남동(경계 z = 6)
-  const kits = [0, 1, 2, 3].map(() => new Kit(rand, 0.04));
-  const R = (x: number, z: number) => kits[(x < 0 ? 0 : 1) + (z < 6 ? 0 : 2)];
-  placeDeco({ R, g, rand, blockers });
+  // 구역 Kit: 가로 4칸(x 경계 -20·0·20) × 세로 5칸(z 경계 -20·0·20·40). 폰 세로 화면은 옆 시야가 좁아(약 30°) 칸이 작을수록 화면 밖 칸을 많이 안 그림
+  const XS = [-20, 0, 20], ZS = [-20, 0, 20, 40], cell = (v: number, e: number[]) => e.filter((c) => v >= c).length;
+  const kits = Array.from({ length: (XS.length + 1) * (ZS.length + 1) }, () => new Kit(rand, 0.04));
+  const R = (x: number, z: number) => kits[cell(x, XS) + cell(z, ZS) * (XS.length + 1)];
+  const statueKit = new Kit(rand, 0.04);
+  placeDeco({ R, g, rand, blockers, statue: statueKit });
   blockers.push(...buildPond(scene, R(-1, POND.z), rand, POND, (x, z) => lampPost(R(x, z), g, x, z)));
 
   // ── 합쳐서 메시로(구역마다 1번 + 불빛 1번)
-  let bodyTris = 0;
+  let bodyTris = 0, bodyDraws = 0;
   kits.forEach((k, i) => {
     if (!k.count) return;
-    const geo = k.build(); bakeLook(geo); // 가짜 그늘·채도 굽기
+    bodyDraws++;
+    const geo = dropGroundFaces(k.build()); bakeLook(geo); // 땅에 붙은 밑면 빼기 · 가짜 그늘·채도 굽기
     const body = new THREE.Mesh(geo, solidMat()); body.receiveShadow = true; body.name = 'town-body' + i;
     scene.add(body); bodyTris += geo.attributes.position.count / 3;
   });
   const glow = new THREE.Mesh(g.build(), glowMat()); glow.name = 'town-glow';
+  if (statueKit.count) {
+    const sg = dropGroundFaces(statueKit.build()); bakeLook(sg);
+    const st = new THREE.Mesh(sg, solidMat()); st.receiveShadow = true; st.name = 'plaza-statue';
+    scene.add(st); plazaStatue.mesh = st; bodyTris += sg.attributes.position.count / 3; bodyDraws++;
+  }
 
   // ── 땅: 걷는 땅 덮개(길 셰이더) — 북쪽 끝은 광산 입구 선까지만(그 너머는 산 밑 갱도라 덮으면 안 됨)
   const paws: [number, number, number][] = [];
@@ -112,7 +123,7 @@ export function buildTown(scene: THREE.Scene, o: TownOpt) {
   const tri = (m: THREE.Mesh) => m.geometry.attributes.position.count / 3;
   const stats = { ground: ground.tris, grass: Math.round(grass.tris), body: Math.round(bodyTris), glow: tri(glow), backdrop: Math.round(back.tris), forest: forest.tris, terrace: terr.tris };
   const tris = Object.values(stats).reduce((a, c) => a + c, 0);
-  const draws = 4 + 1 + 3 + 1 + terr.draws + forest.draws + 1; // 몸체 4 · 불빛 · 땅·풀 2 · 먼 산 · 언덕 · 숲 · 호수 물
+  const draws = bodyDraws + 1 + 3 + 1 + terr.draws + forest.draws + 1; // 몸체(칸마다) · 불빛 · 땅·풀 2 · 먼 산 · 언덕 · 숲 · 호수 물
   if (typeof location !== 'undefined') console.info('[town] tris', tris, JSON.stringify(stats), 'trees', forest.trees, 'bushes', forest.bushes, 'draws', draws);
   return { blockers, tris, draws, stats, terrainY: terr.height };
 }

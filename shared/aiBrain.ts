@@ -5,7 +5,7 @@
 // 한 맵 대결: 광석은 두 팀 공용, 조공은 우리 팀 냥님에게만, 가게 순서는 팀마다 짧은 쪽(suitFirst), 비켜 주기는 양 팀 사람 모두에게.
 // 숫자는 shared/rules.ts ai 표. 강화학습은 쓰지 않는다(최적 행동은 기계 같아서). 공개 뒤 실제 사람 기록으로 이 표를 다듬는다.
 import { RULES } from './rules';
-import { MAP_POINTS, MINE, SHOPS, TEAM_POINTS, oreRoomCenter, zoneOf } from './mapPoints';
+import { FISH_SPOTS, MAP_POINTS, MINE, POND, SHOPS, TEAM_POINTS, oreRoomCenter, zoneOf } from './mapPoints';
 import { trainWait, trainBotPush, trackNear } from './train';
 import type { TeamId } from './round';
 import type { Anim, OutfitId, ZoneId } from './protocol';
@@ -30,11 +30,14 @@ const HALF: Record<string, Pt> = {
   spawnW: { x: -28, z: -4 }, // 주황 시작 자리
   catW: { x: -33, z: -8 }, // 주황 단 앞
   nW: { x: -26, z: -22 }, // 주황 단 북동쪽(광산 쪽으로 가는 길)
+  shoreW: { x: POND.piers[0][0], z: POND.piers[0][1] - 1.5 }, // 서쪽 나루 뭍 쪽 끝(남쪽 큰길에서 옴)
+  pierW: { x: FISH_SPOTS[0].x, z: FISH_SPOTS[0].z }, // 서쪽 나루 끝 낚시 자리
 };
 const HALF_EDGES: [string, string][] = [
   ['room3', 'room2'], ['room2', 'room1'], ['room1', 'tend'], ['tend', 'door'], ['door', 'front'], ['front', 'yardW'], ['yardW', 'laneNW'], ['laneNW', 'laneSW'], ['laneSW', 'pn'],
   ['pn', 'plazaW'], ['plazaW', 'ps'], ['plazaW', 'benchW'], ['ps', 'south'], ['laneSW', 'shopSW'],
   ['shopSW', 'spawnW'], ['spawnW', 'catW'], ['catW', 'nW'], ['nW', 'yardW'],
+  ['south', 'shoreW'], ['shoreW', 'pierW'],
 ];
 const N: Record<string, Pt> = {};
 for (const [k, p] of Object.entries(HALF)) {
@@ -121,7 +124,7 @@ export function rollPersona(rand: () => number): Persona {
 }
 
 // ───────── 입출력
-export type BotAct = { t: 'hit'; i: number } | { t: 'buy' } | { t: 'tribute'; n: number } | { t: 'outfit'; o: OutfitId } | { t: 'emote'; e: number };
+export type BotAct = { t: 'hit'; i: number } | { t: 'buy' } | { t: 'tribute'; n: number } | { t: 'outfit'; o: OutfitId } | { t: 'emote'; e: number } | { t: 'cast' };
 export interface BotIn {
   now: number; dt: number; x: number; z: number; zone: ZoneId; outfit: OutfitId;
   ore: number; churu: number;
@@ -133,6 +136,7 @@ export interface BotIn {
   lead: number; // 우리 냥님 크기 ÷ 상대 냥님 크기(1 보다 크면 앞섬)
   vein?: number; // 쫓아갈 반짝 광맥 광석 번호(-1·없음 = 안 쫓음. 쫓는 AI 는 무리가 정해 넘김)
   fever?: boolean; // 신바람 중(곡괭이를 더 빨리 휘두름)
+  fishing?: boolean; // 낚시 중(던졌고 아직 결과 전 — 무리가 shared/fish.ts 로 판정)
 }
 export interface BotOut { x: number; z: number; yaw: number; a: Anim; act?: BotAct }
 
@@ -141,7 +145,8 @@ type Step =
   | { k: 'go'; pts: Pt[]; run: boolean }
   | { k: 'mine'; ore: number; left: number; cd: number; ox: number; oz: number } // left = 앞으로 칠 횟수 상한
   | { k: 'act'; act: BotAct; sec: number }
-  | { k: 'face'; x: number; z: number };
+  | { k: 'face'; x: number; z: number }
+  | { k: 'fish'; left: number; cd: number }; // left = 앞으로 던질 횟수, cd = 다음 던지기까지(초)
 
 export class Brain {
   x: number; z: number; yaw = 0;
@@ -230,6 +235,15 @@ export class Brain {
         return { done: false, a: 3, act: { t: 'hit', i: s.ore } };
       }
       case 'go': return this.walk(i, s);
+      case 'fish': { // 던지고 → (무리가 판정하는 동안 낚시 모습) → 잠깐 쉬고 다시. 다 던지면 끝
+        if (i.fishing) return { done: false, a: 5 };
+        if (s.left <= 0) return { done: true, a: 0 };
+        s.cd -= i.dt;
+        if (s.cd > 0) return { done: false, a: 5 };
+        s.left--; s.cd = rr(this.rand, [0.7, 1.8]) * (1.3 - this.p.skill * 0.5);
+        this.yaw = Math.atan2(-Math.sign(this.x) * 0.35, 1); // 호수 쪽(남쪽, 가운데로 살짝)
+        return { done: false, a: 5, act: { t: 'cast' } };
+      }
     }
   }
 
@@ -267,7 +281,18 @@ export class Brain {
     if (i.ore >= this.p.carry * T.churuPrice || (this.rush && i.ore >= T.churuPrice)) return this.planBuy(i);
     if (i.remainSec < A.lastTripSec) return this.planWatch(i); // 이제 캐러 가도 못 바친다 → 냥님 곁에서 응원
     if (!this.rush && this.rand() < this.p.idle * mood) this.planIdle(i);
+    if (this.rand() < (RULES.fish.ai[this.p.id] ?? 0)) return this.planFish(i); // 성격에 따라 캐러 가는 대신 낚시
     this.planMine(i);
+  }
+
+  /** 낚시: 가까운 나루 끝으로 가서 몇 번 던진다(사러 갈 만큼 모이면 그만) */
+  private planFish(i: BotIn) {
+    const spot = FISH_SPOTS.reduce((a, b) => (Math.hypot(b.x - this.x, b.z - this.z) < Math.hypot(a.x - this.x, a.z - this.z) ? b : a));
+    const need = Math.ceil(Math.max(0, this.p.carry * T.churuPrice - i.ore) / 10);
+    const [c0, c1] = RULES.fish.aiCasts;
+    const at = { x: spot.x + (this.rand() - 0.5) * 0.6, z: spot.z + (this.rand() - 0.5) * 0.6 };
+    this.steps.push(this.react(), { k: 'go', pts: route({ x: this.x, z: this.z }, at, this.rand, 0.3), run: this.rush || this.rand() < this.p.run },
+      { k: 'fish', left: Math.max(c0, Math.min(c1, need)), cd: rr(this.rand, [0.3, 0.9]) });
   }
 
   /** 캘 광석 고르기: 값이 비쌀수록(솜씨만큼), 가까울수록. 진짜 사람이 캐고 있는 자리는 비켜 준다 */

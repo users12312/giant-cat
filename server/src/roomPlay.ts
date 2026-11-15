@@ -1,4 +1,4 @@
-// 방의 행동 처리(room.ts 에서 나눔, 0단계): 이동 · 캐기 · 사기 · 곡괭이 · 조공 · 털 줍기 · 옷 · 감정.
+// 방의 행동 처리(room.ts 에서 나눔, 0단계): 이동 · 캐기 · 사기 · 곡괭이 · 조공 · 털 줍기 · 옷 · 감정 · 낚시(roomFish.ts).
 // 접속·판 시계·저장·팀 섞기는 room.ts(RoomDO 가 이 클래스를 이어받는다). 지갑만 만지는 계산은 roomActs.ts.
 // 한 맵 대결(프로토콜 9): 광석은 방에 하나(this.ores). 이동·옷·광석·조공 연출·감정은 방 전체에, 털은 자기 팀에만 알린다.
 // 판 중 검사: 판(play)이고 판 끝 시각 전(ctl.live)이며 준비한 사람만 캐고·사고·바치고·줍고·올린다.
@@ -10,6 +10,7 @@ import { RoomVein } from './roomVein';
 import { CatLink } from './roomLink';
 import { newOres, type Ore, type TeamState } from './roomTeam';
 import { zoneRows, type PosRelay } from './roomPos';
+import { RoomFish } from './roomFish';
 import { buyChuru, upgradePick, mineHit, pickFur } from './roomActs';
 import { moveOk, nearCatFace, nearWardrobe } from './roomCheck';
 import { settleOre, type Claimant } from './roomClaim';
@@ -23,7 +24,7 @@ import type { ClientMsg, OutfitId } from '../../shared/protocol';
 const T = RULES.town;
 const N = RULES.net;
 /** 판 중에는 준비한 사람만, 자유 시간에는 누구나 할 수 있는 행동 */
-const PLAY_ONLY = new Set<ClientMsg['t']>(['hit', 'buy', 'tribute', 'pick', 'upgrade']);
+const PLAY_ONLY = new Set<ClientMsg['t']>(['hit', 'buy', 'tribute', 'pick', 'upgrade', 'cast', 'reel']);
 
 export abstract class RoomPlay extends RoomBase {
   protected ctl = new RoundCtl();
@@ -32,6 +33,11 @@ export abstract class RoomPlay extends RoomBase {
   protected ores: Ore[] = newOres(); // 방에 하나뿐인 광석(두 팀 공용, 두 AI 무리도 같은 배열)
   protected teams!: [TeamState, TeamState]; // RoomDO 생성자가 만든다
   protected pos!: PosRelay;
+  /** 낚시(roomFish.ts): 무는 시각은 여기만 앎 */
+  protected fishing = new RoomFish({
+    att: (ws) => this.players.get(ws), send: (ws, m) => this.send(ws, m), sendWallet: (ws, a) => this.sendWallet(ws, a),
+    keep: (ws, a) => this.keep(ws, a), mark: (ws) => this.pos.mark(ws), setOutfit: (a, o) => this.setOutfit(a, o),
+  });
 
   /** 한 팀 냥님에게 츄르 n 개 반영(목표 크기면 판 끝). room.ts 가 정한다 */
   protected abstract feedTeam(team: TeamId, n: number, share: number, now: number): void;
@@ -48,6 +54,8 @@ export abstract class RoomPlay extends RoomBase {
       case 'upgrade': { const r = upgradePick(a); if (r) this.no(ws, r, 'upgrade'); else this.sendWallet(ws, a); break; }
       case 'outfit': this.onOutfit(ws, a, m.o); break;
       case 'emote': this.onEmote(a, m.e, now); break;
+      case 'cast': { const r = this.fishing.cast(ws, a, now); if (r) this.no(ws, r, 'cast'); break; }
+      case 'reel': this.fishing.reel(ws, a, now); break;
     }
   }
 
@@ -57,6 +65,7 @@ export abstract class RoomPlay extends RoomBase {
       return;
     }
     a.x = m.x; a.z = m.z; a.yaw = m.yaw; a.a = m.a; a.mt = now;
+    this.fishing.moved(ws, a, now); // 낚시 중 1.5m 넘게 움직이면 그만
     const zone = zoneOf(m.x, m.z) ?? a.zone;
     if (zone !== a.zone) { // 마을↔광산을 넘음: 방 전체에 '마지막 위치 + 새 구역'을 한 번, 본인에게는 새 구역 사람들(두 팀 + AI) 위치를 한 번
       a.zone = zone;
