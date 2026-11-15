@@ -8,11 +8,11 @@ import { buildBackdrop } from './backdrop';
 import { buildForest } from './forest';
 import { createBackdrop2d } from './backdrop2d';
 import { bakeLook } from './look';
-import { buildPond, type PondOpt } from './pond';
+import { buildPond } from './pond';
 import { buildTerraces, type TerraceOpt } from './terrace';
 import { placeDeco } from './townDeco';
 import { lampPost } from './props';
-import { WALK, PLAZA, TEAM_POINTS, MINE } from '../../../shared/mapPoints';
+import { WALK, PLAZA, TEAM_POINTS, MINE, POND } from '../../../shared/mapPoints';
 
 export interface TownOpt {
   daisH: number; // 돌 단·뒷마당 언덕 높이(m)
@@ -22,7 +22,7 @@ export interface TownOpt {
 export interface TownBlocker { x: number; z: number; r: number }
 
 /** 호수 자리(임시: 화면 상수. 3단계 낚시 때 shared/mapPoints.ts 로 옮긴다). 계획서 1장 호수 (0,46) · 나루 (±10, 35.5) */
-export const POND: PondOpt = { x: 0, z: 46, rx: 15, rz: 10, piers: [[-10, 35.5], [10, 35.5]], pierLen: 7 };
+export { POND };
 
 /** 벽돌길(선분 + 너비). 광장에서 네 방향: 북(가게 사이 샛길 → 광산), 서·동(큰길 → 단), 남(호수). AI 길목(shared/aiBrain.ts)과 같은 선 */
 export function roadSegs(): Seg[] {

@@ -90,6 +90,9 @@ export function nearWardrobe(x: number, z: number): Shop {
 /** 분수 광장 가운데(지금 자리 그대로, src/world/town/village.ts). r 은 대충 */
 export const PLAZA: Spot = { x: 0, z: 11, r: 9 };
 
+/** South pond (ellipse) and the two piers that run from the shore toward the water. Fishing (stage 3) reads these too. */
+export const POND: { x: number; z: number; rx: number; rz: number; piers: [number, number][]; pierLen: number } = { x: 0, z: 46, rx: 15, rz: 10, piers: [[-10, 35.5], [10, 35.5]], pierLen: 7 };
+
 /**
  * 팀 하나의 자리. 팀 0(주황·서쪽)만 손으로 적고 팀 1(파랑·동쪽)은 mirrorTeam 으로 만든다.
  * 냥님은 앞발(얼굴) 자리를 고정하고 뒤(바깥쪽)로 자란다: 몸 가운데 = face - dir × (몸길이 × 크기 × 0.5 + tributeZone.ahead). 크기별 값은 catSpot().
