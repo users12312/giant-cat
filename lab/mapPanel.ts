@@ -55,6 +55,8 @@ export interface FrameInfo {
   oreShare?: (index: number) => [number, number] | null;
   /** 낚시 단추(나루 끝·낚시 중일 때만, lab/mapFish.ts). 다른 행동 구역이 없을 때 큰 단추가 이것 */
   fish?: ActView | null;
+  /** 새 한 바퀴(?loop=2, lab/loop2.ts): 냥님 앞은 시트 없이 큰 단추 [먹이기] 하나, 광석 고리 값은 loop2 식 */
+  l2?: { feed: ActView; tag(z: Zone): { hits: number; maxHits: number; value: number } };
 }
 export interface MapPanel {
   update(f: FrameInfo): void;
@@ -168,16 +170,17 @@ export function createMapPanel(c: PanelCtx): MapPanel {
   }
 
   /** 가까이 간 광석 머리 위: 남은 타격 고리 + 종류·값 */
-  function oreTag(z: Zone, camera: THREE.Camera, mul = 1, share: [number, number] | null = null) {
+  function oreTag(z: Zone, camera: THREE.Camera, mul = 1, share: [number, number] | null = null, l2?: FrameInfo['l2']) {
     const o = z.ore;
     if (!o || o.respawn > 0) { tag.set(null); return; }
     const power = pickaxeSpec(c.st.pick).power;
     v3.set(z.pos.x, (c.area.groundY(z.pos.x, z.pos.z) ?? 0) + RULES.ui.oreTagLift, z.pos.z).project(camera);
     if (v3.z > 1 || v3.z < -1) { tag.set(null); return; } // 카메라 뒤
+    const t2 = l2?.tag(z);
     tag.set({
       x: (v3.x * 0.5 + 0.5) * innerWidth, y: (-v3.y * 0.5 + 0.5) * innerHeight,
-      hits: Math.ceil(Math.max(0, o.hp) / power), maxHits: Math.ceil(oreHp(o.type) / power),
-      name: ORE_NAME[o.type], value: Math.round(ORE_VALUE[o.type] * power * mul), share,
+      hits: t2 ? t2.hits : Math.ceil(Math.max(0, o.hp) / power), maxHits: t2 ? t2.maxHits : Math.ceil(oreHp(o.type) / power),
+      name: ORE_NAME[o.type], value: t2 ? t2.value : Math.round(ORE_VALUE[o.type] * power * mul), share,
     });
   }
 
@@ -186,13 +189,13 @@ export function createMapPanel(c: PanelCtx): MapPanel {
       const on = c.online(), ov = on ? on.view() : null;
       const todayFed = ov ? ov.todayFed : c.shop.fed;
       const k = f.near?.kind;
-      const view = k === 'snack' ? snackView() : k === 'pickaxe' ? pickView() : k === 'cat' ? catView(f.eating, todayFed)
+      const view = f.l2 && k === 'cat' ? null : k === 'snack' ? snackView() : k === 'pickaxe' ? pickView() : k === 'cat' ? catView(f.eating, todayFed)
         : k === 'wardrobe' ? wardrobeView() : null;
       panel.show(view);
       // 큰 행동 단추 = 시트의 주 단추(없으면 구역 이름 그대로, 광석은 '캐기')
       const p = view?.buttons.find((b) => b.primary);
-      actBtn.set(!f.near ? f.fish ?? null : p ? { label: p.label, sub: p.off ? p.why : p.sub, off: p.off } : { label: f.near.label });
-      if (k === 'ore' && f.near) oreTag(f.near, f.camera, f.near.ore ? f.oreMul?.(f.near.ore.index) : 1, f.near.ore ? f.oreShare?.(f.near.ore.index) ?? null : null); else tag.set(null);
+      actBtn.set(!f.near ? f.fish ?? null : f.l2 && k === 'cat' ? f.l2.feed : p ? { label: p.label, sub: p.off ? p.why : p.sub, off: p.off } : { label: f.near.label });
+      if (k === 'ore' && f.near) oreTag(f.near, f.camera, f.near.ore ? f.oreMul?.(f.near.ore.index) : 1, f.near.ore ? f.oreShare?.(f.near.ore.index) ?? null : null, f.l2); else tag.set(null);
       bar.update({
         ore: c.st.coins, churu: c.st.snacks, fur: c.st.fur, pick: c.st.pick,
         size: f.size, stage: f.growth.stageIndex, eaten: f.growth.mass - GROWTH.M0, todayFed,

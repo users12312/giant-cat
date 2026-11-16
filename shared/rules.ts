@@ -331,6 +331,37 @@ export const RULES = {
     nickWords: 100, // 닉네임 단어 목록 길이 상한(앞말·뒷말 각각)
     colors: 12, // 안전모 색 개수
   },
+  // ── 새 한 바퀴 시제품(혼자 모드 ?loop=2 만. 온라인·서버는 안 씀). 화면 lab/loop2*.ts, AI lab/mapNpc.ts(l2), 성장식 shared/growth.ts expGrowSize.
+  // 흐름: 박자 맞춰 캐기 → 값이 바로 '츄르 짐'으로 등에 쌓임 → 냥님 얼굴 앞에서 [먹이기] 한 번에 쏟기. 가게·곡괭이 상점·털·정장 없음. 곡괭이는 캔 양으로 저절로 진화.
+  // 경제 숫자는 가상 계산으로 잡고 실제 혼자 모드(?loop=2&npc=14, 사람은 가만히)를 9분 돌려 고쳤다(아래 pickAt·fullFood 주석).
+  loop2: {
+    // ── 타이밍 캐기: 고리가 beatSec 마다 줄어들어 과녁에 닿는다(박자 고정 → 리듬). 박자 하나에 한 번만 친다(같은 박자에 또 누르면 무시)
+    beatSec: 0.7,
+    perfectSec: 0.09, goodSec: 0.2, // 박자에서 이 초 안이면 완벽 / 좋음, 그 밖은 빗나감
+    hitMul: { perfect: 3, good: 1.6, miss: 0.7, hold: 1 }, // 한 번 칠 때 깎는 양 배수(곡괭이 힘에 곱함). hold = 꾹 누르기만 할 때 박자마다 저절로
+    comboStep: 0.25, comboMax: 2, // 완벽이 이어질 때마다 배수 +comboStep(최대 comboMax 배). 빗나감·꾹 누르기면 처음부터, 좋음은 그대로
+    holdAfterSec: 0.45, // 누른 채로 이 초가 지나면 '꾹 누르기'로 보고 박자마다 저절로 친다
+    swingRate: 2, // 휘두르기 동작 빠르기(누르는 순간 바로 맞게)
+    oreHpMul: 3, // 광석 체력 = rules.town.ore.hp × 이 값(돌 6 · 나머지 9)
+    oreValue: { stone: 2, copper: 3, gold: 5, diamond: 8 }, // 광석 하나 깨면 짐에 들어가는 츄르(× 곡괭이 힘)
+    // ── 곡괭이 1~10단계(배열 번호 = 단계 - 1). 이번 판에 캔 양(누적)이 pickAt 을 넘으면 저절로 진화
+    pickAt: [0, 12, 35, 70, 120, 190, 280, 400, 560, 760], // 11-17 실측(AI 7명씩): 첫 진화는 돌 3~4개, 그 뒤 30~60초마다. 10, 28 … 560 이면 AI 가 7분에 10단계라 너무 빨랐음. 지금 값은 AI 가 9분에 7~10단계
+    pickPower: [1, 1.3, 1.7, 2.2, 2.8, 3.5, 4.4, 5.5, 6.8, 8.5], // 깎는 힘이자 광석 값 배수
+    bagMax: [16, 22, 30, 40, 52, 68, 88, 112, 140, 175], // 등 짐 용량(츄르). 가득 차면 더 못 캠(희귀 광석은 넘쳐도 들어감)
+    bagBoxes: 10, // 짐이 가득일 때 등에 쌓이는 상자 수
+    // ── 희귀(무지개) 광석: 깨질 때 rareChance 확률로 값 × rareMul. 반짝 광맥·신바람·대박은 loop2 에서 끔
+    rareChance: 0.05, rareMul: 5,
+    // ── 성장: 크기 = topSize ^ ((팀이 먹인 양 / fullFood) ^ gamma). gamma < 1 이면 앞쪽 먹이가 더 크게 보인다(뒤로 갈수록 짐이 커지는 것을 맞춤)
+    topSize: 150, fullFood: 4200, gamma: 0.7, // 11-17 실측 3번(npc=14, 사람 가만히): 4800 이면 AI 7명 팀 8분 25초 → 4200 으로 약 7분 50초(사람이 캐면 우리 팀은 7분 안팎). 3배 ≈ 2분 반 · 12배 ≈ 5분 · 40배 ≈ 6분 반
+    baseTeam: 8, // 팀 인원이 이 수와 다르면 먹이 값 × baseTeam ÷ 인원(사람 수가 달라도 판 길이가 비슷하게)
+    feedSnacksMax: 16, // 먹일 때 날아가는 츄르 수 상한(짐 6개마다 1개, 최소 3개)
+    // ── AI(혼자 모드 NPC)
+    aiSwingSec: [0.7, 1.0] as readonly [number, number], aiHitMul: 1.3, // 치는 간격(사이 고르게) · 깎는 배수(꾹 누르기와 좋음 사이)
+    aiCarry: [0.7, 1] as readonly [number, number], // 짐이 용량의 이 비율(사이 고르게)만큼 차면 냥님께 감
+    aiMineMaxSec: 45, // 광산에서 이 초가 넘으면 짐이 덜 찼어도 돌아감
+    npcDefault: 14, npcMin: 8, npcMax: 60, // ?npc= 기본·최소·최대(반씩 두 팀, 나는 주황)
+    guideBag: 4, // 처음 안내: 짐이 이만큼 모이면 '냥님께 먹여요'(입구 쪽 돌 2개 ≈ 30초 안 첫 먹이기)
+  },
 } as const;
 
 const clampLv = (level: number) => Math.min(RULES.pickaxe.maxLevel, Math.max(1, Math.floor(level) || 1));

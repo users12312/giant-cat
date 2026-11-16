@@ -14,11 +14,12 @@ import { isPc } from '../src/ui/device';
 import '../src/ui/theme';
 
 const KEY = 'bigcat.guideDone'; // 옛 v0 안내(bigcat.tutorialDone)와 따로 둔다
-const STYLE_ID = 'gd-style';
+export const GUIDE_STYLE_ID = 'gd-style'; // 새 한 바퀴 안내(loop2Guide.ts)도 같은 말풍선 모양을 씀
+const STYLE_ID = GUIDE_STYLE_ID;
 
 // 색·글꼴은 src/ui/theme.css 변수(--gc-*). 행동 시트(body.ap-open, 높이 --gc-ap-h)나 판 시트(body.rs-open, --gc-rs-h)가 떠 있으면 그 위로 비켜 선다.
 // 폰: 시트가 떠 있는 동안은 한 줄(단계 번호 + 짧은 제목)로 접힌다. 단계 표시는 금색(주황·파랑은 팀 색이라 안 씀)
-const CSS = `
+export const GUIDE_CSS = `
 .gd-bubble{position:fixed;left:12px;right:132px;bottom:calc(34px + env(safe-area-inset-bottom));max-width:360px;box-sizing:border-box;padding:var(--gc-s2) var(--gc-s2) var(--gc-s3) var(--gc-s3);border-radius:var(--gc-r-panel);
   background:var(--gc-paper);color:var(--gc-ink);border:3px solid var(--gc-ink);box-shadow:var(--gc-sh-panel);z-index:var(--gc-z-hud);pointer-events:none;font-family:var(--gc-font);font-weight:400;
   word-break:keep-all;overflow-wrap:break-word;animation:gc-up var(--gc-t-up) ease-out}
@@ -82,7 +83,7 @@ export function createMapGuide(c: GuideCtx): MapGuide | null {
   if (!document.getElementById(STYLE_ID)) {
     const style = document.createElement('style');
     style.id = STYLE_ID;
-    style.textContent = CSS;
+    style.textContent = GUIDE_CSS;
     document.head.appendChild(style);
   }
 

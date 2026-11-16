@@ -17,10 +17,14 @@ import { veinChaser } from '../shared/vein';
 import { EMOTE_LIST, EmoteId } from '../src/ui/emotes';
 import { daisGroundY, type Blocker } from './mapWorld';
 import type { MineArea } from './mapMine';
+import { l2BagMax, l2Level, type L2Npc } from './loop2';
+import type { BagOwner } from './loop2Bags';
 
 type Step = 'toMine' | 'mine' | 'toShop' | 'shop' | 'toWard' | 'ward' | 'toCat' | 'throw';
 const STEPS: Step[] = ['toMine', 'mine', 'toShop', 'shop', 'toWard', 'ward', 'toCat', 'throw'];
+const STEPS_L2: Step[] = ['toMine', 'mine', 'toCat', 'throw']; // 새 한 바퀴(?loop=2): 광산 → 우리 냥님(짐 쏟기) → 광산
 const MOVING = new Set<Step>(['toMine', 'toShop', 'toWard', 'toCat']);
+const L2R = RULES.loop2;
 interface Npc {
   m: Miner; pos: THREE.Vector3; target: THREE.Vector3; team: TeamId;
   route: THREE.Vector3[]; // 목표 가기 전에 차례로 거칠 길목 점(세계)
@@ -30,6 +34,8 @@ interface Npc {
   vein: boolean; // 반짝 광맥으로 가는(캐는) 중: 더 오래·더 빨리 캔다
   stall: number; // 막혀서 거의 못 나아간 시간(초). 길게 막히면 그 점에 온 것으로 친다
   tossCd: number; // 던지기 동작 사이 쉬는 시간(츄르는 더 자주 날아가도 팔은 이 간격으로만 휘두름)
+  // 새 한 바퀴(?loop=2)만: 등 짐 · 이번 판 캔 양 · 곡괭이 단계 · 짐이 이 비율이면 돌아감 · 광산에 있은 시간 · 다음 치기까지
+  bag: number; mined: number; lvl: number; carry: number; mineT: number; swingT: number;
 }
 
 /** NPC 가 츄르를 던질 냥님(mapCats 슬롯): 조공 자리·몸 가운데 */
@@ -42,11 +48,14 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
   onThrow: (from: THREE.Vector3, team: TeamId) => void, area: MineArea,
   catOf: (t: TeamId) => NpcCat, // 팀 냥님(던질 자리·바라볼 곳)
   onEmote?: (owner: THREE.Object3D, id: EmoteId) => void, // 있으면 NPC 가 가끔 무작위 감정을 띄움
-  lod?: MinerLod) { // 있으면 거리별 단계(멀수록 단순 광부)로 그린다
+  lod?: MinerLod, // 있으면 거리별 단계(멀수록 단순 광부)로 그린다
+  l2?: L2Npc) { // 있으면 새 한 바퀴(?loop=2): 진짜로 광석을 깎아 짐을 채우고 우리 냥님에게 한꺼번에 쏟는다(lab/loop2.ts)
   const mine = area.mine;
   const npcs: Npc[] = [];
   const rnd = (a: number, b: number) => a + Math.random() * (b - a);
   const v3 = (p: { x: number; z: number }) => new THREE.Vector3(p.x, 0, p.z);
+  const SEQ = l2 ? STEPS_L2 : STEPS;
+  const next = (s: Step) => SEQ[(SEQ.indexOf(s) + 1) % SEQ.length];
 
   /** 광산 로컬 점 → 세계 점 */
   const wp = (lx: number, lz: number) => { const w = area.toWorld(lx, lz); return new THREE.Vector3(w.x, 0, w.z); };
@@ -59,6 +68,7 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
   /** 광석 하나를 골라 목표(광석 옆 1.3m, 동굴 가운데 쪽)와 바라볼 방향을 정한다 */
   function chooseOre(n: Npc, want = -1) {
     n.ore = want >= 0 ? want : Math.floor(Math.random() * mine.oreSpots.length);
+    if (l2 && want < 0) for (let k = 0; k < 6 && !l2.alive(n.ore); k++) n.ore = Math.floor(Math.random() * mine.oreSpots.length); // 살아 있는 광석을 먼저
     const p = mine.oreSpots[n.ore].pos;
     const dx = -p.x, dz = MINE.CZ - p.z, len = Math.hypot(dx, dz) || 1;
     n.target = wp(p.x + (dx / len) * 1.3, p.z + (dz / len) * 1.3);
@@ -95,6 +105,19 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
     }
   }
 
+  /** 새 한 바퀴: 지금 광석이 깨졌으면 가까운(살아 있는) 광석으로 옮김. 없으면 false */
+  function nearOre(n: Npc): boolean {
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < mine.oreSpots.length; i++) {
+      if (!l2!.alive(i)) continue;
+      const w = area.toWorld(mine.oreSpots[i].pos.x, mine.oreSpots[i].pos.z), d = Math.hypot(w.x - n.pos.x, w.z - n.pos.z) * (0.7 + Math.random() * 0.6);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0 || bd > 30) return false;
+    chooseOre(n, best); n.step = 'toMine'; n.route = area.path(n.pos, n.target);
+    return true;
+  }
+
   for (let i = 0; i < count; i++) {
     const team: TeamId = i % 2 === 0 ? 0 : 1, hat = RULES.duel.teamHat[team];
     const m = createAvatar(hat);
@@ -103,17 +126,21 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
     const pos = new THREE.Vector3(sp.x + rnd(-6, 6), 0, sp.z + rnd(-6, 10)); // 우리 팀 시작 자리 둘레
     scene.add(m.root);
     lod?.track(m, hat);
-    const first = STEPS[Math.floor(Math.random() * STEPS.length)];
-    const n: Npc = { m, pos, target: pos.clone(), team, route: [], step: first, wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false, held: false, vein: false, stall: 0, tossCd: 0 };
+    const first = l2 ? 'toMine' : STEPS[Math.floor(Math.random() * STEPS.length)]; // 새 한 바퀴는 모두 광산부터(첫 짐)
+    const n: Npc = { m, pos, target: pos.clone(), team, route: [], step: first, wait: rnd(0, 2), speed: rnd(7, 10), ore: 0, face: 0, inMine: false, held: false, vein: false, stall: 0, tossCd: 0,
+      bag: 0, mined: 0, lvl: 1, carry: rnd(L2R.aiCarry[0], L2R.aiCarry[1]), mineT: 0, swingT: 0 };
+    if (l2) m.setPickLevel?.(1);
     if (first === 'mine') { chooseOre(n); n.pos.copy(n.target); n.inMine = true; n.m.root.rotation.y = n.face; } // 처음부터 굴 안에서 캐는 중
     else { if (!MOVING.has(first)) n.step = STEPS[STEPS.indexOf(first) - 1]; pick(n); } // 서 있는 단계로 시작하면 그 자리로 가는 길부터
-    if (first === 'ward' || first === 'toCat' || first === 'throw') n.m.setOutfit('butler');
+    if (!l2 && (first === 'ward' || first === 'toCat' || first === 'throw')) n.m.setOutfit('butler');
     npcs.push(n);
   }
 
   return {
     /** 시험용: NPC 자리와 건널목 앞에서 기다리는 중인지(tools/train-npc.mjs) */
-    list: () => npcs.map((n) => ({ x: n.pos.x, z: n.pos.z, held: n.held, team: n.team, step: n.step })),
+    list: () => npcs.map((n) => ({ x: n.pos.x, z: n.pos.z, held: n.held, team: n.team, step: n.step, bag: n.bag, lvl: n.lvl })),
+    /** 새 한 바퀴: 등 짐 그리기용(lab/loop2Bags.ts) */
+    bagOwners: (): BagOwner[] => npcs.map((n) => ({ root: n.m.root, fill: () => n.bag / l2BagMax(n.lvl), moving: () => (MOVING.has(n.step) && !n.held ? 1 : 0) })),
     /** 반짝 광맥이 떴다(i = 광석 번호, -1 = 끝남): 번호로 정해 둔 약 1/3 만 하던 일을 접고 그 광석으로(서버 AI 와 같은 규칙) */
     setVein(i: number) {
       if (i < 0) return; // 끝나면 하던 대로 마저 캐고 떠남
@@ -141,8 +168,8 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
           if (arrived) {
             if (!last) n.route.shift();
             else {
-              n.step = STEPS[(STEPS.indexOf(n.step) + 1) % STEPS.length]; n.wait = n.step === 'mine' ? (n.vein ? rnd(6, 9) : rnd(2, 4)) : rnd(0.6, 1.5);
-              if (n.step === 'mine') { n.inMine = true; n.m.root.rotation.y = n.face; }
+              n.step = next(n.step); n.wait = n.step === 'mine' ? (n.vein ? rnd(6, 9) : rnd(2, 4)) : rnd(0.6, 1.5);
+              if (n.step === 'mine') { n.inMine = true; n.m.root.rotation.y = n.face; n.swingT = rnd(0.1, 0.4); }
               if (n.step === 'ward') pick(n);
             }
           } else {
@@ -163,6 +190,34 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
         } else {
           n.m.setWalk(0);
           n.wait -= dt;
+          if (l2) { // 새 한 바퀴: 진짜로 깎고 짐을 채움 → 짐이 차면(또는 오래 있으면) 냥님께, 냥님 앞에서는 한꺼번에 쏟음
+            if (n.step === 'mine') {
+              n.mineT += dt; n.swingT -= dt;
+              const max = l2BagMax(n.lvl), done = n.bag >= n.carry * max || n.mineT > L2R.aiMineMaxSec;
+              if (done) { n.step = 'toCat'; n.mineT = 0; pick(n); }
+              else if (n.swingT <= 0) {
+                if (!l2.alive(n.ore)) { if (!nearOre(n)) { n.step = 'toCat'; n.mineT = 0; pick(n); } }
+                else {
+                  n.swingT = rnd(L2R.aiSwingSec[0], L2R.aiSwingSec[1]);
+                  const ore = n.ore, from = n.pos;
+                  n.m.swing(() => {
+                    const g = l2.hit(ore, n.lvl, from);
+                    if (g <= 0) return;
+                    n.bag += g; n.mined += g;
+                    const lv = l2Level(n.mined);
+                    if (lv !== n.lvl) { n.lvl = lv; n.m.setPickLevel?.(lv); }
+                  }, 1.4);
+                }
+              }
+            } else if (n.step === 'throw') {
+              if (n.bag > 0) {
+                const c = catOf(n.team).center, amount = n.bag;
+                n.bag = 0; n.m.root.rotation.y = Math.atan2(c.x - n.pos.x, c.z - n.pos.z);
+                n.m.toss(() => l2.feed(n.pos.clone(), n.team, amount), 1.2);
+              }
+              if (n.wait <= 0) { n.step = next(n.step); pick(n); }
+            }
+          } else {
           if (n.step === 'mine' && Math.random() < dt * (n.vein ? 3.2 : 1.6)) n.m.swing(undefined, n.vein ? 2 : 1); // 광맥에선 신바람처럼 빠르게
           n.tossCd -= dt;
           if (n.step === 'throw' && Math.random() < dt * 5) {
@@ -171,6 +226,7 @@ export function createNpcs(scene: THREE.Scene, count: number, minerScale: number
             if (n.tossCd <= 0) { n.m.toss(undefined, 1.3); n.tossCd = 0.5; }
           }
           if (n.wait <= 0) { n.step = STEPS[(STEPS.indexOf(n.step) + 1) % STEPS.length]; pick(n); }
+          }
         }
         n.m.root.position.copy(n.pos);
         n.m.root.position.y = groundY(n.pos, area);

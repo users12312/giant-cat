@@ -15,6 +15,8 @@ export interface Miner {
   setHatColor(c: number): void;
   /** 곡괭이 머리 색 등급 0~3 (돌·구리·금·다이아, parts/colors.ts PICK_HEAD). 범위 밖은 맞춰서 */
   setPickTier(tier: number): void;
+  /** 곡괭이 단계 모양 1~10(?loop=2, src/miner/pickLook.ts). 0 = 원래 곡괭이. 말랑이만(옛 광부는 없음) */
+  setPickLevel?(level: number): void;
   /** 옷 갈아입기: 'miner' 광부 옷(곡괭이 보임) / 'butler' 집사 옷(곡괭이 숨김) */
   setOutfit(o: Outfit): void;
   /** 지금 입은 옷 */

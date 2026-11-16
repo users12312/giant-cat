@@ -25,6 +25,8 @@ export interface RoundBar {
   setMyFed(n: number): void;
   /** 내 팀(혼자 모드 기본 0. 온라인은 판 메시지의 팀) */
   setTeam(t: Team): void;
+  /** 혼자 모드 가운데 알약 글자(?loop=2: 지난 시간 · 목표 150배). 안 부르면 '목표 N배' */
+  setSolo?(text: string, sub: string): void;
 }
 export type Notify = (text: string, tone?: 'hot') => void;
 
@@ -120,6 +122,7 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
   big.setAttribute('aria-live', 'assertive');
   host.append(sheet, big);
 
+  let solo: [string, string] | null = null;
   let r: RoundMsg | null = null, off = 0, own = 1, rival = 1, myFed: number | null = null, team: Team = 0;
   let roundNo = NaN, lead = 0, nearDone = false, fresh = true, prevLeft = -1, lastBig = '';
   let timer = 0, rsH = '';
@@ -168,7 +171,7 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
   }
 
   function tick() {
-    if (!r) { bar.setCenter(`${R.targetSize}배`, '목표'); return; }
+    if (!r) { bar.setCenter(solo?.[0] ?? `${R.targetSize}배`, solo?.[1] ?? '목표'); return; }
     const t = left(), ph = r.phase, rdy = r.ready;
     const resOn = ph === 'result' || ph === 'next';
     tog(body, 'rb-busy', ph === 'count' || resOn);
@@ -256,6 +259,7 @@ export function createRoundBar(host: HTMLElement = document.body, onReady: (v: b
       myFed = n;
       if (r) tick();
     },
+    setSolo(text, sub) { if (solo?.[0] === text && solo[1] === sub) return; solo = [text, sub]; if (!r) tick(); },
     setTeam(t) { if (t === team) return; team = t; bar.setMine(t); drawSizes(); },
   };
 }

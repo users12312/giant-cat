@@ -67,6 +67,22 @@ export function massFromSize(size: number): number {
   return A[A.length - 1][0];
 }
 
+/**
+ * 새 한 바퀴 시제품(?loop=2, shared/rules.ts loop2)의 성장식. 위 옛 식(온라인)은 그대로 둔다.
+ * 판 안에서 1배 → top 배까지 지수로: size = top ^ ((fed / full) ^ gamma). full 을 넘으면 top 에서 멈춤.
+ * (보관 stash "12배 이상을 판 안에서" 의 식 S = 150^(먹은 양/fullFood) 에 gamma 를 더함: gamma < 1 이면 앞쪽 먹이가 더 크게 보임)
+ */
+export function expGrowSize(fed: number, top: number, full: number, gamma: number): number {
+  const x = Math.min(1, Math.max(0, fed / Math.max(1e-6, full)));
+  return Math.pow(top, Math.pow(x, gamma));
+}
+
+/** expGrowSize 의 거꾸로: 크기 size 가 되려면 먹여야 하는 양(시험 주소 ?size= 용) */
+export function expGrowFed(size: number, top: number, full: number, gamma: number): number {
+  if (size <= 1) return 0;
+  return full * Math.pow(Math.min(1, Math.log(size) / Math.log(top)), 1 / gamma);
+}
+
 /** 주어진 크기에 도달하기 위해 필요한 누적 음식량 */
 export function foodNeededForSize(size: number): number {
   return massFromSize(size) - GROWTH.M0;

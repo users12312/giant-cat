@@ -9,6 +9,7 @@ import { buildBlobGeos, BB, JOINT, PARENT, BK } from './blobShape';
 import { soften } from '../world/soft';
 import { PICK_HEAD } from './parts/colors';
 import { getKit } from './parts/kit';
+import { pickGeometry, pickMaterial, pickHalo, PICK_LOOKS, PICK_TILT } from './pickLook';
 
 export type Blob = Miner;
 
@@ -122,6 +123,10 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
   const back = new THREE.Group(); back.position.set(0, 0.36, -0.25); bodyB.add(back);
   const hand = new THREE.Group(); hand.position.copy(J[BB.grip]).sub(J[BB.arm1]); arm1.add(hand); // 낚싯대 쥐는 손(곡괭이 손잡이 자리)
   let fishing = false;
+  // 단계별 곡괭이(?loop=2, pickLook.ts): 단계가 있으면 원래 곡괭이(grip 뼈에 묶인 것)는 숨기고, 손 자리에 단계 모양을 붙여 grip 각도를 따라가게 한다
+  const pickSlot = new THREE.Group(); pickSlot.position.copy(hand.position); pickSlot.visible = false; arm1.add(pickSlot);
+  let pickLv = 0, pickMesh: THREE.Mesh | null = null, halo: THREE.Sprite | null = null;
+  const showPick = () => { pickSlot.visible = pickLv > 0 && !fishing && wear === 'miner'; grip.scale.setScalar(fishing || pickLv > 0 ? 0.001 : 1); };
   const lodPose = { leg: 0, a0: 0, a1: -0.3, gx: 0, gy: 0, z0: 0, z1: 0, y: 0 };
 
   // 상태
@@ -155,17 +160,32 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
     fishPose(on) {
       if (on === fishing) return;
       fishing = on;
-      grip.scale.setScalar(on ? 0.001 : 1); // 낚시하는 동안 곡괭이는 손 속에 숨김
+      showPick(); // 낚시하는 동안 곡괭이는 손 속에 숨김
       rest = on ? REST_FISH : wear === 'butler' ? REST_BUTLER : REST_MINER;
     },
     showFull(v) { mesh.visible = v; },
     ownShadow(v) { shadow.visible = v; },
     setHatColor(c) { team = c; setMat(); },
     setPickTier(tier) { pick = tier; setMat(); },
+    setPickLevel(lv) {
+      lv = Math.min(10, Math.max(0, Math.round(lv) || 0));
+      if (lv === pickLv) return;
+      pickLv = lv;
+      if (lv > 0) {
+        const L = PICK_LOOKS[lv - 1];
+        if (!pickMesh) { pickMesh = new THREE.Mesh(pickGeometry(lv), pickMaterial()); pickSlot.add(pickMesh); } else pickMesh.geometry = pickGeometry(lv);
+        if (L.glow >= 0.4) { // 높은 단계: 머리 둘레 은은한 빛
+          halo ??= pickHalo(); pickSlot.add(halo);
+          halo.position.set(-Math.sin(PICK_TILT) * 0.35 * L.s - 0.03, Math.cos(PICK_TILT) * 0.35 * L.s, 0); halo.scale.setScalar(0.42 * L.s); (halo.material as THREE.SpriteMaterial).color.setHex(L.head);
+        } else if (halo) pickSlot.remove(halo);
+      }
+      showPick();
+    },
     setOutfit(o) {
       wear = o === 'butler' ? 'butler' : 'miner';
       mesh.geometry = wear === 'butler' ? G.butler : G.miner;
       rest = fishing ? REST_FISH : wear === 'butler' ? REST_BUTLER : REST_MINER;
+      showPick();
     },
     outfit: () => wear,
     setHairColor() { /* 말랑이는 머리카락이 없다(약속만 지킴) */ },
@@ -245,7 +265,7 @@ export function createBlob(teamColor: number = RULES.duel.teamHat[0]): Blob {
       arm0.rotation.z = 0.12 + run * 0.25 + hopArms * 1.5 + pose[7] + breathe * 0.03;
       arm1.rotation.x = pose[0] + (1 - k) * (s * armA * (wear === 'miner' ? 0.4 : 1) + runBack * 0.6) - hopArms * 0.3;
       arm1.rotation.z = -(0.12 + run * 0.2 + hopArms * (wear === 'miner' ? 0.6 : 1.5) + pose[6]) - breathe * 0.03;
-      grip.rotation.x = pose[1];
+      grip.rotation.x = pose[1]; pickSlot.rotation.x = pose[1];
 
       // ── 머리 쪽(위 뼈): 살짝 더 휘고, 가만히 있으면 두리번
       if (w < 0.05 && !acting && hopT >= 1) {
