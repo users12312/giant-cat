@@ -1,3 +1,5 @@
+@import '@fontsource/jua/korean-400.css';
+@import '@fontsource/jua/latin-400.css';
 /* 첫 화면 모양. 그림(854×1842)을 기준 크기 --w 로 놓고, 제목 띠·글자 크기도 --w 에 비례시켜 어느 화면에서나 같은 자리에 맞춘다. */
 :root {
   --vh: 1vh;
@@ -85,7 +87,8 @@ body {
   color: #fff; font-size: 14px; font-weight: 700; text-shadow: 0 1px 3px rgba(40, 15, 0, 0.85);
 }
 .sub b { color: #ffe08a; }
-.credits { color: #fff; text-decoration: underline; padding: 12px 6px; } /* 눌리는 자리를 넉넉히 */
+.sub > span, .credits { padding: 7px 10px; font-size: 13px; border-radius: 999px; background: rgba(60, 28, 6, 0.55); }
+.credits { color: #fff; text-decoration: none; } /* 눌리는 자리를 넉넉히 */
 
 /* ── 첫 화면 아래: 게임 소개(검색에 잡히는 글) + 푸터. 크림색 판 위에 갈색 글자 */
 .info, .foot { position: relative; z-index: 3; background: #fff6e4; color: #3b2a1a; line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere; }
@@ -109,3 +112,14 @@ body {
 .foot .copy { font-size: 12px; }
 
 .info a.start { color: #fff; }
+
+/* 글 페이지로 가는 그림 카드 */
+.info h2, .start { font-family: 'Jua', 'Malgun Gothic', sans-serif; font-weight: 400; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-top: 14px; }
+.card { display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; border: 3px solid #8a5a33; background: #fffdf7; box-shadow: 0 4px 0 #6b3410; text-decoration: none; color: #3b2a1a !important; transition: transform 0.08s, box-shadow 0.08s; }
+.card:active { transform: translateY(3px); box-shadow: 0 1px 0 #6b3410; }
+.card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-bottom: 3px solid #8a5a33; }
+.card b { padding: 10px 12px 0; font-family: 'Jua', 'Malgun Gothic', sans-serif; font-weight: 400; font-size: 19px; color: #7a3a10; }
+.card span { padding: 2px 12px 12px; font-size: 13px; color: #6d5a45; line-height: 1.5; }
+.foot nav.minor { padding-top: 0; }
+.foot nav.minor a { font-size: 13px; font-weight: 400; color: #6d5a45; }
