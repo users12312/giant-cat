@@ -7,6 +7,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: r('index.html'), game: r('game.html'), credits: r('credits.html'), guide: r('guide.html'), privacy: r('privacy.html'),
+        about: r('about.html'), cats: r('cats.html'), tips: r('tips.html'), news: r('news.html'), contact: r('contact.html'), terms: r('terms.html'),
         map: r('lab/map.html'), catlab: r('lab/cat.html'), minerlab: r('lab/miner.html'), shoplab: r('lab/shop.html'), minelab: r('lab/mine.html'),
       },
     },
