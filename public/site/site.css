@@ -133,3 +133,5 @@ hr { margin: 32px 0; border: 0; height: 14px; background: radial-gradient(circle
 .foot a:hover { color: var(--gold-l); text-decoration: underline; }
 .foot p { flex-basis: 100%; margin: 0; color: #c9ad86; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .card:hover { transform: none; } }
+/* 첫 화면 성장 사진이 네 장일 때(home.css 의 .grow 는 여섯 칸): 넓은 화면에서 네 칸을 가운데로 */
+@media (min-width: 721px) { .grow.g4 { grid-template-columns: repeat(4, minmax(0, 210px)); justify-content: center; } }

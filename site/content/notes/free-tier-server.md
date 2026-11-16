@@ -1,6 +1,6 @@
 ---
 title: 무료 한도 안에서 실시간 게임 서버 돌리기
-description: Cloudflare Workers, Durable Objects, D1로 방을 나누고 빈 방은 잠들게 한 구조와, 하루 요청·서버 시간을 어림한 표, 메시지와 깨우기를 줄인 방법을 묻고 답하는 식으로 적었어요.
+description: Cloudflare로 방을 나누고 빈 방은 재우는 구조, 하루 요청과 서버 시간 어림표, 메시지와 깨우기를 줄인 방법을 문답으로 적었어요.
 date: 2026-11-14
 cover: /site/img/battle-lobby.webp
 ---

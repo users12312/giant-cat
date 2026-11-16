@@ -4,16 +4,17 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#7d4f29" />
-  <title>빅캣 — 두 팀이 거대 고양이를 키우는 8분 대결</title>
-  <meta name="description" content="꼬마 광부가 되어 광석을 캐고 냥님께 조공을 바쳐 거대 고양이를 키우는 무료 3D 웹 게임. 설치·가입 없이 폰과 PC 브라우저에서 바로 시작합니다." />
+  <!-- 제목·설명은 site/site.config.json 의 homeTitle · description 과 같게 둔다(빌드 때 tools/build-site.mjs 가 그 값으로 덮어쓴다) -->
+  <title>거대 고양이 게임 빅캣 — 설치 없이 함께 키우는 웹게임</title>
+  <meta name="description" content="거대 고양이게임 빅캣. 꼬마 광부가 되어 광석을 캐고 고양이를 키우는 무료 웹게임. 설치·가입 없이 바로 시작해요." />
   <!-- {{origin}} 은 빌드 때 tools/build-site.mjs 가 site/site.config.json 의 주소로 바꾼다 -->
   <link rel="canonical" href="{{origin}}/" />
   <meta property="og:type" content="website" /><meta property="og:site_name" content="빅캣" /><meta property="og:locale" content="ko_KR" />
-  <meta property="og:title" content="빅캣 — 두 팀이 거대 고양이를 키우는 8분 대결" />
-  <meta property="og:description" content="광석을 캐고, 츄르를 사고, 냥님께 바치세요. 설치·가입 없는 무료 3D 웹 게임." />
+  <meta property="og:title" content="거대 고양이 게임 빅캣 — 설치 없이 함께 키우는 웹게임" />
+  <meta property="og:description" content="거대 고양이게임 빅캣. 꼬마 광부가 되어 광석을 캐고 고양이를 키우는 무료 웹게임. 설치·가입 없이 바로 시작해요." />
   <meta property="og:url" content="{{origin}}/" /><meta property="og:image" content="{{origin}}/site/img/og.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"빅캣","url":"{{origin}}/","inLanguage":"ko"},{"@type":"VideoGame","name":"빅캣","url":"{{origin}}/game.html","description":"두 팀이 각자 거대 고양이를 키워 8분 안에 더 크게 만드는 쪽이 이기는 3D 웹 게임","genre":["캐주얼","협동","대전"],"gamePlatform":["웹 브라우저","모바일 웹"],"playMode":"MultiPlayer","applicationCategory":"Game","operatingSystem":"Any","inLanguage":"ko","image":"{{origin}}/site/img/og.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"빅캣","url":"{{origin}}/","inLanguage":"ko"},{"@type":"VideoGame","name":"빅캣","alternateName":["거대고양이게임","거대 고양이 웹게임"],"url":"{{origin}}/game.html","description":"두 팀이 한 마을에서 각자 거대 고양이를 키워, 먼저 12배로 키우거나 8분 뒤 더 크게 키운 팀이 이기는 3D 웹 게임","genre":["캐주얼","협동","대전"],"gamePlatform":["웹 브라우저","모바일 웹"],"playMode":"MultiPlayer","applicationCategory":"Game","operatingSystem":"Any","inLanguage":"ko","image":"{{origin}}/site/img/og.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}]}</script>
   <!-- 맨 위 한 화면은 실제 게임 화면 한 장 + 글자만. 3D·고양이 모델은 "시작하기" 뒤 game.html 에서 불러온다. 아래로 내리면 게임 소개 칸들 -->
   <link rel="preload" as="image" href="/ui/hero.webp" type="image/webp" fetchpriority="high" />
   <link rel="stylesheet" href="/src/start/start.css" />
@@ -30,7 +31,7 @@
     <div class="pitch">
       <h1 class="brand sign">빅캣</h1>
       <p class="tag">두 팀이 거대 고양이를 키우는 8분 대결</p>
-      <p class="blurb">꼬마 광부가 되어 광석을 캐고, 간식을 사서, 우리 팀 냥님께 바쳐요. 8분 안에 상대 팀보다 냥님을 크게 키우면 이겨요.</p>
+      <p class="blurb">꼬마 광부가 되어 광석을 캐고, 간식을 사서, 우리 팀 냥님께 바쳐요. 냥님을 먼저 12배로 키우거나, 8분 뒤 더 크게 키운 팀이 이겨요.</p>
       <ul class="chips"><li>무료</li><li>설치·가입 없음</li><li>폰 · PC 브라우저</li></ul>
       <a id="start" class="start" href="/game.html">시작하기</a>
       <div class="sub"><span>내 이름 <b id="nick">…</b></span><a class="more-link" href="#intro">게임 소개 ↓</a></div>
@@ -49,25 +50,26 @@
     <section class="band b-cream">
       <div class="wrap">
         <p class="kick">게임 소개</p>
-        <h2 class="ttl">캐고, 사고, 바친다</h2>
-        <p class="say">빅캣은 꼬마 광부가 되어 <strong>냥님</strong>을 먹여 키우는 3D 웹 게임이에요. 마을 한가운데 방석 위에 작은 고양이 한 마리가 앉아 있어요. 광산에서 캔 광석으로 간식을 사서 바치면 냥님이 조금씩 자라요. 혼자 바칠 땐 더디지만, 같은 팀이 함께 바치면 커지는 게 눈에 보여요.</p>
+        <h2 class="ttl">빅캣은 어떤 거대 고양이 게임인가요?</h2>
+        <p class="say">빅캣은 꼬마 광부가 되어 <strong>냥님</strong>을 먹여 키우는 거대 고양이 게임이에요. 설치 없이 브라우저에서 여는 3D 웹게임이고, 내 캐릭터는 고양이 귀와 줄무늬 꼬리가 달린 둥근 모습이에요. 마을 서쪽 끝과 동쪽 끝 방석 위에 팀마다 작은 고양이가 한 마리씩 있어요. 광산에서 캔 광석으로 츄르를 사서 바치면 우리 팀 냥님이 조금씩 자라요. 할 일은 캐고, 사고, 바치는 세 가지예요.</p>
         <ol class="loop">
           <li>
-            <div class="phone"><img src="/site/img/mine-gold.webp" alt="굴 안에서 금 광석을 캐는 꼬마 광부" loading="lazy" decoding="async" width="600" height="1298" /></div>
+            <div class="phone"><img src="/site/img/mine-diamond.webp" alt="굴 가장 안쪽 방에서 파랗게 빛나는 다이아 광석 앞에 선 내 캐릭터" loading="lazy" decoding="async" width="600" height="1298" /></div>
             <h3>캔다</h3>
-            <p>마을 서쪽 광산에서 돌·구리·금·다이아를 캐요. 굴 안쪽으로 갈수록 값진 광석이 나오고, 단추를 꾹 누르고 있으면 계속 쳐요.</p>
+            <p>마을 북쪽 광산은 방 세 개가 한 줄로 이어져요. 깊은 방일수록 값진 광석(돌·구리·금·다이아)이 나오고, 단추를 꾹 누르고 있으면 계속 쳐요. 광석은 두 팀이 같이 쓰고, 더 많이 깎은 팀이 가져가요.</p>
           </li>
           <li>
-            <div class="phone"><img src="/site/img/shop-snack.webp" alt="진상품 가게 앞에서 츄르를 사는 화면" loading="lazy" decoding="async" width="600" height="1298" /></div>
+            <div class="phone"><img src="/site/img/shop-snack.webp" alt="진상품 가게 계산대 앞에 선 캐릭터와 '츄르 1개 = 광석 5'라고 적힌 가게 카드" loading="lazy" decoding="async" width="600" height="1298" /></div>
             <h3>산다</h3>
             <p>진상품 가게에서 광석 5를 내면 츄르 1개. 털과 광석을 모아 곡괭이를 10단계까지 올릴 수도 있어요.</p>
           </li>
           <li>
-            <div class="phone"><img src="/site/img/cat-front.webp" alt="방석 위에 앉은 냥님을 올려다본 모습" loading="lazy" decoding="async" width="600" height="1298" /></div>
+            <div class="phone"><img src="/site/img/cat-front.webp" alt="방석 위에서 앞발을 핥는 주황 냥님과 그 앞에 곡괭이를 들고 선 내 캐릭터" loading="lazy" decoding="async" width="600" height="1298" /></div>
             <h3>바친다</h3>
             <p>집사 옷장에서 정장으로 갈아입어야 조공할 수 있어요. 냥님은 먹은 만큼 자라요.</p>
           </li>
         </ol>
+        <p class="say">광석은 낚시로도 벌 수 있어요. 마을 남쪽 호수의 나루 끝에서 낚싯대를 던지고, 물고기가 물었을 때 당기면 돼요.</p>
         <p class="say">앱 설치도 가입도 없어요. 폰이든 PC든 브라우저에서 <a href="/game.html">시작하기</a>를 누르면 정해진 낱말로 지은 이름을 하나 받고 곧장 마을에 들어가요. 폰은 왼쪽 엄지로 걷고 오른쪽 아래 큰 단추로 행동하고, PC는 WASD로 걷고 F로 행동해요. 조작이 낯설면 <a href="/guide/start/">처음 5분 안내</a>를 먼저 보세요.</p>
       </div>
     </section>
@@ -75,18 +77,18 @@
     <!-- 2. 팀 대결 -->
     <section class="band b-sky">
       <div class="wrap duo">
-        <div class="screen"><img src="/site/img/battle-pc.webp" alt="PC 화면의 팀 대결. 위 가운데 줄다리기 막대, 왼쪽 위 지갑과 냥님 카드, 아래 가운데 감정 8개 줄이 보인다" loading="lazy" decoding="async" width="1200" height="675" /></div>
+        <div class="screen"><img src="/site/img/battle-pc.webp" alt="PC 화면의 팀 대결. 위 가운데 대결 띠에 우리 9.0배, 상대 7.0배, 목표 12배가 보이고 마을 서쪽 단 위에 주황 냥님이 서 있다. 아래 가운데에는 감정 8개 줄이 있다" loading="lazy" decoding="async" width="1200" height="675" /></div>
         <div>
           <p class="kick">팀 대결</p>
           <h2 class="ttl">두 팀이 겨루는 8분</h2>
           <ul class="stats">
-            <li><b>8분</b>한 판</li>
+            <li><b>12배</b>목표 크기</li>
+            <li><b>8분</b>한 판 최대</li>
             <li><b>2팀</b>냥님도 두 마리</li>
             <li><b>16명</b>한 방 최대</li>
-            <li><b>0원</b>파는 것 없음</li>
           </ul>
-          <p>방에 들어가면 두 팀 가운데 한 팀이 돼요. 팀마다 냥님이 한 마리씩 있고, <strong>8분 안에 더 크게 키운 팀</strong>이 이겨요. 어느 쪽이든 목표 크기인 5배에 먼저 닿으면 그 자리에서 판이 끝나고요. 마지막 1분에는 조공 효과가 2배라서, 뒤지고 있어도 뒤집을 여지가 남아 있어요.</p>
-          <p>사람이 모자라면 AI 친구가 빈자리를 채워요. 판이 끝나면 지갑과 곡괭이는 처음으로 돌아가고, 잠깐 뒤 다음 판이 이어져요. 자세한 규칙은 <a href="/guide/team-battle/">팀 대결 규칙</a>에 있어요.</p>
+          <p>방에 들어가면 주황 팀이나 파랑 팀이 돼요. 두 팀은 같은 마을과 같은 광산을 쓰고, 서쪽 끝에는 주황 팀 냥님이, 동쪽 끝에는 파랑 팀 냥님이 있어요. 우리 냥님을 <strong>12배로 먼저 키운 팀</strong>이 그 자리에서 이기고, 8분이 다 되도록 어느 쪽도 닿지 못하면 더 크게 키운 팀이 이겨요. 마지막 1분에는 조공 효과가 2배라서, 뒤지고 있어도 뒤집을 여지가 남아 있어요.</p>
+          <p>대결이 열리지 않은 방은 자유 시간이에요. 승패 없이 캐고, 사고, 바치고, 낚시도 할 수 있어요. 누군가 '대결 시작'을 누르면 빈자리를 AI 친구가 채우고, 두 냥님과 지갑이 처음으로 돌아간 뒤 판이 시작돼요. 판이 끝나면 잠깐 뒤 다음 판이 이어져요. 자세한 규칙은 <a href="/guide/team-battle/">팀 대결 규칙</a>에 있어요.</p>
         </div>
       </div>
     </section>
@@ -95,16 +97,14 @@
     <section class="band b-wood">
       <div class="wrap">
         <p class="kick">냥님 성장</p>
-        <h2 class="ttl">방석 위 아기냥이 구름을 뚫기까지</h2>
-        <div class="grow">
-          <figure><img src="/site/img/stage-1.webp" alt="방석 위의 아기냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>아기냥<small>1배</small></figcaption></figure>
-          <figure><img src="/site/img/stage-1_5.webp" alt="조금 자란 청년냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>청년냥<small>1.5배부터</small></figcaption></figure>
-          <figure><img src="/site/img/stage-4.webp" alt="방석을 가득 채운 통통냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>통통냥<small>3배부터</small></figcaption></figure>
-          <figure><img src="/site/img/stage-12.webp" alt="앞마당 단을 가득 채운 왕냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>왕냥<small>12배부터</small></figcaption></figure>
-          <figure><img src="/site/img/stage-40.webp" alt="마을보다 커진 거대냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>거대냥<small>40배부터</small></figcaption></figure>
-          <figure><img src="/site/img/stage-150.webp" alt="구름 위로 솟은 하늘냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>하늘냥<small>150배</small></figcaption></figure>
+        <h2 class="ttl">방석 위 아기냥이 왕냥이 되기까지</h2>
+        <div class="grow g4">
+          <figure><img src="/site/img/stage-1.webp" alt="큰 방석 위에 작게 앉은 1배 아기냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>아기냥<small>1배</small></figcaption></figure>
+          <figure><img src="/site/img/stage-1_5.webp" alt="방석 위에 선 1.5배 청년냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>청년냥<small>1.5배부터</small></figcaption></figure>
+          <figure><img src="/site/img/stage-4.webp" alt="방석 위에서 훌쩍 자란 통통냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>통통냥<small>3배부터</small></figcaption></figure>
+          <figure><img src="/site/img/stage-12.webp" alt="단 위 방석을 가득 채우고 선 12배 왕냥" loading="lazy" decoding="async" width="150" height="190" /><figcaption>왕냥<small>12배</small></figcaption></figure>
         </div>
-        <p class="say">지금 팀 대결은 한 판 목표가 5배라서 판 안에서는 통통냥까지 만나요. 왕냥부터는 게임에 들어 있지만 판 안에서는 나오지 않는 단계이고, 위 그림은 시험 화면에서 찍었어요. 단계마다 달라지는 점은 <a href="/guide/stages/">냥님 성장 단계</a>에 있어요.</p>
+        <p class="say">판이 시작되면 두 냥님 모두 1배 아기냥에서 출발해요. 청년냥과 통통냥을 거쳐 12배에 닿는 순간 왕냥 모습으로 바뀌고, 그 팀이 이기면서 판이 끝나요. 자유 시간에도 12배까지 키워 볼 수 있어요. 단계마다 달라지는 점은 <a href="/guide/stages/">냥님 성장 단계</a>에 있어요.</p>
       </div>
     </section>
 
@@ -114,12 +114,12 @@
         <p class="kick">스크린샷</p>
         <h2 class="ttl">마을 한 바퀴</h2>
         <div class="shots">
-          <figure class="w"><img src="/site/img/village-pc.webp" alt="PC 화면으로 본 마을 전경. 가운데 길 끝에 냥님 동상이 있다" loading="lazy" decoding="async" width="1200" height="675" /><figcaption>마을 전경</figcaption></figure>
-          <figure><img src="/site/img/mine-gate.webp" alt="나무 기둥으로 짠 갱도 입구와 등불, 광차 레일이 보이는 광산 입구" loading="lazy" decoding="async" width="600" height="1298" /><figcaption>광산 입구</figcaption></figure>
-          <figure><img src="/site/img/mine-diamond.webp" alt="굴 가장 안쪽의 다이아 광석" loading="lazy" decoding="async" width="600" height="1298" /><figcaption>굴 가장 안쪽 다이아</figcaption></figure>
-          <figure><img src="/site/img/plaza.webp" alt="마을 광장. 가운데 고양이 동상 분수와 벽돌길이 있다" loading="lazy" decoding="async" width="600" height="1298" /><figcaption>분수 광장</figcaption></figure>
-          <figure><img src="/site/img/train.webp" alt="마을 남쪽 건널목에서 차단기가 내려오고 꼬마 기차가 지나가는 모습" loading="lazy" decoding="async" width="600" height="1298" /><figcaption>2분마다 마을을 도는 꼬마 기차</figcaption></figure>
-          <figure class="w"><img src="/site/img/giant-village-pc.webp" alt="해 질 무렵 마을 위에 우뚝 선 거대냥을 넓은 PC 화면으로 본 모습" loading="lazy" decoding="async" width="1200" height="607" /><figcaption>해 질 무렵의 거대냥</figcaption></figure>
+          <figure class="w"><img src="/site/img/village-pc.webp" alt="PC 화면으로 위에서 내려다본 마을 전체. 서쪽에 주황 단, 동쪽에 파랑 단, 북쪽에 광산, 가운데에 분수 광장, 남쪽에 호수와 나루 둘이 있다" loading="lazy" decoding="async" width="1200" height="675" /><figcaption>위에서 본 마을</figcaption></figure>
+          <figure><img src="/site/img/mine-gate.webp" alt="나무 기둥으로 받친 광산 입구 길. 등불과 광차, 레일이 보이고 캐릭터들이 안쪽으로 걸어간다" loading="lazy" decoding="async" width="600" height="1298" /><figcaption>광산 입구</figcaption></figure>
+          <figure><img src="/site/img/miners.webp" alt="냥님 단 계단 앞 풀밭에 선 내 캐릭터. 단 위 방석 곁에 다른 캐릭터 둘이 서 있다" loading="lazy" decoding="async" width="600" height="1298" /><figcaption>냥님 단 앞</figcaption></figure>
+          <figure><img src="/site/img/plaza.webp" alt="분수 광장. 가운데에 눈을 감은 고양이 동상이 있고 그 뒤로 진상품 가게가 보인다" loading="lazy" decoding="async" width="600" height="1298" /><figcaption>분수 광장</figcaption></figure>
+          <figure><img src="/site/img/fishing.webp" alt="호수 나루 끝에서 낚싯대를 든 캐릭터 위로 느낌표가 뜨고 '당기기!' 단추가 켜진 화면" loading="lazy" decoding="async" width="600" height="1298" /><figcaption>호수 낚시</figcaption></figure>
+          <figure class="w"><img src="/site/img/mine-rooms.webp" alt="PC 화면으로 본 광산 안. 나무 문 통로 너머로 다음 방의 파란 광석이 보인다" loading="lazy" decoding="async" width="1200" height="675" /><figcaption>방에서 방으로 이어지는 광산</figcaption></figure>
         </div>
       </div>
     </section>
@@ -129,8 +129,9 @@
       <div class="wrap">
         <p class="kick">개발 일지</p>
         <h2 class="ttl">만들면서 적은 이야기</h2>
-        <p class="say">빅캣을 만들며 정한 것과 부딪힌 문제를 적어 둬요. <a href="/notes/">모두 보기</a> · <a href="/updates/">업데이트 기록</a></p>
+        <p class="say">빅캣을 만들며 정한 것과 부딪힌 문제를 적어 둬요. 새로 쓴 글부터 다섯 편을 보여 드려요. 달라진 점만 보려면 <a href="/updates/">업데이트 기록</a>으로 가세요.</p>
         <div class="cards"><!--site:latest--></div>
+        <p class="say"><a href="/notes/"><b>개발 일지 <!--site:notecount-->모두 보기 →</b></a></p>
       </div>
     </section>
 
@@ -152,7 +153,7 @@
           <details open><summary>돈이 드나요?</summary><p>아니요. 빅캣은 무료이고, 게임 안에서 파는 것도 없어요.</p></details>
           <details><summary>설치나 가입이 필요한가요?</summary><p>필요 없어요. 브라우저에서 바로 시작하고, 이름·전화번호·메일 주소도 묻지 않아요.</p></details>
           <details><summary>모르는 사람과 말을 하게 되나요?</summary><p>자유 채팅은 없어요. 이름은 정해진 낱말 조합이고, 말 대신 감정 그림 8개로 마음을 전해요.</p></details>
-          <details><summary>혼자 들어가도 되나요?</summary><p>돼요. 준비를 누르면 빈자리를 AI 친구가 채워서 판이 열려요.</p></details>
+          <details><summary>혼자 들어가도 되나요?</summary><p>돼요. '대결 시작'을 누르면 빈자리를 AI 친구가 채워서 판이 열려요. 누르지 않으면 자유 시간이라 혼자 캐고 키워 봐도 돼요.</p></details>
         </div>
         <p class="say"><a href="/guide/faq/">질문 더 보기</a></p>
       </div>

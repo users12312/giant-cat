@@ -1,9 +1,11 @@
 // 글 사이트 만들기: site/content/**/*.md → dist/ 안의 정적 HTML (게임 코드와 따로 논다. 게임 화면 game.html 은 건드리지 않는다)
 // 사용: `npm run build` 끝에 자동으로 돈다. 따로 돌리려면 `node tools/build-site.mjs [dist 폴더]` (vite build 뒤에).
 // 만드는 것: /guide/ · /notes/ 목록과 글, /about/ 등 낱장, sitemap.xml · robots.txt · rss.xml · 404.html · (애드센스 ID 가 있으면) ads.txt
-//   + 첫 화면(dist/index.html)의 <!--site:guides--> · <!--site:latest--> 자리에 글 목록을 채우고, 설정에 있으면 애드센스·검색엔진 확인 태그를 넣는다.
-// 글 형식: 맨 위 --- 사이에 title · description · date(YYYY-MM-DD) · order(게임 방법 순서) · cover(/site/img/…) · faq(true 면 질문 구조 정보)
-// 끝에 검사한다: 제목·설명 빠짐, 설명 길이, 깨진 안쪽 링크·그림 → 하나라도 있으면 실패(exit 1).
+//   + 첫 화면(dist/index.html)의 <!--site:guides--> · <!--site:latest-->(최근 개발 일지 5편) 자리에 글 목록을 채우고, 제목·설명을 설정(homeTitle · description)으로 맞추고, 설정에 있으면 애드센스·검색엔진 확인 태그를 넣는다.
+// 글 형식: 맨 위 --- 사이에 title · description · date(YYYY-MM-DD) · updated(고친 날) · order(게임 방법 순서) · cover(/site/img/…) · faq(true 면 질문 구조 정보)
+//   · seoTitle(있으면 <title>·og:title 에 그대로 쓴다. 뒤에 " · 빅캣"을 붙이지 않는다. 화면의 h1·목록·빵부스러기는 title 그대로)
+// 끝에 검사한다: 제목·설명 빠짐, 설명 길이(40~80자, 네이버 권고), 두 페이지의 <title> 겹침, 깨진 안쪽 링크·그림 → 하나라도 있으면 실패(exit 1).
+// 사이트맵에는 game.html 을 넣지 않는다(게임 화면은 검색 결과에 올리지 않는 페이지).
 import { marked } from 'marked';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -13,10 +15,23 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(process.argv[2] || join(ROOT, 'dist'));
 const CFG = JSON.parse(readFileSync(join(ROOT, 'site/site.config.json'), 'utf8'));
 const CONTENT = join(ROOT, 'site/content');
-const SECTIONS = { guide: { title: '게임 방법', lead: '처음 온 집사를 위한 안내서. 조작법부터 팀 대결 규칙까지 차례로 읽으면 됩니다.' }, notes: { title: '개발 일지', lead: '빅캣을 만들며 겪은 일과 고민을 적습니다.' } };
+// title = 화면의 h1·메뉴 낱말(짧게) · seoTitle = 브라우저 제목(<title>) · description = 검색 결과 설명(40~80자) · lead = 화면 소개 문장
+const SECTIONS = {
+  guide: { title: '게임 방법', seoTitle: '빅캣 게임 방법 모음 · 거대 고양이 웹게임 가이드', description: '빅캣 게임 방법 모음. 조작법, 광산과 곡괭이, 츄르 조공, 팀 대결 규칙까지 처음 온 집사가 차례로 읽는 안내서예요.', lead: '거대 고양이 게임 빅캣을 처음 하는 집사를 위한 안내서. 조작법부터 팀 대결 규칙까지 차례로 읽으면 됩니다.' },
+  notes: { title: '개발 일지', seoTitle: '빅캣 개발 일지 · 웹게임을 만들며 겪은 일', description: '빅캣 개발 일지. 거대 고양이 웹게임을 만들며 정한 것, 부딪힌 문제, 고친 과정을 숫자와 함께 적었어요.', lead: '빅캣을 만들며 겪은 일과 고민을 적습니다.' },
+};
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const abs = (p) => CFG.origin + p;
 const problems = [];
+/** 검색용 머리 검사: 설명은 40~80자(네이버 권고), <title> 은 페이지마다 달라야 한다 */
+const titles = new Map();
+const len = (s) => [...String(s ?? '')].length;
+function checkHead(url, fullTitle, description) {
+  if (!fullTitle) problems.push(`${url}: <title> 없음`);
+  else if (titles.has(fullTitle)) problems.push(`${url}: <title> 이 ${titles.get(fullTitle)} 와 같음 → "${fullTitle}"`);
+  else titles.set(fullTitle, url);
+  if (len(description) < 40 || len(description) > 80) problems.push(`${url}: description 은 40~80자 (지금 ${len(description)})`);
+}
 
 // ───────── 글 읽기
 function readPage(file, section) {
@@ -70,8 +85,9 @@ const footBar = () => `<footer class="foot"><div class="wrap">
   <p>${esc(CFG.tagline)} · 무료 3D 웹 게임${CFG.contactEmail ? ` · 문의 <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>` : ''} · © 2026 ${esc(CFG.operator)}</p>
 </div></footer>`;
 
-function layout({ url, title, description, body, banner = '', side = '', type = 'website', image, extraLd = '', active = '' }) {
-  const full = url === '/' ? `${CFG.name} — ${CFG.tagline}` : `${title} · ${CFG.name}`;
+function layout({ url, title, seoTitle = '', description, body, banner = '', side = '', type = 'website', image, extraLd = '', active = '', check = true }) {
+  const full = seoTitle || `${title} · ${CFG.name}`; // seoTitle 이 있으면 그대로(뒤에 이름을 또 붙이지 않는다)
+  if (check) checkHead(url, full, description);
   const img = abs(image || CFG.ogImage);
   return `<!doctype html>
 <html lang="ko">
@@ -82,7 +98,7 @@ function layout({ url, title, description, body, banner = '', side = '', type = 
 <meta name="description" content="${esc(description)}" />
 <link rel="canonical" href="${abs(url)}" />
 <meta property="og:type" content="${type}" /><meta property="og:site_name" content="${esc(CFG.name)}" /><meta property="og:locale" content="ko_KR" />
-<meta property="og:title" content="${esc(title)}" /><meta property="og:description" content="${esc(description)}" /><meta property="og:url" content="${abs(url)}" /><meta property="og:image" content="${img}" />
+<meta property="og:title" content="${esc(seoTitle || title)}" /><meta property="og:description" content="${esc(description)}" /><meta property="og:url" content="${abs(url)}" /><meta property="og:image" content="${img}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#fff4de" />
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -137,7 +153,8 @@ function articlePage(p) {
     const others = notes.filter((n) => n !== p).slice(0, 3);
     if (others.length) near = `<section class="more"><h2>다른 일지</h2><div class="cards">${others.map(card).join('')}</div></section>`;
   }
-  const meta = p.section === 'notes' && p.date ? `<p class="meta"><time datetime="${p.date}">${fmtDate(p.date)}</time> · 읽는 데 약 ${Math.max(1, Math.round(p.chars / 500))}분</p>` : '';
+  const fixed = p.updated && p.updated !== p.date && fmtDate(p.updated) ? `고친 날 <time datetime="${p.updated}">${fmtDate(p.updated)}</time>` : '';
+  const meta = p.section === 'notes' && p.date ? `<p class="meta"><time datetime="${p.date}">${fmtDate(p.date)}</time>${fixed ? ` · ${fixed}` : ''} · 읽는 데 약 ${Math.max(1, Math.round(p.chars / 500))}분</p>` : fixed ? `<p class="meta">${fixed}</p>` : '';
   const banner = `<nav class="crumb" aria-label="현재 위치">${trail.slice(0, -1).map(([u, n]) => `<a href="${u}">${esc(n)}</a>`).join(' › ')}</nav>
 <h1 class="sign">${esc(p.title)}</h1>
 ${meta}`;
@@ -151,9 +168,8 @@ ${near}`;
   const list = p.section === 'guide' ? guide : p.section === 'notes' ? notes.slice(0, 7) : null;
   const tag = p.section === 'guide' ? 'ol' : 'ul';
   const side = list ? `<aside class="toc" aria-label="${sec.title} 목록"><h2>${sec.title}</h2><${tag}>${list.map((q) => `<li><a href="${q.url}"${q === p ? ' aria-current="page"' : ''}>${esc(q.title)}</a></li>`).join('')}</${tag}></aside>` : '';
-  writeOut(p.url, layout({ url: p.url, title: p.title, description: p.description, body, banner, side, type: p.section === 'notes' ? 'article' : 'website', image: p.cover, extraLd, active: sec ? `/${p.section}/` : p.url }));
+  writeOut(p.url, layout({ url: p.url, title: p.title, seoTitle: p.seoTitle, description: p.description, body, banner, side, type: p.section === 'notes' ? 'article' : 'website', image: p.cover, extraLd, active: sec ? `/${p.section}/` : p.url }));
   if (!p.title) problems.push(`${p.url}: title 없음`);
-  if (!p.description || p.description.length < 40 || p.description.length > 160) problems.push(`${p.url}: description 은 40~160자 (지금 ${p.description?.length ?? 0})`);
   if (/<h1[ >]/.test(html)) problems.push(`${p.url}: 본문에 '# 제목'을 쓰지 말 것(제목은 title 로 들어간다)`);
   return html;
 }
@@ -165,7 +181,7 @@ function hubPage(section, items) {
 <h1 class="sign">${sec.title}</h1><p class="lead">${sec.lead}</p>`;
   const body = `<section class="hub"><div class="cards${section === 'guide' ? ' num' : ''}">${items.map(card).join('')}</div></section>
 ${playBox}`;
-  writeOut(url, layout({ url, title: sec.title, description: `${CFG.name} ${sec.title}: ${sec.lead}`, body, banner, extraLd: crumbs([['/', CFG.name], [url, sec.title]]), active: url }));
+  writeOut(url, layout({ url, title: sec.title, seoTitle: sec.seoTitle, description: sec.description, body, banner, extraLd: crumbs([['/', CFG.name], [url, sec.title]]), active: url }));
 }
 
 // ───────── 글꼴(주아): 글자 묶음별 작은 파일만 필요한 만큼 받게 @fontsource 것을 그대로 옮긴다
@@ -188,21 +204,35 @@ for (const p of all) htmlOf.set(p, articlePage(p));
 if (guide.length) hubPage('guide', guide);
 if (notes.length) hubPage('notes', notes);
 
-writeOut('/404.html', layout({ url: '/404.html', title: '길을 잃었어요', description: '찾는 쪽이 없습니다. 처음 화면이나 게임 방법으로 돌아가 보세요.', body: `<section class="hub"><h1>길을 잃었어요</h1><p class="lead">찾는 쪽이 없습니다. 주소가 바뀌었거나 사라졌을 수 있어요.</p><p><a class="play big" href="/">처음으로</a></p></section>` }).replace('<link rel="canonical"', '<meta name="robots" content="noindex" />\n<link rel="canonical"'));
+writeOut('/404.html', layout({ url: '/404.html', title: '길을 잃었어요', description: '찾는 쪽이 없습니다. 처음 화면이나 게임 방법으로 돌아가 보세요.', check: false, body: `<section class="hub"><h1>길을 잃었어요</h1><p class="lead">찾는 쪽이 없습니다. 주소가 바뀌었거나 사라졌을 수 있어요.</p><p><a class="play big" href="/">처음으로</a></p></section>` }).replace('<link rel="canonical"', '<meta name="robots" content="noindex" />\n<link rel="canonical"'));
 
+const HOME_NOTES = 5; // 첫 화면 "최근 개발 일지" 수(글이 늘면 저절로 새 글로 바뀐다)
 // 첫 화면·만든 사람들: 글 목록 채우기 + 확인 태그 (게임 화면 game.html 에는 광고 코드를 넣지 않는다)
 for (const f of ['index.html', 'credits.html']) {
   const file = join(OUT, f);
   if (!existsSync(file)) continue;
   let h = readFileSync(file, 'utf8');
-  h = h.replace('<!--site:guides-->', guide.map(card).join('')).replace('<!--site:latest-->', notes.slice(0, 3).map(card).join('')).replace('<!--ad:home-->', adUnit('home')).replaceAll('{{origin}}', CFG.origin);
+  h = h.replace('<!--site:guides-->', guide.map(card).join('')).replace('<!--site:latest-->', notes.slice(0, HOME_NOTES).map(card).join('')).replace('<!--site:notecount-->', notes.length ? `${notes.length}편 ` : '').replace('<!--ad:home-->', adUnit('home')).replaceAll('{{origin}}', CFG.origin);
+  if (f === 'index.html') { // 첫 화면 제목·설명은 설정 값이 기준(index.html 에 적힌 글자를 덮어쓴다)
+    const set = (re, v) => { if (!re.test(h)) problems.push(`/: 첫 화면에서 ${re} 자리를 못 찾음`); h = h.replace(re, (_, a, b) => a + esc(v) + b); };
+    set(/(<title>)[^<]*(<\/title>)/, CFG.homeTitle);
+    set(/(<meta name="description" content=")[^"]*(")/, CFG.description);
+    set(/(<meta property="og:title" content=")[^"]*(")/, CFG.homeTitle);
+    set(/(<meta property="og:description" content=")[^"]*(")/, CFG.description);
+    const h1 = (h.match(/<h1[ >]/g) || []).length;
+    if (h1 !== 1) problems.push(`/: h1 은 하나여야 함 (지금 ${h1})`);
+  }
   if (headExtra() && !h.includes('adsbygoogle.js') && !h.includes('site-verification')) h = h.replace('</head>', `${headExtra()}\n</head>`);
   writeFileSync(file, h);
+  const pick = (re) => (re.exec(h)?.[1] ?? '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+  checkHead(f === 'index.html' ? '/' : `/${f}`, pick(/<title>([^<]*)<\/title>/), pick(/<meta name="description" content="([^"]*)"/));
 }
 
 // 검색엔진용 파일
 const today = new Date().toISOString().slice(0, 10);
-const urls = [['/', today], ['/game.html', today], ['/credits.html', today], ...(guide.length ? [['/guide/', today]] : []), ...(notes.length ? [['/notes/', notes[0].date || today]] : []), ...all.map((p) => [p.url, p.updated || p.date || today])];
+const lastOf = (list) => list.map((p) => p.updated || p.date || '').sort().pop() || today;
+// game.html 은 넣지 않는다(검색에 올리지 않는 게임 화면). 404 도 넣지 않는다
+const urls = [['/', today], ['/credits.html', today], ...(guide.length ? [['/guide/', today]] : []), ...(notes.length ? [['/notes/', lastOf(notes)]] : []), ...all.map((p) => [p.url, p.updated || p.date || today])];
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `<url><loc>${abs(u)}</loc><lastmod>${d}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /lab/\n\nSitemap: ${abs('/sitemap.xml')}\n`);
 writeFileSync(join(OUT, 'rss.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>${esc(CFG.name)} 개발 일지</title><link>${abs('/notes/')}</link><description>${esc(SECTIONS.notes.lead)}</description><language>ko</language>\n${notes.map((n) => `<item><title>${esc(n.title)}</title><link>${abs(n.url)}</link><guid>${abs(n.url)}</guid><pubDate>${new Date(`${n.date}T09:00:00+09:00`).toUTCString()}</pubDate><description>${esc(n.description)}</description></item>`).join('\n')}\n</channel></rss>\n`);
