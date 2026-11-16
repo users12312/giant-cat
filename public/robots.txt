@@ -3,4 +3,4 @@ User-agent: *
 Allow: /
 Disallow: /lab/
 
-Sitemap: https://lasttrain.kr/sitemap.xml
+Sitemap: https://bigcat.lasttrain.kr/sitemap.xml
