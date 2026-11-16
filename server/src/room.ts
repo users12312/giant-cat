@@ -8,10 +8,11 @@ import { RoomPlay } from './roomPlay';
 import type { Env } from './env';
 import { info, toSave } from './roomMap';
 import { loadPlayer, type PlayerSave } from './db';
-import { makeAtt, saveRows, freeNumber, resetForRound, toSpawn, type Att } from './roomAtt';
+import { makeAtt, saveRows, freeNumber, resetForRound, toSpawn, queueSave, type Att } from './roomAtt';
 import { PosRelay } from './roomPos';
 import { pickMvp, makeRoundMsg, makeSnap, saveSnap, loadSnap, dropSnap, chooseTeam, type RoundResult } from './roomRound';
-import { TeamState, oreViews, resetOres } from './roomTeam';
+import { TeamState, oreViews, resetOres, loadOres } from './roomTeam';
+import { forgetCuts } from './roomClaim';
 import { RULES } from '../../shared/rules';
 import { botsNeeded, feedFactor, rebalance, reached, winner, type Phase, type TeamId } from '../../shared/round';
 import { CLOSE, PROTOCOL_VERSION, type CatView, type Nick, type RoundMsg, type ServerMsg } from '../../shared/protocol';
@@ -29,13 +30,23 @@ export class RoomDO extends RoomPlay {
   private recent = new Map<string, { att: Att; round: number; until: number }>();
   private unsaved: PlayerSave[] = []; // D1 에 못 쓴, 이미 나간 사람 것(다음 알람에 다시)
   private snapDirty = true; // 판 상태가 바뀌어 storage 에 다시 써야 하나
+  private snapSoonAt = 0; // 자유 시간에 조공·깨짐이 있어 곧 저장할 시각(0 = 없음, net.snapSec)
+  private flushAt = 0; // 나간 사람 저장(unsaved)을 마지막으로 D1 에 쓴 시각(net.saveGapSec)
   private shedAt = 0; // 마지막으로 털 빠짐을 굴린 시각
   private catTimer: ReturnType<typeof setTimeout> | null = null;
   private scale = 1; // 시험용 시간 배율(env.ROUND_SCALE, 없으면 1)
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    for (const ws of ctx.getWebSockets()) { const a = ws.deserializeAttachment() as Att | null; if (a) this.players.set(ws, a); }
+    for (const ws of ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as Att | null;
+      if (!a) continue;
+      if (a.fish) { // 다시 켜짐: 무는 타이머는 사라졌으니 이 낚시는 끝난 것으로(남겨 두면 다음 던지기가 'wait' 로 막힘)
+        a.fish = null; a.fishAt = Date.now(); ws.serializeAttachment(a);
+        try { ws.send(JSON.stringify({ t: 'fish', miss: 'late' } satisfies ServerMsg)); } catch { /* 닫히는 중 */ }
+      }
+      this.players.set(ws, a);
+    }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'q')); // 'p' → 'q' 는 서버를 깨우지 않고 자동 답장
     const everyone = () => [...this.players.values()];
     const api = (t: TeamId) => ({
@@ -68,7 +79,7 @@ export class RoomDO extends RoomPlay {
     if (Number(q.get('v')) !== PROTOCOL_VERSION) return new Response('새로고침 필요', { status: 409 });
     await this.ensureName(room);
     // 처음 온 사람만 저장된 닉네임·누적 조공을 읽는다. 이 줄 뒤로는 기다림(await) 없이 한 번에 끝낸다 — 동시에 온 두 사람이 같은 팀·같은 번호를 집지 않게
-    const row = this.carryOf(pid, Date.now()) ? null : await loadPlayer(this.env.DB, pid).catch(() => null); // 저장소가 막혀도 접속은 된다(새 지갑으로)
+    const row = this.carryOf(pid, Date.now()) ? null : (this.unsaved.find((r) => r.id === pid) ?? await loadPlayer(this.env.DB, pid).catch(() => null)); // 아직 못 쓴 나간 줄이 D1 보다 최신 // 저장소가 막혀도 접속은 된다(새 지갑으로)
     const now = Date.now(), c = this.carryOf(pid, now);
     if (c?.ws) { // 같은 아이디가 아직 접속해 있다(새로고침 등): 옛 연결을 닫고 이어받는다. 잠깐 0명이 돼도 판은 그대로
       this.drop(c.ws, c.att, false, true);
@@ -96,6 +107,18 @@ export class RoomDO extends RoomPlay {
     this.settle(now);
     await this.plan(now);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** 입구가 부름(RPC): 이 신분증이 다른 방에 새로 접속했다 → 여기 남은 옛 접속을 끊는다(신분증 하나 = 방 하나, 새 접속이 이김) */
+  async kick(pid: string): Promise<boolean> {
+    for (const [ws, a] of this.players) {
+      if (a.id !== pid) continue;
+      this.drop(ws, a, true);
+      try { ws.close(CLOSE.duplicate, 'dup'); } catch { /* 이미 닫힘 */ }
+      this.flushAt = 0; await this.saveDue(Date.now(), false); // 새 방이 D1 에서 최신 지갑·조공을 읽도록 먼저 쓴다
+      return true;
+    }
+    return false;
   }
 
   /** 이어받을 정보: 같은 아이디가 아직 접속해 있거나(ws 있음), 이번 판에서 방금 끊긴 사람 */
@@ -132,6 +155,7 @@ export class RoomDO extends RoomPlay {
     if (typeof msg !== 'string') return;
     const m = parseClientMsg(msg); // 256자 넘거나 모양이 이상하면 null
     if (!m) return;
+    a.actAt = now; // 자리 비움 시계는 모양이 맞는 메시지만 늦춘다
     if (a.ready) this.touchBots(now); // 준비한 진짜 사람이 움직이는 동안만 AI 가 돈다
     if (m.t === 'ready') this.onReady(ws, a, m.v, now);
     else this.act(ws, a, m, now); // 행동 처리는 roomPlay.ts
@@ -166,7 +190,7 @@ export class RoomDO extends RoomPlay {
   /** 다음에 깨어날 시각 = 단계가 끝날 때와 다음 보고 때 중 이른 쪽. 빈 방이고 남은 일이 없으면 더 깨어나지 않는다 */
   private plan(now: number): Promise<void> | void {
     if (this.players.size === 0 && this.unsaved.length === 0 && this.link.pending <= 0 && !this.link.urgent) return;
-    const at = Math.min(this.ctl.endsAt || Infinity, this.link.nextAt(now, this.syncEvery()));
+    const at = Math.min(this.ctl.endsAt || Infinity, this.link.nextAt(now, this.syncEvery()), this.snapSoonAt || Infinity);
     return this.ctx.storage.setAlarm(Math.max(now + 200, at));
   }
 
@@ -174,7 +198,7 @@ export class RoomDO extends RoomPlay {
   private restIdle(now: number) {
     let changed = false;
     for (const [ws, a] of [...this.players]) {
-      const quiet = now - a.tokAt; // 마지막으로 무언가 보낸 뒤 지난 시간('p' 살아 있음 확인은 세지 않음)
+      const quiet = now - (a.actAt ?? a.tokAt); // 마지막으로 제대로 된 메시지를 보낸 뒤 지난 시간('p' 살아 있음 확인·틀린 메시지는 세지 않음)
       if (a.ready && quiet > R.afkSec * 1000 * this.scale) { a.ready = false; this.keep(ws, a); this.no(ws, 'afk', 'ready'); changed = true; }
       else if (!a.ready && quiet > R.idleKickSec * 1000 * this.scale) { this.drop(ws, a, true, true); try { ws.close(CLOSE.idle, 'idle'); } catch { /* */ } changed = true; }
     }
@@ -254,7 +278,8 @@ export class RoomDO extends RoomPlay {
   // ───────── 준비 · 대기실
   /** 준비 누르기/쉬기. 판 시계는 settle 이 맞춘다 */
   private onReady(ws: WebSocket, a: Att, v: boolean, now: number) {
-    if (a.ready === v || now - (a.readyAt ?? 0) < 1000) return; // 1초에 한 번만(켰다 껐다 도배 막기)
+    if (a.ready === v) return;
+    if (now - (a.readyAt ?? 0) < N.readyGapSec * 1000) { this.no(ws, 'wait', 'ready'); return; } // 켰다 껐다 도배 막기(화면은 '조금 뒤에 다시')
     a.ready = v; a.readyAt = now;
     if (v) this.touchBots(now);
     this.keep(ws, a);
@@ -279,11 +304,11 @@ export class RoomDO extends RoomPlay {
     this.bcastRound(now);
   }
 
-  /** 단계를 지금 바꾼다(알람을 새 시각에 맞추고 바로 저장) */
+  /** 단계를 지금 바꾼다(알람을 새 시각에 맞추고 바로 저장). 기다림(wait)은 저장 안 함: 잠깐이고, 깨어나면 준비한 사람을 보고 settle 이 다시 연다 */
   private go(p: Phase, now: number) {
     this.ctl.set(p, now);
     void this.plan(now);
-    void this.persist();
+    if (p !== 'wait') void this.persist();
   }
 
   /**
@@ -293,7 +318,7 @@ export class RoomDO extends RoomPlay {
   private toLobby(now: number) {
     const fresh = this.ctl.phase !== 'wait';
     this.ctl.toLobby();
-    this.snapDirty = true;
+    if (fresh) this.snapDirty = true; // 기다림 → 대기실은 저장할 것이 바뀌지 않음(준비 켰다 끄기로 저장 남발 막기)
     if (fresh) for (const m of resetOres(this.ores)) this.bcastAll(m);
     for (const t of this.teams) { t.bots.stop(); if (fresh) for (const m of t.reset()) this.bcast(t.id, m); }
     this.fillBots();
@@ -330,9 +355,17 @@ export class RoomDO extends RoomPlay {
   protected feedTeam(team: TeamId, n: number, share: number, now: number) {
     const mine = this.teams[team], rival = this.teams[team === 0 ? 1 : 0], free = this.ctl.free;
     mine.feed(n * share, feedFactor(this.members(team), mine.cat, rival.cat, free ? Infinity : this.ctl.remainSec(now)), free ? R.targetSize : Infinity);
-    this.snapDirty = true;
+    this.markSnap(now);
     this.markCat();
     if (!free && reached(this.teams[0].cat, this.teams[1].cat) !== null) { this.finish(now, true); this.bcastRound(now); }
+  }
+
+  /** 방 상태(냥님·광석)가 바뀜. 판 중에는 알람(15초 안)이 저장하고, 자유 시간에는 알람이 뜸해 그 사이 방이 잠들 수 있으므로 net.snapSec 안에 모아서 저장 */
+  protected markSnap(now: number) {
+    this.snapDirty = true;
+    if (!this.ctl.free || this.snapSoonAt) return;
+    this.snapSoonAt = now + N.snapSec * 1000;
+    void this.plan(now);
   }
 
   // ───────── 냥님 상태·판 상태 알리기
@@ -370,16 +403,22 @@ export class RoomDO extends RoomPlay {
   }
 
   // ───────── 저장
-  private async saveDue(now: number, all: boolean, extra: PlayerSave[] = []) {
-    const gone = [...this.unsaved.splice(0), ...extra];
-    this.unsaved.push(...(await saveRows(this.env.DB, this.players.values(), gone, now, all)).slice(-200)); // 저장소가 오래 막혀도 끝없이 쌓이지 않게
+  /** 저장할 때가 된 사람 + 나간 사람 모음(unsaved: saveGapSec 에 한 번, 방이 비면 바로)을 D1 에 */
+  private async saveDue(now: number, all: boolean) {
+    const flush = all || this.players.size === 0 || now - this.flushAt >= N.saveGapSec * 1000;
+    const gone = flush ? this.unsaved.splice(0) : [];
+    if (gone.length) { this.flushAt = now; this.snapDirty = true; }
+    const failed = await saveRows(this.env.DB, this.players.values(), gone, now, all);
+    for (const r of failed) if (!this.unsaved.some((u) => u.id === r.id)) this.unsaved.push(r); // 기다리는 동안 새로 나간 것이 더 최신
+    if (this.unsaved.length > 200) this.unsaved.splice(0, this.unsaved.length - 200); // 저장소가 오래 막혀도 끝없이 쌓이지 않게
   }
 
-  /** 판 상태 저장(잠들었다 깨도 이어가게): 판 시계·냥님 몸무게·마지막 결과·아직 안 보낸 합계 */
+  /** 판 상태 저장(잠들었다 깨도 이어가게): 판 시계·냥님 몸무게·마지막 결과·아직 안 보낸 합계·광석·나간 사람 것 */
   private async persist() {
     if (this.players.size === 0) return;
-    this.snapDirty = false;
-    await saveSnap(this.ctx.storage, makeSnap(this.ctl, [this.teams[0].growth, this.teams[1].growth], this.link, this.last, this.resultRound));
+    this.snapDirty = false; this.snapSoonAt = 0;
+    const snap = makeSnap(this.ctl, [this.teams[0].growth, this.teams[1].growth], this.link, this.last, this.resultRound, this.ores, this.unsaved);
+    await saveSnap(this.ctx.storage, snap);
   }
 
   private async restore() {
@@ -390,6 +429,9 @@ export class RoomDO extends RoomPlay {
     this.teams[0].growth = s.g[0]; this.teams[1].growth = s.g[1];
     this.link.day = s.day; this.last = s.last; this.resultRound = s.resultRound;
     this.link.pending = s.pend ?? 0; this.link.best = s.best ?? 0;
+    loadOres(this.ores, s.ores); // 옛 저장본에는 없음 → 처음 광석 그대로
+    this.link.left = Array.isArray(s.left) ? s.left : [];
+    if (Array.isArray(s.uns)) for (const r of s.uns) queueSave(this.unsaved, r);
   }
 
   // ───────── 나가기
@@ -398,12 +440,17 @@ export class RoomDO extends RoomPlay {
     if (!this.players.delete(ws)) return;
     const now = Date.now();
     this.pos.forget(ws);
-    if (a.fedDirty) this.link.left.push([a.id, a.nick[0], a.nick[1], a.fed]);
+    forgetCuts(this.ores, a.n); // 같은 번호를 새로 받은 사람이 깎은 몫을 이어받지 못하게
+    if (a.fedDirty) { this.link.left.push([a.id, a.nick[0], a.nick[1], a.fed]); this.snapDirty = true; }
     this.link.urgent = true;
     this.bcastAll({ t: 'leave', n: a.n });
     this.recent.set(a.id, { att: a, round: this.ctl.round, until: now + RECENT_MS });
     if (this.recent.size > 40) for (const [k, v] of this.recent) if (v.until < now) this.recent.delete(k);
-    if (save && a.dirty) this.ctx.waitUntil(this.saveDue(now, false, [toSave(a)]));
+    if (save && a.dirty) { // 방금 저장한 사람(나갔다 들어오기 반복)은 모아 둔다(같은 사람은 한 줄, saveGapSec 에 한 번). 닉네임·색만 바뀐 것(soft)은 나갈 때 쓰지 않음
+      const soon = this.players.size === 0 || now - a.saveAt >= N.saveGapSec * 1000; // 방이 비었거나(곧 잠듦) 한동안 저장 안 한 사람(보통 나가기)은 바로
+      queueSave(this.unsaved, toSave(a)); a.dirty = false; a.soft = false; a.saveAt = now; this.snapDirty = true;
+      if (soon) { this.flushAt = 0; this.ctx.waitUntil(this.saveDue(now, false)); }
+    }
     if (!quiet) { this.settle(now); void this.plan(now); }
   }
 

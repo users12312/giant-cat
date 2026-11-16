@@ -4,6 +4,8 @@ import { RULES } from '../../shared/rules';
 import { PHASE_SEC, nextPhase, pickTeam, type Phase, type TeamId } from '../../shared/round';
 import type { CatGrowthState } from '../../shared/growth';
 import type { Nick, RoundMsg } from '../../shared/protocol';
+import type { FeederRow } from './cat';
+import type { PlayerSave } from './db';
 
 export class RoundCtl {
   phase: Phase = 'lobby';
@@ -64,13 +66,22 @@ export function makeRoundMsg(
 }
 
 /** 판 상태를 storage 에 저장/읽기(방이 잠들었다 깨도 이어가게). 냥님 몸무게·판 시계·마지막 결과만 */
-export interface RoundSnap { ctl: { phase: Phase; round: number; startedAt: number; endsAt: number; active: boolean }; g: [CatGrowthState, CatGrowthState]; day: string; last: RoundResult; resultRound: number; pend?: number; best?: number } // pend·best = 고양이 서버에 아직 안 보낸 조공 수·가장 큰 냥님
+// pend·best = 고양이 서버에 아직 안 보낸 조공 수·가장 큰 냥님 · ores = 광석 [체력, 다시 생기는 시각] · left = 나간 사람 중 아직 안 알린 조공 · uns = D1 에 아직 못 쓴 나간 사람
+// (뒤 다섯 칸은 옛 저장본에 없을 수 있다 → 읽는 쪽이 기본값)
+export interface RoundSnap {
+  ctl: { phase: Phase; round: number; startedAt: number; endsAt: number; active: boolean }; g: [CatGrowthState, CatGrowthState]; day: string; last: RoundResult; resultRound: number;
+  pend?: number; best?: number; ores?: [number, number][]; left?: FeederRow[]; uns?: PlayerSave[];
+}
 export const saveSnap = (st: DurableObjectStorage, s: RoundSnap) => st.put('rs', s);
-/** 저장할 판 상태 한 묶음(room.ts persist) */
-export function makeSnap(c: RoundCtl, g: [CatGrowthState, CatGrowthState], link: { day: string; pending: number; best: number }, last: RoundResult, resultRound: number): RoundSnap {
+/** 저장할 판 상태 한 묶음(room.ts persist). 나간 사람 목록은 너무 커지지 않게 뒤에서 100개까지 */
+export function makeSnap(
+  c: RoundCtl, g: [CatGrowthState, CatGrowthState], link: { day: string; pending: number; best: number; left: FeederRow[] }, last: RoundResult, resultRound: number,
+  ores: { hp: number; back: number }[], uns: PlayerSave[],
+): RoundSnap {
   return {
     ctl: { phase: c.phase, round: c.round, startedAt: c.startedAt, endsAt: c.endsAt, active: c.active },
     g, day: link.day, last, resultRound, pend: link.pending, best: link.best,
+    ores: ores.map((o) => [o.hp, o.back]), left: link.left.slice(-100), uns: uns.slice(-100),
   };
 }
 export const loadSnap = (st: DurableObjectStorage) => st.get<RoundSnap>('rs');

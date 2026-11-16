@@ -32,6 +32,17 @@ export function resetOres(ores: Ore[]): ServerMsg[] {
   return out;
 }
 
+/** 저장본(roomRound RoundSnap.ores)의 [체력, 다시 생기는 시각]을 되살린다. 개수가 다르면(광산이 바뀜) 그대로 둔다. 깎은 기록은 저장 안 함(비어서 시작) */
+export function loadOres(ores: Ore[], snap: [number, number][] | undefined): void {
+  if (!Array.isArray(snap) || snap.length !== ores.length) return;
+  snap.forEach(([hp, back], i) => {
+    const full = T.ore.hp[MAP_POINTS.ores[i]];
+    ores[i].hp = Number.isFinite(hp) ? Math.min(full, hp) : full;
+    ores[i].back = Number.isFinite(back) ? back : 0;
+    clearTally(ores[i].tl);
+  });
+}
+
 /** welcome 에 싣는 광석 상태 */
 export function oreViews(ores: Ore[], now: number): OreView[] {
   return ores.map((o, i) => ({

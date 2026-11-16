@@ -25,7 +25,8 @@ export default {
 
     try {
       if (url.pathname === '/id' && req.method === 'POST') {
-        // TODO(공개 전): Cloudflare Turnstile 확인을 여기 붙인다(신분증 무한 발급 막기)
+        // TODO(공개 전, 사장님 결정): Cloudflare Turnstile 확인을 여기 붙일 자리(신분증 무한 발급 막기). 키 발급이 필요해서 아직 안 넣음
+        //   폰이 보낸 Turnstile 답(token)을 https://challenges.cloudflare.com/turnstile/v0/siteverify 로 확인하고, 실패면 403
         return json(await issueToken(env.ID_SECRET), 200, cors);
       }
       if (url.pathname === '/ws' && req.method === 'GET') return await connect(req, url, env, cors);
@@ -50,12 +51,17 @@ export default {
  */
 async function connect(req: Request, url: URL, env: Env, cors: Record<string, string>): Promise<Response> {
   if (Number(url.searchParams.get('v')) !== PROTOCOL_VERSION) return json({ reload: true }, 409, cors);
+  // 메모: 신분증이 접속 주소(?tk=)에 실려 Cloudflare 기록에 남을 수 있다(브라우저 웹소켓은 머리글을 못 붙임). 지금은 그대로 둔다(검수 13번)
   const pid = await verifyToken(url.searchParams.get('tk'), env.ID_SECRET);
   if (!pid) return json({ newId: true }, 401, cors); // 폰은 /id 로 새 신분증을 받고 다시 접속
   if (req.headers.get('Upgrade') !== 'websocket') return new Response('웹소켓으로 접속하세요', { status: 426, headers: cors });
 
-  const room = await catStub(env).assign(url.searchParams.get('room'));
+  // 신분증 하나 = 방 하나 · 주소(IP) 하나의 동시 접속 수 제한은 고양이 서버가 센다(cat.ts assign)
+  const got = await catStub(env).assign(url.searchParams.get('room'), pid, req.headers.get('CF-Connecting-IP') ?? '');
+  if (got.busy) return json({ busy: true }, 429, cors); // 이 주소의 접속이 너무 많음 → 폰은 조금 뒤 다시 시도
+  const room = got.room;
   if (!room) return json({ watch: true }, 503, cors); // 방 개수 상한 → 구경 모드
+  if (got.prev) await roomStub(env, got.prev).kick(pid).catch((e) => console.error('옛 방 끊기 실패', e)); // 다른 방에 남은 옛 접속을 끊는다(새 접속이 이김)
 
   // 폰이 보낸 X-Player 같은 머리글은 덮어쓴다(방 서버는 이 값만 믿는다)
   const headers = new Headers(req.headers);

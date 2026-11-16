@@ -41,6 +41,8 @@ export abstract class RoomPlay extends RoomBase {
 
   /** 한 팀 냥님에게 츄르 n 개 반영(목표 크기면 판 끝). room.ts 가 정한다 */
   protected abstract feedTeam(team: TeamId, n: number, share: number, now: number): void;
+  /** 방 상태(광석·냥님)가 바뀜 → 곧 저장. room.ts 가 정한다 */
+  protected abstract markSnap(now: number): void;
 
   /** 'ready' 를 뺀 메시지 하나 처리 */
   protected act(ws: WebSocket, a: Att, m: ClientMsg, now: number) {
@@ -60,11 +62,11 @@ export abstract class RoomPlay extends RoomBase {
   }
 
   private onMove(ws: WebSocket, a: Att, m: Extract<ClientMsg, { t: 'move' }>, now: number) {
-    if (!moveOk(a.x, a.z, a.mt, m.x, m.z, now)) {
-      this.send(ws, { t: 'fix', x: a.x, z: a.z }); // 너무 빠르거나 맵 밖 → 원래 자리로
+    if (!moveOk(a, m.x, m.z, now)) { // 저축(a.mb·a.mt)은 여기서 고쳐짐
+      this.send(ws, { t: 'fix', x: a.x, z: a.z }); // 너무 빠르거나 맵 밖·물·벽 건너기 → 원래 자리로
       return;
     }
-    a.x = m.x; a.z = m.z; a.yaw = m.yaw; a.a = m.a; a.mt = now;
+    a.x = m.x; a.z = m.z; a.yaw = m.yaw; a.a = m.a;
     this.fishing.moved(ws, a, now); // 낚시 중 1.5m 넘게 움직이면 그만
     const zone = zoneOf(m.x, m.z) ?? a.zone;
     if (zone !== a.zone) { // 마을↔광산을 넘음: 방 전체에 '마지막 위치 + 새 구역'을 한 번, 본인에게는 새 구역 사람들(두 팀 + AI) 위치를 한 번
@@ -106,6 +108,7 @@ export abstract class RoomPlay extends RoomBase {
       } else if (a.n === lastN) this.send(ws, { t: 'lost', i, w: c ? c.team : a.team, ...feverWire(a.fv, now) });
     }
     this.bcastAll({ t: 'ore', i, hp: 0, back: ore.back });
+    this.markSnap(now); // 잠들었다 깨도 깨진 광석이 바로 되살아나지 않게
   }
 
   /** 조공: 우리 팀 냥님 얼굴 앞에서만(상대 냥님 앞은 'far'), 집사 정장만 */
@@ -117,6 +120,7 @@ export abstract class RoomPlay extends RoomBase {
     const n = Math.min(want, a.w.churu);
     if (n <= 0) return this.no(ws, 'poor', 'tribute');
     a.tribAt = now;
+    // 자유 시간 조공도 오늘의 집사 순위·전국 합계(fed·total·pending)에 넣는 것은 의도(대결에서도 AI 와 판을 이어 하면 같은 속도로 쌓인다)
     a.w.churu -= n; a.fed += n; a.total += n; a.rfed += n;
     a.dirty = true; a.fedDirty = true;
     this.link.pending += n;

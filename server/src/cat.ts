@@ -23,7 +23,11 @@ export interface RoomReport {
   churu: number; // 지난 보고 뒤로 방에서 바친 츄르
   feeders: FeederRow[]; // 지난 보고 뒤로 조공한 사람들의 "오늘 누적"(더하는 값이 아니라 지금 값)
   bestSize?: number; // 팀 대결: 지난 보고 뒤로 끝난 판에서 가장 크게 자란 냥님 크기(명예의 전당 '오늘 가장 큰 냥님')
+  ids?: string[]; // 지금 방에 접속한 신분증들(신분증 하나 = 방 하나 · 주소별 동시 접속 수 세기용. 옛 방은 안 보냄)
 }
+
+/** 방 배정 결과: room = 들어갈 방(null = 구경 모드) · prev = 같은 신분증이 있던 다른 방(옛 접속을 끊어야 함) · busy = 이 주소의 동시 접속이 너무 많음 */
+export interface Assigned { room: string | null; prev: string | null; busy?: boolean }
 /** [아이디, 앞말, 뒷말, 오늘 누적 츄르] */
 export type FeederRow = [id: string, a: number, b: number, fed: number];
 
@@ -67,6 +71,11 @@ export class CatDO extends DurableObject<Env> {
   private feeders = new Map<string, Feeder>();
   private rooms = new Map<string, RoomSlot>();
   private lastSeq = new Map<string, number>();
+  /**
+   * 신분증 → 배정한 방·주소(IP)·시각. 메모리에만(저장 안 함). 고양이 서버가 한동안 조용해 내려갔다 다시 켜지면 비고,
+   * 방 보고(ids)가 오면 방은 되살아나지만 주소는 모른다 → 그동안 주소별 접속 수는 느슨해진다(막는 쪽이 아니라 봐주는 쪽으로 틀림)
+   */
+  private ids = new Map<string, { room: string; ip: string; at: number }>();
   private nextRoom = 1;
   private savedAt = 0;
   private topCache: { at: number; list: TopEntry[] } = { at: 0, list: [] };
@@ -94,6 +103,11 @@ export class CatDO extends DurableObject<Env> {
     const slot = this.rooms.get(r.room);
     this.rooms.set(r.room, { count: Math.max(0, r.count | 0), seenAt: now, holds: slot ? slot.holds : [] });
     if (r.count <= 0) this.rooms.delete(r.room);
+    if (Array.isArray(r.ids) || r.count <= 0) { // 이 방에서 나간 신분증 지우기(배정 직후 아직 안 들어온 것은 holdSec 동안 둠)
+      const here = new Set(Array.isArray(r.ids) ? r.ids : []), holdMs = RULES.net.holdSec * 1000;
+      for (const [pid, e] of this.ids) if (e.room === r.room && !here.has(pid) && now - e.at > holdMs) this.ids.delete(pid);
+      for (const pid of here) if (typeof pid === 'string' && !this.ids.has(pid)) this.ids.set(pid, { room: r.room, ip: '', at: now }); // 고양이 서버가 다시 켜져 잊었으면 방 보고로 되살림(주소는 모름 → 접속 수에는 안 셈)
+    }
 
     const last = this.lastSeq.get(r.room) ?? 0;
     if (r.seq > last) {
@@ -122,17 +136,33 @@ export class CatDO extends DurableObject<Env> {
 
   /**
    * 방 배정: 사람이 있는 방부터 채운다(북적여야 재미있다). 친구 방(friend)은 자리가 있으면 그 방.
-   * 방 개수 상한을 넘으면 null → 입구가 "구경 모드"로 안내.
+   * 방 개수 상한을 넘으면 room = null → 입구가 "구경 모드"로 안내.
+   * 신분증 하나는 한 번에 방 하나: 다른 방에 있던 신분증이면 prev 로 알려 입구가 옛 접속을 끊게 한다(새 접속이 이김 — 새로고침한 사람이 막히지 않게).
+   * 주소(ip) 하나의 동시 접속은 net.ipConnMax 까지(같은 신분증 다시 접속은 세지 않음). 넘으면 busy.
    */
-  async assign(friend: string | null): Promise<string | null> {
+  async assign(friend: string | null, pid = '', ip = ''): Promise<Assigned> {
     const now = Date.now();
-    const cap = RULES.room.capacity;
     const holdMs = RULES.net.holdSec * 1000;
-    // 오래 소식 없는 방 지우기, 오래된 자리 잡기 지우기
+    // 오래 소식 없는 방 지우기, 오래된 자리 잡기 지우기, 없어진 방의 신분증 지우기
     for (const [name, r] of this.rooms) {
       r.holds = r.holds.filter((t) => now - t < holdMs);
       if (now - r.seenAt > ROOM_GONE_MS && r.holds.length === 0) this.rooms.delete(name);
     }
+    for (const [k, e] of this.ids) if (!this.rooms.has(e.room) && now - e.at > holdMs) this.ids.delete(k);
+    if (ip) {
+      let n = 0;
+      for (const [k, e] of this.ids) if (e.ip === ip && k !== pid) n++;
+      if (n >= RULES.net.ipConnMax) return { room: null, prev: null, busy: true };
+    }
+    const room = this.pick(friend, now);
+    const old = pid ? this.ids.get(pid) : undefined;
+    if (pid && room) this.ids.set(pid, { room, ip, at: now });
+    return { room, prev: old && room && old.room !== room ? old.room : null };
+  }
+
+  /** 들어갈 방 고르기(자리 잡기 포함). 없으면 null */
+  private pick(friend: string | null, now: number): string | null {
+    const cap = RULES.room.capacity;
     const used = (r: RoomSlot) => r.count + r.holds.length;
 
     if (friend && /^r\d{1,4}$/.test(friend)) {

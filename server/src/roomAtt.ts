@@ -5,7 +5,7 @@ import type { TeamId } from '../../shared/round';
 import type { Anim, Nick, OutfitId, Wallet, ZoneId } from '../../shared/protocol';
 import { toSave } from './roomMap';
 import { savePlayers, type PlayerSave } from './db';
-import type { Bucket } from './roomCheck';
+import { MOVE_BANK_MAX, type Bucket } from './roomCheck';
 import type { FeederRow, RoomReport } from './cat';
 import { newFever, type FeverState } from '../../shared/fever';
 import { newStreak, type Streak } from '../../shared/oreClaim';
@@ -23,7 +23,10 @@ export interface Att extends PlayerSave, Bucket {
   x: number; z: number; yaw: number; a: Anim;
   zone: ZoneId;
   outfit: OutfitId;
-  mt: number; // 마지막으로 인정한 이동 시각
+  mt: number; // 이동 저축을 마지막으로 채운 시각(roomCheck.moveOk)
+  mb?: number; // 이동 저축(초). 옛 attachment 에는 없음 → 가득으로 봄
+  actAt?: number; // 마지막으로 받아들인(모양이 맞는) 메시지 시각 — 자리 비움은 이것으로 판단(틀린 메시지로는 못 늦춤). 옛 attachment 에는 없음 → tokAt
+  soft?: boolean; // 닉네임·색만 바뀜(또는 처음 온 사람): 나갈 때 바로 저장하지 않고, 오래 있으면 정기 저장 때 같이
   hitAt: number; tribAt: number; emoteAt: number;
   furMin: number; furCnt: number; // 털 줍기 1분 창(시작 시각, 개수)
   rfed: number; // 이번 판에 바친 츄르(MVP·팀 섞기용. 저장 안 함)
@@ -48,10 +51,11 @@ export function makeAtt(o: { pid: string; team: TeamId; n: number; nick: Nick; c
     tok: N.msgBurst, tokAt: now, strikes: 0,
     n, team, ready: carry?.ready ?? false, rfed: carry?.rfed ?? 0, fv: carry?.fv ? { ...carry.fv } : newFever(), st: carry?.st ? { ...carry.st } : newStreak(),
     x: carry ? carry.x : sp.x, z: carry ? carry.z : sp.z, yaw: 0, a: 0,
-    zone: carry ? carry.zone : 'village', outfit: carry?.outfit ?? 'miner', mt: now,
+    zone: carry ? carry.zone : 'village', outfit: carry?.outfit ?? 'miner', mt: now, mb: MOVE_BANK_MAX, actAt: now,
     hitAt: 0, tribAt: 0, emoteAt: 0, furMin: now, furCnt: 0,
-    saveAt: now,
-    dirty: (carry?.dirty ?? false) || !saved || nick[0] !== base.nick[0] || nick[1] !== base.nick[1] || color !== base.color,
+    saveAt: carry?.saveAt ?? now,
+    dirty: carry?.dirty ?? false, // 지갑·조공이 바뀌어야 저장(닉네임·색만 바뀐 것은 soft)
+    soft: (carry?.soft ?? false) || !saved || nick[0] !== base.nick[0] || nick[1] !== base.nick[1] || color !== base.color,
     fedDirty: false,
   };
 }
@@ -59,12 +63,12 @@ export function makeAtt(o: { pid: string; team: TeamId; n: number; nick: Nick; c
 /** 저장할 때가 된 사람(all 이면 바뀐 사람 전부)과 이미 나간 사람 것을 D1 에 한 번에 저장. 못 쓴 나간 사람 것을 돌려준다 */
 export async function saveRows(db: D1Database, players: Iterable<Att>, gone: PlayerSave[], now: number, all: boolean): Promise<PlayerSave[]> {
   const list: Att[] = [];
-  for (const a of players) if (a.dirty && (all || now - a.saveAt > N.saveSec * 1000)) list.push(a);
+  for (const a of players) if ((a.dirty || a.soft) && (all || now - a.saveAt > N.saveSec * 1000)) list.push(a);
   const rows = [...list.map(toSave), ...gone];
   if (rows.length === 0) return [];
   try {
     await savePlayers(db, rows);
-    for (const a of list) { a.dirty = false; a.saveAt = now; }
+    for (const a of list) { a.dirty = false; a.soft = false; a.saveAt = now; }
     return [];
   } catch (e) {
     console.error('지갑 저장 실패, 다음에 다시', e); // 남은 사람은 dirty 그대로, 나간 사람 것은 돌려줘서 다시
@@ -74,9 +78,12 @@ export async function saveRows(db: D1Database, players: Iterable<Att>, gone: Pla
 
 /** 고양이 서버에 보낼 방 보고를 만든다(조공한 사람 목록 포함). marked = 이번에 알린 사람(보고가 실패하면 되돌려야 함) */
 export function makeReport(players: Iterable<Att>, left: FeederRow[], o: { room: string; now: number; day: string; count: number; churu: number; bestSize: number }): { report: RoomReport; marked: Att[] } {
-  const feeders: FeederRow[] = [...left], marked: Att[] = [];
-  for (const a of players) if (a.fedDirty) { feeders.push([a.id, a.nick[0], a.nick[1], a.fed]); a.fedDirty = false; marked.push(a); }
-  return { report: { room: o.room, seq: o.now, day: o.day, count: o.count, churu: o.churu, feeders, bestSize: o.bestSize }, marked };
+  const feeders: FeederRow[] = [...left], marked: Att[] = [], ids: string[] = [];
+  for (const a of players) {
+    ids.push(a.id);
+    if (a.fedDirty) { feeders.push([a.id, a.nick[0], a.nick[1], a.fed]); a.fedDirty = false; marked.push(a); }
+  }
+  return { report: { room: o.room, seq: o.now, day: o.day, count: o.count, churu: o.churu, feeders, bestSize: o.bestSize, ids }, marked };
 }
 
 /** 방 안에서 안 쓰는 가장 작은 번호 */
@@ -95,5 +102,12 @@ export function resetForRound(a: Att, now: number): void {
 /** 자기 팀(a.team) 시작 지점 근처로 옮긴다(새 판·팀 바꾸기) */
 export function toSpawn(a: Att, now: number): void {
   const sp = TEAM_POINTS[a.team].spawn;
-  a.x = sp.x + (Math.random() - 0.5) * 6; a.z = sp.z + (Math.random() - 0.5) * 3; a.zone = 'village'; a.mt = now;
+  a.x = sp.x + (Math.random() - 0.5) * 6; a.z = sp.z + (Math.random() - 0.5) * 3; a.zone = 'village'; a.mt = now; a.mb = MOVE_BANK_MAX;
+}
+
+/** 나간 사람 저장 줄을 모음에 넣는다(같은 사람은 마지막 것 하나로 합침) */
+export function queueSave(list: PlayerSave[], row: PlayerSave): void {
+  const i = list.findIndex((r) => r.id === row.id);
+  if (i >= 0) list.splice(i, 1);
+  list.push(row);
 }

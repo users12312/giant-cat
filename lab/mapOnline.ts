@@ -118,6 +118,7 @@ function noText(why: NoReason, what: ClientMsg['t']): string {
   if (why === 'far' && what === 'outfit') return '정장은 집사 옷장 앞에서 입어요';
   if (why === 'poor' && what === 'tribute') return '츄르가 모자라요';
   if (why === 'poor' && what === 'upgrade') return '털이나 광석이 모자라요';
+  if (why === 'wait' && what === 'ready') return '방금 바꿨어요. 조금 뒤에 다시 눌러요'; // 서버: 준비·쉬기는 net.readyGapSec 에 한 번
   return NO_TEXT[why];
 }
 

@@ -22,6 +22,18 @@ export function reviveOre(ore: ClaimOre, i: number): void {
   clearTally(ore.tl);
 }
 
+/** n 번이 방을 나감: 모든 광석에서 그 사람이 깎은 몫을 지운다(같은 번호를 새로 받은 사람이 이어받지 못하게) */
+export function forgetCuts(ores: ClaimOre[], n: number): void {
+  for (const o of ores) {
+    const t = o.tl, i = t.cuts.findIndex((c) => c.n === n);
+    if (i < 0) continue;
+    const c = t.cuts[i];
+    t.team[c.team] = Math.max(0, t.team[c.team] - c.cut);
+    t.cuts.splice(i, 1);
+    if (t.last === n) t.last = -1;
+  }
+}
+
 /** n 번(팀 team)이 power 만큼 침. 깎은 양은 남은 체력까지만 센다. 깨졌으면 true */
 export function cutOre(ore: ClaimOre, n: number, team: TeamId, power: number): boolean {
   const cut = Math.min(power, Math.max(0, ore.hp));

@@ -1,6 +1,6 @@
 // 방 서버 경우별 확인(내 컴퓨터 wrangler dev 에서만, 접속 1~3개짜리 — 부하 시험 아님).
 // 서버를 시간 줄여서 켠 뒤 돌린다:  cd server && npx wrangler dev --local --port 8787 --var ROUND_SCALE:0.1
-// 사용: node tools/room-cases.mjs [주소]      (전체 약 8분. 끝에 통과/실패 요약. ONLY=fish 면 ⑨ 낚시만 약 1분)
+// 사용: node tools/room-cases.mjs [주소]      (전체 약 8분. 끝에 통과/실패 요약. ONLY=fish 면 ⑨ 낚시만 약 1분, ONLY=sec 면 ⑩ 보안만 약 2분)
 // 확인하는 것: ⑨ 낚시(나루 끝만 · 낚시 중 또 던지기 거절 · 물기 전 당기면 early · 시간 안이면 6·15·40 그대로 · 늦으면 late · 1.5m 움직이면 취소 · 자유 시간에도 됨) ⑧ 광석 다툼(더 많이 깎은 팀 · 같으면 마지막에 친 팀 · 팀 안에서 가장 많이 깎은 사람 · 연속 3번째 ×1.1 · 6초 쉬면 풀림 · 대박 1배/2배) ⑦ 자유 시간(준비 없이 캐기·조공 → 냥님 자람 → 목표에서 멈춤 → 대결 시작 때 초기화 → 판 뒤 대기실은 1배) ① 팀 섞기(연결 유지 + 준비 유지) ⑥ 한 맵 대결(상대 팀 위치·광석 알림이 옴 · 상대 냥님 조공은 'far' · 털은 자기 팀만)
 //             ② 같은 아이디 이어받기(판 유지) ③ 혼자 끊겼다 돌아오기(자동으로 다시 시작) ④ 자리 비움 → 쉬기 → 대기실 ⑤ 오래 쉬면 연결 끊기(4006)
 import oreFile from '../shared/mineOres.json' with { type: 'json' };
@@ -40,6 +40,7 @@ const t0 = Date.now();
 const log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s]`, ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
+const ONLY = process.env.ONLY || ''; // fish = ⑨ 만 · sec = ⑩ 보안만
 const check = (name, ok, extra = '') => { results.push([name, ok]); log(ok ? '통과' : '실패', name, extra); };
 
 async function newToken() {
@@ -48,8 +49,8 @@ async function newToken() {
 }
 
 /** 접속 하나. keep = true 면 3초마다 제자리 이동을 보내 '자리 비움'이 안 되게 한다 */
-function connect(tk, name, keep = true) {
-  const ws = new WebSocket(base.replace('http', 'ws') + `/ws?v=${PV}&tk=${encodeURIComponent(tk)}&nick=1-1&c=0`);
+function connect(tk, name, keep = true, room = '') {
+  const ws = new WebSocket(base.replace('http', 'ws') + `/ws?v=${PV}&tk=${encodeURIComponent(tk)}&nick=1-1&c=0${room ? '&room=' + room : ''}`);
   const p = { ws, name, msgs: [], welcomes: [], round: null, me: 0, team: -1, closed: null, timer: null, x: 0, z: 0, ores: [] };
   ws.onmessage = (e) => {
     if (e.data === 'q') return;
@@ -93,7 +94,7 @@ function connect(tk, name, keep = true) {
 const phase = (p) => p.round?.phase;
 
 // ───────── ⑨ 낚시(자유 시간). 나루 끝 = shared/mapPoints.ts FISH_SPOTS(나루 x ±10, 끝 z 41.2). 무는 때 2.5~6초는 서버만 앎
-{
+if (!ONLY || ONLY === 'fish') {
   const FISH_Z = 35.5 + 7 - 1.3, VALUES = RULES.fish.kinds.map((k) => k.value);
   const p = connect(await newToken(), 'fish');
   await p.until(() => p.welcomes.length > 0, 5000);
@@ -137,6 +138,91 @@ const phase = (p) => p.round?.phase;
   p.close();
   await sleep(3000);
   if (process.env.ONLY === 'fish') { log(`끝(낚시만): ${results.filter(([, ok]) => ok).length}/${results.length} 통과`); process.exit(results.every(([, ok]) => ok) ? 0 : 1); } // ONLY=fish 면 ⑨ 만
+}
+
+// ───────── ⑩ 보안(서버 검수 1·2·5·8·9·10번): 이동 홍수 · 정상 달리기 · 나루 사이 물 건너기 · 나간 번호의 깎은 몫 · 준비 연타 · 틀린 메시지와 자리 비움 · 신분증 하나에 방 하나
+if (!ONLY || ONLY === 'sec') {
+  const VMAX = RULES.town.moveSpeed * RULES.town.runMul * RULES.net.speedSlack, BANK = RULES.net.moveBankSec + RULES.net.lagSec, SCALE = Number(process.env.SCALE || 0.1);
+  const fixes = (c, from) => c.msgs.slice(from).filter((m) => m.t === 'fix').length;
+  const where = async (c) => { const f = c.msgs.length; c.send({ t: 'move', x: 9999, z: 9999, yaw: 0, a: 0 }); await c.until(() => fixes(c, f) > 0, 2000); }; // 맵 밖으로 보내 서버가 아는 자리를 fix 로 받음
+  const awake = setInterval(() => fetch(base + '/cat').catch(() => {}), 2000); // 고양이 서버를 깨워 둠(내 컴퓨터는 10초쯤 조용하면 내려가 방·배정 기록을 잊음)
+  const p = connect(await newToken(), 's', false);
+  await p.until(() => p.welcomes.length > 0, 5000);
+  const roomA = p.welcomes[0].room; // 이 절의 사람은 모두 친구 방(?room=)으로 같은 방에
+  const dir = p.team === 0 ? 1 : -1, x0 = Math.round(p.x * 10) / 10, z0 = Math.round(p.z * 10) / 10; // 시작 자리에서 광장 쪽으로
+  await sleep(2500); // 저축 가득
+  let sx = x0, acc = 0; const t1 = Date.now();
+  for (let k = 0; k < 80; k++) { // 50ms 마다 4m 씩 왔다 갔다(초당 80m 시도). 메시지마다 fix 가 왔는지 보고 인정된 거리를 더함
+    const tx = k % 2 === 0 ? x0 + 4 * dir : x0, f = p.msgs.length;
+    p.send({ t: 'move', x: tx, z: z0, yaw: 0, a: 2 });
+    await sleep(50);
+    if (fixes(p, f) === 0) { acc += Math.abs(tx - sx); sx = tx; }
+  }
+  const lim = (BANK + (Date.now() - t1) / 1000) * VMAX + 2;
+  check('⑩ 50ms 이동 홍수로 빨라지지 않음(인정 거리 ≤ (저축 + 지난 시간) × 최고 속도)', acc <= lim && acc < 200, `인정 ${acc.toFixed(0)}m · 한도 ${lim.toFixed(0)}m · 시도 320m`);
+  await where(p); await sleep(2000);
+  let f0 = p.msgs.length, bx = p.x; const queue = [];
+  for (let k = 1; k <= 50; k++) { // 정상 달리기 10초: 0.2초마다 3.7m(달리기 18.7m/s), 열 번에 한 번은 셋이 뭉쳐 도착
+    const s = (k * RULES.town.moveSpeed * RULES.town.runMul * 0.2) % 60, off = s < 30 ? s : 60 - s;
+    queue.push({ t: 'move', x: Math.round((bx + dir * off) * 10) / 10, z: z0, yaw: 0, a: 2 });
+    if (k % 10 !== 7 && k % 10 !== 8) while (queue.length) p.send(queue.shift());
+    await sleep(200);
+  }
+  await sleep(500);
+  check('⑩ 정상 달리기(초당 5개, 가끔 3개 뭉침) 10초 동안 거절 없음', fixes(p, f0) === 0, `fix ${fixes(p, f0)}개`);
+  const FISH_Z = 35.5 + 7 - 1.3, px = p.team === 0 ? -10 : 10;
+  await where(p); await p.walk(px, 30); await p.walk(px, FISH_Z); await sleep(2500);
+  f0 = p.msgs.length; p.send({ t: 'move', x: -px, z: FISH_Z, yaw: 0, a: 2 }); await sleep(600); // 20m = 0.8초 치(저축 안) · 도착점은 나루 판자 위
+  check('⑩ 나루에서 나루로 물 건너기 거절(fix)', fixes(p, f0) > 0);
+  await where(p); await p.walk(px, 30);
+
+  // 나간 사람 번호를 받은 새 사람이 깎은 몫을 못 이어받음: X 가 체력 3 광석을 두 번 깎고 나감 → Z 가 같은 번호 → W 가 한 번 쳐서 깸 → W 가 받음
+  const oi = NEAR.find((i) => RULES.town.ore.hp[TYPE[i]] === 3);
+  const X = connect(await newToken(), 'X', true, roomA); await X.until(() => X.welcomes.length > 0, 5000);
+  for (const [x, z] of [...MINE_PATH, [SPOT.x, SPOT.z]]) await X.walk(x, z);
+  await X.until(() => !(X.ores[oi] > Date.now()), 5000);
+  for (let k = 0; k < 2; k++) { X.send({ t: 'hit', i: oi }); await sleep(450); }
+  const xn = X.me, cut = X.msgs.filter((m) => m.t === 'hp' && m.i === oi).length;
+  X.close(); await sleep(1200);
+  const Z = connect(await newToken(), 'Z', true, roomA), W = connect(await newToken(), 'W', true, roomA);
+  for (const c of [Z, W]) await c.until(() => c.welcomes.length > 0, 5000);
+  for (const [x, z] of [...MINE_PATH, [SPOT.x, SPOT.z]]) await W.walk(x, z);
+  W.send({ t: 'hit', i: oi });
+  await W.until(() => W.msgs.some((m) => (m.t === 'mined' || m.t === 'lost') && m.i === oi), 3000); await sleep(300);
+  check('⑩ 나간 사람 번호를 받은 새 사람이 깎은 몫을 못 이어받음', Z.me === xn && cut === 2 && W.msgs.some((m) => m.t === 'mined' && m.i === oi) && !Z.msgs.some((m) => m.t === 'mined' && m.i === oi),
+    `X ${xn}번 깎기 ${cut} · Z ${Z.me}번 · W mined ${W.msgs.some((m) => m.t === 'mined' && m.i === oi)}`);
+  for (const c of [Z, W]) c.close();
+  await sleep(1500);
+
+  // 준비 연타: 켜고 바로 끄기를 세 번 → 'no wait ready' 이고 준비는 그대로
+  let f1 = p.msgs.length; p.send({ t: 'ready', v: true }); await sleep(300);
+  for (let k = 0; k < 3; k++) { p.send({ t: 'ready', v: false }); await sleep(300); }
+  const rejected = p.msgs.slice(f1).filter((m) => m.t === 'no' && m.what === 'ready' && m.why === 'wait').length;
+  check('⑩ 준비 켰다 끄기 연타가 막힘(no wait · 준비 그대로)', rejected >= 3 && p.round?.ready === true, `거절 ${rejected} · ready=${p.round?.ready}`);
+  // 틀린 메시지만 보내면 자리 비움 시계가 안 늦춰짐 → afk
+  f1 = p.msgs.length;
+  const junk = setInterval(() => { try { p.ws.send('{"t":"zzz"}'); p.ws.send('nonsense'); } catch { /* */ } }, 1000);
+  const afk = await p.until(() => p.msgs.slice(f1).some((m) => m.t === 'no' && m.why === 'afk'), (R.afkSec * SCALE + RULES.net.catSyncSec + 10) * 1000);
+  clearInterval(junk);
+  check('⑩ 틀린 메시지는 자리 비움 시계를 못 늦춤(afk)', afk);
+
+  // 신분증 하나로 두 방에 동시에 못 있음: 방 A 를 친구 자리만 남기고 채움 → 같은 신분증 T1 은 방 B → T2 가 ?room=A 로 들어가면 T1 이 4002 로 끊김
+  const fill = [];
+  for (let k = 0; k < RULES.room.capacity - RULES.net.friendSlots - 1; k++) fill.push(connect(await newToken(), 'fill' + k, false, roomA));
+  for (const c of fill) await c.until(() => c.welcomes.length > 0, 5000);
+  const tk2 = await newToken();
+  const T1 = connect(tk2, 'T1', false); await T1.until(() => T1.welcomes.length > 0, 5000);
+  log('⑩ 방 A', roomA, '· 채운 방', [...new Set(fill.map((c) => c.welcomes[0]?.room))].join(','), '· T1 방', T1.welcomes[0]?.room, '· 자리 잡기 풀리기를 기다림(11초)');
+  await sleep(11000);
+  const T2 = connect(tk2, 'T2', false, roomA); await T2.until(() => T2.welcomes.length > 0, 5000);
+  const shut = () => T1.closed === 4002 || (T1.closed === null && T1.ws.readyState === 2); // 2 = 서버가 닫기를 보냄(내 컴퓨터 Node 는 닫힘 번호를 늦게 주거나 안 줄 때가 있음)
+  await T1.until(shut, 3000);
+  check('⑩ 신분증 하나로 두 방에 동시에 못 있음(다른 방 옛 접속이 닫힘 4002)', T1.welcomes[0]?.room !== roomA && T2.welcomes[0]?.room === roomA && shut(),
+    `T1 ${T1.welcomes[0]?.room} 닫힘 ${T1.closed} 상태 ${T1.ws.readyState} · T2 ${T2.welcomes[0]?.room}`);
+  for (const c of [p, T2, ...fill]) c.close();
+  clearInterval(awake);
+  await sleep(4000);
+  if (ONLY === 'sec') { log(`끝(보안만): ${results.filter(([, ok]) => ok).length}/${results.length} 통과`); process.exit(results.every(([, ok]) => ok) ? 0 : 1); }
 }
 
 // ───────── ⑦ 자유 시간(lobby): 준비 없이 캐기·사기·조공 → 냥님이 자람 → 목표 배수에서 멈춤(승패 없음)
