@@ -45,21 +45,23 @@ export interface RewardStore {
   on(f: (s: RewardState) => void): () => void;
 }
 export interface FishReward { gained: number; today: number; cap: number }
-/** height = 지금 높이(최고 기록 갱신) · layer = 처음 닿은 층 번호 · top = 귀끝 도착(time = 걸린 초) */
-export interface ClimbEvent { height?: number; layer?: number; top?: boolean; time?: number }
-export interface ClimbRecord { best: number; layers: number[]; tops: number; topDay: string; bestTime: number }
+/** height = 지금 높이(최고 기록 갱신) · layer = 처음 닿은 층 번호 · top = 귀끝 도착(time = 걸린 초) · gift = 옆길 선물 털실 번호(하루 한 번씩) */
+export interface ClimbEvent { height?: number; layer?: number; top?: boolean; time?: number; gift?: number }
+export interface ClimbRecord { best: number; layers: number[]; tops: number; topDay: string; bestTime: number; giftDay: string; gifts: number[] }
 export interface ClimbReward { gained: number; newItems: ItemId[]; newBest: boolean; first: boolean; rec: ClimbRecord }
 const CLIMB_KEY = 'gc-climb-v1';
 let climbMem: ClimbRecord | null = null;
 function climbRead(): ClimbRecord {
   if (climbMem) return climbMem;
-  const z: ClimbRecord = { best: 0, layers: [], tops: 0, topDay: '', bestTime: 0 };
+  const z: ClimbRecord = { best: 0, layers: [], tops: 0, topDay: '', bestTime: 0, giftDay: '', gifts: [] };
   try {
     const o = JSON.parse(localStorage.getItem(CLIMB_KEY) ?? 'null') as Partial<ClimbRecord> | null;
     if (o && typeof o === 'object') {
       const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
       z.best = Math.min(200, n(o.best)); z.tops = Math.floor(n(o.tops)); z.bestTime = n(o.bestTime);
       z.topDay = typeof o.topDay === 'string' ? o.topDay.slice(0, 12) : '';
+      z.giftDay = typeof o.giftDay === 'string' ? o.giftDay.slice(0, 12) : '';
+      if (Array.isArray(o.gifts)) z.gifts = o.gifts.filter((v, i, a) => Number.isInteger(v) && v >= 0 && v < 999 && a.indexOf(v) === i).slice(0, 20);
       if (Array.isArray(o.layers)) z.layers = o.layers.filter((v, i, a) => Number.isInteger(v) && v >= 1 && v <= 5 && a.indexOf(v) === i);
     }
   } catch { /* 없음 */ }
@@ -98,10 +100,15 @@ export const rewardStore: RewardStore = {
   },
   fishToday: () => ({ got: fishDay().yarn, cap: RULES.reward.fish.dayCap }),
   recordClimb(e) {
-    const R = RULES.climb.reward, rec = { ...climbRead(), layers: [...climbRead().layers] };
+    const R = RULES.climb.reward, rec = { ...climbRead(), layers: [...climbRead().layers], gifts: [...climbRead().gifts] };
     let gained = 0, newBest = false, first = false, newItems: ItemId[] = [];
     if (e.height !== undefined && e.height > rec.best + 0.05) { newBest = rec.best > 0; rec.best = Math.min(200, e.height); }
     if (e.layer && !rec.layers.includes(e.layer)) { rec.layers.push(e.layer); gained += R.layer[e.layer - 1] ?? 0; first = true; }
+    if (e.gift !== undefined) { // 옆길 선물: 하루에 선물마다 한 번
+      const day = dayKey(new Date());
+      if (rec.giftDay !== day) { rec.giftDay = day; rec.gifts = []; }
+      if (!rec.gifts.includes(e.gift)) { rec.gifts.push(e.gift); gained += R.gift; }
+    }
     if (e.top) {
       const day = dayKey(new Date());
       first = rec.tops === 0;

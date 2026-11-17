@@ -6,7 +6,7 @@ import { createCatLod, type CatLod } from '../../src/cat/catLod';
 import { LOD_URL, MODEL_URL } from '../../src/cat/stages';
 import { applyFurDetail, setFurOn } from '../../src/cat/furDetail';
 import { RULES } from '../../shared/rules';
-import { HOLDS, CAPS, swingAt, type V3 } from '../../shared/climbCourse';
+import { ALL as HOLDS, CAPS, swingAt, tailAngle, type V3 } from '../../shared/climbCourse';
 import type { Hold, Cap, ClimbWorld } from '../../shared/climbMove';
 
 const C = RULES.climb;
@@ -14,6 +14,8 @@ const C = RULES.climb;
 export interface ClimbCat {
   cat: CatLod;
   world: ClimbWorld;
+  /** 카메라만 막는 캡슐(귀 둘): 나는 안 밀고 카메라만 밀어냄 */
+  camCaps: Cap[];
   /** 발판 i 의 뼈 회전(쉬는 자세 대비) — 발판 모양이 털과 같이 기울게 */
   holdQuat: THREE.Quaternion[];
   /** 매 프레임: dt · 시각 t · shiver 0~1(몸 털기 떨림 세기) · ears 0~1(귀 눕힘) */
@@ -41,8 +43,16 @@ export async function createClimbCat(scene: THREE.Scene, opts: { full: boolean }
     if (!(o as THREE.Bone).isBone) return;
     if (!bones.has(o.name)) bones.set(o.name, o);
   });
-  const findEars = () => { ears.length = 0; cat.root.traverse((o) => { if ((o as THREE.Bone).isBone && (o.name === 'ear_L' || o.name === 'ear_R')) ears.push(o); }); };
+  const tails: THREE.Object3D[] = [];
+  const findEars = () => {
+    ears.length = 0; tails.length = 0;
+    cat.root.traverse((o) => { if (!(o as THREE.Bone).isBone) return; if (o.name === 'ear_L' || o.name === 'ear_R') ears.push(o); if (/^tail\d$/.test(o.name)) tails.push(o); });
+  };
   findEars();
+  // 꼬리: 동작(idle)의 꼬리 흔들림은 끄고 쉬는 자세(0초)로 고정한 뒤, 뿌리(tail1)를 세로축으로 tailAngle(t) 만큼 돌린다
+  // → 꼬리 발판이 가상 시험(shared/climbCourse simHolds)과 같은 길로 움직임
+  const tailRest = new Map<string, THREE.Quaternion>();
+  for (const b of tails) if (!tailRest.has(b.name)) tailRest.set(b.name, b.quaternion.clone());
   const bone = (n: string) => { const b = bones.get(n); if (!b) throw new Error('뼈 없음 ' + n); return b; };
 
   // off → 뼈 로컬
@@ -89,13 +99,41 @@ export async function createClimbCat(scene: THREE.Scene, opts: { full: boolean }
   }
   place(0, 0, 0);
 
+  // 카메라만 막는 캡슐: 귀 둘(귀 뼈 자리에서 귀 끝 쪽 = 뼈 +y) + 꼬리 끝 쪽 두 마디(몸 캡슐은 꼬리 뿌리~가운데만)
+  const earBones = [bone('ear_L'), bone('ear_R')], tailSeg = [[bone('tail3'), bone('tail4')], [bone('tail4'), bone('tail5')]] as const;
+  const camCaps: Cap[] = [...earBones, ...tailSeg].map((_, i) => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: i < 2 ? C.cam.earR : C.cam.tailR, walk: false, vx: 0, vy: 0, vz: 0 }));
+  const ey = new THREE.Vector3(), w2 = new THREE.Vector3();
+  const placeEars = () => {
+    earBones.forEach((b, i) => {
+      b.getWorldPosition(v); ey.set(0, 1, 0).transformDirection(b.matrixWorld);
+      const c = camCaps[i]; c.ax = v.x + ey.x * C.cam.earR * 0.6; c.ay = v.y + ey.y * C.cam.earR * 0.6; c.az = v.z + ey.z * C.cam.earR * 0.6;
+      c.bx = v.x + ey.x * C.cam.earLen; c.by = v.y + ey.y * C.cam.earLen; c.bz = v.z + ey.z * C.cam.earLen;
+    });
+    tailSeg.forEach(([a, b], i) => {
+      a.getWorldPosition(v); b.getWorldPosition(w2);
+      const c = camCaps[2 + i]; c.ax = v.x; c.ay = v.y; c.az = v.z; c.bx = w2.x; c.by = w2.y; c.bz = w2.z;
+    });
+  };
+  placeEars();
+  const yawQ = new THREE.Quaternion(), pq = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+  const swayTail = (t: number) => {
+    yawQ.setFromAxisAngle(Y, tailAngle(t));
+    for (const b of tails) {
+      const r = tailRest.get(b.name); if (!r) continue;
+      if (b.name !== 'tail1' || !b.parent) { b.quaternion.copy(r); continue; }
+      b.parent.getWorldQuaternion(pq); // 세상 세로축 회전을 부모 기준으로: P⁻¹ · Q · P · 쉬는 자리
+      b.quaternion.copy(pq).invert().multiply(yawQ).multiply(pq).multiply(r);
+    }
+  };
   const earQ = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
   const earMem = new Map<THREE.Object3D, { base: THREE.Quaternion; set: THREE.Quaternion }>();
   return {
-    cat, world, holdQuat,
+    cat, world, holdQuat, camCaps,
     update(dt, t, shiver, earsK) {
       cat.update(dt);
       if (!furFull && cat.fullReady) { furFull = true; applyFurDetail(cat.root, furLen); setFurOn(cat.root, true); findEars(); }
+      cat.root.updateMatrixWorld(true);
+      swayTail(t);
       // 몸 털기: 고양이 전체를 아주 조금(꼭대기에서 약 ±0.25m) 떨게. 화면(카메라)은 안 흔든다
       cat.root.rotation.set(Math.sin(t * 38) * 0.0042 * shiver, 0, Math.sin(t * 31 + 1) * 0.005 * shiver);
       // 귀 눕힘: 믹서가 귀를 안 건드리는 모델이면 곱한 값이 쌓이지 않게, 지난번에 넣은 값이면 그때의 바탕에서 다시
@@ -108,6 +146,7 @@ export async function createClimbCat(scene: THREE.Scene, opts: { full: boolean }
       }
       cat.root.updateMatrixWorld(true);
       place(dt, t, shiver);
+      placeEars();
     },
     setDetail(full) { cat.setDetail(full); },
     bone,

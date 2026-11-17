@@ -16,7 +16,7 @@ import { createClimbHud, type MenuAct } from '../../src/ui/climbHud';
 import { createClimbSfx } from '../../src/audio/sfxClimb';
 import { RULES, viewFov } from '../../shared/rules';
 import { newMover, stepMover, grounded, NONE, FLOOR, CAP0, type MoveInput } from '../../shared/climbMove';
-import { HOLDS, START, START_FACE, GOAL, LAYERS } from '../../shared/climbCourse';
+import { HOLDS, ALL, START, START_FACE, GOAL, LAYERS } from '../../shared/climbCourse';
 import { newRun, onLand, tick, knockable, type RunEvents } from '../../shared/climbRun';
 import { createClimbCat } from './climbCat';
 import { createClimbHolds } from './climbHolds';
@@ -25,6 +25,8 @@ import { createClimbFx } from './climbFx';
 import { createClimbCam } from './climbCam';
 import { createClimbInput } from './climbInput';
 import { createClimbBot } from './climbBot';
+import { createClimbGround } from './climbGround';
+import { createClimbIntro } from './climbIntro';
 
 const q = new URLSearchParams(location.search);
 initDevice();
@@ -53,9 +55,16 @@ if (pc) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; enableShadowLayer(sun);
 }
 scene.add(hemi, sun, sun.target);
+let baseFov = 60, fovK = -1;
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight;
-  camera.fov = 60 * viewFov(camera.aspect) / RULES.view.fovTall; camera.updateProjectionMatrix();
+  baseFov = 60 * viewFov(camera.aspect) / RULES.view.fovTall; fovK = -1;
+}
+/** 땅 근처에서는 시야각을 조금 넓힘(올려다보는 거대 고양이가 화면에 들어오게), 오를수록 기본으로 */
+function setFov(y: number) {
+  const k = Math.round(THREE.MathUtils.clamp(1 - y / C.cam.lookUpTill, 0, 1) * 200) / 200;
+  if (k === fovK) return;
+  fovK = k; camera.fov = baseFov * (1 + C.cam.fovUp * k); camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 quality.onChange((ql) => { renderer.setPixelRatio(ql.pixelRatio()); resize(); });
@@ -64,7 +73,8 @@ quality.onChange((ql) => { renderer.setPixelRatio(ql.pixelRatio()); resize(); })
 const cc = await createClimbCat(scene, { full: pc && quality.fullCat });
 cc.setDetail(pc && quality.fullCat);
 const sky = createClimbSky(scene, hemi, sun, !pc);
-const holds = createClimbHolds(scene, cc);
+const holds = await createClimbHolds(scene, cc);
+const ground = await createClimbGround(scene, !pc);
 const fx = createClimbFx(scene);
 const cam = createClimbCam(camera);
 const sfx = createClimbSfx(uiSfx());
@@ -92,11 +102,11 @@ function placeAt(i: number) { // 발판 i 위(또는 -1 = 시작 풀밭)에 세�
   cam.snap(curPos);
 }
 const atQ = Number(q.get('at') ?? -1);
-if (atQ >= 0 && atQ < HOLDS.length) { // 시험: 발판 N 부터(그 앞 깃발·층은 닿은 것으로)
+if (atQ >= 0 && atQ < ALL.length) { // 시험: 발판 N 부터(옆길 번호도 됨)(그 앞 깃발·층은 닿은 것으로)
   for (let i = 0; i <= atQ; i++) onLand(run, i);
   run.steps = 0;
 }
-placeAt(atQ >= 0 && atQ < HOLDS.length ? atQ : -1);
+placeAt(atQ >= 0 && atQ < ALL.length ? atQ : -1);
 
 // ── 화면 글자·입력
 const ui = document.getElementById('ui')!;
@@ -106,7 +116,7 @@ const TOP_Y = cc.world.holds[GOAL].y;
 const hud = createClimbHud(document.getElementById('hud')!, ui, { top: TOP_Y, layers: LAYERS_UI, onMenu: menu, fromHub });
 hud.setYarn(rewardStore.get().yarn);
 rewardStore.on((s) => hud.setYarn(s.yarn));
-const startYaw = Math.atan2(START[0] - 9.8, START[2] - 25.5);
+const startYaw = Math.atan2(START[0] - 9.8, START[2] - 25.5), START_PITCH = 0.16, START_ZOOM = 10;
 const input = createClimbInput(canvas, ui, () => menu(hud.isOpen() ? 'resume' : 'pause'), startYaw);
 const bot = q.get('bot') === '1' ? createClimbBot() : null;
 /** 몸 바깥에서 나를 보는 방향(카메라 yaw). 시작·깃발로 돌아갈 때만 쓴다(그 밖엔 카메라가 스스로 안 돎) */
@@ -115,21 +125,23 @@ const outYaw = (p: { x: number; y: number; z: number }) => {
   let dx = n.x - p.x, dz = n.z - p.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
   return Math.atan2(o.x - dx * 0.7, o.z - dz * 0.7); // 몸 바깥 + 다음 발판 반대쪽 뒤에서(다음 발판이 화면에 들어오게)
 };
-if (atQ >= 0 && atQ < HOLDS.length) input.setYaw(outYaw(curPos) + Number(q.get('yaw') ?? 0));
-else input.setView(-0.12, 11.5); // 시작: 조금 물러나 올려다봄(거대 고양이가 한눈에)
+if (atQ >= 0 && atQ < ALL.length) input.setYaw(outYaw(curPos) + Number(q.get('yaw') ?? 0));
+else input.setView(START_PITCH, START_ZOOM); // 시작: 조금 물러나 낮게(카메라가 땅 근처에서 올려다봄 → 거대 고양이 얼굴까지)
 let tipT = 0, tipStep = 0;
 function tip(text: string, sec = 4.5) { hud.tip(text); tipT = sec; }
 const TIPS = pc
   ? ['스페이스를 꾹 누르면 더 높이 뛰어요', '마우스로 끌어 둘러보고, 휠로 멀리 봐요', '깃발 발판에서는 떨어져도 여기서 다시 시작해요']
   : ['점프 단추를 꾹 = 높이', '오른쪽을 끌어 둘러보기 · 두 손가락 = 멀리', '깃발 발판 = 떨어져도 여기서 다시'];
-setTimeout(() => tip(TIPS[0], 6), 900);
+// 여는 장면(처음 들어올 때만, 시험 주소 &at·&bot·&nointro 면 없음): 멀리서 고양이 전체 → 내 뒤로
+const intro = atQ < 0 && !bot && !q.has('nointro') ? createClimbIntro([document.getElementById('hud')!, ui], () => { input.setEnabled(true); setTimeout(() => tip(TIPS[0], 6), 500); }) : null;
+if (intro) input.setEnabled(false); else setTimeout(() => tip(TIPS[0], 6), 900);
 
 function menu(a: MenuAct) {
   sfx.tap();
   if (a === 'pause') { paused = true; input.setEnabled(false); hud.openPause(run.rest >= 0); sfx.stop(); return; }
   hud.close(); paused = false; input.setEnabled(true);
   if (a === 'flag') rescue(run.rest, false);
-  else if (a === 'restart') { run = newRun(); recordSaid = false; bestAtStart = rewardStore.climbRecord().best; placeAt(-1); input.setYaw(startYaw); input.setView(-0.12, 11.5); tip(TIPS[0]); }
+  else if (a === 'restart') { run = newRun(); recordSaid = false; bestAtStart = rewardStore.climbRecord().best; placeAt(-1); input.setYaw(startYaw); input.setView(START_PITCH, START_ZOOM); tip(TIPS[0]); }
   else if (a === 'hub') { paused = true; input.setEnabled(false); goScene(`/game.html?hub=1${q.get('hour') ? `&hour=${encodeURIComponent(q.get('hour')!)}` : ''}`, '광장', '광장으로 돌아가는 중…'); }
 }
 
@@ -163,6 +175,11 @@ function handle(ev: RunEvents) {
     setTimeout(() => { paused = true; input.setEnabled(false); hud.openTop({ time: run.time, first: r.first, yarn: r.gained, items: r.newItems, best: r.rec.best }); }, 2600);
   }
   if (ev.rescue !== undefined) rescue(ev.rescue);
+  if (ev.gift !== undefined) { // 옆길 끝 선물 털실
+    const r = rewardStore.recordClimb({ gift: ev.gift });
+    sfx.record(); fx.confetti(curPos);
+    const s = screen(tmp.copy(curPos).setY(curPos.y + 2.2)); if (s) hud.float(r.gained > 0 ? `털실 +${r.gained}` : '오늘은 받았어요', s);
+  }
   if (ev.warn) {
     sfx.warn(); input.showGrip(true);
     if (!shakeSaid) { shakeSaid = true; tip(pc ? '몸을 털면 Shift 를 꾹 = 꼭 잡기' : '몸을 털면 [꼭 잡기]를 꾹', 5); }
@@ -196,6 +213,7 @@ if (q.get('edit') === '1') void import('./climbEdit').then((m) => m.startEdit({ 
 const clock = new THREE.Timer();
 const inp: MoveInput = { x: 0, z: 0, jump: false, grip: false };
 let gripWas = false, smoothH = 0, heightSent = 0;
+const nextPos = new THREE.Vector3();
 renderer.setAnimationLoop((now) => {
   clock.update(now);
   const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
@@ -253,11 +271,15 @@ renderer.setAnimationLoop((now) => {
   me.update(dt);
   if (bot) { const o = outward(drawPos.x, drawPos.y, drawPos.z); input.setYaw(input.yaw + Math.atan2(Math.sin(Math.atan2(o.x, o.z) - input.yaw), Math.cos(Math.atan2(o.x, o.z) - input.yaw)) * Math.min(1, dt * 1.2)); } // 로봇 영상만: 바깥에서 보게
   // 4) 카메라(4~5층은 얼굴에서 멀리)
-  cam.update(dt, drawPos, input.yaw, input.pitch, input.zoom, cc.world.caps, run.layer >= 4 && drawPos.y > 38);
+  setFov(drawPos.y);
+  const nextI = run.done ? -1 : Math.min(GOAL, run.progress + 1), nh = nextI >= 0 ? cc.world.holds[nextI] : null;
+  cam.update(dt, drawPos, input.yaw, input.pitch, input.zoom, cc.world.caps, cc.camCaps, run.layer >= 4 && drawPos.y > 38, nh ? nextPos.set(nh.x, nh.y, nh.z) : null);
+  if (intro?.active) intro.update(dt, camera, cam.look);
   // 5) 하늘·발판·효과
   smoothH += (drawPos.y - smoothH) * Math.min(1, dt * 1.5);
   sky.update(camera.position, smoothH, t);
-  holds.update(camera.position, run.done ? -1 : Math.min(GOAL, run.progress + 1), run.reached, t, dt);
+  holds.update(camera.position, nextI, run.reached, run.gifts, t, dt);
+  ground.update(drawPos.y);
   fx.shadow(drawPos, cc.world);
   if (shaking && Math.random() < dt * 14) { const h = cc.world.holds[Math.min(GOAL, Math.max(0, run.progress + Math.floor(Math.random() * 3) - 1))]; fx.dust(tmp.set(h.x, h.y + 0.3, h.z), 0.6, 0xf6c38a); }
   fx.update(dt);
@@ -270,6 +292,6 @@ renderer.setAnimationLoop((now) => {
   hud.warn(warning || shaking, shaking ? (inp.grip ? '꼭 잡는 중!' : pc ? 'Shift 꼭 잡기!' : '꼭 잡기!') : pc ? '몸을 털어요 · Shift 꼭 잡기' : '몸을 털어요 · 꼭 잡기!');
   if (tipT > 0) { tipT -= dt; if (tipT <= 0) hud.tip(null); }
   if (tipStep === 0 && run.progress >= 1) { tipStep = 1; setTimeout(() => tip(TIPS[1]), 600); }
-  if (dbg) dbg.textContent = `삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}\n높이 ${drawPos.y.toFixed(1)} · 발판 ${run.progress} · ${run.layer}층 · 서 있는 곳 ${mv.ground}\n발판 ${holds.tris} · 하늘 ${sky.tris}`;
+  if (dbg) dbg.textContent = `삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}\n높이 ${drawPos.y.toFixed(1)} · 발판 ${run.progress} · ${run.layer}층 · 서 있는 곳 ${mv.ground}\n발판 ${holds.tris} · 하늘 ${sky.tris} · 풀밭 ${ground.tris}`;
   renderer.render(scene, camera);
 });

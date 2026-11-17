@@ -5,12 +5,13 @@
 // 실패한 발판이 있으면 끝 코드 1.
 import { RULES } from '../shared/rules';
 import { newMover, stepMover, FLOOR, NONE, CAP0, type Mover, type ClimbWorld, type MoveInput } from '../shared/climbMove';
-import { HOLDS, START, restWorld, simHolds, GOAL } from '../shared/climbCourse';
+import { ALL as HOLDS, START, restWorld, simHolds, simCaps, GOAL, fromOf, isSide } from '../shared/climbCourse';
 
 const M = RULES.climb.move, DT = 1 / M.hz;
 const breath = Number(process.argv[2] ?? 0.4);
 const base = restWorld();
-const world: ClimbWorld = { holds: base.holds.map((h) => ({ ...h })), caps: base.caps, floorY: 0 };
+const world: ClimbWorld = { holds: base.holds.map((h) => ({ ...h })), caps: base.caps.map((c) => ({ ...c })), floorY: 0 };
+const sim = (t: number, br: number) => { simHolds(world.holds, t, br); simCaps(world.caps, base.caps, t); };
 
 interface Plan { jumpAt: number; press: number } // 목표 가장자리까지 jumpAt m 남았을 때 뜀 · 누르는 시간(초, 99 = 끝까지)
 const PLANS: Plan[] = [];
@@ -19,7 +20,7 @@ for (let j = -0.5; j <= 5.01; j += 0.25) for (const p of [0.06, 0.12, 0.2, 0.3, 
 /** 발판 from(또는 바닥 시작)에 서서 to 로 가 보기. 시각 t0 부터. 성공하면 걸린 초, 아니면 -1 */
 function attempt(from: number, to: number, plan: Plan, t0: number, br = breath): number {
   let t = t0;
-  simHolds(world.holds, t, br);
+  sim(t, br);
   const F = from >= 0 ? world.holds[from] : null, T0 = world.holds[to];
   // 서는 자리: 출발 발판에서 목표 반대쪽 가장자리 쪽(달릴 거리 확보) — 처음엔 가운데
   const m: Mover = F ? newMover(F.x, F.y, F.z) : newMover(START[0], 0, START[2]);
@@ -27,7 +28,7 @@ function attempt(from: number, to: number, plan: Plan, t0: number, br = breath):
   if (F) { const dx = F.x - T0.x, dz = F.z - T0.z, d = Math.hypot(dx, dz) || 1; m.x = F.x + (dx / d) * F.r * 0.5; m.z = F.z + (dz / d) * F.r * 0.5; }
   let jumped = false, pressT = 0, hops = 0;
   for (let k = 0; k < 60 * 6; k++) {
-    t += DT; simHolds(world.holds, t, br);
+    t += DT; sim(t, br);
     const T = world.holds[to], dx = T.x - m.x, dz = T.z - m.z, d = Math.hypot(dx, dz);
     const edge = d - T.r;
     const inp: MoveInput = { x: d > 0.05 ? dx / d : 0, z: d > 0.05 ? dz / d : 0, jump: false, grip: false };
@@ -50,12 +51,15 @@ function attempt(from: number, to: number, plan: Plan, t0: number, br = breath):
   return -1;
 }
 
+const WAITS = [0, 0.6, 1.2, 1.8, 2.4];
+const ALLW: number[] = [];
+let waitSum = 0;
 interface Row { from: number; to: number; dy: number; gap: number; ok: number; okBreath: number; best: Plan | null; time: number }
 const rows: Row[] = [];
 let fails = 0, tight = 0;
-for (let to = 0; to <= GOAL; to++) {
-  const from = to - 1;
-  simHolds(world.holds, 0, 0);
+for (let to = 0; to < HOLDS.length; to++) {
+  const from = fromOf(to);
+  sim(0, 0);
   const A = from >= 0 ? world.holds[from] : { x: START[0], y: 0, z: START[2], r: 0 }, B = world.holds[to];
   const dy = B.y - A.y, gap = Math.hypot(B.x - A.x, B.z - A.z) - A.r - B.r;
   // 숨 없이 고정
@@ -67,19 +71,23 @@ for (let to = 0; to <= GOAL; to++) {
   // 숨·그네 위상 8가지에서 가장 좋은 방법이 되는지 + 아무 방법이라도 되는지
   let okB = 0;
   for (let ph = 0; ph < 8; ph++) {
-    const t0 = ph * 0.5;
     let any = false;
-    if (best && attempt(from, to, best, t0) >= 0) any = true;
-    else for (const p of PLANS) if (attempt(from, to, p, t0) >= 0) { any = true; break; }
+    for (const wait of WAITS) { // 숨·그네 발판: 사람처럼 알맞은 때까지 기다렸다 뜀(서 있는 동안은 발판이 태워 감)
+      const t0 = ph * 0.5 + wait;
+      if (best && attempt(from, to, best, t0) >= 0) any = true;
+      else for (const p of PLANS) if (attempt(from, to, p, t0) >= 0) { any = true; break; }
+      if (any) { waitSum += wait; break; }
+    }
     if (any) okB++;
   }
   rows.push({ from, to, dy, gap, ok, okBreath: okB, best, time: bestT });
+  ALLW[to] = 0;
   if (ok === 0 || okB < 8) fails++;
   else if (ok < 12) tight++;
 }
 // 발판 위에 가만히 서 있을 수 있나(몸 캡슐 안에 묻히지 않았나)
 let buried = 0;
-simHolds(world.holds, 0, 0);
+sim(0, 0);
 world.holds.forEach((H, i) => {
   const m = newMover(H.x, H.y, H.z); m.ground = i; H.vx = H.vy = H.vz = 0;
   for (let k = 0; k < 30; k++) stepMover(m, { x: 0, z: 0, jump: false, grip: false }, world, DT);
@@ -90,11 +98,13 @@ if (buried) fails += buried;
 // 이어서 한 번 오르기(가장 잘 된 방법, 숨 켬)
 let total = 0, chainOk = true;
 for (const r of rows) {
+  if (isSide(r.to)) continue; // 옆길은 이어 오르기에서 뺌
   if (!r.best) { chainOk = false; break; }
   let tt = attempt(r.from, r.to, r.best, total);
   for (const p of PLANS) { if (tt >= 0) break; tt = attempt(r.from, r.to, p, total); } // 그 순간 숨 위상에 맞는 다른 방법
   if (tt < 0) { chainOk = false; console.log(`이어 오르기 실패: ${r.from} → ${r.to}`); break; }
   total += tt + 0.35; // 내려앉은 뒤 다음 점프까지 사람 반응
+  if (tt >= 0 && ALLW[r.to]) total += ALLW[r.to];
 }
 
 const pad = (s: string | number, n: number) => String(s).padStart(n);
@@ -103,9 +113,12 @@ console.log(' 번호  층 종류      높이차  틈    된방법 숨8  판정')
 for (const r of rows) {
   const h = HOLDS[r.to];
   const verdict = r.ok === 0 ? '못 닿음' : r.okBreath < 8 ? '숨에 따라 실패' : r.ok < 12 ? '빡빡' : r.ok < 30 ? '보통' : '쉬움';
-  console.log(`${pad(r.from, 3)}→${pad(r.to, 2)} ${h.layer}  ${h.kind.padEnd(8)} ${pad(r.dy.toFixed(2), 6)} ${pad(r.gap.toFixed(2), 6)}  ${pad(r.ok, 4)}   ${r.okBreath}/8  ${verdict}`);
+  console.log(`${pad(r.from, 3)}→${pad(r.to, 2)}${isSide(r.to) ? '*' : ' '}${h.layer}  ${h.kind.padEnd(8)} ${pad(r.dy.toFixed(2), 6)} ${pad(r.gap.toFixed(2), 6)}  ${pad(r.ok, 4)}   ${r.okBreath}/8  ${verdict}`);
 }
-const perLayer = [1, 2, 3, 4, 5].map((L) => rows.filter((r) => HOLDS[r.to].layer === L).length);
-console.log(`층별 발판: ${perLayer.join(' · ')} (합 ${HOLDS.length}) · 빡빡 ${tight} · 실패 ${fails}`);
+const perLayer = [1, 2, 3, 4, 5].map((L) => rows.filter((r) => !isSide(r.to) && HOLDS[r.to].layer === L).length);
+console.log(`층별 발판: ${perLayer.join(' · ')} (본길 ${GOAL + 1} + 옆길 ${HOLDS.length - GOAL - 1}, * = 옆길) · 빡빡 ${tight} · 실패 ${fails}`);
+// 깃발 사이 높이(쉬는 발판 간격, 목표 8m 안팎)
+const restYs = [0, ...HOLDS.map((h, i) => (h.kind === 'rest' && !isSide(i) ? world.holds[i].y : -1)).filter((y) => y >= 0), world.holds[GOAL].y];
+console.log(`깃발 높이: ${restYs.map((y) => y.toFixed(1)).join(' → ')} · 가장 큰 간격 ${Math.max(...restYs.slice(1).map((y, i) => y - restYs[i])).toFixed(1)}m`);
 console.log(chainOk ? `처음부터 귀끝까지 이어 오르기: 됨, 약 ${total.toFixed(0)}초(실수 없이)` : '이어 오르기: 실패');
 process.exit(fails > 0 || !chainOk ? 1 : 0);

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { ClimbCat } from './climbCat';
 import type { HoldKind } from '../../shared/climbCourse';
 
-const KINDS: HoldKind[] = ['tuft', 'ribbon', 'yarn', 'bell', 'collar', 'whisker', 'rest', 'star'];
+const KINDS: HoldKind[] = ['tuft', 'paw', 'ribbon', 'yarn', 'cloud', 'bell', 'collar', 'whisker', 'rest', 'star', 'gift'];
 
 export function startEdit(o: { scene: THREE.Scene; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement; cc: ClimbCat; renderer: THREE.WebGLRenderer }) {
   const { scene, camera, canvas, cc } = o;

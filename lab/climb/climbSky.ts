@@ -1,5 +1,5 @@
 // 오르기 하늘(높이에 따라 천천히): 낮 → 노을 → 발밑 구름 → 보라 → 별. 하늘 돔(꼭짓점 색 셰이더, 그리기 1) · 별(점 1) · 구름 띠(인스턴싱 1, 천천히 돎) ·
-// 발밑 작은 마을(땅·길·집·나무, 그리기 4) · 안개(하늘 지평선 색). 빛(해·하늘빛) 색·세기도 여기서 높이에 맞춰 섞는다.
+// 발밑 작은 마을(땅·고리 길·집·나무, 그리기 4. 발치 풀밭은 climbGround) · 안개(하늘 지평선 색). 빛(해·하늘빛) 색·세기도 여기서 높이에 맞춰 섞는다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -44,23 +44,21 @@ export function createClimbSky(scene: THREE.Scene, hemi: THREE.HemisphereLight, 
   const starMat = new THREE.PointsMaterial({ color: 0xfff8e6, size: phone ? 2.2 : 2.6, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false });
   const stars = new THREE.Points(sg, starMat); stars.frustumCulled = false; stars.renderOrder = -9; scene.add(stars);
 
-  // ── 구름 띠(높이 약 31m, 3층에서 발밑으로 지나감): 둥근 덩이 넷을 합친 모양 하나를 인스턴싱
+  // ── 구름 띠(높이 약 31m, 3층에서 발밑으로 지나감, 시작에서 고양이 얼굴을 안 가리게 58m 밖): 둥근 덩이 넷을 합친 모양 하나를 인스턴싱
   const puffs: THREE.BufferGeometry[] = [];
   for (const [x, y, z, r] of [[0, 0, 0, 1], [1.1, -0.15, 0.2, 0.75], [-1.05, -0.2, -0.1, 0.7], [0.3, 0.35, -0.3, 0.7]]) puffs.push(new THREE.SphereGeometry(r, 9, 5).translate(x, y, z));
   const cloudGeo = mergeGeometries(puffs)!; cloudGeo.scale(1, 0.62, 1);
-  const NC = phone ? 10 : 18;
+  const NC = phone ? 10 : 16;
   const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x9aa6c8, emissiveIntensity: 0.35, transparent: true, opacity: 0.94 });
   const clouds = new THREE.InstancedMesh(cloudGeo, cloudMat, NC); clouds.frustumCulled = false; scene.add(clouds);
   tris += NC * cloudGeo.index!.count / 3;
-  const cl = Array.from({ length: NC }, (_, i) => ({ a: (i / NC) * Math.PI * 2 + rnd() * 0.3, r: 34 + rnd() * 70, y: 27 + rnd() * 9, s: 5 + rnd() * 6, w: 0.004 + rnd() * 0.006 }));
+  const cl = Array.from({ length: NC }, (_, i) => ({ a: (i / NC) * Math.PI * 2 + rnd() * 0.3, r: 58 + rnd() * 70, y: 27 + rnd() * 9, s: 5 + rnd() * 6, w: 0.004 + rnd() * 0.006 }));
 
-  // ── 발밑 작은 마을: 둥근 풀밭 + 돌 광장 + 고리 길 + 집·나무
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(700, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x9cc06a }));
+  // ── 발밑 작은 마을: 바깥 풀밭(안쪽 130m 는 climbGround 풀 무늬) + 고리 길 + 집·나무
+  const ground = new THREE.Mesh(new THREE.RingGeometry(129.5, 700, 48, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x9cc06a }));
   ground.receiveShadow = !phone; scene.add(ground);
-  const plaza = new THREE.Mesh(new THREE.CircleGeometry(60, 40).rotateX(-Math.PI / 2).translate(0, 0.03, 0), new THREE.MeshLambertMaterial({ color: 0xe6d9bf }));
-  plaza.receiveShadow = !phone; scene.add(plaza);
   const road = new THREE.Mesh(new THREE.RingGeometry(94, 100, 56).rotateX(-Math.PI / 2).translate(0, 0.04, 0), new THREE.MeshLambertMaterial({ color: 0xd8c6a0 }));
-  scene.add(road); tris += 48 + 40 + 112;
+  scene.add(road); tris += 48 + 112; // 고양이 발치 풀밭·돌길·소품은 climbGround
   const house = mergeGeometries([paintG(new THREE.BoxGeometry(1, 0.8, 1).translate(0, 0.4, 0), 0xfff2dc), paintG(new THREE.ConeGeometry(0.82, 0.6, 4).rotateY(Math.PI / 4).translate(0, 1.1, 0), 0xe0745a)])!;
   const tree = mergeGeometries([paintG(new THREE.CylinderGeometry(0.12, 0.16, 0.6, 5).translate(0, 0.3, 0), 0x8a5a33), paintG(new THREE.SphereGeometry(0.6, 7, 4).translate(0, 1.0, 0), 0x6fae4f)])!;
   const NH = 34, NT = phone ? 34 : 80;

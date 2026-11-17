@@ -1,7 +1,7 @@
 // 오르기 한 판 규칙(순수 계산, THREE 없음): 어디까지 왔나(밟은 발판 중 가장 앞 번호) · 깃발(쉬는 발판) · 떨어지면 깃발로 · 층 처음 도착 · 귀끝 ·
 // 몸 털기 시간표(구역 안에 있는 동안만: 예고 warn 초 → 털기 len 초 → 다음까지 every 초). 숫자는 RULES.climb.course·shake. 화면은 lab/climb/climbMain.ts.
 import { RULES } from './rules';
-import { HOLDS, GOAL, SHAKE_ZONES } from './climbCourse';
+import { ALL, GOAL, SHAKE_ZONES, isSide } from './climbCourse';
 
 const K = RULES.climb.course, S = RULES.climb.shake;
 
@@ -10,6 +10,8 @@ export interface RunEvents {
   /** 처음 밟은 발판(앞으로 나아감): 몇 번째 새 발판인지(음 높이용) */
   step?: number;
   rest?: number; layer?: number; top?: boolean;
+  /** 옆길 끝 선물 털실을 이번 판 처음 밟음(그 발판 번호) */
+  gift?: number;
   /** 깃발로 돌려보냄(그 깃발 번호, -1 = 시작 풀밭) */
   rescue?: number;
   warn?: boolean; shake?: boolean; shakeEnd?: boolean;
@@ -19,6 +21,7 @@ export interface Run {
   progress: number; // 밟은 발판 중 가장 앞 번호(-1 = 아직 없음)
   rest: number; // 마지막 깃발(-1 = 시작 풀밭)
   reached: Set<number>; // 닿은 깃발
+  gifts: Set<number>; // 이번 판에 밟은 선물
   layer: number; // 닿은 가장 높은 층
   steps: number; // 새로 밟은 발판 수
   falls: number;
@@ -27,7 +30,7 @@ export interface Run {
 }
 
 export function newRun(): Run {
-  return { progress: -1, rest: -1, reached: new Set(), layer: 1, steps: 0, falls: 0, time: 0, done: false, phase: 'off', phaseT: 0, zone: -1, nextShake: 0 };
+  return { progress: -1, rest: -1, reached: new Set(), gifts: new Set(), layer: 1, steps: 0, falls: 0, time: 0, done: false, phase: 'off', phaseT: 0, zone: -1, nextShake: 0 };
 }
 
 /** 지금 깃발(돌아갈 곳)의 발 높이 */
@@ -36,8 +39,12 @@ export const restY = (r: Run, holdY: (i: number) => number) => (r.rest >= 0 ? ho
 /** 발판 i 에 내려앉음 */
 export function onLand(r: Run, i: number): RunEvents {
   const ev: RunEvents = {};
-  if (i < 0 || i >= HOLDS.length) return ev;
-  const d = HOLDS[i];
+  if (i < 0 || i >= ALL.length) return ev;
+  const d = ALL[i];
+  if (isSide(i)) { // 옆길: 어디까지 왔나·깃발에는 안 셈. 끝의 선물만
+    if (d.kind === 'gift' && !r.gifts.has(i)) { r.gifts.add(i); ev.gift = i; }
+    return ev;
+  }
   if (i > r.progress) { r.progress = i; r.steps++; ev.step = r.steps; }
   if (d.kind === 'rest' && !r.reached.has(i)) { r.reached.add(i); ev.rest = i; }
   if (d.kind === 'rest' && i > r.rest) r.rest = i;
@@ -71,4 +78,4 @@ export function tick(r: Run, dt: number, y: number, air: boolean, holdY: (i: num
 }
 
 /** 털기 중 이 발판 위에 있으면 튕겨 나가나(쉬는 발판은 안전) */
-export const knockable = (hold: number) => hold < 0 || HOLDS[hold]?.kind !== 'rest';
+export const knockable = (hold: number) => hold < 0 || ALL[hold]?.kind !== 'rest';

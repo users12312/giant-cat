@@ -30,6 +30,8 @@ export const CLIMB_RULES = {
     rescueT: 0.55, // 돌려보내는 동안(휘익 → 뿅)
     firstBounce: 9.5, // 처음 떨어질 때 한 번: 푹신한 털 방석이 이 속도로 튕겨 줌
     swingT: 3.4, // 그네 발판(수염·귀털) 한 번 왕복 시간
+    breathT: 4, // 숨 한 번(초). 고양이 idle 숨과 같은 주기 — 숨 발판(가슴·배)이 이 주기로 오르내림
+    tailAmp: 0.16, tailT: 4.6, // 꼬리 흔들기: 뿌리 둘레로 ±tailAmp 라디안, 한 번 왕복 tailT 초(꼬리 끝 쪽일수록 많이·빨리 움직임)
   },
 
   // ── 몸 털기(층 경계의 쉬는 발판 근처만, 화면 흔들림 0)
@@ -51,9 +53,13 @@ export const CLIMB_RULES = {
     follow: 6, // 높이 따라가기 부드러움(클수록 빨리)
     pad: 1.2, // 고양이 몸(캡슐)에서 카메라가 떨어지는 여유
     padFace: 3.2, // 머리(얼굴)에서는 더 멀리
+    earR: 2.4, earLen: 8.5, tailR: 2.3, // 카메라만 막는 캡슐(나는 안 막음): 귀 반지름 · 귀 뼈에서 끝까지 길이 · 꼬리 끝 두 마디 반지름
+    lookNext: 0.3, // 바라보는 곳을 다음 발판 쪽으로 이 비율만큼(나와 다음 발판이 같이 화면에)
+    lookUp: 0.42, lookUpTill: 9, fovUp: 0.32, zoomUp: 6, // 땅 근처: 위를 올려다보는 각(라디안) · 시야각을 이 비율만큼 넓힘 · 거리 +m. 이 높이(m)까지 서서히 0 으로(시작에 고양이 얼굴·몸이 보이게)
+    intro: { hold: 2.1, move: 3.4, skip: 0.6, dist: 118, yaw: 0.62, height: 30 }, // 여는 장면: 멀리서 고양이 전체(초) → 내 뒤로 천천히(초) · 누르면 이 초 만에 · 거리·방향(고양이 앞 기준)·눈높이(m)
   },
 
-  // ── 보상(src/ui/rewardStore.ts recordClimb). 층에 처음 닿을 때(2~5층) · 귀끝 처음 · 그 뒤 귀끝마다(하루 한 번)
-  reward: { layer: [0, 8, 12, 16, 20] as readonly number[], top: 40, topAgain: 10 },
+  // ── 보상(src/ui/rewardStore.ts recordClimb). 층에 처음 닿을 때(2~5층) · 귀끝 처음 · 그 뒤 귀끝마다(하루 한 번) · 옆길 선물
+  reward: { layer: [0, 8, 12, 16, 20] as readonly number[], top: 40, topAgain: 10, gift: 6 }, // gift = 옆길 끝 선물 털실(선물마다 하루 한 번)
   // 층 이름은 광장과 같은 RULES.hub.layerNames(마을·지붕·구름·하늘·우주)
 } as const;
