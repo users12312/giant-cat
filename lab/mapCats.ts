@@ -128,6 +128,8 @@ export interface CatSlotOpts {
   spot?: FixedSpot;
   /** 가벼운 쌍: 그림자·먼 거리 lod2(약 5천) + 보이는 것 lod1(약 1.5만). 고화질(5.2만)은 안 받음(폰 꼬리 뺏기) */
   light?: boolean;
+  /** 가벼운 쌍에서 lod1(약 1.5만)로 바꾸는 화면 크기 선(몸길이/카메라 거리) [켜기, 끄기]. 없으면 [0.78, 0.7](꼬리 뺏기). 광장은 고양이가 주인공이라 낮춤 */
+  lightFrac?: readonly [number, number];
 }
 
 /** 매 프레임 넘겨주는 값 */
@@ -336,7 +338,7 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
       }
       // 고화질 고양이는 화면에서 클 때만(카메라 거리 대비 몸길이, 켜고 끄는 선을 달리해 깜빡임 방지)
       const catFrac = CAT_LEN * size / Math.max(1, f.camPos.distanceTo(cat.root.position));
-      if (o.light) cat.setDetail(fullOn = catFrac > (fullOn ? 0.7 : 0.78)); // 가벼운 쌍: 아주 가까울 때(약 10m 안)만 lod1, 그 밖은 lod2(폰 세로 화면에서 12m 거리 나란히 비교해도 차이가 거의 없음 — 11-17 꼬리 뺏기 3차, 삼각형 약 1만 아낌)
+      if (o.light) cat.setDetail(fullOn = catFrac > (fullOn ? o.lightFrac?.[1] ?? 0.7 : o.lightFrac?.[0] ?? 0.78)); // 가벼운 쌍: 아주 가까울 때(약 10m 안)만 lod1, 그 밖은 lod2(폰 세로 화면에서 12m 거리 나란히 비교해도 차이가 거의 없음 — 11-17 꼬리 뺏기 3차, 삼각형 약 1만 아낌)
       else cat.setDetail(fullOn = mine && o.full() && catFrac > (fullOn ? 0.1 : 0.14));
       if (mine || seen) cat.update(dt); // 상대 냥님이 화면 밖이면 뼈 동작 계산도 쉼
       voice?.update(dt, Math.max(0, dMe - CAT_LEN * size * 0.5), size, f.stage);

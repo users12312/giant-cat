@@ -2,12 +2,14 @@
 // TODO server: 이 파일만 바꾸면 된다. 서버가 붙으면 ① recordMatch 는 서버가 판 결과로 셈한 MatchReward 를 받아 보여 주기만,
 //   ② buy·setEquip 은 서버 메시지 → 답으로 온 상태로 바꿈, ③ load 는 서버 값을 먼저(브라우저 값은 처음 한 번 옮기기용).
 //   지금 값은 폰이 스스로 셈해서 고칠 수 있다(시제품이라 괜찮음: 힘을 주지 않는 꾸미기뿐). 브라우저 기록을 지우면 사라진다.
+import { RULES } from '../../shared/rules';
 import {
   applyMatch, itemOf, buy as buyItem, equip as equipItem, grantPioneer as grant, sanitize, dayKey,
   type RewardState, type MatchIn, type MatchReward, type ItemId, type Slot,
 } from '../../shared/reward';
 
 const KEY = 'gc-reward-v1';
+const FISH_KEY = 'gc-fish-v1'; // 광장 낚시 오늘 받은 털실 { day, yarn } (하루 상한 rules.reward.fish.dayCap)
 let cur: RewardState | null = null;
 const subs = new Set<(s: RewardState) => void>();
 
@@ -31,8 +33,24 @@ export interface RewardStore {
   setEquip(slot: Slot, id: ItemId | null): void;
   /** 새 층이 열렸을 때(서버가 알려 줄 자리). 새로 받은 물건 목록 */
   grantPioneer(layer: number): ItemId[];
+  /** 광장 낚시 한 마리(kind = rules.fish.kinds 순서): 받은 털실(하루 상한에 닿으면 0)·오늘 낚시로 받은 양·상한 */
+  recordFish(kind: number): FishReward;
+  /** 오늘 낚시로 받은 털실(기록판·낚시 단추) */
+  fishToday(): { got: number; cap: number };
   /** 바뀔 때마다 부름. 돌려준 함수로 끊음 */
   on(f: (s: RewardState) => void): () => void;
+}
+export interface FishReward { gained: number; today: number; cap: number }
+
+let fishMem = { day: '', yarn: 0 }; // 저장이 막힌 창(사생활 창)에서도 이번 접속 동안은 상한을 지킴
+function fishDay(): { day: string; yarn: number } {
+  const day = dayKey(new Date());
+  if (fishMem.day === day) return { ...fishMem };
+  try {
+    const o = JSON.parse(localStorage.getItem(FISH_KEY) ?? 'null') as { day?: unknown; yarn?: unknown } | null;
+    if (o && o.day === day && typeof o.yarn === 'number' && Number.isFinite(o.yarn)) return { day, yarn: Math.max(0, Math.floor(o.yarn)) };
+  } catch { /* 없음 */ }
+  return { day, yarn: 0 };
 }
 
 export const rewardStore: RewardStore = {
@@ -41,6 +59,19 @@ export const rewardStore: RewardStore = {
   buy(id) { const n = buyItem(rewardStore.get(), id); if (!n) return false; write(n); return true; },
   setEquip(slot, id) { write(equipItem(rewardStore.get(), slot, id)); },
   grantPioneer(layer) { const r = grant(rewardStore.get(), layer); if (r.newItems.length || r.state !== cur) write(r.state); return r.newItems; },
+  recordFish(kind) {
+    const F = RULES.reward.fish, d = fishDay(), cap = F.dayCap;
+    const want = F.yarn[Math.max(0, Math.min(F.yarn.length - 1, Math.floor(kind) || 0))];
+    const n = Math.max(0, Math.min(want, cap - d.yarn));
+    if (n > 0) {
+      const s = rewardStore.get();
+      write(sanitize({ ...s, yarn: s.yarn + n, life: { ...s.life, yarnEarned: s.life.yarnEarned + n } }));
+      fishMem = { day: d.day, yarn: d.yarn + n };
+      try { localStorage.setItem(FISH_KEY, JSON.stringify(fishMem)); } catch { /* 이번 접속만 */ }
+    }
+    return { gained: n, today: d.yarn + n, cap };
+  },
+  fishToday: () => ({ got: fishDay().yarn, cap: RULES.reward.fish.dayCap }),
   on(f) { subs.add(f); return () => subs.delete(f); },
 };
 

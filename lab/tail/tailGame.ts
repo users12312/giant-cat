@@ -28,6 +28,8 @@ import { dressCat2 } from '../../src/miner/cat2Cos';
 import type { Cat2Miner } from '../../src/miner/cat2';
 import { ITEMS, type ItemId } from '../../shared/reward';
 import type { TagMiner } from './tailActors';
+import { goScene } from '../../src/ui/hubGo';
+import { leaveBack } from '../hub/hubNation';
 
 const R = RULES.tailTag, HAT = RULES.duel.teamHat;
 type Phase = 'intro' | 'count' | 'play' | 'end' | 'result';
@@ -43,7 +45,7 @@ export function tailBoot() {
   const s = document.createElement('style');
   s.textContent = `body.tt-on>#hud,body.tt-on>#act,body.tt-on>#keychip{display:none!important}
 body.tt-on #ui>:not(.joy){display:none!important}
-body.tt-on>:not(#c):not(#ui):not(#load):not(#hud):not(.tt-hud):not(.tf):not(script):not(style){display:none!important}
+body.tt-on>:not(#c):not(#ui):not(#load):not(#hud):not(.tt-hud):not(.tf):not(.hg):not(script):not(style){display:none!important}
 body.tt-on .joy.run{border-color:rgba(255,246,227,.8);box-shadow:none}body.tt-on .joy.run .joy-knob{background:#FFF6E3}`;
   document.head.appendChild(s);
   const span = document.querySelector('#load span'), small = document.querySelector('#load small');
@@ -52,7 +54,7 @@ body.tt-on .joy.run{border-color:rgba(255,246,227,.8);box-shadow:none}body.tt-on
 }
 
 export function createTailGame(c: TailCtx) {
-  const q = c.q, test = q.get('tt') ?? '';
+  const q = c.q, test = q.get('tt') ?? '', fromHub = q.get('from') === 'hub'; // 광장 놀이 문에서 옴: 시작 카드 없이 바로, 끝나면 [광장으로]
   const people = Math.round(THREE.MathUtils.clamp(Number(q.get('npc') ?? R.teamSize * 2) || R.teamSize * 2, R.npcMin, R.npcMax) / 2) * 2;
   const w = newWorld(people, 0);
   const meP = w.players[0], myTeam = meP.team, enemy: TeamId = myTeam === 0 ? 1 : 0;
@@ -155,7 +157,8 @@ export function createTailGame(c: TailCtx) {
   async function round(first: boolean) {
     if (!first) { resetWorld(w); ai.reset(); actors.reset(); fx.reset(); catDir?.reset(); hints.reset(); shown[0] = shown[1] = 0; myGolds = 0; placeMe(); }
     if (first && (test === '' || test === 'rules')) {
-      await flow.start(myTeam); await flow.team(myTeam); await flow.rules();
+      if (!fromHub) await flow.start(myTeam);
+      await flow.team(myTeam); await flow.rules();
       if (test === 'rules') return;
     }
     hud.show(true);
@@ -181,7 +184,9 @@ export function createTailGame(c: TailCtx) {
     // reward hook: 이 판 기록 → 털실·새 꾸미기(rewardStore, 지금은 이 브라우저에만 저장)
     const rw = rewardStore.recordMatch({ steals: meP.steals, delivers: meP.delivers, golds: myGolds, win: win === -1 ? null : win === myTeam });
     const reward = rewardBlock(rw, { sfx: uiSfx(), onCloset: () => void openCloset({ fresh: rw.newItems }) });
-    await flow.result({ myTeam, win, score: [w.score[0], w.score[1]], gain: nationalGain(w.score), steals: meP.steals, delivers: meP.delivers, badge, reward });
+    const gain = nationalGain(w.score);
+    const next = await flow.result({ myTeam, win, score: [w.score[0], w.score[1]], gain, steals: meP.steals, delivers: meP.delivers, badge, reward, back: fromHub ? '광장으로' : undefined });
+    if (next === 'back') { leaveBack(gain, win === -1 ? null : win === myTeam); goScene(`/game.html?hub=1${q.get('hour') ? `&hour=${encodeURIComponent(q.get('hour')!)}` : ''}`, '광장', '고양이가 기다려요'); await new Promise<void>(() => {}); }
   }
 
   // ── 시험 장면(사진용)

@@ -29,6 +29,8 @@ export interface InputCtx {
   isOre(): boolean;
   /** 있으면 스페이스 = 점프(꼬리 뺏기), F 만 행동 */
   jump?(): void;
+  /** 처음 올려다보는 각(라디안, 없으면 기본). 광장은 고양이가 보이게 조금 올려다보고 시작 */
+  pitch?: number;
 }
 
 export interface MapInput {
@@ -52,7 +54,7 @@ export function createMapInput(c: InputCtx): MapInput {
   if (!document.getElementById(STYLE_ID)) {
     const s = document.createElement('style'); s.id = STYLE_ID; s.textContent = CSS; document.head.appendChild(s);
   }
-  let yaw = c.yaw, zoom = c.zoom, pitch = PITCH0;
+  let yaw = c.yaw, zoom = c.zoom, pitch = c.pitch ?? PITCH0;
   const clampZoom = (z: number) => THREE.MathUtils.clamp(z, c.zMin, c.zMax);
 
   // ── 키보드

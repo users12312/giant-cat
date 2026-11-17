@@ -33,6 +33,10 @@ export interface FishCtx {
   /** 광부복으로(정장으로는 낚시 못 함) */
   toMiner(): void;
   online(): { cast(): void; reel(): void; anglers(): Miner[] } | null;
+  /** 광장(lab/hub): 낚시 자리(없으면 마을 나루 끝 FISH_SPOTS) · 던지는 쪽을 가르는 호수 가운데 x · 잡았을 때 받는 양(없으면 지갑 광석 fishValue) */
+  spots?: readonly { x: number; z: number }[];
+  pondX?: number;
+  onCatch?(k: FishKind): number;
 }
 export interface MapFish {
   /** F·스페이스·큰 단추: 나루 끝이거나 낚시 중이면 낚시 행동을 하고 true */
@@ -128,10 +132,12 @@ export function createMapFish(c: FishCtx): MapFish {
   const drops: { p: THREE.Vector3; v: THREE.Vector3; life: number; col: number; star: boolean }[] = [];
   let ripple = 1, rippleBig = false; // 물결 나이(0~1)
 
-  const atSpot = () => fishSpot(c.pos.x, c.pos.z) >= 0;
+  const spotOf = (x: number, z: number) => (c.spots ? c.spots.findIndex((s) => Math.hypot(x - s.x, z - s.z) <= F.spotR) : fishSpot(x, z));
+  const SPOTS = c.spots ?? FISH_SPOTS;
+  const atSpot = () => spotOf(c.pos.x, c.pos.z) >= 0;
   /** 찌가 떨어질 곳: 나루 끝에서 호수 쪽(남쪽, 가운데로 살짝) */
   function aimFrom(x: number, z: number, out: THREE.Vector3) {
-    yaw0 = Math.atan2(-Math.sign(x - POND.x) * 0.35, 1);
+    yaw0 = Math.atan2(-Math.sign(x - (c.pondX ?? POND.x)) * 0.35, 1);
     return out.set(x + Math.sin(yaw0) * LOOK.castDist, LOOK.waterY, z + Math.cos(yaw0) * LOOK.castDist);
   }
   function splash(p: THREE.Vector3, n: number, col = 0xd8f1fb, star = false) {
@@ -178,7 +184,11 @@ export function createMapFish(c: FishCtx): MapFish {
     if (on) { on.reel(); st = 'reel'; t = 0; return; }
     if (!solo) return;
     const r = reelJudge(nowMs(), solo.bite, false);
-    if (r === 'ok') { const got = fishValue(solo.k); c.st.coins = Math.min(RULES.town.walletMax.ore, c.st.coins + got); caught(solo.k, got); }
+    if (r === 'ok') {
+      const got = c.onCatch ? c.onCatch(solo.k) : fishValue(solo.k);
+      if (!c.onCatch) c.st.coins = Math.min(RULES.town.walletMax.ore, c.st.coins + got);
+      caught(solo.k, got);
+    }
     else miss(r);
   }
 
@@ -209,8 +219,8 @@ export function createMapFish(c: FishCtx): MapFish {
     },
     look() {
       if (st !== 'idle') return target;
-      const i = fishSpot(c.pos.x, c.pos.z);
-      return i >= 0 ? aimFrom(FISH_SPOTS[i].x, FISH_SPOTS[i].z, lookV) : null;
+      const i = spotOf(c.pos.x, c.pos.z);
+      return i >= 0 ? aimFrom(SPOTS[i].x, SPOTS[i].z, lookV) : null;
     },
     fishing: () => st !== 'idle',
     bite() {
@@ -258,8 +268,8 @@ export function createMapFish(c: FishCtx): MapFish {
         fishP.lerpVectors(bob, _v, u).y += Math.sin(u * Math.PI) * LOOK.leapH;
         if (u >= 1) {
           c.feel.gain(_v.setY(_v.y + 0.9), catchGot);
-          if (catchK === 2) { c.toast(`황금 물고기! +${catchGot}`); c.me.hop(); splash(fishP, 10, 0xfff3a0, true); }
-          else if (catchK === 1) c.toast(`큰 물고기! +${catchGot}`);
+          if (catchK === 2) { c.toast(`황금 물고기!${catchGot > 0 ? ` +${catchGot}` : ''}`); c.me.hop(); splash(fishP, 10, 0xfff3a0, true); }
+          else if (catchK === 1) c.toast(`큰 물고기!${catchGot > 0 ? ` +${catchGot}` : ''}`);
           reset();
         }
       } else if (st === 'miss') {

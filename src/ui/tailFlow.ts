@@ -68,6 +68,8 @@ export interface ResultView {
   steals: number; delivers: number; badge: string | null; // 내 기록 · 으뜸 이름(없으면 null)
   // reward hook: 보상 조각(src/ui/rewardCard.ts rewardBlock). 있으면 내 기록 아래·[한 판 더] 위에 붙는다
   reward?: HTMLElement;
+  /** 광장에서 왔으면 주 단추 글자(예: '광장으로'). 있으면 [한 판 더]는 작은 단추로 */
+  back?: string;
 }
 
 /** 이긴 팀 색 색종이(한 번, DOM 40개, 2.5초 뒤 지움). 비기면 두 팀 색 */
@@ -158,10 +160,13 @@ export function createTailFlow(o: { tap(): void; closet?(): Promise<void> }) {
       rows.innerHTML = `<div class="tf-row" style="animation-delay:.35s">${tailIcon(TEAM_FILL[v.myTeam === 0 ? 1 : 0], 26)}<span>뺏은 꼬리</span><b>${v.steals}</b></div>`
         + `<div class="tf-row" style="animation-delay:.5s">${catFace(v.myTeam, 26)}<span>갖다 준 꼬리</span><b>${v.delivers}</b></div>`
         + `<div class="tf-row" style="animation-delay:.65s">${v.badge ? `<span class="tf-badge">${tailIcon(GOLD, 20, 'rgba(74,42,20,.35)')}${v.badge}</span><span></span>` : '<span style="color:var(--gc-ink-sub)">다음엔 으뜸을 노려 봐요</span>'}</div>`;
-      const again = el('button', 'tf-go', '한 판 더'); again.type = 'button';
+      const again = el('button', v.back ? 'tf-closet' : 'tf-go', '한 판 더'); again.type = 'button';
+      const home = v.back ? el('button', 'tf-go', v.back) : null; if (home) home.type = 'button';
       const nat = el('p', 'tf-nat', `${tailIcon(GOLD, 22, 'rgba(74,42,20,.35)')}<span>전국 고양이가 <b>+${Math.round(v.gain * 10) / 10}</b> 자랐어요</span>`);
-      c.append(h, cats, nat, rows, ...(v.reward ? [v.reward] : []), again); f.append(c); // reward hook: 보상 조각 자리
-      await click(again); close();
+      c.append(h, cats, nat, rows, ...(v.reward ? [v.reward] : []), ...(home ? [home] : []), again); f.append(c); // reward hook: 보상 조각 자리
+      const r = await Promise.race([click(again).then(() => 'again' as const), ...(home ? [click(home).then(() => 'back' as const)] : [])]);
+      if (r === 'again') close();
+      return r;
     },
   };
 }
