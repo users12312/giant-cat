@@ -1,4 +1,4 @@
-// 오르기 효과음: 깃발 방울 '딩'만 녹음(public/sounds/climb-bell.mp3, CC0 Spring Spring — docs/출처.md, 오르기에서만 받음), 나머지는 코드 합성.
+// 오르기 효과음: 깃발 방울 '딩'(climb-bell.mp3)·바람 루프(climb/wind-loop.ogg)만 CC0 녹음(docs/출처.md, 오르기에서만 받음), 나머지는 코드 합성.
 // 점프 · 착지(세기) · 발판마다 한 칸씩 올라가는 음(층마다 음계를 이어 감) · 깃발 딩 · 떨어질 때 휘익 · 푹신 방석 퐁 · 높이 따라 커지는 바람(반복) ·
 // 몸 털기 예고·우르릉 · 꼭 잡기 · 신기록 · 층 도착 · 귀끝 도착. uiSfx() 의 음소거·크기를 그대로 따른다(소리 단추로 같이 꺼짐).
 import type { Sfx } from './sfx';
@@ -19,7 +19,9 @@ const SCALE = [0, 2, 4, 7, 9]; // 5음 음계(어느 칸이 이어져도 듣기 
 
 export function createClimbSfx(base: Sfx): ClimbSfx {
   let ctx: AudioContext | null = null, out: GainNode | null = null, bell: AudioBuffer | null = null, bellLoading = false;
+  let windBuf: AudioBuffer | null = null, windLoading = false; // 바람 루프(CC0 녹음, 없으면 합성 잡음)
   let windSrc: AudioBufferSourceNode | null = null, windGain: GainNode | null = null, windF: BiquadFilterNode | null = null;
+  let windReal = false;
   let armed = false; // 브라우저는 누르기 전에는 소리를 못 켬 → 처음 누를 때까지 아무것도 만들지 않음
   const arm = () => { armed = true; removeEventListener('pointerdown', arm, true); removeEventListener('keydown', arm, true); };
   addEventListener('pointerdown', arm, true); addEventListener('keydown', arm, true);
@@ -32,6 +34,10 @@ export function createClimbSfx(base: Sfx): ClimbSfx {
       if (!bell && !bellLoading) {
         bellLoading = true;
         fetch('/sounds/climb-bell.mp3').then((r) => r.arrayBuffer()).then((a) => ctx!.decodeAudioData(a)).then((b) => { bell = b; }).catch(() => { /* 없으면 합성 딩 */ });
+      }
+      if (!windBuf && !windLoading) {
+        windLoading = true;
+        fetch('/sounds/climb/wind-loop.ogg').then((r) => r.arrayBuffer()).then((a) => ctx!.decodeAudioData(a)).then((b) => { windBuf = b; }).catch(() => { /* 없으면 합성 바람 */ });
       }
       return base.isMuted() ? null : [ctx, out!];
     } catch { return null; }
@@ -79,15 +85,17 @@ export function createClimbSfx(base: Sfx): ClimbSfx {
     wind(k) {
       const g0 = get(); if (!g0) { if (windGain) windGain.gain.value = 0; return; }
       const [c, o] = g0;
-      if (!windSrc) {
-        windSrc = c.createBufferSource(); windSrc.buffer = noiseBuffer(c); windSrc.loop = true;
+      if (!windSrc || (windBuf && !windReal)) {
+        if (windSrc) { try { windSrc.stop(); } catch { /* 이미 멈춤 */ } }
+        windReal = !!windBuf;
+        windSrc = c.createBufferSource(); windSrc.buffer = windBuf ?? noiseBuffer(c); windSrc.loop = true;
         windF = c.createBiquadFilter(); windF.type = 'lowpass'; windF.Q.value = 0.6;
         windGain = c.createGain(); windGain.gain.value = 0;
         windSrc.connect(windF); windF.connect(windGain); windGain.connect(o); windSrc.start();
       }
       const t = c.currentTime, gust = 0.75 + 0.25 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1);
-      windGain!.gain.setTargetAtTime(Math.max(0, Math.min(1, k)) * 0.16 * gust, t, 0.3);
-      windF!.frequency.setTargetAtTime(260 + k * 900 * gust, t, 0.3);
+      windGain!.gain.setTargetAtTime(Math.max(0, Math.min(1, k)) * (windReal ? 0.5 : 0.16) * gust, t, 0.3);
+      windF!.frequency.setTargetAtTime(windReal ? 1200 + k * 9000 : 260 + k * 900 * gust, t, 0.3);
     },
     warn() { notes([880, 660, 880, 660], 0.13, 0.12, 0.12, 'square'); tone(196, 180, 0.5, 0.12, 'sawtooth'); },
     rumble() { tone(70, 48, 1.5, 0.3, 'sine'); noise(1.5, 300, 120, 0.6, 0.25, 0, 'lowpass'); noise(1.2, 2600, 1800, 1.5, 0.05, 0.1); },
