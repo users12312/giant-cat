@@ -27,6 +27,8 @@ export interface InputCtx {
   act(): void;
   /** 지금 대상이 광석인가(마우스 누르기는 광석 앞에서만 행동) */
   isOre(): boolean;
+  /** 있으면 스페이스 = 점프(꼬리 뺏기), F 만 행동 */
+  jump?(): void;
 }
 
 export interface MapInput {
@@ -58,7 +60,8 @@ export function createMapInput(c: InputCtx): MapInput {
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+F·Ctrl+R 등은 브라우저 몫
     keys.add(e.code);
-    if (e.code === 'KeyF' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) c.act(); } // 키 반복은 무시(계속 캐기는 holding)
+    if (e.code === 'Space' && c.jump) { e.preventDefault(); if (!e.repeat) c.jump(); }
+    else if (e.code === 'KeyF' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) c.act(); } // 키 반복은 무시(계속 캐기는 holding)
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
 

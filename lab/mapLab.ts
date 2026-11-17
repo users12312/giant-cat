@@ -53,6 +53,7 @@ import { createSky } from './mapSky';
 import { applyLook, SUN_BASE, HEMI_BASE, lookGround } from './mapLook';
 import { doorHidden } from './mapMineCull'; // 굴 입구가 깡통 가게에 가렸나(굴 안쪽 그리기 끄기)
 import { createLoop2, type Loop2 } from './loop2'; // ?loop=2 새 한 바퀴 시제품(혼자 모드만)
+import { createTailGame, tailBoot } from './tail/tailGame'; // ?game=tail 미니게임 꼬리 뺏기(혼자 모드만)
 
 const q = new URLSearchParams(location.search);
 initDevice(); // PC·폰 판단(body 에 pc/touch). ?device=pc|touch 로 고정 가능
@@ -60,6 +61,8 @@ const toast = createToasts(document.getElementById('ui')!); // 알림: 위 가�
 const ONLINE = q.get('online') === '1';
 const BOOST = Number(q.get('boost') ?? 1);
 const LOOP2 = !ONLINE && q.get('loop') === '2'; // 새 한 바퀴: 타이밍 캐기 → 등 짐 → 한꺼번에 먹이기 · 곡괭이 저절로 진화 · 150배(lab/loop2.ts, 숫자 rules.loop2)
+const TAIL = !ONLINE && !LOOP2 && q.get('game') === 'tail'; // 꼬리 뺏기: 판·AI·화면은 lab/tail/, 여기는 연결만
+if (TAIL) tailBoot();
 const T = RULES.town; // 게임 숫자(값·가격·거리)는 shared/rules.ts town 에서 읽는다
 const CAT_LEN = T.catLength; // 1배 = 사람만 한 고양이(몸길이 m)
 const MS = 1.4 / 0.35; // 캐릭터 크기 배율(옛 광부 키 1.4m). 이동 속도는 루프에서 T.moveSpeed(달리면 × T.runMul)
@@ -104,7 +107,7 @@ quality.onChange((ql) => { // 느려서 화질을 내림: 픽셀 비율 · 그�
 const { zones, blockers, area, teams } = buildWorld(scene);
 // 시험(?stats=1): 삼각형 분해 측정용 · NPC 자리·기차 시계(tools/train-npc.mjs) · 냥님 슬롯 · 내 자리·지갑·행동(온라인 시험 스크립트가 걸어 다니며 캐기·조공)
 if (q.has('stats')) Object.assign(window, { __dbg: { scene, renderer, sun, camera, zones, get lod() { return minerLod; }, get npcs() { return npcs.list(); }, get trainNow() { return train.now(); },
-  get cats() { return { mine: myCat, rival: rivalCat, myTeam }; }, get pos() { return pos; }, get st() { return st; }, get near() { return near; }, get online() { return online; }, get l2() { return l2?.log; }, act: () => act() } });
+  get cats() { return { mine: myCat, rival: rivalCat, myTeam }; }, get pos() { return pos; }, get st() { return st; }, get near() { return near; }, get online() { return online; }, get l2() { return l2?.log; }, get tail() { return tail; }, act: () => act() } });
 // 마을 장면(굴 깊이 들어가면 끔) · 굴 안쪽 모양(굴에서 멀면 끔): 안 보이는 것은 그리지 않아 삼각형을 아낀다
 const townObjs = scene.children.filter((c) => !(c as THREE.Light).isLight && c !== sun.target && c !== area.mine.group);
 const mineInner = area.mine.group.getObjectByName('mine-inner')!, mineHill = area.mine.group.getObjectByName('mine-hill')!; // 띠 나누기는 mapMineCull.ts
@@ -127,7 +130,7 @@ const dayCoat = createDayCoat(q.get('day'), q.get('coatKing') !== '0'); // 하�
 const decor = (t: TeamId) => teams[t]; // 팀 단 방석·깃발(mapWorld). 냥님 크기에 맞춰 슬롯이 옮김
 const myCat = await createCatSlot({ scene, team: myTeam, role: 'mine', size: startSize, stage: growth.stageIndex,
   full: () => quality.fullCat, shake: q.get('shake') !== '0', dayCoat, decor, sun,
-  dropFur: ONLINE || LOOP2 ? undefined : (n) => dropFur(n), toast, eatTest: q.get('eat') === '1' }); // 털은 온라인이면 서버가 정한 것만
+  dropFur: ONLINE || LOOP2 || TAIL ? undefined : (n) => dropFur(n), toast, eatTest: q.get('eat') === '1' }); // 털은 온라인이면 서버가 정한 것만
 let rivalCat: CatSlot | null = null;
 createCatSlot({ scene, team: otherTeam(myTeam), role: 'rival', size: rivalStart, stage: rivalGrowth.stageIndex, full: () => false, shake: false, dayCoat, decor })
   .then((c) => { c.setTeam(otherTeam(myTeam)); rivalCat = c; }).catch((e) => console.warn('상대 냥님 불러오기 실패', e));
@@ -187,10 +190,12 @@ const minerLod = createMinerLod(scene, avatarLodLook(), q.get('lod') !== '0'); /
 // ── NPC (온라인에서는 끄고, 진짜 사람들이 대신한다)
 // 반은 주황·반은 파랑, 자기 팀 냥님에게 던진다. 상대 냥님이 아직 안 왔으면 1배 자리로 던짐
 const npcCat = (t: TeamId) => catOf(t) ?? { face: () => catSpot(t, 1).face, center: new THREE.Vector3(TEAM_POINTS[t].body1.x, 0, TEAM_POINTS[t].body1.z) };
-const L2R = RULES.loop2, NPC_N = ONLINE ? 0 : LOOP2 ? THREE.MathUtils.clamp(Math.round(Number(q.get('npc') ?? L2R.npcDefault)) || L2R.npcDefault, L2R.npcMin, L2R.npcMax) : Number(q.get('npc') ?? 24);
+const L2R = RULES.loop2, NPC_N = ONLINE || TAIL ? 0 : LOOP2 ? THREE.MathUtils.clamp(Math.round(Number(q.get('npc') ?? L2R.npcDefault)) || L2R.npcDefault, L2R.npcMin, L2R.npcMax) : Number(q.get('npc') ?? 24);
 let l2: Loop2 | null = null; // NPC 가 먼저 만들어져서 연결은 늦게 채움
 const npcs = createNpcs(scene, NPC_N, MS, (p, t) => throwSnack(p, false, undefined, t), area, npcCat, emotes.say, minerLod,
   LOOP2 ? { alive: (i) => l2?.npc.alive(i) ?? true, hit: (i, lv, f) => l2?.npc.hit(i, lv, f) ?? -1, feed: (f, t, a) => l2?.npc.feed(f, t, a) } : undefined);
+const tail = TAIL ? createTailGame({ scene, me, ms: MS, lod: minerLod, area, blockers, catOf, renderer, q }) : null;
+if (tail) zones.length = 0; // 광석·가게·조공 자리 없음
 
 // ── 타격 반응(mapFeel.ts): 소리·진동·화면 떨림·떠오르는 '+N'. 온라인은 서버 메시지로 같은 함수를 부른다
 const feel = createMapFeel(document.getElementById('ui')!, scene, zones, area, me.root, toast, HAND_Y);
@@ -240,7 +245,7 @@ let chipLabel = '';
 // zoom = 사용자가 바꾼 확대 값(냥님 곁에서는 mapCamera 후퇴 배율이 곱해짐), yaw = 카메라 방향(0 = 북쪽 광산 쪽, 두 팀 모두. π/2 = 서쪽 주황 냥님 쪽)
 const input = createMapInput({ canvas, ui: document.getElementById('ui')!, actBtn: btn, chip,
   zoom: Number(q.get('zoom') ?? (TOP ? 46 : CAM_ZOOM0)), zMin: TOP ? 12 : 3.5, zMax: TOP ? 400 : RULES.camera.zoomMax,
-  yaw: Number(q.get('yaw') ?? 0), act: () => act(), isOre: () => near?.kind === 'ore' });
+  yaw: Number(q.get('yaw') ?? (TAIL ? -Math.PI / 2 : 0)), act: () => act(), isOre: () => TAIL || near?.kind === 'ore', jump: tail ? () => tail.jump() : undefined });
 const assist = createYawAssist(); // 조공 자리에 멈춰 서면 시점을 우리 냥님 쪽으로(냥님이 서·동쪽이라)
 const mover = createMover(me.root); // 이동 가속·감속 · 몸 부드럽게 돌리기
 
@@ -250,6 +255,7 @@ let swingCd = 0;
 const soloStreak = newStreak(); // 혼자 모드 연속 채굴
 const DEMO_SHARE = !ONLINE && q.get('share') ? (q.get('share')!.split(',').map(Number).slice(0, 2) as [number, number]) : null; // 시험: ?share=2,1 광석 고리 두 팀 비율만 흉내
 function act() {
+  if (tail) { tail.lunge(); return; } // 꼬리 뺏기: F·마우스 왼쪽 = 덮치기
   if (!near) { if (!l2) fish.act(); return; } // 나루 끝이면 낚시(던지기·당기기). loop2 시제품은 낚시 끔(보상이 짐 흐름에 없어서)
   if (l2) { if (near.kind === 'ore') l2.tap(near); else if (near.kind === 'cat') l2.feed(); return; } // 새 한 바퀴: 박자 캐기 · 한꺼번에 먹이기
   if (near.kind === 'ore' && near.ore && near.ore.respawn <= 0 && swingCd <= 0) {
@@ -281,11 +287,11 @@ const hud = document.getElementById('hud')!;
 // 정보 상자·행동 카드·광석 고리(mapPanel.ts). 명예의 전당 단추가 정보 상자를 따라 놓이므로 그보다 먼저
 const panel = createMapPanel({ ui: document.getElementById('ui')!, hud, act: btn, st, shop, outfit, area, online: () => online, toast }); // 큰 행동 단추 글자·상태도 여기서
 createMapHall(document.getElementById('ui')!, hud, { online: ONLINE, day: () => dayCoat.day }); // 🏆 명예의 전당(mapHall.ts)
-const guide = createMapGuide({ ui: document.getElementById('ui')!, zones, area, pos, st, wear: () => outfit.wear(), mode: q.has('clean') || LOOP2 ? '0' : q.get('guide') }); // 처음 30초 안내(mapGuide.ts)
+const guide = createMapGuide({ ui: document.getElementById('ui')!, zones, area, pos, st, wear: () => outfit.wear(), mode: q.has('clean') || LOOP2 || TAIL ? '0' : q.get('guide') }); // 처음 30초 안내(mapGuide.ts)
 const camOff = new THREE.Vector3(0, Math.sin(0.73), Math.cos(0.73)); // 약 42도 내려다봄
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.05);
+  const rawDt = clock.getDelta(), dt = tail ? tail.slow(Math.min(rawDt, 0.05)) : Math.min(rawDt, 0.05); // 꼬리 뺏기: 뺏는 순간 아주 짧게 멈춤
   quality.adapt(rawDt); // 느리면 화질 내리기(자른 dt 가 아니라 실제 프레임 시간으로 잰다)
   // 이동
   const { x: mx, z: mz } = input.stick();
@@ -298,11 +304,12 @@ renderer.setAnimationLoop(() => {
   { // 카메라 방향 기준으로 돌려서 움직인다(위로 밀면 화면 안쪽으로). 속도·몸 방향은 mover 가 부드럽게 따라감
     const k = ml > 0.01 ? Math.min(ml, 1) / ml : 0;
     const cy = TOP ? 0 : yaw, c = Math.cos(cy), sn = Math.sin(cy);
-    mover.step(dt, pos, (mx * c + mz * sn) * k, (-mx * sn + mz * c) * k, SPEED);
+    if (tail) tail.stepMe(dt, pos, (mx * c + mz * sn) * k, (-mx * sn + mz * c) * k); // 꼬리 뺏기 판이 움직임·덮치기를 계산
+    else mover.step(dt, pos, (mx * c + mz * sn) * k, (-mx * sn + mz * c) * k, SPEED);
   }
-  me.setWalk(ml > 0.01 ? (run ? T.minerAnim.run : T.minerAnim.walk) * Math.min(ml, 1) : 0);
+  if (!tail) me.setWalk(ml > 0.01 ? (run ? T.minerAnim.run : T.minerAnim.walk) * Math.min(ml, 1) : 0);
   // 걷는 땅(shared/mapPoints WALK) 안. 굴 안·입구 문턱에서는 북쪽 경계선을 넘어도 된다. 굴 벽·산·입구 소품은 광산 로컬에서 막는다
-  const open = area.open(pos.x, pos.z);
+  const open = !TAIL && area.open(pos.x, pos.z); // 꼬리 뺏기: 광산 닫음
   pos.x = THREE.MathUtils.clamp(pos.x, WALK.minX + 0.5, WALK.maxX - 0.5);
   pos.z = THREE.MathUtils.clamp(pos.z, open ? -Infinity : WALK.minZ + 0.5, WALK.maxZ - 0.5);
   area.constrain(pos, 0.5);
@@ -310,7 +317,7 @@ renderer.setAnimationLoop(() => {
   const bodies = rivalCat ? [myCat.body(), rivalCat.body()] : [myCat.body()];
   pushOut(pos, bodies, 0.5); // 두 냥님 몸 막힘 원(서버와 같은 식 catSpot)
   train.push(pos); // 기차 몸체·내려온 차단기는 막힘(안이면 밀려남)
-  me.root.position.copy(pos).setY(groundY(pos, area));
+  me.root.position.copy(pos).setY(groundY(pos, area) + (tail?.meY() ?? 0));
   me.update(feel.frozen ? 0 : dt); swingCd -= dt; // 맞는 순간 아주 짧게 멈칫
   steps.update(dt, pos, T.moveSpeed);
   online?.update(dt, ml > 0.01 ? Math.min(ml, 1) : 0, me.root.rotation.y, run); // 내 이동 보내기(초당 5번 이하) + 남의 광부 움직이기
@@ -330,9 +337,9 @@ renderer.setAnimationLoop(() => {
     if (d < z.r && d < best && !(z.ore && z.ore.respawn > 0)) { best = d; near = z; }
   }
   if (!l2 && input.holding() && near?.kind === 'ore') act(); // (loop2 는 꾹 누르기를 l2.frame 이 박자마다) // F·스페이스·마우스·큰 단추를 누르고 있으면 광석만 계속 캐기(간격은 swingCd)
-  const fishV = near || l2 ? null : fish.view(); // 낚시 단추(나루 끝·낚시 중)
+  const fishV = near || l2 || tail ? null : fish.view(); // 낚시 단추(나루 끝·낚시 중)
   { const lb = near && near.kind === 'ore' ? near.label : fishV?.label ?? ''; if (lb !== chipLabel) { chipLabel = lb; chipText.textContent = lb; chip.classList.toggle('on', lb !== ''); chip.classList.toggle('hot', !!fishV?.hot); } } // PC 'F 캐기' 칩: 광석·낚시만(가게·조공은 행동 카드에 글쇠 표시)
-  if (!l2) { vein.update(dt); fever.update(near?.kind === 'ore'); } // 반짝 광맥 빛기둥·깜빡임 · 신바람 막대(광석 앞에서만). loop2 는 희귀 광석이 대신
+  if (!l2 && !tail) { vein.update(dt); fever.update(near?.kind === 'ore'); } // 반짝 광맥 빛기둥·깜빡임 · 신바람 막대(광석 앞에서만). loop2 는 희귀 광석이 대신
   for (const z of zones) if (z.ore && z.ore.respawn > 0) { z.ore.respawn -= dt; if (z.ore.respawn <= 0) { z.ore.hp = oreHp(z.ore.type); area.mine.ores.setVisible(z.ore.index, true); } }
 
   // 털 줍기
@@ -369,11 +376,11 @@ renderer.setAnimationLoop(() => {
   }
 
   // 냥님 행동(mapCats.ts): 크기 따라가기·깃발·왕냥 교체·방석·밥그릇·먹기·쉬는 동작·따라보기·고화질·목소리
-  myCat.update(dt, { target: ONLINE ? mySize : currentSize(growth), stage: growth.stageIndex, me: me.root.position, minerH: MINER_H, camPos: camera.position, skyBreaking: sky.breaking });
-  const rTarget = ONLINE ? rivalSize : currentSize(rivalGrowth);
+  myCat.update(dt, { target: tail ? tail.catSize(myCat.team) : ONLINE ? mySize : currentSize(growth), stage: growth.stageIndex, me: me.root.position, minerH: MINER_H, camPos: camera.position, skyBreaking: sky.breaking });
+  const rTarget = tail ? tail.catSize(otherTeam(myTeam)) : ONLINE ? rivalSize : currentSize(rivalGrowth);
   rivalCat?.update(dt, { target: rTarget, stage: ONLINE ? stageOfSize(rivalSize) : rivalGrowth.stageIndex, me: me.root.position, minerH: MINER_H, camPos: camera.position, skyBreaking: false });
   const size = myCat.size;
-  if (!ONLINE && !q.has('round')) roundBar.setSizes(currentSize(growth), currentSize(rivalGrowth)); // 혼자 모드 대결 띠(온라인은 서버 'cat' 값)
+  if (!ONLINE && !q.has('round') && !tail) roundBar.setSizes(currentSize(growth), currentSize(rivalGrowth)); // 혼자 모드 대결 띠(온라인은 서버 'cat' 값)
   if (l2) { const s = Math.floor(performance.now() / 1000 - l2.log.t0); roundBar.setSolo?.(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `${L2R.topSize}배`); }
   npcs.update(dt, blockers, { cave: hideCave, far: TOP ? 0 : size > 25 ? 45 : 75, cam: camera.position }, train.now(), bodies); // NPC 도 닫힌 건널목 앞에서 기다림
 
@@ -395,6 +402,7 @@ renderer.setAnimationLoop(() => {
     const sk = RULES.camera.shakeMul; // 흔들림은 약하게만(멀미)
     camera.position.addScaledVector(myCat.giant.shake, sk).addScaledVector(feel.shake, sk); // 거대 냥님 땅 흔들림 + 곡괭이 타격 떨림
     if (l2) camera.position.addScaledVector(l2.shake, sk); // loop2 완벽 타격 흔들림
+    if (tail) camera.position.addScaledVector(tail.shake, sk); // 꼬리 뺏기 뽁·앞발 톡
     applyView(); // 거대 카메라가 바꾼 시야각에 화면 비율 보정을 다시 입힘
   } else {
   const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, WALK.minX + 4, WALK.maxX - 4), 0, pos.z - 3);
@@ -414,13 +422,14 @@ renderer.setAnimationLoop(() => {
   train.update(dt, myCat.body()); // 거대 냥님 몸 속 칸은 숨김
   guide?.update(dt, camera); // 카메라 행렬이 정해진 뒤에(화살표를 화면 자리로 옮기므로)
   l2?.frame(dt, near, input.holding(), camera); // 박자 고리·꾹 누르기·짐 HUD·등 짐·안내
+  tail?.update(dt, camera); // 꼬리 뺏기: 모습·효과·화면(카메라가 정해진 뒤)
   feel.update(dt, camera); // 떨림 값(다음 프레임에 더함)·떠오르는 '+N' 자리
   fish.update(dt, camera); // 낚싯대·찌·물고기(그리기 1번)·'!'
   outfit.update(dt, l2 && near?.kind === 'cat' ? null : near, camera); // loop2 는 정장 없이 먹임(옷장 안내 안 띄움) // 연기·옷 바꾸기·광산 자동 광부복·옷장 화살표
   dayCoat.update(dt);
   if (growth.stageIndex >= KING_STAGE - 1 && (!ONLINE || GROWTH.stageSizes[KING_STAGE] <= RULES.round.targetSize)) myCat.askKing(); // 목표가 왕냥 크기 이상일 때만 미리 받음
 
-  fadeSigns(camera); // 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
+  if (!tail) fadeSigns(camera); // (꼬리 뺏기는 글자판을 숨김) 카메라가 가까운 글자판은 투명하게(혼자·온라인 같이)
   minerLod.update(camera.position); // 카메라 자리가 정해진 뒤에 광부 단계 나누기
   emotes.update(dt, camera); // 카메라 자리가 정해진 뒤에 말풍선 크기·위치
   panel.update({ near, camera, size, growth, goal: ONLINE ? RULES.round.targetSize : l2 ? L2R.topSize : undefined, l2: l2 ? { feed: l2.feedView(), tag: (z) => l2!.tag(z) } : undefined, roundFed: ONLINE ? myFed : undefined, eating: myCat.eating,

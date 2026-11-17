@@ -169,6 +169,8 @@ export interface CatSlot {
   gulp(force: number, strong: boolean): void;
   /** 먹기 그만(하늘 뚫기) */
   stopEat(): void;
+  /** 있는 동작 하나 틀기(꼬리 뺏기 앞발 톡 'paw_tap'). 모델에 없으면 무시 */
+  play(a: CatAction): void;
   /** 왕냥 모델을 뒤에서 받기 시작(mine 만) */
   askKing(): void;
   /** 카메라를 놓기 전: 크기·모델 교체·방석·동작·시선·목소리 */
@@ -255,6 +257,7 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
     fed(m) { eatTimer = 1.5; voice?.fed(m); },
     gulp(force, strong) { if (strong || (Math.abs(gS) < 0.008 && Math.abs(gV) < 0.05)) gV += force; },
     stopEat() { eatTimer = 0; },
+    play(a) { if (cat.available.includes(a)) { cat.play(a); idleTimer = Math.max(idleTimer, 3); } },
     // 왕냥 모델(약 2MB)은 왕냥 한 단계 전(통통냥)부터 뒤에서 받는다: 폰 데이터를 아끼고, 진화는 다 오기 전엔 미룸
     askKing() {
       if (!mine || kingAsked || curModel !== 'adult') return;

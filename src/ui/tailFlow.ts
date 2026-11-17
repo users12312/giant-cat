@@ -1,0 +1,132 @@
+// 꼬리 뺏기 흐름 화면(docs/꼬리잡기-설계.md 4장): 시작 카드 → 우리 팀 색으로 화면 닦기(1.5초) → 규칙 3컷(누르면 넘김) → 3·2·1 → (판) → "끝!" → 결과 → [한 판 더].
+// 모두 Promise 를 돌려줘서 tailGame 이 차례로 기다린다. 나타남 0.25~0.35초 살짝 넘쳤다 돌아옴, 사라짐 0.15초.
+import './theme';
+import { catFace, tailIcon, RULE_CUTS, TEAM_FILL, TEAM_DEEP, GOLD } from './tailArt';
+
+const CSS = `
+.tf{position:fixed;inset:0;z-index:var(--gc-z-modal);display:grid;place-items:center;font-family:var(--gc-font);color:var(--gc-ink);pointer-events:auto;user-select:none;-webkit-user-select:none}
+.tf.pass{pointer-events:none}
+.tf.dim{background:radial-gradient(ellipse at 50% 40%,rgba(43,26,16,.18),rgba(43,26,16,.5))}
+.tf.out{animation:tf-out .15s ease-in forwards}
+.tf-card{width:min(340px,calc(100vw - 32px));box-sizing:border-box;background:var(--gc-paper);border-radius:28px;box-shadow:0 10px 0 rgba(74,42,20,.18),0 18px 40px rgba(43,26,16,.3);padding:22px 20px 20px;text-align:center;animation:tf-in .32s var(--gc-ease-pop)}
+body.pc .tf-card,body.pc .tf-big,body.pc .tf-wipe b{zoom:var(--gc-zoom,1)}
+.tf-title{display:flex;align-items:center;justify-content:center;gap:8px;font-size:40px;line-height:1.1;margin:2px 0 6px}
+.tf-sub{font-size:17px;color:var(--gc-ink-sub);margin:0 0 16px;word-break:keep-all}
+.tf-team{display:inline-flex;align-items:center;gap:6px;padding:4px 14px 4px 6px;border-radius:999px;color:#fff;font-size:17px;margin-bottom:18px;text-shadow:0 1px 0 rgba(74,42,20,.35)}
+.tf-go{display:block;width:100%;height:68px;border:0;border-radius:22px;background:radial-gradient(circle at 50% 30%,#ffe08a,var(--gc-gold) 70%);box-shadow:0 6px 0 var(--gc-gold-lip);font:400 26px var(--gc-font);color:var(--gc-ink);cursor:pointer;transition:transform .16s var(--gc-ease-pop)}
+.tf-go:active{transform:scale(.94);transition-duration:.05s}
+.tf-wipe{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;animation:tf-wipe 1.5s cubic-bezier(.65,0,.35,1) forwards}
+.tf-wipe b{font-weight:400;font-size:40px;color:#fff;text-shadow:0 4px 0 rgba(74,42,20,.3)}
+.tf-wipe i{display:grid;place-items:center;width:168px;height:168px;border-radius:50%;background:var(--gc-paper);box-shadow:0 8px 0 rgba(74,42,20,.18);animation:tf-in .4s .25s var(--gc-ease-pop) both}
+.tf-rule .pic{height:170px;background:#eaf6fb;border-radius:20px;margin:0 0 14px;overflow:hidden;animation:tf-in .3s var(--gc-ease-pop)}
+.tf-rule p{font-size:20px;margin:0 0 12px;min-height:52px;line-height:1.3;word-break:keep-all}
+.tf-rule p b{font-weight:400;color:var(--gc-or-deep)}
+.tf-dots{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
+.tf-dots i{width:10px;height:10px;border-radius:50%;background:var(--gc-paper-2);transition:all .2s}
+.tf-dots i.on{background:var(--gc-ink);width:24px;border-radius:5px}
+.tf-skip{border:0;background:none;font:400 15px var(--gc-font);color:var(--gc-ink-sub);padding:6px 12px;cursor:pointer}
+.tf-big{font-size:150px;line-height:1;color:var(--gc-paper);-webkit-text-stroke:14px var(--gc-ink);paint-order:stroke fill;text-shadow:0 10px 0 rgba(74,42,20,.3);animation:tf-num .9s var(--gc-ease-pop) forwards}
+.tf-big.word{font-size:96px;color:var(--gc-gold)}
+.tf-res h2{font-weight:400;font-size:42px;margin:0 0 4px;line-height:1.1}
+.tf-res h2.win{color:var(--gc-or-deep)}.tf-res h2.lose{color:var(--gc-ink-sub)}
+.tf-cats{display:flex;align-items:flex-end;justify-content:center;gap:16px;height:138px;margin:4px 0 6px}
+.tf-cat{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:15px}
+.tf-cat svg{transition:transform .9s var(--gc-ease-pop);transform-origin:50% 100%}
+.tf-cat b{font-weight:400;font-size:24px}
+.tf-cat.t0 b{color:${TEAM_DEEP[0]}}.tf-cat.t1 b{color:${TEAM_DEEP[1]}}
+.tf-cat.winner{position:relative}
+.tf-rows{background:#fbefd9;border-radius:18px;padding:8px 14px;margin:8px 0 16px;text-align:left}
+.tf-row{display:flex;align-items:center;gap:8px;font-size:17px;height:34px;animation:tf-in .3s var(--gc-ease-pop) both}
+.tf-row span{flex:1}.tf-row b{font-weight:400;font-size:22px}
+.tf-badge{display:inline-flex;align-items:center;gap:4px;background:var(--gc-gold);border-radius:999px;padding:3px 10px 3px 6px;font-size:15px}
+@keyframes tf-in{0%{transform:scale(.7);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+@keyframes tf-out{to{opacity:0;transform:scale(.96)}}
+@keyframes tf-num{0%{transform:scale(.3);opacity:0}25%{transform:scale(1.15);opacity:1}40%{transform:scale(1)}85%{opacity:1}100%{transform:scale(1.05);opacity:0}}
+@keyframes tf-wipe{0%{clip-path:inset(0 100% 0 0)}20%{clip-path:inset(0 0 0 0)}80%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
+@media (prefers-reduced-motion:reduce){.tf-card,.tf-big,.tf-wipe svg{animation-duration:.01s}}
+`;
+
+const el = <K extends keyof HTMLElementTagNameMap>(t: K, cls = '', html = '') => { const e = document.createElement(t); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const TEAM_NAME = ['주황', '파랑'] as const;
+
+export interface ResultView {
+  myTeam: 0 | 1; win: 0 | 1 | -1; score: [number, number]; size: [number, number];
+  steals: number; delivers: number; badge: string | null; // 내 기록 · 으뜸 이름(없으면 null)
+}
+
+export function createTailFlow(o: { tap(): void }) {
+  if (!document.getElementById('tf-css')) { const s = el('style'); s.id = 'tf-css'; s.textContent = CSS; document.head.appendChild(s); }
+  let cur: HTMLElement | null = null;
+  function open(cls: string): HTMLElement {
+    close();
+    cur = el('div', 'tf ' + cls); document.body.appendChild(cur); return cur;
+  }
+  function close() { const c = cur; if (!c) return; cur = null; c.classList.add('out'); setTimeout(() => c.remove(), 160); }
+  const click = (b: HTMLElement) => new Promise<void>((r) => b.addEventListener('click', () => { o.tap(); r(); }, { once: true }));
+
+  return {
+    close,
+    /** 시작 카드: 제목 · 한 줄 · 내 팀 · [시작] */
+    async start(myTeam: 0 | 1) {
+      const f = open('dim');
+      const c = el('div', 'tf-card');
+      c.innerHTML = `<div class="tf-title">${tailIcon(TEAM_FILL[1], 46)}꼬리 뺏기</div><p class="tf-sub">상대 꼬리를 뺏어 우리 고양이를 키워요</p>`;
+      const tm = el('div', 'tf-team', `${catFace(myTeam, 30)}나는 ${TEAM_NAME[myTeam]} 팀`); tm.style.background = TEAM_FILL[myTeam];
+      const go = el('button', 'tf-go', '시작'); go.type = 'button';
+      c.append(tm, go); f.append(c);
+      await click(go); close();
+    },
+    /** 우리 팀 색으로 화면 닦기 */
+    async team(myTeam: 0 | 1) {
+      const f = open('pass');
+      const w = el('div', 'tf-wipe', `<i class="tf-badge-face">${catFace(myTeam, 112)}</i><b>우리 팀은 ${TEAM_NAME[myTeam]}!</b>`); w.style.background = TEAM_FILL[myTeam];
+      f.append(w); await wait(1500); close();
+    },
+    /** 규칙 3컷(각 1.4초, 누르면 다음, 건너뛰기) */
+    async rules() {
+      const f = open('dim');
+      const c = el('div', 'tf-card tf-rule'), pic = el('div', 'pic'), line = el('p'), dots = el('div', 'tf-dots', '<i></i><i></i><i></i>');
+      const skip = el('button', 'tf-skip', '건너뛰기'); skip.type = 'button';
+      c.append(pic, line, dots, skip); f.append(c);
+      let i = 0, done = false, next: () => void = () => {};
+      const show = () => { pic.innerHTML = RULE_CUTS[i][0]; line.innerHTML = RULE_CUTS[i][1]; dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i)); pic.style.animation = 'none'; void pic.offsetWidth; pic.style.animation = ''; };
+      skip.addEventListener('click', (e) => { e.stopPropagation(); o.tap(); done = true; next(); });
+      f.addEventListener('click', () => { o.tap(); next(); });
+      for (; i < 3 && !done; i++) {
+        show();
+        await new Promise<void>((r) => { next = r; setTimeout(r, 1700); });
+      }
+      close();
+    },
+    /** 큰 숫자·낱말 하나(3·2·1·시작!·끝!) */
+    async big(text: string, ms = 900) {
+      const f = open('pass');
+      f.append(el('div', 'tf-big' + (text.length > 1 ? ' word' : ''), text));
+      await wait(ms); close();
+    },
+    /** 결과: 두 고양이 크기 → 이김/짐 → 내 기록 + 으뜸 → [한 판 더] */
+    async result(v: ResultView) {
+      const f = open('dim');
+      const c = el('div', 'tf-card tf-res');
+      const head = v.win === -1 ? '비겼다!' : v.win === v.myTeam ? '이겼다!' : '아쉽게 졌다';
+      const h = el('h2', v.win === -1 ? '' : v.win === v.myTeam ? 'win' : 'lose', head);
+      const cats = el('div', 'tf-cats'), mx = Math.max(v.size[0], v.size[1], 1);
+      for (const t of [0, 1] as const) {
+        const k = 0.45 + 0.55 * Math.sqrt(v.size[t] / mx);
+        const box = el('div', `tf-cat t${t}${v.win === t ? ' winner' : ''}`, `${catFace(t, 100)}<b>${v.score[t]}점</b><span>${t === v.myTeam ? '우리 팀' : '상대 팀'} · ${v.size[t].toFixed(1)}배</span>`);
+        const svg = box.querySelector('svg')!; svg.style.transform = 'scale(.3)';
+        setTimeout(() => { svg.style.transform = `scale(${k})`; }, 120 + t * 120);
+        cats.append(box);
+      }
+      const rows = el('div', 'tf-rows');
+      rows.innerHTML = `<div class="tf-row" style="animation-delay:.35s">${tailIcon(TEAM_FILL[v.myTeam === 0 ? 1 : 0], 26)}<span>뺏은 꼬리</span><b>${v.steals}</b></div>`
+        + `<div class="tf-row" style="animation-delay:.5s">${catFace(v.myTeam, 26)}<span>갖다 준 꼬리</span><b>${v.delivers}</b></div>`
+        + `<div class="tf-row" style="animation-delay:.65s">${v.badge ? `<span class="tf-badge">${tailIcon(GOLD, 20, 'rgba(74,42,20,.35)')}${v.badge}</span><span></span>` : '<span style="color:var(--gc-ink-sub)">다음엔 으뜸을 노려 봐요</span>'}</div>`;
+      const again = el('button', 'tf-go', '한 판 더'); again.type = 'button';
+      c.append(h, cats, rows, again); f.append(c);
+      await click(again); close();
+    },
+  };
+}
+export type TailFlow = ReturnType<typeof createTailFlow>;
