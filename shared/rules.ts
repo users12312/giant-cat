@@ -1,4 +1,7 @@
-// 게임 숫자는 전부 여기 한 곳에만 둔다. (옛 계획은 docs/기록/)
+// 게임 숫자는 전부 shared/rules* 한 곳에만 둔다: 이 파일 + shared/rules/ 폴더(큰 묶음 hub·tailTag·climb 은 거기서 가져와 아래 RULES 안에 그대로 끼움 → 쓰는 곳은 늘 RULES.x.y). (옛 계획은 docs/기록/)
+import { TAIL_TAG_RULES } from './rules/tailTag';
+import { HUB_RULES } from './rules/hub';
+import { CLIMB_RULES } from './rules/climb';
 const EMOTE_COOLDOWN_SEC = 1.5; // 감정 표현 사이 최소 간격. 폰 단추 막기(emote)와 서버 검사(net.emoteSec)가 같은 값을 쓴다
 
 export const RULES = {
@@ -416,34 +419,7 @@ export const RULES = {
     npcDefault: 14, npcMin: 8, npcMax: 60, // ?npc= 기본·최소·최대(반씩 두 팀, 나는 주황)
     guideBag: 4, // 처음 안내: 짐이 이만큼 모이면 '냥님께 먹여요'(입구 쪽 돌 2개 ≈ 30초 안 첫 먹이기)
   },
-  // 미니게임 꼬리 뺏기(혼자 모드 ?game=tail, docs/꼬리잡기-설계.md 1장). 판정·점수 식은 shared/tailTag.ts, 판 돌리기는 lab/tail/. 길이 m · 시간 초
-  tailTag: {
-    roundSec: 90, teamSize: 12, npcMin: 8, npcMax: 40, // 판 길이 · 기본 팀 인원(?npc= 는 전체 인원, 짝수로)
-    moveSpeed: 7.5, accelSec: 0.08, turnK: 14, // 이동(마을 걷기 11 은 쫓기엔 빨라 줄임) · 속도 따라가기 · 몸 돌리기
-    lungeWind: 0.12, lungeDash: 0.25, lungeDist: 3.0, lungeCd: 1.2, missStun: 0.35, // 덮치기: 예비 → 돌진(거리) · 다시 쓰기 · 빗나간 헛디딤
-    handFwd: 0.45, grabR: 0.9, tailBack: 0.55, tailLag: 7, bodyR: 0.45, // 손 = 몸 앞 · 판정 반지름 · 꼬리 끝 = 몸 뒤 · 꼬리 방향 따라오기(1/초) · 몸 반지름(서로 못 뚫음)
-    aimCone: 0.6, // 덮치기 방향 도움: 앞 ±이 각(라디안) 안 상대 꼬리 쪽으로 돌진
-    thiefSafe: 0.8, victimSafe: 1.5, knock: 4, // 뺏은 사람 무적 · 뺏긴 사람 보호(깜빡임) · 뺏긴 사람 앞으로 튕김(m/초)
-    carryMax: 3, carrySlow: 0.04, regrow: 6, bareFast: 0.08, // 든 꼬리 최대(황금 포함) · 1개마다 느려짐 · 다시 자람 · 꼬리 없을 때 빨라짐
-    jumpSafe: 0.3, jumpCd: 1.5, jumpSec: 0.45, jumpH: 0.9, // 점프: 뜨는 동안 못 뺏김 · 다시 쓰기 · 체공 · 높이
-    startX: 26, startGap: 2.8, // 시작 줄: 마을 가운데에서 서·동으로 이 거리(m)부터, 사람 사이 간격(줄·옆 모두)
-    catSize: 4, // 가운데 고양이 한 마리(광장 분수 자리, 남쪽을 봄)의 크기 배율. 판 안에서는 안 자람(11-17 결정: 판 끝 결과에서만 전국 고양이가 자람)
-    deliverR: 4, // 고양이 얼굴 앞 이 반지름 안이면 저절로 넘김(두 팀 같은 자리)
-    pawR: 5.5, pawDwell: 2.0, pawWarn: 1.2, pawCd: 4, tumble: 1.5, // 고양이 앞 진치기: 꼬리를 안 든 사람이 이 구역에 머문 시간이 넘으면 신호 → 신호 뒤 앞발 톡(구름) · 다시 쓰기
-    campSpeed: 2.5, campNear: 14, // 진치기로 치는 것: 이 속도(m/초)보다 느리게 서 있고, 상대 운반자가 고양이 얼굴에서 이 거리 안에 있을 때만(지나가기·쫓기는 안 셈)
-    dropLife: 12, pickR: 1.1, // 떨어진 꼬리가 남는 시간 · 줍는 거리
-    goldAt: 30, goldScore: 5, goldSpot: { x: 0, z: 27 }, goldPickR: 1.8, // 황금 꼬리: 남은 시간 · 점수 · 광장 남쪽 잔디(고양이 앞에서 11m, 가로등 사이) · 줍는 거리
-    winMul: 1.5, // 전국 고양이 성장 = 두 팀 점수 합(이긴 팀 몫은 이 배)
-    hitStop: 0.065, // 뺏는 순간 화면 멈춤
-    // 선수 모습 단계(src/miner/lod.ts, 카메라에서 m): 24명이 몰려도 폰 삼각형 5만 안에. 카메라에서 가까운 순으로 nearMax 명까지 가까이(뼈 있는 몸 약 2천, near m 안),
-    // 그다음 midMax 명은 중간(약 460), 나머지는 멀리(약 150). hold = 순위가 엇갈려도 안 깜빡이게 지금 단계에 주는 덤(m). 평소 마을은 12·14 / 45·41 / 6명 / 제한 없음
-    lod: { near: 16, nearOut: 18, far: 24, farOut: 22, nearMax: 5, midMax: 5, hold: 1.5 },
-    // 가까이 인원을 지난 프레임 삼각형(폰만)으로 조절: hi 넘으면 한 명 줄이고 lo 밑이면 한 명 늘림(nearMax 까지, 최소 min), step 초마다 한 번
-    lodBudget: { hi: 47000, lo: 42000, min: 1, step: 0.3 },
-    chaseR: 4, // 등 뒤 이 거리 안 상대 = 추격자 경고
-    // AI: 반응 지연(사이 고르게) · 노리는 자리 오차 · 속도 배율(사람보다 조금 못하게) · 성격 비율(사냥꾼·운반꾼·겁쟁이, 팀마다 같은 수)
-    ai: { react: [0.25, 0.6] as readonly [number, number], aimErr: 0.45, speedMul: 0.95, mix: [0.45, 0.3, 0.25] as readonly [number, number, number], jumpDodge: 0.35, sight: 26 },
-  },
+  tailTag: TAIL_TAG_RULES, // 꼬리 뺏기 → shared/rules/tailTag.ts
   // 보상(꾸미기만, 힘 없음 — docs/꼬리잡기-설계.md 5장). 식·물건 목록은 shared/reward.ts. 지금은 폰에만 저장(서버 붙이면 서버가 셈)
   reward: {
     // 판마다 털실: 참여 + 뺏은 꼬리 × + 갖다 준 꼬리 × + 황금 꼬리 갖다 줌 × + 이김(비김) + 그날 첫 판(한국 시각 4시 기준) → 한 판 최대
@@ -459,21 +435,8 @@ export const RULES = {
     // 한 마리 약 7초 → 1분에 약 7개(평균 1.15) ≈ 판 1분 털실(약 17)의 1/3 남짓. 상한 60 = 판 두 번쯤
     fish: { yarn: [1, 1, 4] as readonly [number, number, number], dayCap: 60 },
   },
-  // 광장(game.html?hub=1, docs/광장-설계.md): 들어오면 먼저 서는 작은 둥근 광장. 가운데 전국 고양이 · 북 놀이 문 · 남 호수 · 동 옷장 가게 · 서 기록판. 길이 m · 시간 초
-  hub: {
-    walkR: 25, // 걷는 둥근 땅 반지름(가운데에서). 남쪽은 호수 물가에서 막힘(나루 위는 걸음)
-    moveSpeed: 6.5, runMul: 1.6, // 광장은 작아서 마을(11)보다 천천히
-    catSize: [7.5, 10] as readonly [number, number], // 전국 고양이 보이는 크기(배): 1층 처음 → 5층 끝. 층 안에서는 쌓인 몫만큼 사이 값
-    // 전국 고양이(TODO server: 지금은 이 브라우저 값). 층 문턱 = 쌓인 성장 몫(꼬리 뺏기 결과 nationalGain 합). 처음엔 낮게(사람이 적어도 열리게)
-    nation: { startPts: 3400, layers: [0, 6000, 20000, 60000, 150000] as readonly number[] },
-    layerNames: ['마을', '지붕', '구름', '하늘', '우주'] as readonly string[],
-    npc: 6, // 돌아다니는 AI 수(꾸미기 아무거나)
-    matchEvery: [45, 80] as readonly [number, number], // '판이 열렸어요' 알림 간격(TODO server: 지금은 흉내, 혼자 판은 언제든 들어감)
-    petCd: 1.4, // 쓰다듬기 다시 하기까지
-    reach: { gate: 4, dock: 1.6, closet: 3.6, board: 3.4, pet: 4.5 }, // 행동 단추가 뜨는 거리
-    // 폰: 가까이 단계(뼈 있는 몸 + 꾸미기) 인원을 지난 프레임 삼각형으로 조절(넘으면 줄이고 남으면 늘림, nearMax 까지). PC 는 nearMax 고정
-    lod: { nearMax: 4, pcNearMax: 8, hi: 46000, lo: 40000, step: 0.3 },
-  },
+  hub: HUB_RULES, // 광장 → shared/rules/hub.ts
+  climb: CLIMB_RULES, // 거대 고양이 오르기 → shared/rules/climb.ts
 } as const;
 
 const clampLv = (level: number) => Math.min(RULES.pickaxe.maxLevel, Math.max(1, Math.floor(level) || 1));

@@ -54,8 +54,8 @@ export async function createCatLod(opts: { lodUrl: string; url: string; length?:
   let coat: CoatDesign | null = null; // 입히라고 받은 털 디자인(고화질이 늦게 와도 그때 입힘)
   const liteMats: THREE.Material[] = [];
   const liteMeshes: THREE.Object3D[] = [];
-  lite.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { liteMeshes.push(m); liteMats.push(...(Array.isArray(m.material) ? m.material : [m.material])); } });
-  const setCast = (c: Cat, on: boolean) => c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = on; });
+  lite.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh || (o as THREE.LineSegments).isLineSegments) { liteMeshes.push(m); liteMats.push(...(Array.isArray(m.material) ? m.material : [m.material])); } });
+  const setCast = (c: Cat, on: boolean) => c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) o.castShadow = on; }); // 수염(noShadow)은 그림자 없음
 
   /** 숨은 고화질에 밀린 시간을 채운다 */
   function flush() { if (full && lag > 0) { full.update(lag); lag = 0; } }

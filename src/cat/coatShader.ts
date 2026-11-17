@@ -60,8 +60,9 @@ ${HSV_TO_RGB}
 ${COAT_TRANSFORM}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
   diffuseColor.rgb = applyCoatTransform(diffuseColor.rgb);`);
+    material.userData.furInject?.(shader); // 털 무늬 겹치기(furDetail.ts)가 먼저 얹혀 있었으면 같이
   };
-  material.customProgramCacheKey = () => 'coat-v2';
+  material.customProgramCacheKey = () => 'coat-v2' + (material.userData.furInject ? '+fur1' : '');
   material.needsUpdate = true;
 
   // TODO: 무늬 오버레이는 나중에 텍스처로 구현(tabby, mackerel, calico 등)

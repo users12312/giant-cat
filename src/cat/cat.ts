@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { createTailSpring, TailSpring } from './tailSpring';
 import { createLookAt, LookAt } from './lookAt';
+import { fixWhiskers } from './whiskers';
 
 /** 우리 쪽 동작 이름 */
 export type CatAction =
@@ -92,6 +93,7 @@ export async function createCat(opts: CatOptions = {}): Promise<Cat> {
     }
     if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone);
   });
+  fixWhiskers(model); // 덩어리 수염 → 가는 수염(whiskers.ts)
 
   // 동작 연결
   const mixer = new THREE.AnimationMixer(model);
