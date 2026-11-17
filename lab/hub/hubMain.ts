@@ -1,7 +1,7 @@
 // 광장 본체(game.html?hub=1, 설계 docs/광장-설계.md): 들어오면 먼저 서는 곳. 가운데 전국 고양이 · 북 놀이 문(1층 꼬리 뺏기, 2~5층 잠김) · 남 호수 낚시(털실) ·
 // 동 옷장 가게(openCloset) · 서 기록판. 내 캐릭터는 cat2 + 입은 꾸미기(곡괭이 없음), 돌아다니는 AI 몇. 옛 광산·가게·정장·털 떨구기는 없음.
 // 카메라는 사용자가 끌어서(위아래 = 올려다보기, rules.camera.auto 는 그대로 false). 놀이 문 → ?game=tail&from=hub, 판이 끝나면 &back 으로 돌아와 고양이가 자라는 장면.
-// 시험 주소: &stats=1(삼각형·그리기) · &view=gate|fish|closet|board|look(그 자리에서 시작) · &grow=40(돌아온 장면 흉내) · &fishtest=1(바로 던지기) · &at=x,z · &yaw= · &hour=
+// 시험 주소: &stats=1(삼각형·그리기) · &view=gate|fish|closet|board|look|climb(그 자리에서 시작) · &grow=40(돌아온 장면 흉내) · &fishtest=1(바로 던지기) · &at=x,z · &yaw= · &hour=
 import * as THREE from 'three';
 import { createQuality, type Tier } from '../../src/core/quality';
 import { enableShadowLayer } from '../../src/cat/catLod';
@@ -31,7 +31,7 @@ import { createHubLife } from './hubLife';
 import { createHubCat } from './hubCat';
 import { createHubNpcs } from './hubNpc';
 import { nationView, addNation, takeBack } from './hubNation';
-import { CAT_C, DAIS_R, GATES, CLOSET, BOARD, FISH_AT, POND, SPAWN, catFace, constrain, pierAt } from './hubPlace';
+import { CAT_C, DAIS_R, GATES, CLOSET, BOARD, FISH_AT, POND, SPAWN, CLIMB_DOOR, catFace, constrain, pierAt } from './hubPlace';
 
 const q = new URLSearchParams(location.search);
 initDevice();
@@ -87,7 +87,7 @@ const pos = new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
 let startYaw = Number(q.get('yaw') ?? 0) || 0, startPitch = isPc() ? 0.06 : 0.12;
 if (isPc()) pos.z = SPAWN.z - 3; // PC 가로 화면: 조금 더 가까이·낮게 서서 고양이가 크게 보이게
 const VIEW: Record<string, [number, number, number, number]> = { // x, z, 카메라 방향, 올려다봄
-  gate: [0, -15.5, 0, 0.2], fish: [FISH_AT[0].x, FISH_AT[0].z, Math.PI, 0.3], closet: [15, 3.2, -Math.PI / 2, 0.22], board: [-15, 3.2, Math.PI / 2, 0.22], look: [0, 17, 0, -0.14],
+  gate: [0, -15.5, 0, 0.2], climb: [CLIMB_DOOR.x + 2.6, CLIMB_DOOR.z + 9, 0.14, 0.3], fish: [FISH_AT[0].x, FISH_AT[0].z, Math.PI, 0.3], closet: [15, 3.2, -Math.PI / 2, 0.22], board: [-15, 3.2, Math.PI / 2, 0.22], look: [0, 17, 0, -0.14],
 };
 const vw = VIEW[q.get('view') ?? ''];
 if (vw) { pos.set(vw[0], 0, vw[1]); startYaw = vw[2]; startPitch = vw[3]; }
@@ -124,6 +124,8 @@ const spots: Spot[] = [
     act: () => toast(`전국 고양이가 ${g.layer}층 ${H.layerNames[g.layer - 1]} 높이까지 자라면 열려요`) })),
   { key: 'closet', x: CLOSET.front.x, z: CLOSET.front.z, r: R.closet, view: () => ({ label: '옷장', sub: '꾸미기' }), act: () => { sfx.unlock(); void openCloset(); } },
   { key: 'board', x: BOARD.front.x, z: BOARD.front.z, r: R.board, view: () => ({ label: '기록판', sub: '보기' }), act: () => { void openHubBoard(nationView()); } },
+  { key: 'climb', x: CLIMB_DOOR.x + Math.sin(CLIMB_DOOR.yaw) * 1.8, z: CLIMB_DOOR.z + Math.cos(CLIMB_DOOR.yaw) * 1.8, r: R.gate - 0.8, view: () => ({ label: '오르기', sub: '거대 고양이' }),
+    act() { if (going) return; going = true; sfx.unlock(); sfx.uiTap(0.8); goScene(`/game.html?game=climb&from=hub${q.get('hour') ? `&hour=${encodeURIComponent(q.get('hour')!)}` : ''}`, '오르기', '고양이 발끝으로 가는 중…'); } },
   { key: 'pet', x: 0, z: 0, r: R.pet, view: () => ({ label: '쓰다듬기', off: petCd > 0 }),
     act() { if (petCd > 0) return; petCd = H.petCd; cat.pet(); me.cheer(); sfx.unlock(); sfx.uiTap(0.5); } },
 ];
@@ -238,6 +240,7 @@ renderer.setAnimationLoop(() => {
   hud.tag('gate', '놀이 문 · 꼬리 뺏기', 'go' + (pingT > 0 ? ' ping' : ''), hidden ? null : tagAt(GATES[0].x, 8.4, GATES[0].z), Math.max(0.55, fade(GATES[0].x, GATES[0].z, 10, 40)));
   for (const g of GATES.slice(1)) hud.tag('g' + g.layer, `${g.layer}층 ${H.layerNames[g.layer - 1]}<small>잠김</small>`, 'lock', tagAt(g.x, g.lift + 7.1, g.z), fade(g.x, g.z, 6, 18));
   hud.tag('closet', '옷장', '', tagAt(CLOSET.at.x, 6.4, CLOSET.at.z), fade(CLOSET.at.x, CLOSET.at.z, 8, 24));
+  hud.tag('climb', '오르기 문', 'go', tagAt(CLIMB_DOOR.x, 4.6, CLIMB_DOOR.z), fade(CLIMB_DOOR.x, CLIMB_DOOR.z, 6, 22));
   hud.tag('board', '기록판', '', tagAt(BOARD.at.x, 4.8, BOARD.at.z), fade(BOARD.at.x, BOARD.at.z, 8, 24));
   FISH_AT.forEach((fa, i) => hud.tag('fish' + i, '낚시', '', tagAt(fa.x, 2.6, fa.z), busy || Math.hypot(pos.x - fa.x, pos.z - fa.z) < 2 ? 0 : fade(fa.x, fa.z, 5, 18)));
   if (dbg) dbg.textContent = `삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}\n세상 ${world.tris} · ${world.draws}`;

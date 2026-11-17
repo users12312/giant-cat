@@ -32,6 +32,9 @@ export const GATES: GateSpot[] = (() => {
   return out;
 })();
 
+/** 오르기 문(고양이 앞발 왼쪽 앞, 남쪽을 봄) → game.html?game=climb. 작은 분홍 아치 */
+export const CLIMB_DOOR = { x: -6.2, z: 7.4, yaw: 0.35, s: 0.6 };
+
 /** 호수(남쪽) + 나루 둘: 뭍 쪽 끝 (x, z) 에서 남쪽으로 pierLen */
 export const POND = { x: 0, z: 30.5, rx: 16, rz: 9.5, piers: [[-5, 20.4], [5, 20.4]] as [number, number][], pierLen: 6.2 };
 /** 낚시 자리(나루 끝, 반지름 rules.fish.spotR) */

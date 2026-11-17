@@ -16,7 +16,7 @@ import { planter } from '../../src/world/town/plaza';
 import { flowerBush, flowerBarrel } from '../../src/world/town/dense';
 import { roundTree, pine, bush } from '../../src/world/town/trees';
 import { RULES } from '../../shared/rules';
-import { PLAZA, CAT_C, DAIS_R, GATES, POND, CLOSET, BOARD, BLOCKERS, inWater } from './hubPlace';
+import { PLAZA, CAT_C, DAIS_R, GATES, POND, CLOSET, BOARD, BLOCKERS, CLIMB_DOOR, inWater } from './hubPlace';
 import { catDais, gateArch, closetShop, recordBoard, LAYER_COL, type Deco } from './hubBuild';
 
 const H = RULES.hub;
@@ -74,6 +74,9 @@ export function buildHubWorld(scene: THREE.Scene): HubWorld {
     const p = gateArch(R(gt.x, gt.z), g, deco, { x: gt.x, z: gt.z, yaw: gt.yaw, lift: gt.lift, s: gt.s, col: LAYER_COL[gt.layer - 1], open });
     if (open) portal = { x: gt.x, z: gt.z, y: p.portalY, r: p.portalR, yaw: gt.yaw };
   }
+
+  // 오르기 문(고양이 앞발 옆, 작은 분홍 아치)
+  gateArch(R(CLIMB_DOOR.x, CLIMB_DOOR.z), g, deco, { x: CLIMB_DOOR.x, z: CLIMB_DOOR.z, yaw: CLIMB_DOOR.yaw, lift: 0, s: CLIMB_DOOR.s, col: 0xff8fb1, open: true });
 
   // ── 옷장 가게(동) · 기록판(서)
   tag('shops');

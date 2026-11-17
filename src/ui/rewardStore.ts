@@ -37,10 +37,35 @@ export interface RewardStore {
   recordFish(kind: number): FishReward;
   /** 오늘 낚시로 받은 털실(기록판·낚시 단추) */
   fishToday(): { got: number; cap: number };
+  /** 오르기(game.html?game=climb): 높이 기록·층 처음 도착·귀끝 도착. 털실·새 꾸미기(귀끝 처음 = 개척자 깃발)·새 기록 여부 */
+  recordClimb(e: ClimbEvent): ClimbReward;
+  /** 오르기 내 기록(이 브라우저) */
+  climbRecord(): ClimbRecord;
   /** 바뀔 때마다 부름. 돌려준 함수로 끊음 */
   on(f: (s: RewardState) => void): () => void;
 }
 export interface FishReward { gained: number; today: number; cap: number }
+/** height = 지금 높이(최고 기록 갱신) · layer = 처음 닿은 층 번호 · top = 귀끝 도착(time = 걸린 초) */
+export interface ClimbEvent { height?: number; layer?: number; top?: boolean; time?: number }
+export interface ClimbRecord { best: number; layers: number[]; tops: number; topDay: string; bestTime: number }
+export interface ClimbReward { gained: number; newItems: ItemId[]; newBest: boolean; first: boolean; rec: ClimbRecord }
+const CLIMB_KEY = 'gc-climb-v1';
+let climbMem: ClimbRecord | null = null;
+function climbRead(): ClimbRecord {
+  if (climbMem) return climbMem;
+  const z: ClimbRecord = { best: 0, layers: [], tops: 0, topDay: '', bestTime: 0 };
+  try {
+    const o = JSON.parse(localStorage.getItem(CLIMB_KEY) ?? 'null') as Partial<ClimbRecord> | null;
+    if (o && typeof o === 'object') {
+      const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+      z.best = Math.min(200, n(o.best)); z.tops = Math.floor(n(o.tops)); z.bestTime = n(o.bestTime);
+      z.topDay = typeof o.topDay === 'string' ? o.topDay.slice(0, 12) : '';
+      if (Array.isArray(o.layers)) z.layers = o.layers.filter((v, i, a) => Number.isInteger(v) && v >= 1 && v <= 5 && a.indexOf(v) === i);
+    }
+  } catch { /* 없음 */ }
+  return (climbMem = z);
+}
+function climbWrite(r: ClimbRecord) { climbMem = r; try { localStorage.setItem(CLIMB_KEY, JSON.stringify(r)); } catch { /* 이번 접속만 */ } }
 
 let fishMem = { day: '', yarn: 0 }; // 저장이 막힌 창(사생활 창)에서도 이번 접속 동안은 상한을 지킴
 function fishDay(): { day: string; yarn: number } {
@@ -72,6 +97,25 @@ export const rewardStore: RewardStore = {
     return { gained: n, today: d.yarn + n, cap };
   },
   fishToday: () => ({ got: fishDay().yarn, cap: RULES.reward.fish.dayCap }),
+  recordClimb(e) {
+    const R = RULES.climb.reward, rec = { ...climbRead(), layers: [...climbRead().layers] };
+    let gained = 0, newBest = false, first = false, newItems: ItemId[] = [];
+    if (e.height !== undefined && e.height > rec.best + 0.05) { newBest = rec.best > 0; rec.best = Math.min(200, e.height); }
+    if (e.layer && !rec.layers.includes(e.layer)) { rec.layers.push(e.layer); gained += R.layer[e.layer - 1] ?? 0; first = true; }
+    if (e.top) {
+      const day = dayKey(new Date());
+      first = rec.tops === 0;
+      if (first) gained += R.top; else if (rec.topDay !== day) gained += R.topAgain;
+      rec.tops++; rec.topDay = day;
+      if (e.time && (!rec.bestTime || e.time < rec.bestTime)) rec.bestTime = e.time;
+    }
+    let st = rewardStore.get();
+    if (e.top && first) { const g = grant(st, 5); st = g.state; newItems = g.newItems; } // 귀끝(5층 꼭대기) 처음 = 개척자 깃발
+    if (gained > 0 || newItems.length) write(sanitize({ ...st, yarn: st.yarn + gained, life: { ...st.life, yarnEarned: st.life.yarnEarned + gained } }));
+    climbWrite(rec);
+    return { gained, newItems, newBest, first, rec };
+  },
+  climbRecord: () => climbRead(),
   on(f) { subs.add(f); return () => subs.delete(f); },
 };
 
