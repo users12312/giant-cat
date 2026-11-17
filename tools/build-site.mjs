@@ -82,7 +82,7 @@ const topBar = (active = '') => `<header class="top"><div class="wrap">
 const footBar = () => `<footer class="foot"><div class="wrap">
   <a class="logo" href="/"><img src="/favicon-96.png" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
   <nav aria-label="바닥 메뉴">${FOOT.map(([u, n]) => `<a href="${u}">${n}</a>`).join('')}</nav>
-  <p>${esc(CFG.tagline)} · 무료 3D 웹 게임${CFG.contactEmail ? ` · 문의 <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>` : ''} · © 2026 ${esc(CFG.operator)}</p>
+  <p>${esc(CFG.tagline)} · ${CFG.contactEmail ? ` · 문의 <a href="mailto:${esc(CFG.contactEmail)}">${esc(CFG.contactEmail)}</a>` : ''} · © 2026 ${esc(CFG.operator)}</p>
 </div></footer>`;
 
 function layout({ url, title, seoTitle = '', description, body, banner = '', side = '', type = 'website', image, extraLd = '', active = '', check = true }) {
@@ -126,7 +126,7 @@ ${footBar()}
 
 const fmtDate = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : ''; };
 const card = (p) => `<a class="card" href="${p.url}">${p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy" decoding="async" />` : ''}<span class="card-b"><b>${esc(p.title)}</b><span>${esc(p.description)}</span>${p.section === 'notes' && p.date ? `<time datetime="${p.date}">${fmtDate(p.date)}</time>` : ''}</span></a>`;
-const playBox = `<aside class="cta"><p><b class="sign">읽었으면 해 볼 차례!</b>설치도 가입도 없이 바로 시작합니다.</p><a class="play big" href="/game.html">게임 시작</a></aside>`;
+const playBox = `<aside class="cta"><p><b class="sign">읽었으면 해 볼 차례!</b>브라우저에서 바로 시작해요.</p><a class="play big" href="/game.html">게임 시작</a></aside>`;
 
 function writeOut(url, html) {
   const file = join(OUT, url.endsWith('/') ? `${url}index.html` : url);
