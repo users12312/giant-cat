@@ -18,6 +18,16 @@ import { createTailAi } from './tailAi';
 import { createTailActors } from './tailActors';
 import { createTailFx } from './tailFx';
 import { makeCollide, type Circle } from './tailMap';
+import { createTailCat } from './tailCat';
+import { createTailHints } from './tailHints';
+import { isPc } from '../../src/ui/device';
+import { rewardStore } from '../../src/ui/rewardStore';
+import { rewardBlock } from '../../src/ui/rewardCard';
+import { openCloset } from '../../src/ui/closet';
+import { dressCat2 } from '../../src/miner/cat2Cos';
+import type { Cat2Miner } from '../../src/miner/cat2';
+import { ITEMS, type ItemId } from '../../shared/reward';
+import type { TagMiner } from './tailActors';
 
 const R = RULES.tailTag, HAT = RULES.duel.teamHat;
 type Phase = 'intro' | 'count' | 'play' | 'end' | 'result';
@@ -55,7 +65,16 @@ export function createTailGame(c: TailCtx) {
   const fx = createTailFx(c.scene);
   const sfx = createTailSfx(uiSfx());
   const hud = createTailHud({ onLunge: () => lunge(), onJump: () => jump(), myTeam, onTap: () => sfx.tap() });
-  const flow = createTailFlow({ tap: () => sfx.tap() });
+  const flow = createTailFlow({ tap: () => sfx.tap(), closet: () => openCloset() });
+  const catSlot = c.catOf(myTeam), catDir = catSlot ? createTailCat(catSlot, w, fx, meP.id) : null; // 가운데 고양이: 앉기·그루밍·시선·하트
+  const hints = createTailHints({ scene: c.scene, w, me: meP, hud, screen, edge: (p, m) => edge(p, m), backPoint: (id, o) => actors.backPoint(id, o), sound: () => sfx.hint() });
+  // 꾸미기(보상): 내 캐릭터는 입은 것 그대로(옷장에서 바꾸면 바로), AI 셋 중 하나는 아무거나(남의 꾸미기도 보이게)
+  if ((c.me as TagMiner).setCarried) {
+    const dress = dressCat2(c.me as Cat2Miner, rewardStore.get().equip); rewardStore.on((st) => dress.set(st.equip));
+    const pickOf = (slot: 'tail' | 'ear') => { const l = ITEMS.filter((i) => i.slot === slot); return l[Math.floor(Math.random() * l.length)].id as ItemId; };
+    actors.poses.forEach((ps, i) => { if (i > 0 && i % 3 === 1) dressCat2(ps.m as Cat2Miner, { tail: Math.random() < 0.7 ? pickOf('tail') : null, ear: Math.random() < 0.6 ? pickOf('ear') : null }); });
+  }
+  const phone = !isPc(), LB = R.lodBudget; let budT = 0, myGolds = 0;
   let phase: Phase = 'intro', hitStop = 0, freeze = false, endWait: (() => void) | null = null;
   const shake = new THREE.Vector3();
   const _v = new THREE.Vector3(), _a = new THREE.Vector3();
@@ -78,8 +97,12 @@ export function createTailGame(c: TailCtx) {
 
   function onEvent(e: TagEvent) {
     actors.onEvent(e);
+    hints.onEvent(e);
     if (e.k === 'lunge') { if (e.p === meP.id) sfx.whoosh(); }
-    else if (e.k === 'miss') { if (e.p === meP.id) sfx.miss(); }
+    else if (e.k === 'miss') { // 배로 미끄러지는 착지 먼지(가까운 사람만)
+      if (e.p === meP.id) sfx.miss();
+      const p = w.players[e.p]; if (near(e.p, 22)) fx.dust(_a.set(p.x + p.ldx * 0.5, 0, p.z + p.ldz * 0.5), p.ldx, p.ldz, e.p === meP.id ? 8 : 5);
+    }
     else if (e.k === 'jump') { if (e.p === meP.id) sfx.jump(); }
     else if (e.k === 'steal') {
       const thief = w.players[e.p], mine = e.p === meP.id, victim = e.v === meP.id;
@@ -91,24 +114,31 @@ export function createTailGame(c: TailCtx) {
       if (mine) { sfx.pop(); const s = screen(tip); if (s) hud.float('뽁!', s.x, s.y - 30, 'big'); }
       else if (victim) { sfx.stolen(); const s = screen(_a.set(meP.x, 1.6, meP.z)); if (s) hud.float('앗!', s.x, s.y - 40, 'sad'); try { navigator.vibrate?.(30); } catch { /* 없음 */ } }
       else if (near(e.v, 14)) sfx.pop();
-      if (freeze && mine) { hitStop = 999; actors.poses[e.v].blinkT = 0; } // 사진용(&tt=steal): 뺏는 순간에서 멈춤(뺏긴 사람도 보이게)
+      if (near(e.p, 22)) fx.dust(_a.set(thief.x, 0, thief.z), thief.ldx, thief.ldz, 4); // 덮친 사람 착지 먼지
+      if (freeze && mine) setTimeout(() => { hitStop = 999; actors.poses[e.v].blinkT = 0; }, 260); // 사진용(&tt=steal): 번쩍 든 순간에서 멈춤(뺏긴 사람도 보이게)
     } else if (e.k === 'deliver') {
       const cat = c.catOf(e.team), mine = e.p === meP.id, from = actors.backPoint(e.p, new THREE.Vector3());
+      catDir?.onDeliver(e.p);
+      if (mine && e.gold) myGolds++;
       for (let i = 0; i < e.n; i++) {
         const gold = e.gold && i === e.n - 1, add = gold ? R.goldScore : 1, team = e.team;
         actors.fly(from, () => cat?.snackTarget() ?? from, { delay: i * 0.14, dur: 0.55, gold, team: team === 0 ? 1 : 0, arc: 3 + (cat?.size ?? 1) * 0.6,
           onLand: () => {
-            shown[team] += add;
-            cat?.fed(mine); cat?.gulp(mine ? 0.55 : 0.22, mine);
+            cat?.fed(mine); cat?.gulp(mine ? 0.55 : 0.22, mine); catDir?.onFed(gold, mine);
             if (mine || near(e.p, 25)) sfx.ding(i);
-            if (mine && cat) { const s = screen(cat.head.clone().setY(cat.y + 2 + cat.size * 0.5)); if (s) hud.float(gold ? '+5' : '+1', s.x, s.y, 'big'); }
+            // 점수 칩: 고양이 머리 위에서 팀 점수로 날아가 닿을 때 점수가 오름(고양이가 화면 밖이면 바로)
+            const s = cat && catDir ? screen(catDir.headTop(new THREE.Vector3())) : null;
+            if (s && s.y > 0 && s.y < innerHeight) hud.fx.scoreFly(s.x, s.y, team, gold ? '+5' : '+1', () => { shown[team] += add; });
+            else shown[team] += add;
             if (test === 'deliver' && i === 1) hitStop = 999; // 사진용: 다 넘긴 직후 멈춤
           } });
       }
     } else if (e.k === 'regrow') { if (e.p === meP.id) sfx.regrow(); }
     else if (e.k === 'pick') { if (e.p === meP.id) sfx.pick(); }
     else if (e.k === 'pawWarn') { // 고양이 앞 진치기 신호(바닥 빛 + 앞발 톡 동작이 1초 뒤 내려옴)
-      fx.pawWarn(); c.catOf(myTeam)?.play('paw_tap');
+      fx.pawWarn();
+      let camper = -1, ct = 0; for (const p of w.players) if (p.campT > ct) { ct = p.campT; camper = p.id; }
+      catDir?.onPawWarn(camper); // 진치는 사람을 보며 일어나 앞발 톡 → 다시 앉음
       const h = homeOf(myTeam);
       if (Math.hypot(meP.x - h.x, meP.z - h.z) < 18) sfx.pawWarn();
       if (inFront(meP) && held(meP) === 0) { const s = screen(_a.set(meP.x, 1.8, meP.z)); if (s) hud.float('앞발 조심!', s.x, s.y - 40, 'sad'); }
@@ -123,7 +153,7 @@ export function createTailGame(c: TailCtx) {
 
   // ── 판 흐름
   async function round(first: boolean) {
-    if (!first) { resetWorld(w); ai.reset(); actors.reset(); fx.reset(); shown[0] = shown[1] = 0; placeMe(); }
+    if (!first) { resetWorld(w); ai.reset(); actors.reset(); fx.reset(); catDir?.reset(); hints.reset(); shown[0] = shown[1] = 0; myGolds = 0; placeMe(); }
     if (first && (test === '' || test === 'rules')) {
       await flow.start(myTeam); await flow.team(myTeam); await flow.rules();
       if (test === 'rules') return;
@@ -147,8 +177,11 @@ export function createTailGame(c: TailCtx) {
     const r = tagResult(w), win = r.win;
     if (win === myTeam) sfx.win(); else sfx.lose();
     const badge = r.topSteal === meP.id && meP.steals > 0 ? '가장 많이 뺏음' : r.topDeliver === meP.id && meP.delivers > 0 ? '가장 많이 갖다 줌' : null;
-    hud.show(false);
-    await flow.result({ myTeam, win, score: [w.score[0], w.score[1]], gain: nationalGain(w.score), steals: meP.steals, delivers: meP.delivers, badge });
+    hud.show(false); hud.fx.setBadges([]); hud.fx.setHome(null);
+    // reward hook: 이 판 기록 → 털실·새 꾸미기(rewardStore, 지금은 이 브라우저에만 저장)
+    const rw = rewardStore.recordMatch({ steals: meP.steals, delivers: meP.delivers, golds: myGolds, win: win === -1 ? null : win === myTeam });
+    const reward = rewardBlock(rw, { sfx: uiSfx(), onCloset: () => void openCloset({ fresh: rw.newItems }) });
+    await flow.result({ myTeam, win, score: [w.score[0], w.score[1]], gain: nationalGain(w.score), steals: meP.steals, delivers: meP.delivers, badge, reward });
   }
 
   // ── 시험 장면(사진용)
@@ -201,6 +234,13 @@ export function createTailGame(c: TailCtx) {
     update(dt: number, camera: THREE.Camera) {
       cam = camera;
       if ((signT -= dt) <= 0) { signT = 1; hideSigns(); }
+      // 폰: 가까이 단계 인원을 지난 프레임 삼각형으로 조절(넘으면 줄이고 남으면 늘림, rules.tailTag.lodBudget)
+      if (phone && (budT -= dt) <= 0) {
+        budT = LB.step; const tri = c.renderer.info.render.triangles, n = c.lod.nearMax;
+        if (tri > LB.hi && n > LB.min) c.lod.setNearMax(n - 1); else if (tri < LB.lo && n < R.lod.nearMax) c.lod.setNearMax(n + 1);
+      }
+      catDir?.update(dt);
+      hints.update(dt, phase === 'play');
       actors.update(dt, phase === 'play' && room(meP) > 0);
       // 황금 꼬리 자리 · 구르는 사람 머리 위
       let gold: THREE.Vector3 | null = null;
@@ -212,7 +252,8 @@ export function createTailGame(c: TailCtx) {
       fx.update(dt, gold, dizzy, camera.position);
       shake.copy(fx.shake);
       // 화면
-      hud.setTime(w.left);
+      const tick = phase === 'play' ? hud.setTime(w.left) : (hud.setTime(w.left), null);
+      if (tick !== null) sfx.count(tick); // 마지막 10초 째깍
       hud.setScores(shown[0], shown[1]);
       hud.setMe({ tail: meP.tail, regrow: meP.tail ? 1 : 1 - meP.regrowT / R.regrow, carried: meP.carried, gold: meP.gold, enemy });
       const total = R.lungeCd + R.lungeWind + R.lungeDash;

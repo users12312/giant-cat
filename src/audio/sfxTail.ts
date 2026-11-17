@@ -6,6 +6,8 @@ export interface TailSfx {
   tap(): void; whoosh(): void; pop(): void; stolen(): void; ding(n: number): void;
   tick(n: number): void; go(): void; whistle(): void; win(): void; lose(): void;
   jump(): void; regrow(): void; pawWarn(): void; pawHit(): void; gold(): void; pick(): void; miss(): void;
+  /** 마지막 10초 째깍(n = 남은 초, 3초부터 더 높고 크게) · 판 중 알림(뒤로 돌아가요 등) */
+  count(n: number): void; hint(): void;
 }
 
 export function createTailSfx(base: Sfx): TailSfx {
@@ -59,5 +61,7 @@ export function createTailSfx(base: Sfx): TailSfx {
     gold() { notes([1175, 1568, 1976, 2349, 2637], 0.07, 0.25, 0.1, 'sine'); },
     pick() { tone(880, 1320, 0.1, 0.13, 'triangle'); },
     miss() { tone(260, 160, 0.16, 0.14, 'triangle'); noise(0.14, 500, 0.8, 0.1); },
+    count(n) { const f = n <= 3 ? 1175 : 880; tone(f, f * 0.98, n <= 3 ? 0.12 : 0.06, n <= 3 ? 0.16 : 0.08, 'triangle'); noise(0.03, 3000, 2, n <= 3 ? 0.06 : 0.03); },
+    hint() { notes([659, 880], 0.08, 0.14, 0.09, 'sine'); },
   };
 }

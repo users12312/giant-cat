@@ -58,7 +58,8 @@ export interface Cat2Miner extends Miner {
 const A = RULES.cat2Anim;
 const { sin, abs, min, max, PI, sqrt } = Math;
 const HEAD_Y = 1.1; // 머리 위 꾸미기 자리(귀 끝 바로 위, 모델 단위)
-const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _m3 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
 const _e = new THREE.Euler(), _p2 = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _s2 = new THREE.Vector3();
 /** from(조상) 기준 obj 의 변환(가운데 부모들의 위치·회전·크기를 지금 값으로) */
 function localTo(from: THREE.Object3D, obj: THREE.Object3D, out: THREE.Matrix4) {
@@ -189,7 +190,13 @@ export function createCat2Miner(teamColor: number = RULES.duel.teamHat[0], kind?
       }
       if (tail.holdT > -0.2) { // 막 뺏은 꼬리: 왼손에 번쩍 → 엉덩이로
         const o = out[n - 1];
-        localTo(root, handL, _m).multiply(_m2.makeRotationFromQuaternion(holdQ));
+        // 머리 위로 번쩍(어느 쪽에서 봐도 머리 윤곽 위로 보이게): 자리 = 왼손을 머리 쪽으로 당겨 holdY 이상, 방향 = 위로 살짝 비스듬히 + 살랑
+        const h = 1 - Math.max(0, tail.holdT) / A.hitSec, k = A.holdScale + (h < 0.3 ? sin(h / 0.3 * PI) * 0.5 : 0); // 크게 '뽁' 튀었다가 holdScale 로
+        const us = U * tr.size; // 모델 단위 → root 단위
+        localTo(root, handL, _m3); _v.setFromMatrixPosition(_m3);
+        _v.set(_v.x * 0.4, max(_v.y, A.holdY * us), _v.z * 0.4);
+        _q.setFromAxisAngle(_up, sin(t * 14) * 0.35).multiply(holdQ);
+        _m.compose(_v, _q, _s.setScalar(k * us));
         if (tail.holdT > 0) o.copy(_m);
         else {
           const k = -tail.holdT / 0.2;

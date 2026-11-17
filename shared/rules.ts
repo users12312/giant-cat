@@ -332,9 +332,10 @@ export const RULES = {
     moodSec: 0.25, // 감정 바뀌는 시간
     vary: 0.15, sizeVary: 0.06, // 캐릭터마다 빠르기 ±15% · 크기 ±6%
     // 놀이 동작 길이(꼬리 뺏기 rules.tailTag 과 맞춤): 덮치기 예비·돌진 · 성공 · 빗나감 · 뺏김(반응 늦음 포함) · 구르기 셋 · 다시 자람
-    lungeWind: 0.12, lungeDash: 0.25, hitSec: 0.4, missSec: 0.35, missGetUp: 0.3, stolenDelay: 0.05, stolenSec: 0.25,
+    lungeWind: 0.12, lungeDash: 0.25, hitSec: 0.6, holdScale: 1.45, holdY: 1.0, missSec: 0.35, missGetUp: 0.3, stolenDelay: 0.05, stolenSec: 0.25,
     tumbleRoll: 0.3, tumbleLie: 0.5, tumbleUp: 0.5, growSec: 0.4, safeHz: 8, sadSec: 2.2,
     lungeStretch: 0.28, lungeLean: 0.95, // 돌진 때 몸 늘어남(키 배율 +) · 앞으로 눕기
+    // hitSec = 뺏은 꼬리를 왼손에 번쩍 든 시간(11-18: 0.4 → 0.6, 뺏는 순간이 잘 보이게) · holdScale = 그때 꼬리 크기 배율(처음에 더 크게 튐) · holdY = 든 꼬리 뿌리 최소 높이(모델 키 1.06 기준, 머리 위로)
     carrySway: 0.6, // 든 꼬리 출렁(몸 가속에 반응하는 세기)
     hopSec: 0.62, hopHeight: 0.3, // 깡충(작은 기쁨, Miner.hop)
     jumpSec: 0.85, jumpHeight: 0.6, // 점프

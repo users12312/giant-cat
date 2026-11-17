@@ -19,12 +19,12 @@ export interface LodLook {
 
 const CAP = 128; // 한 방 정원(rules.room.capacity)보다 넉넉히
 /** 단계 거리(카메라에서 미터, 들어갈 때·나올 때 선을 달리해 깜빡임 방지) · 가까운 진짜 광부 최대 수(나머지는 중간 단계) */
-export interface LodDist { near: number; nearOut: number; far: number; farOut: number; nearMax: number; midMax?: number }
+export interface LodDist { near: number; nearOut: number; far: number; farOut: number; nearMax: number; midMax?: number; hold?: number } // hold = 지금 단계를 지키는 덤(m): 가까운 순위를 셀 때 이미 가까이·중간인 사람은 이만큼 더 가깝게 쳐서 순위가 엇갈려도 깜빡이지 않음
 const DEFAULT_DIST: LodDist = { near: 12, nearOut: 14, far: 45, farOut: 41, nearMax: 6 }; // 평소 마을·광산
 
 const T_NEAR = 0, T_MID = 1, T_FAR = 2;
 
-interface Entry { m: Miner; hat: THREE.Color; tier: number; d2: number }
+interface Entry { m: Miner; hat: THREE.Color; tier: number; d2: number; key: number }
 
 function instanced(geo: THREE.BufferGeometry, mat: THREE.Material) {
   geo.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4).setUsage(THREE.DynamicDrawUsage));
@@ -39,7 +39,8 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material) {
 /** on=false 면 전부 진짜 광부로 그림(성능 비교용 ?lod=0). dist = 단계 거리(꼬리 뺏기는 rules.tailTag.lod 로 더 좁게) */
 export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true, dist: LodDist = DEFAULT_DIST) {
   const mat = look.mat, sc = [0, 0];
-  const { near: NEAR, nearOut: NEAR_OUT, far: FAR, farOut: FAR_OUT, nearMax: NEAR_MAX } = dist, MID_MAX = dist.midMax ?? Infinity; // 중간 단계도 가까운 순으로 이만큼만(나머지는 멀리)
+  const { near: NEAR, nearOut: NEAR_OUT, far: FAR, farOut: FAR_OUT } = dist, MID_MAX = dist.midMax ?? Infinity, HOLD = dist.hold ?? 0; // 중간 단계도 가까운 순으로 이만큼만(나머지는 멀리)
+  let NEAR_MAX = dist.nearMax; // 가까이 최대 수(setNearMax 로 판 중에 바꿈: 꼬리 뺏기는 삼각형 예산을 보고 늘이고 줄임)
   const color = (hex: number) => { const c = new THREE.Color(hex); look.tint?.(c); return c; };
   const mid = instanced(look.mid, mat), far = instanced(look.far, mat);
   mid.name = 'miner-lod-mid'; far.name = 'miner-lod-far';
@@ -95,7 +96,7 @@ export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true, dis
 
   return {
     /** 광부를 단계 관리에 올린다(그림자·몸 그리기는 이제 여기서 정한다). 장면에 이미 add 된 상태여야 한다 */
-    track(m: Miner, hat: number) { if (!on) return; m.ownShadow(false); list.set(m, { m, hat: color(hat), tier: T_NEAR, d2: 0 }); },
+    track(m: Miner, hat: number) { if (!on) return; m.ownShadow(false); list.set(m, { m, hat: color(hat), tier: T_NEAR, d2: 0, key: 0 }); },
     untrack(m: Miner) { if (list.delete(m)) { m.showFull(true); m.ownShadow(true); } },
     setHat(m: Miner, hat: number) { const e = list.get(m); if (e) e.hat.copy(color(hat)); },
     /** 매 프레임, 광부들 update 뒤에. 안 보이는 광부(root.visible = false)는 건너뛴다.
@@ -123,8 +124,9 @@ export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true, dis
         const me = e.m.root.matrixWorld.elements;
         const dx = me[12] - cam.x, dy = me[13] - cam.y, dz = me[14] - cam.z;
         e.d2 = dx * dx + dy * dy + dz * dz;
+        e.key = HOLD ? Math.sqrt(e.d2) - (e.tier === T_NEAR ? HOLD : e.tier === T_MID ? HOLD * 0.5 : 0) : e.d2;
       }
-      cand.sort((a, b) => a.d2 - b.d2);
+      cand.sort((a, b) => a.key - b.key);
       let near = 0, mids = 0, nm = 0, nf = 0, ns = 0;
       for (const e of cand) {
         const d = Math.sqrt(e.d2);
@@ -148,6 +150,9 @@ export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true, dis
       upload(mid, nm); upload(far, nf);
       mark(shadow.instanceMatrix, ns);
     },
+    /** 가까이 단계 최대 수를 바꿈(다음 update 부터) */
+    setNearMax(n: number) { NEAR_MAX = Math.max(0, Math.round(n)); },
+    get nearMax() { return NEAR_MAX; },
     /** 지금 단계별 인원(확인용) */
     counts: () => ({ mid: mid.count, far: far.count }),
   };

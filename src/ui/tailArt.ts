@@ -70,8 +70,9 @@ const spark = (x: number, y: number, s = 1) => `<g transform="translate(${x} ${y
 export const RULE_CUTS: [string, string][] = [
   [svgWrap(`${ground}
 <g stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".35"><path d="M18 74 h18 M12 90 h22 M20 106 h14"/></g>
-${blob(176, 126, 1, { s: 1.15 })}${blob(78, 126, 0, { s: 1.15, lunge: true })}${spark(134, 84, 1.1)}`),
-    '상대 등 뒤에서 <b>덮치기</b>로 꼬리를 뺏어요'],
+${blob(176, 126, 1, { s: 1.15 })}${blob(78, 126, 0, { s: 1.15, lunge: true })}${spark(134, 84, 1.1)}
+<g transform="translate(224 78)"><circle r="14" fill="#fff" stroke="${INK}" stroke-width="3"/><path d="M-6 -6 L6 6 M6 -6 L-6 6" stroke="#C8402F" stroke-width="4" stroke-linecap="round"/></g>`),
+    '상대 <b>등 뒤</b>에서 덮치기! 앞에선 안 돼요'],
   [svgWrap(`${ground}
 ${blob(70, 126, 0, { s: 1.05, carry: 1 })}
 <path d="M102 92 h40" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 10"/><path d="M140 82 l12 10 l-12 10" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>

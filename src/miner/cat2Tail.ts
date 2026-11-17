@@ -122,4 +122,4 @@ export class Tail {
     return out.compose(this._v.set(s[0], s[1], s[2]), this._q, ONE);
   }
 }
-const ONE = new THREE.Vector3(0.85, 0.85, 0.85); // 든 꼬리는 조금 작게(몸을 덜 가림)
+const ONE = new THREE.Vector3(1.05, 1.05, 1.05); // 든 꼬리 크기(11-18: 0.85 → 1.05, 누가 몇 개 들었는지 잘 보이게)

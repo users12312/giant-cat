@@ -176,8 +176,14 @@ export interface CatSlot {
   gulp(force: number, strong: boolean): void;
   /** 먹기 그만(하늘 뚫기) */
   stopEat(): void;
-  /** 있는 동작 하나 틀기(꼬리 뺏기 앞발 톡 'paw_tap'). 모델에 없으면 무시 */
-  play(a: CatAction): void;
+  /** 있는 동작 하나 틀기(꼬리 뺏기 앞발 톡 'paw_tap'). 모델에 없으면 무시. fade = 섞는 시간(초) */
+  play(a: CatAction, fade?: number): void;
+  /** 지금 동작 */
+  current(): CatAction;
+  /** 고정 자리(꼬리 뺏기) 고양이만: 바라볼 곳(null = 앞)·계속 볼지. 고정 자리면 스스로 고르는 작은 짓·먹기·시선을 쉬고 이 값을 따른다(lab/tail/tailCat.ts 가 지휘) */
+  look(p: THREE.Vector3 | null, engaged?: boolean): void;
+  /** 눈 감기 0~1(느린 눈 깜빡임), 음수 = 저절로 깜빡임으로 */
+  squint(v: number): void;
   /** 왕냥 모델을 뒤에서 받기 시작(mine 만) */
   askKing(): void;
   /** 카메라를 놓기 전: 크기·모델 교체·방석·동작·시선·목소리 */
@@ -229,6 +235,7 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
   o.scene.add(cat.root);
 
   let eatTimer = 0, idleTimer = 6, fullOn = false, kingAsked = false, seen = true;
+  const lookAt = new THREE.Vector3(); let lookOn = 0; // 고정 자리: 지휘자가 정한 시선(0 없음 · 1 힐끗 · 2 계속)
   let gS = 0, gV = 0; // 꿀꺽 몸 스프링(부푼 몫·빠르기)
   const frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), sphere = new THREE.Sphere();
 
@@ -271,7 +278,10 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
     fed(m) { eatTimer = 1.5; voice?.fed(m); },
     gulp(force, strong) { if (strong || (Math.abs(gS) < 0.008 && Math.abs(gV) < 0.05)) gV += force; },
     stopEat() { eatTimer = 0; },
-    play(a) { if (cat.available.includes(a)) { cat.play(a); idleTimer = Math.max(idleTimer, 3); } },
+    play(a, fade) { if (cat.available.includes(a)) { cat.play(a, fade); idleTimer = Math.max(idleTimer, 3); } },
+    current: () => cat.current(),
+    look(p, engaged = false) { if (p) lookAt.copy(p); lookOn = p ? (engaged ? 2 : 1) : 0; },
+    squint(v) { cat.setShape('eyes_closed', v); },
     // 왕냥 모델(약 2MB)은 왕냥 한 단계 전(통통냥)부터 뒤에서 받는다: 폰 데이터를 아끼고, 진화는 다 오기 전엔 미룸
     askKing() {
       if (!mine || kingAsked || curModel !== 'adult') return;
@@ -307,23 +317,26 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
       giant.update(size, dt, performance.now() / 1000, cat.current(), { head, fx: place.fx, fz: place.fz });
       if (giant.wantEat(dt) && eatTimer <= 0 && !f.skyBreaking) eatTimer = RULES.giant.eatSec; // 거대: 가끔 고개 숙여 그릇 먹기
       eatTimer -= dt; idleTimer -= dt;
-      const cur = cat.current();
-      if (o.eatTest && giant.bowlMode && !f.skyBreaking && eatTimer < 1) eatTimer = 5; // ?eat=1: 시험용 계속 먹기
-      if (eatTimer > 0) { if (cur !== 'eat') cat.play('eat'); }
-      else if (cur === 'eat') cat.play('idle');
-      else if (idleTimer <= 0) {
-        const pool: CatAction[] = allowedActions(curModel, ['groom', 'shake_off', 'yawn', 'paw_tap', 'stretch', 'idle_sit', 'kneading']); // 왕냥은 금지 동작 뺌
-        const a = pool[Math.floor(Math.random() * pool.length)];
-        if (cat.available.includes(a)) { cat.play(a); voice?.action(a); }
-        if (a === 'shake_off' && o.dropFur) { const drop = o.dropFur; setTimeout(() => drop(3 + Math.floor(Math.random() * 3)), 600); } // 온라인은 서버가 정한 털만
-        idleTimer = 5 + Math.random() * 6;
+      const cur = cat.current(), dMe = Math.hypot(f.me.x - center.x, f.me.z - center.z);
+      if (fixed) { // 꼬리 뺏기 가운데 고양이: 동작·시선은 지휘자(lab/tail/tailCat.ts)가 정함
+        cat.setLookTarget(lookOn ? lookAt : null, lookOn === 2);
+      } else {
+        if (o.eatTest && giant.bowlMode && !f.skyBreaking && eatTimer < 1) eatTimer = 5; // ?eat=1: 시험용 계속 먹기
+        if (eatTimer > 0) { if (cur !== 'eat') cat.play('eat'); }
+        else if (cur === 'eat') cat.play('idle');
+        else if (idleTimer <= 0) {
+          const pool: CatAction[] = allowedActions(curModel, ['groom', 'shake_off', 'yawn', 'paw_tap', 'stretch', 'idle_sit', 'kneading']); // 왕냥은 금지 동작 뺌
+          const a = pool[Math.floor(Math.random() * pool.length)];
+          if (cat.available.includes(a)) { cat.play(a); voice?.action(a); }
+          if (a === 'shake_off' && o.dropFur) { const drop = o.dropFur; setTimeout(() => drop(3 + Math.floor(Math.random() * 3)), 600); } // 온라인은 서버가 정한 털만
+          idleTimer = 5 + Math.random() * 6;
+        }
+        if (giant.bowlMode && eatTimer > 0) cat.setLookTarget(giant.bowlPos.clone().setY(giant.bowlPos.y + 0.3), true); // 그릇 쪽으로 고개
+        else cat.setLookTarget(f.me.clone().setY(f.me.y + f.minerH), dMe < 12 + size * 2);
       }
-      const dMe = Math.hypot(f.me.x - center.x, f.me.z - center.z);
-      if (giant.bowlMode && eatTimer > 0) cat.setLookTarget(giant.bowlPos.clone().setY(giant.bowlPos.y + 0.3), true); // 그릇 쪽으로 고개
-      else cat.setLookTarget(f.me.clone().setY(f.me.y + f.minerH), dMe < 12 + size * 2);
       // 고화질 고양이는 화면에서 클 때만(카메라 거리 대비 몸길이, 켜고 끄는 선을 달리해 깜빡임 방지)
       const catFrac = CAT_LEN * size / Math.max(1, f.camPos.distanceTo(cat.root.position));
-      if (o.light) cat.setDetail(fullOn = catFrac > (fullOn ? 0.4 : 0.45)); // 가벼운 쌍: 화면에서 클 때(약 17m 안)만 lod1, 그 밖은 lod2(폰 세로 화면에서는 나란히 봐도 차이가 거의 없음)
+      if (o.light) cat.setDetail(fullOn = catFrac > (fullOn ? 0.7 : 0.78)); // 가벼운 쌍: 아주 가까울 때(약 10m 안)만 lod1, 그 밖은 lod2(폰 세로 화면에서 12m 거리 나란히 비교해도 차이가 거의 없음 — 11-17 꼬리 뺏기 3차, 삼각형 약 1만 아낌)
       else cat.setDetail(fullOn = mine && o.full() && catFrac > (fullOn ? 0.1 : 0.14));
       if (mine || seen) cat.update(dt); // 상대 냥님이 화면 밖이면 뼈 동작 계산도 쉼
       voice?.update(dt, Math.max(0, dMe - CAT_LEN * size * 0.5), size, f.stage);

@@ -276,8 +276,11 @@ export function stepWorld(w: TagWorld, dt: number, collide: Collide) {
   // 고양이 앞 진치기: 꼬리를 안 든 채(내 꼬리는 못 넘기므로 안 침) 앞자리에 pawDwell 넘게 머물면 신호 → pawWarn 뒤 톡.
   // 톡은 그때 구역 안에서 pawDwell 넘게 머문 사람만 맞음(신호 뒤에 막 들어온 사람·뜬 사람은 안 맞음). 맞으면 고양이 몸 반대쪽으로 구름
   const c = w.paw, B = TAIL_CAT.body;
-  const camping = (p: TagPlayer) => p.tumbleT <= 0 && held(p) === 0 && inFront(p);
-  for (const p of P) p.campT = camping(p) ? p.campT + dt : Math.max(0, p.campT - dt * 2);
+  // 진치기 = 빈손으로 앞자리에 '서서'(느리게) 머묾 + 상대 운반자가 다가오는 중(campNear 안). 지나가거나 쫓는 중이면 안 셈 → 판마다 몇 번만
+  const camping = (p: TagPlayer) => p.tumbleT <= 0 && held(p) === 0 && inFront(p) && hyp(p.vx, p.vz) < R.campSpeed;
+  const F = TAIL_CAT.face, coming = [false, false];
+  for (const p of P) if (held(p) > 0 && hyp(p.x - F.x, p.z - F.z) < R.campNear) coming[p.team] = true;
+  for (const p of P) p.campT = camping(p) && coming[p.team === 0 ? 1 : 0] ? p.campT + dt : Math.max(0, p.campT - dt * 2);
   if (c.warn > 0) {
     c.warn -= dt;
     if (c.warn <= 0) {

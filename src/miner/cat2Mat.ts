@@ -198,7 +198,9 @@ uniform float uAmb, uGS, uGV, uTime; varying float vKind; varying float vTailT; 
       .replace('#include <color_fragment>', `#include <color_fragment>
 float gold = step(1.5, vKind);
 diffuseColor.rgb = cat2Team(diffuseColor.rgb, step(0.5, vKind) * (1.0 - gold), uGS, uGV);
-diffuseColor.rgb = mix(diffuseColor.rgb, goldBase(vTailT) * 0.7, gold); // 금속: 바탕은 어둡게(짙은 호박 → 금), 빛은 아래 반사로`)
+diffuseColor.rgb = mix(diffuseColor.rgb, goldBase(vTailT) * 0.7, gold); // 금속: 바탕은 어둡게(짙은 호박 → 금), 빛은 아래 반사로
+float band = smoothstep(0.04, 0.07, vTailT) * (1.0 - smoothstep(0.2, 0.23, vTailT)) * (1.0 - gold); // 뿌리 쪽 팀 색 띠(누구 꼬리인지 한눈에: 주황 · 파랑, 화면 꼬리 그림과 같은 색)
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.871, 0.254, 0.045), vec3(0.144, 0.266, 0.497), step(0.5, vKind)), band);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 ${CAVE_LIFT}
 if (gold > 0.5) totalEmissiveRadiance += goldShine(normal, normalize(vViewPosition), vTailT, vPh, uTime);`);

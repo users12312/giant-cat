@@ -5,6 +5,7 @@ import './theme';
 import { isPc } from './device';
 import { createSoundBtn } from './soundBtn';
 import { catFace, tailIcon, PAW, JUMP, TEAM_FILL, GOLD } from './tailArt';
+import { createTailHudFx } from './tailHudFx';
 
 const CSS = `
 .tt-hud{position:fixed;inset:0;pointer-events:none;z-index:var(--gc-z-hud);font-family:var(--gc-font);color:var(--gc-ink);user-select:none;-webkit-user-select:none}
@@ -14,7 +15,9 @@ body.pc .tt-top,body.pc .tt-btns,body.pc .tt-me{zoom:var(--gc-zoom,1)}
 .tt-pill{background:var(--gc-paper);border-radius:999px;box-shadow:0 4px 14px rgba(74,42,20,.22)}
 .tt-time{min-width:92px;height:52px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:32px;line-height:1;padding:0 14px;box-sizing:border-box;transition:background .3s}
 .tt-time.gold{background:var(--gc-gold)}
-.tt-time.hurry b{animation:tt-beat 1s infinite}
+.tt-time.hurry{background:#ffd2c2}
+.tt-time.tick{animation:tt-tick .45s var(--gc-ease-pop)}
+.tt-time.tick.last3{animation:tt-tick3 .5s var(--gc-ease-pop)}
 .tt-time b{font-weight:400;font-variant-numeric:tabular-nums}
 .tt-team{height:46px;display:flex;align-items:center;gap:4px;padding:0 12px 0 6px;color:#fff;font-size:28px;line-height:1;text-shadow:0 2px 0 rgba(74,42,20,.35)}
 .tt-team.t1{flex-direction:row-reverse;padding:0 6px 0 12px}
@@ -69,12 +72,13 @@ body.pc .tt-joy{display:none}
 .tt-float.sad{font-size:26px;color:#fff}
 .tt-dbg{position:absolute;left:8px;bottom:4px;font:12px/1.3 monospace;color:#fff;text-shadow:0 1px 2px #000;white-space:pre}
 @keyframes tt-bump{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
-@keyframes tt-beat{50%{transform:scale(1.12)}}
+@keyframes tt-tick{0%{transform:scale(1.22)}100%{transform:scale(1)}}
+@keyframes tt-tick3{0%{transform:scale(1.45);box-shadow:0 0 0 10px rgba(200,64,47,.35),0 4px 14px rgba(74,42,20,.22)}100%{transform:scale(1)}}
 @keyframes tt-hot{50%{box-shadow:0 6px 0 var(--gc-gold-lip),0 0 0 8px rgba(255,201,74,.45),0 10px 22px rgba(74,42,20,.25)}}
 @keyframes tt-pulse{to{transform:scale(1.08)}}
 @keyframes tt-bob{to{transform:scale(1.1)}}
 @keyframes tt-float{0%{transform:translate(-50%,-30%) scale(.6);opacity:0}18%{transform:translate(-50%,-60%) scale(1.12);opacity:1}100%{transform:translate(-50%,-160%) scale(1);opacity:0}}
-@media (prefers-reduced-motion:reduce){.tt-chase.on,.tt-gold.on,.tt-time.hurry b{animation:none}}
+@media (prefers-reduced-motion:reduce){.tt-chase.on,.tt-gold.on,.tt-time.tick{animation:none}}
 `;
 
 export interface MeView { tail: boolean; regrow: number; carried: number; gold: boolean; enemy: 0 | 1 }
@@ -118,16 +122,23 @@ export function createTailHud(o: { onLunge(): void; onJump(): void; myTeam: 0 | 
   const cdCircle = lunge.querySelector('svg.cd circle') as SVGCircleElement, ownFill = own.querySelector('.fill') as SVGCircleElement;
   const scoreEl = [t0.querySelector('b')!, t1.querySelector('b')!];
   const shown = [-1, -1];
+  const fx = createTailHudFx(root, o.myTeam, (t) => (t === 0 ? t0 : t1));
   let lastTime = '', lastMe = '', wasTail = true;
   root.classList.toggle('is-pc', isPc());
 
   return {
-    root,
+    root, fx,
     show(on: boolean) { root.classList.toggle('off', !on); },
-    setTime(sec: number) {
+    /** 남은 시간. 마지막 10초는 초가 바뀔 때마다 시간 알약이 통 튀고(3초부터 더 크게), 그 초를 돌려줌(소리용). 아니면 null */
+    setTime(sec: number): number | null {
       const s = Math.ceil(Math.max(0, sec)), txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-      if (txt !== lastTime) { lastTime = txt; time.firstElementChild!.textContent = txt; }
-      time.classList.toggle('gold', s <= 30 && s > 0); time.classList.toggle('hurry', s <= 10 && s > 0);
+      let tick: number | null = null;
+      if (txt !== lastTime) {
+        if (lastTime && s <= 10 && s > 0) { tick = s; time.classList.remove('tick', 'last3'); void time.offsetWidth; time.classList.add('tick'); time.classList.toggle('last3', s <= 3); }
+        lastTime = txt; time.firstElementChild!.textContent = txt;
+      }
+      time.classList.toggle('gold', s <= 30 && s > 10); time.classList.toggle('hurry', s <= 10 && s > 0);
+      return tick;
     },
     setScores(a: number, b: number) {
       [a, b].forEach((v, i) => { if (v !== shown[i]) { const e = scoreEl[i]; e.textContent = String(v); if (shown[i] >= 0) { e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); } shown[i] = v; } });
