@@ -12,6 +12,8 @@ import { U, shadowMaterial } from './blob';
 import { pickGeometry, pickMaterial, pickHalo, PICK_LOOKS, PICK_TILT } from './pickLook';
 import { cat2Assets } from './cat2Load';
 import { cat2NearMaterial } from './cat2Mat';
+import { measureCat2 } from './cat2Cos';
+import { tailAttrs } from './cat2CosStripe';
 import { CH, REST_MINER, REST_BUTLER, REST_FISH, SWING, TOSS, type Keys, spring, sp, keyPose, clamp, rnd } from './cat2Pose';
 import { Move } from './cat2Move';
 import { Face } from './cat2Face';
@@ -80,6 +82,7 @@ export function createCat2Miner(teamColor: number = RULES.duel.teamHat[0], kind?
   let body: THREE.SkinnedMesh | null = null;
   model.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) body = o as THREE.SkinnedMesh; });
   const mesh = body as unknown as THREE.SkinnedMesh;
+  tailAttrs(mesh, measureCat2(mesh).line); // 꼬리 옅은 띠 자리(도형마다 한 번)
   const M = cat2NearMaterial(a);
   mesh.material = M.mat;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, -0.15), 1.0); // 움직여도 넉넉히(뼈 따라 다시 재지 않음)

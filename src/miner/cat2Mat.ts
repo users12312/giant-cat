@@ -15,6 +15,7 @@ const EYE_COL = new THREE.Color().setRGB(0.2, 0.13, 0.11, THREE.SRGBColorSpace);
 
 /** 주황 털만 회색으로(c = 선형 색). k = 0 이면 그대로. 크림색(채도 ≈0.2)은 안 건드리고 진한 눈(밝기 낮음)도 뺀다 */
 const TEAM_GLSL = `
+float cat2OrK = 0.0; // 이 화소가 회색으로 바뀐 정도(cat2Team 이 채움 → 따뜻한 속빛·띠 색이 회색 털에선 중립으로)
 vec3 cat2Team(vec3 c, float k, float gs, float gv) {
   vec3 s = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
   float mx = max(s.r, max(s.g, s.b)), mn = min(s.r, min(s.g, s.b));
@@ -22,7 +23,25 @@ vec3 cat2Team(vec3 c, float k, float gs, float gv) {
   float orange = smoothstep(0.33, 0.52, sat) * smoothstep(0.3, 0.5, mx) * step(s.b, s.g + 0.02) * step(s.g, s.r + 0.02);
   float l = dot(s, vec3(0.3, 0.59, 0.11));
   vec3 g = mix(vec3(l), s, gs) * gv;
+  cat2OrK = orange * k;
   return pow(mix(s, g, orange * k), vec3(2.2)) * 1.12; // 텍스처에 구워진 그늘 위에 게임 빛이 또 얹혀 칙칙해지는 만큼 살짝 밝힘
+}
+// 기본 꼬리 옅은 띠(기준 그림처럼 부드러운 주황 띠). t = 꼬리 따라 잰 길이(0 뿌리 ~ 1 끝, 음수 = 꼬리 아님), u = 꼬리 위쪽 정도.
+// 자리는 꾸미기 줄무늬(cat2CosStripe 의 cosStripe)와 같음 → 꾸미기를 입으면 같은 자리가 진하고 또렷한 적갈색 띠로 바뀜
+vec3 cat2Band(vec3 c, float t, float u) {
+  if (t < 0.0) return c;
+  float x = t * 4.2 - 0.55 + u * 0.16;
+  float b = 1.0 - smoothstep(0.13, 0.34, abs(fract(x) - 0.5)); // 넓고 부드러운 띠(꾸미기는 좁고 또렷)
+  b *= smoothstep(0.1, 0.24, t) * (1.0 - smoothstep(0.84, 0.94, t));
+  return c * mix(vec3(1.0), mix(vec3(0.84, 0.69, 0.6), vec3(0.8), cat2OrK), b * 0.85);
+}
+// 따뜻한 속빛(피부 밑 빛 흉내): 빛을 덜 받은 곳일수록 털 색 × 따뜻한 색을 조금 더함 → 크림이 그늘에서 회색으로 죽지 않음.
+// 밝게 받은 곳은 거의 그대로(밝은 장면에서 하얗게 날아가지 않게). o = 빛 계산 끝난 색, d = 털 색
+vec3 cat2Warm(vec3 o, vec3 d) {
+  vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+  float lit = dot(o, lw) / max(dot(d, lw), 1e-3);
+  float shade = 1.0 - smoothstep(0.3, 1.0, lit);
+  return o + d * mix(vec3(1.0, 0.6, 0.4), vec3(0.8), cat2OrK) * (0.03 + 0.2 * shade);
 }
 // 눈 하나(e = 가운데 xyz, 반지름 w). 돌려줌: x = 눈 둘레 안(0~1, 앞쪽만, 시선이 옮겨 갈 자리까지), y = 눈 좌표 d.y(반지름 1 기준), z = d.x
 vec3 cat2Eye(vec3 p, vec4 e) {
@@ -93,19 +112,21 @@ export function cat2NearMaterial(a: Cat2Assets): Cat2NearMat {
   lm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;'); // 뼈 움직이기 전 자리(눈 자리 재기)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind; attribute float aT; attribute float aU; varying float vT; varying float vU;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position; vT = aT; vU = aU;'); // 뼈 움직이기 전 자리(눈 자리 재기) · 꼬리 띠 자리(cat2CosStripe.tailAttrs)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform float uBlink, uSmile, uRival, uGS, uGV, uAmb, uShape, uTime, uFlash; uniform vec4 uEyeL, uEyeR, uEyeO; uniform vec3 uSkin, uEyeCol;
-varying vec3 vBind;${TEAM_GLSL}${EYE_DRAW}`)
+varying vec3 vBind; varying float vT; varying float vU;${TEAM_GLSL}${EYE_DRAW}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.rgb = cat2Team(diffuseColor.rgb, uRival, uGS, uGV);
+diffuseColor.rgb = cat2Band(diffuseColor.rgb, vT, vU);
 cat2EyeDraw(diffuseColor.rgb, uEyeL); cat2EyeDraw(diffuseColor.rgb, uEyeR);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.98, 0.92), uFlash);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${CAVE_LIFT}\ntotalEmissiveRadiance += diffuseColor.rgb * uFlash * 0.6;`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${CAVE_LIFT}\ntotalEmissiveRadiance += diffuseColor.rgb * uFlash * 0.6;`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = cat2Warm(outgoingLight, diffuseColor.rgb);\n#include <opaque_fragment>');
   };
-  lm.customProgramCacheKey = () => 'cat2-near-v3';
+  lm.customProgramCacheKey = () => 'cat2-near-v4';
   return { mat: soften(lm, { wrap: 0.65, rim: 0.2, pastel: 0 }), blink, smile, rival, eye, shape, time, flash };
 }
 
@@ -123,8 +144,8 @@ export function cat2LodMaterial(a: Cat2Assets, scale: number) {
   lm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 iA; attribute vec4 iB; attribute vec3 iHat; attribute float aTail; uniform vec3 uTailRoot;\nvarying vec3 vHatC; varying vec3 vBind; varying float vFlash;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvHatC = iHat; vFlash = iB.z;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 iA; attribute vec4 iB; attribute vec3 iHat; attribute float aTail; uniform vec3 uTailRoot;\nvarying vec3 vHatC; varying vec3 vBind; varying float vFlash; varying float vTailP;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvHatC = iHat; vFlash = iB.z; vTailP = aTail;')
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 float cl = cos(iB.x), sl = sin(iB.x), cr = cos(iA.x), sr = sin(iA.x);
 mat3 RL = mat3(1., 0., 0., 0., cl, sl, 0., -sl, cl); // 앞으로 기울기(x 축)
@@ -143,16 +164,18 @@ vec3 transformed = RR * RL * (pp * vec3(sx, sy, sx)); transformed.y += iA.w;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform float uAmb; uniform vec4 uEyeL, uEyeR; uniform vec3 uEyeCol;
-varying vec3 vHatC; varying vec3 vBind; varying float vFlash;${TEAM_GLSL}`)
+varying vec3 vHatC; varying vec3 vBind; varying float vFlash; varying float vTailP;${TEAM_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 diffuseColor.rgb = cat2Team(diffuseColor.rgb, vHatC.z, vHatC.x, vHatC.y);
+diffuseColor.rgb = cat2Band(diffuseColor.rgb, vTailP > 0.0 ? vTailP : -1.0, 0.0);
 float eye = max(step(0.5, cat2Eye(vBind, uEyeL).x) * step(length((vBind.xy - uEyeL.xy) / uEyeL.w), 1.0),
                 step(0.5, cat2Eye(vBind, uEyeR).x) * step(length((vBind.xy - uEyeR.xy) / uEyeR.w), 1.0));
 diffuseColor.rgb = mix(diffuseColor.rgb, uEyeCol, eye);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.98, 0.92), vFlash);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${CAVE_LIFT}`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${CAVE_LIFT}`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = cat2Warm(outgoingLight, diffuseColor.rgb);\n#include <opaque_fragment>');
   };
-  lm.customProgramCacheKey = () => 'cat2-lod-v2';
+  lm.customProgramCacheKey = () => 'cat2-lod-v3';
   return soften(lm, { wrap: 0.65, rim: 0.2, pastel: 0 });
 }
 
@@ -198,14 +221,16 @@ uniform float uAmb, uGS, uGV, uTime; varying float vKind; varying float vTailT; 
       .replace('#include <color_fragment>', `#include <color_fragment>
 float gold = step(1.5, vKind);
 diffuseColor.rgb = cat2Team(diffuseColor.rgb, step(0.5, vKind) * (1.0 - gold), uGS, uGV);
+diffuseColor.rgb = cat2Band(diffuseColor.rgb, vTailT - gold * 2.0, 0.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, goldBase(vTailT) * 0.7, gold); // 금속: 바탕은 어둡게(짙은 호박 → 금), 빛은 아래 반사로
 float band = smoothstep(0.04, 0.07, vTailT) * (1.0 - smoothstep(0.2, 0.23, vTailT)) * (1.0 - gold); // 뿌리 쪽 팀 색 띠(누구 꼬리인지 한눈에: 주황 · 파랑, 화면 꼬리 그림과 같은 색)
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.871, 0.254, 0.045), vec3(0.144, 0.266, 0.497), step(0.5, vKind)), band);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 ${CAVE_LIFT}
-if (gold > 0.5) totalEmissiveRadiance += goldShine(normal, normalize(vViewPosition), vTailT, vPh, uTime);`);
+if (gold > 0.5) totalEmissiveRadiance += goldShine(normal, normalize(vViewPosition), vTailT, vPh, uTime);`)
+      .replace('#include <opaque_fragment>', 'if (gold < 0.5) outgoingLight = cat2Warm(outgoingLight, diffuseColor.rgb);\n#include <opaque_fragment>');
   };
-  lm.customProgramCacheKey = () => 'cat2-tail-v2';
+  lm.customProgramCacheKey = () => 'cat2-tail-v3';
   return soften(lm, { wrap: 0.65, rim: 0.25, pastel: 0 });
 }
 

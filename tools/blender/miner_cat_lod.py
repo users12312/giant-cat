@@ -23,6 +23,24 @@ def decimate(o, ratio):
         p.use_smooth = True
 
 
+def hi_copy(o):
+    """줄이기 전 겉면 복제(법선 옮기기용, transfer_normals 가 지움)"""
+    h = bpy.data.objects.new(o.name + '_hi', o.data.copy()); bpy.context.scene.collection.objects.link(h)
+    return h
+
+
+def transfer_normals(o, hi):
+    """촘촘한 겉면(hi)의 부드러운 법선을 줄인 메시의 꼭짓점 법선으로 옮김(모양은 그대로, 빛이 각지지 않게). hi 는 지움"""
+    m = o.modifiers.new('dt', 'DATA_TRANSFER'); m.object = hi
+    m.use_loop_data = True; m.data_types_loops = {'CUSTOM_NORMAL'}; m.loop_mapping = 'POLYINTERP_NEAREST'
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    o.modifiers.remove(m)
+    old = o.data; o.data = me; me.name = old.name
+    bpy.data.meshes.remove(old)
+    hm = hi.data; bpy.data.objects.remove(hi); bpy.data.meshes.remove(hm)
+
+
 def texel(px, uv):
     T = px.shape[0]
     x = min(T - 1, max(0, int(uv[0] % 1.0 * T))); y = min(T - 1, max(0, int(uv[1] % 1.0 * T)))

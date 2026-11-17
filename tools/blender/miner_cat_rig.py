@@ -20,8 +20,23 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def build(objs, pieces, H, TP, TC):
-    """TP = 꼬리 가운데 줄(꺾은선), TC = 꼬리 뿌리(자른 고리 가운데)"""
+def ear_info(body, ears, H):
+    """귀(몸에서 떼지 않음): 귀 평면(co, n) 위쪽 점들의 뿌리 고리 가운데·끝. 촘촘한 겉면에서 잼"""
+    out = {}
+    for sd, (co, n, reg) in ears.items():
+        V = [v.co.copy() for v in body.data.vertices if reg(v.co)]
+        d = [(p - co).dot(n) for p in V]
+        ring = [p for p, x in zip(V, d) if abs(x) < 0.008 * H]
+        up = [p for p, x in zip(V, d) if x > 0]
+        tip = max(up, key=lambda p: p.z)
+        center = sum(ring, Vector()) / len(ring)
+        out[sd] = (center, n, co, reg, tip, (tip - co).dot(n))
+        print('EAR %s ring %d up %d center (%.3f %.3f %.3f) tip (%.3f %.3f %.3f)' % (sd, len(ring), len(up), *center, *tip))
+    return out
+
+
+def build(objs, pieces, H, TP, TC, ears):
+    """TP = 꼬리 가운데 줄(꺾은선), TC = 꼬리 뿌리(자른 고리 가운데), ears = ear_info()"""
     body = objs['body']
     tc = np.array(tuple(TC))
     # 꼬리 줄을 뿌리부터 다시 잼: 뿌리 = TC, 그 뒤는 줄 위 점들
@@ -44,9 +59,8 @@ def build(objs, pieces, H, TP, TC):
     J = {'root': Vector((0, 0, 0)), 'body_low': Vector((0, 0, 0.12 * H)), 'body_mid': Vector((0, 0, 0.42 * H)), 'body_top': Vector((0, 0, 0.68 * H))}
     ear_ax = {}
     for sd in 'LR':
-        er = pieces['ear_' + sd][1] - Vector((0, 0, 0.01 * H))
-        EV = np.array([tuple(v.co) for v in objs['ear_' + sd].data.vertices])
-        tip = EV[np.argmax(EV[:, 2])]
+        er = ears[sd][0] - Vector((0, 0, 0.01 * H))
+        tip = np.array(tuple(ears[sd][4]))
         ax = tip - np.array(tuple(er)); el = float(np.linalg.norm(ax)); ax /= el
         ear_ax[sd] = (np.array(tuple(er)), ax, el)
         J['ear_' + sd] = er
@@ -86,16 +100,6 @@ def build(objs, pieces, H, TP, TC):
     for nm in ('arm_L', 'arm_R', 'foot_L', 'foot_R', 'tail_stub'):
         o = objs[nm]; g = o.vertex_groups.new(name=nm)
         g.add(list(range(len(o.data.vertices))), 1.0, 'REPLACE')
-    # 귀: 붙은 곳(길이 0~22%)은 머리(body_top)와 섞어 귀가 젖혀져도 틈(메운 면)이 안 보이게 → 뿌리 → 끝(25~70%)
-    for sd in 'LR':
-        o = objs['ear_' + sd]; er, ax, el = ear_ax[sd]
-        g0 = o.vertex_groups.new(name='ear_' + sd); g1 = o.vertex_groups.new(name='ear_' + sd + '2'); gb = o.vertex_groups.new(name='body_top')
-        for v in o.data.vertices:
-            x = float((np.array(tuple(v.co)) - er) @ ax) / el
-            kr = smooth(0.02, 0.22, x); k = smooth(0.25, 0.7, x)
-            for g, wv in ((gb, 1 - kr), (g0, kr * (1 - k)), (g1, kr * k)):
-                if wv > 1e-3:
-                    g.add([v.index], wv, 'REPLACE')
     # 꼬리: 줄 따라 잰 길이로 5마디(마디 경계 ±35% 에서 부드럽게 넘김). 몸 속에 접힌 뿌리 쪽(길이 < 0)은 첫 마디
     o = objs['tail']; G = {i: o.vertex_groups.new(name='tail_%d' % (i + 1)) for i in range(NT)}
     gb = o.vertex_groups.new(name='body_low')  # 뿌리(첫 마디 앞 40%)는 몸과 섞어 꼬리가 휘어도 붙은 곳이 안 벌어짐
@@ -128,6 +132,22 @@ def build(objs, pieces, H, TP, TC):
         for n, x in w.items():
             if x > 1e-3:
                 Gb[n].add([v.index], x, 'REPLACE')
+    # 귀(몸과 한 겉면): 평면 위 높이 비율(0 뿌리 고리 ~ 1 끝)로 머리(body_top) → 귀 뿌리로, 귀 축 길이 비율 25~70% 에서 귀 끝 마디로
+    for sd in 'LR':
+        center, n, co, reg, tip, dtip = ears[sd]; er, ax, el = ear_ax[sd]
+        g0 = body.vertex_groups.new(name='ear_' + sd); g1 = body.vertex_groups.new(name='ear_' + sd + '2')
+        for v in body.data.vertices:
+            if not reg(v.co):
+                continue
+            h = (v.co - co).dot(n) / dtip
+            if h <= 0:
+                continue
+            kr = smooth(0.0, 0.3, h); k = smooth(0.25, 0.7, float((np.array(tuple(v.co)) - er) @ ax) / el)
+            Gb['body_top'].add([v.index], 1 - kr, 'REPLACE')
+            if kr * (1 - k) > 1e-3:
+                g0.add([v.index], kr * (1 - k), 'REPLACE')
+            if kr * k > 1e-3:
+                g1.add([v.index], kr * k, 'REPLACE')
 
     # 한 메시로 합치기 + 뼈대에 묶기
     bpy.ops.object.select_all(action='DESELECT')

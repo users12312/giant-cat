@@ -43,12 +43,15 @@ export function tailParam(line: TailLine, q: THREE.Vector3, out = new THREE.Vect
 
 const cache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 
-/** 꼬리 껍질 도형(몸 도형과 점을 같이 씀). tailBones = 꼬리 뼈 번호들 */
-function shellGeo(body: THREE.SkinnedMesh, tailBones: number[], line: TailLine) {
-  const hit = cache.get(body.geometry); if (hit) return hit;
-  const g = body.geometry, pos = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+/** 몸 도형에 꼬리 줄 자리(aT 꼬리 따라 잰 길이 0~1, 꼬리 아닌 점 -1 · aU 꼬리 위쪽 정도)를 한 번 재 둔다.
+ *  기본 꼬리 옅은 띠(cat2Mat 의 cat2Band)와 꾸미기 줄무늬(아래 껍질)가 같은 값을 써서 줄 자리가 겹친다(꾸미기 = 같은 자리를 진하고 또렷하게) */
+export function tailAttrs(body: THREE.SkinnedMesh, line: TailLine) {
+  const g = body.geometry;
+  if (g.getAttribute('aT')) return;
+  const pos = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+  const set = new Set(body.skeleton.bones.map((b, i) => (/^tail_\d$/.test(b.name) ? i : -1)).filter((i) => i >= 0));
   const n = pos.count, tw = new Float32Array(n), aT = new Float32Array(n), aU = new Float32Array(n);
-  const v = new THREE.Vector3(), c = new THREE.Vector3(), set = new Set(tailBones);
+  const v = new THREE.Vector3(), c = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
     for (let k = 0; k < 4; k++) if (set.has(si.getComponent(i, k))) tw[i] += sw.getComponent(i, k);
     if (tw[i] < 0.05) { aT[i] = -1; continue; }
@@ -56,6 +59,16 @@ function shellGeo(body: THREE.SkinnedMesh, tailBones: number[], line: TailLine) 
     aT[i] = tailParam(line, v, c);
     aU[i] = v.sub(c).normalize().dot(line.up);
   }
+  g.setAttribute('aT', new THREE.BufferAttribute(aT, 1));
+  g.setAttribute('aU', new THREE.BufferAttribute(aU, 1));
+  g.userData.tailW = tw;
+}
+
+/** 꼬리 껍질 도형(몸 도형과 점을 같이 씀) */
+function shellGeo(body: THREE.SkinnedMesh, line: TailLine) {
+  const hit = cache.get(body.geometry); if (hit) return hit;
+  tailAttrs(body, line);
+  const g = body.geometry, tw = g.userData.tailW as Float32Array, n = tw.length;
   const src = g.index, idx: number[] = [];
   const tri = src ? src.count / 3 : n / 3;
   for (let t = 0; t < tri; t++) {
@@ -63,9 +76,7 @@ function shellGeo(body: THREE.SkinnedMesh, tailBones: number[], line: TailLine) 
     if (tw[a] + tw[b] + tw[d] > 1.2) idx.push(a, b, d);
   }
   const s = new THREE.BufferGeometry();
-  for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) s.setAttribute(k, g.getAttribute(k));
-  s.setAttribute('aT', new THREE.BufferAttribute(aT, 1));
-  s.setAttribute('aU', new THREE.BufferAttribute(aU, 1));
+  for (const k of ['position', 'normal', 'skinIndex', 'skinWeight', 'aT', 'aU']) s.setAttribute(k, g.getAttribute(k));
   s.setIndex(idx);
   s.boundingSphere = g.boundingSphere?.clone() ?? null;
   cache.set(body.geometry, s);
@@ -97,8 +108,7 @@ function stripeMat() {
 
 /** 꼬리 껍질 하나 만들기(몸의 자식으로 붙이면 몸과 같이 숨고 같이 움직임) */
 export function createStripeShell(body: THREE.SkinnedMesh, line: TailLine): THREE.SkinnedMesh {
-  const bones = body.skeleton.bones.map((b, i) => (/^tail_\d$/.test(b.name) ? i : -1)).filter((i) => i >= 0);
-  const sh = new THREE.SkinnedMesh(shellGeo(body, bones, line), stripeMat());
+  const sh = new THREE.SkinnedMesh(shellGeo(body, line), stripeMat());
   sh.bind(body.skeleton, body.bindMatrix);
   sh.frustumCulled = false; sh.renderOrder = 2; sh.name = 'cos:tail_stripe';
   return sh;

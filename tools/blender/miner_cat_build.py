@@ -1,7 +1,7 @@
 # 새 광부 고양이(게임 캐릭터) 만들기: 참고그림/캐릭터-원본.glb(Tripo, 뼈 없음·한 덩어리) → public/models/miner-cat*.glb
 # 사용: sh tools/blender/build_miner_cat.sh  (블렌더 배경 실행 → gltfpack 압축). 다시 돌리면 같은 결과.
 #  1) 가져오기 → 겹친 점 합치기 → 크림색을 기준 그림(참고그림/캐릭터-파츠-전신.png)에 맞게 밝고 덜 복숭아빛으로
-#  2) 평면으로 귀·팔·발·꼬리 떼기(원본은 떨어진 섬이 없어 위치로 자름, miner_cat_parts.py). 꼬리는 따로 조각(뿌리를 막음) + 뭉툭 꼬리(둥근 뿌리)
+#  2) 평면으로 팔·발·꼬리 떼기(귀는 몸과 한 겉면으로 두고 가중치만, 원본은 떨어진 섬이 없어 위치로 자름, miner_cat_parts.py). 꼬리는 따로 조각(뿌리를 막음) + 뭉툭 꼬리(둥근 뿌리)
 #  3) 게임 크기(키 1.06, 발바닥 y=0, 앞 = 게임 +z) → 가까이 단계 줄이기(약 2,150 삼각형) → 뼈대 21개·가중치(miner_cat_rig.py)
 #  4) 중간·멀리 단계: 자르기 전 한 덩어리를 줄이고(약 500·150) 텍스처 색을 꼭짓점 색으로 굽고, 꼬리 점마다 UV.x = 꼬리 따라 잰 길이(0 뿌리 ~ 1 끝)
 #     → 게임 셰이더가 꼬리를 접거나(뭉툭) 흔든다. 떼어 낸 꼬리(약 120 삼각형, 든 꼬리·떨어진 꼬리·황금 꼬리 공용)는 miner-cat-tail.glb
@@ -48,14 +48,15 @@ print('NORMALIZED scale %.4f  y-shift %.4f' % (s, -cy))
 img = [i for i in bpy.data.images if 'basecolor' in i.name][0]
 img.scale(TEX, TEX)
 px = np.empty(TEX * TEX * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(TEX, TEX, 4)
-# 크림색(채도 낮은 밝은 털): 기준 그림 배 색(약 248,222,197)보다 복숭아빛(254,220,182)이고 게임 빛에서 어두워 보임
-#  → 채도를 줄이고 조금 밝힌다. 주황 털(채도 0.45 넘음)은 그대로(팀 회색 셰이더가 채도로 주황을 고름)
+# 크림색(채도 낮은 밝은 털): 원본(254,220,182)은 기준 그림 배 색(약 252,228,203)보다 복숭아빛 → 채도만 조금 줄이고 고르게 밝힘.
+#  예전엔 파랑 쪽으로 밀어(×1.06) 회색빛이 돌았음 → 따뜻한 크림(채도 약 0.2) 유지. 그늘 쪽 따뜻함은 게임 셰이더(cat2Mat 의 cat2Warm)가 더함.
+#  주황 털(채도 0.45 넘음)은 그대로(팀 회색 셰이더가 채도로 주황을 고름)
 rgb = px[..., :3]; mx = rgb.max(-1, keepdims=True); mn = rgb.min(-1, keepdims=True)
 sat = (mx - mn) / np.maximum(mx, 1e-3)
 k = 1 - np.clip((sat - 0.3) / (0.46 - 0.3), 0, 1); k = k * k * (3 - 2 * k)  # 1 = 크림, 0 = 주황
 lumv = rgb @ np.array([0.3, 0.59, 0.11], np.float32)
-cream = lumv[..., None] + (rgb - lumv[..., None]) * 0.72  # 채도 72%
-cream = cream * np.array([1.0, 1.015, 1.06], np.float32) + 0.025  # 붉은 기 덜고 살짝 밝게
+cream = lumv[..., None] + (rgb - lumv[..., None]) * 0.74  # 채도 74%
+cream = cream * np.array([1.03, 1.03, 1.02], np.float32) + 0.012  # 고르게 살짝 밝게(색조는 그대로 따뜻하게)
 px[..., :3] = np.clip(rgb + (cream - rgb) * k * (mx > 0.35), 0, 1)
 img.pixels.foreach_set(px.ravel())
 mat = src.data.materials[0]
@@ -69,7 +70,7 @@ lum = lambda u: float(px[min(TEX - 1, int(u[1] % 1 * TEX)), min(TEX - 1, int(u[0
 # ── 조각 자리 찾기(원본 모양을 재서): 귀 끝·귀 사이 오목한 곳, 팔 덩이(몸 옆으로 나온 점), 발(배 바닥 아래), 꼬리(몸 뒤 가운데 줄)
 belly = float(V[np.abs(V[:, 0]) < 0.03 * H][:, 2].min())  # 배 바닥 높이
 notch = float(V[(np.abs(V[:, 0]) < 0.01) & (V[:, 2] > 0.7 * H)][:, 2].max())  # 두 귀 사이 머리 꼭대기
-parts = {}
+parts, ears = {}, {}
 EAR_SLOPE = 0.35  # 귀 자르는 평면 기울기(가운데 오목한 곳에서 바깥 아래로)
 ARM_R = 0.24      # 팔 자르는 범위(가운데에서 반지름)
 for side, sg in (('L', 1), ('R', -1)):
@@ -78,7 +79,7 @@ for side, sg in (('L', 1), ('R', -1)):
     n = Vector((sg * EAR_SLOPE, 0, 1)).normalized()
     co = Vector((sg * 0.01 * H, ey, notch + 0.006 * H))
     reg = (lambda sg: lambda p: p.z > 0.75 * H and p.x * sg > -0.005)(sg)
-    parts['ear_' + side] = (co, n, reg, 0.6, 1.0)
+    ears[side] = (co, n, reg)  # 귀는 떼지 않음(몸과 한 겉면 → 뿌리에 이음매·톱니 없음). 평면 위쪽 점만 귀 뼈 가중치(miner_cat_rig.py)
     arm = V[(V[:, 0] * sg > 0.262 * s) & (V[:, 2] > 0.2 * H) & (V[:, 2] < 0.7 * H) & (V[:, 1] < 0.1 * H)]
     c = Vector(arm.mean(0)); ax = Vector(np.linalg.svd(arm - arm.mean(0))[2][0]).normalized()
     out = Vector((sg, 0, 0)); out = (out - ax * out.dot(ax)).normalized()
@@ -144,10 +145,13 @@ troot = L.G(TC)
 # ── 가까이 단계: 조각마다 같은 비율로 줄이기 → 뼈대·가중치 → 한 메시로 합침
 stub_tris = len(objs['tail_stub'].data.polygons)
 total = sum(len(o.data.polygons) for n_, o in objs.items() if n_ != 'tail_stub')
+ear_info = R.ear_info(objs['body'], ears, H)  # 줄이기 전(촘촘한 겉면)에서 귀 뿌리 고리·끝을 잼
 for n_, o in objs.items():
     if n_ != 'tail_stub':
+        hi = L.hi_copy(o)  # 줄이기 전 겉면: 법선을 옮겨 와 줄인 뒤에도 매끈하게(각진 면 줄임)
         L.decimate(o, (NEAR_TRIS - stub_tris) / total)
-near, rig, J = R.build(objs, pieces, H, TP, TC)
+        L.transfer_normals(o, hi)
+near, rig, J = R.build(objs, pieces, H, TP, TC, ear_info)
 near['eyes'] = eyes; near['skin'] = skin; near['tailRoot'] = troot
 tris = sum(len(p.vertices) - 2 for p in near.data.polygons)
 print('NEAR TRIS', tris, 'VERTS', len(near.data.vertices))
