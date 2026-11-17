@@ -1,8 +1,7 @@
 // 보상(꾸미기만, 힘 없음): 털실 식 · 꾸미기 물건 목록 · 사기·입기·누적 문턱·개척자 기념품. 순수 계산(저장 안 함, 화면 없음).
 // 설계 docs/꼬리잡기-설계.md 0·5장. 숫자는 rules.ts reward 한 곳.
-// TODO server: 지금은 폰(src/ui/rewardStore.ts → localStorage)이 이 함수를 불러 스스로 셈한다 = 고칠 수 있는 임시 시제품.
-//   서버를 붙이면 판 결과(뺏기·갖다 줌·황금·승패)를 서버가 알고 있으니 서버가 applyMatch 를 돌려 RewardState 를 D1 에 저장하고,
-//   폰은 받은 값만 보여 준다(CLAUDE.md "숫자는 서버가 계산"). 사기·입기(buy·equip)도 서버 메시지로 바꾼다. 이 파일은 그대로 같이 쓴다.
+// 혼자 모드는 폰(src/ui/rewardStore.ts → localStorage)이 이 함수를 불러 스스로 셈한다(고칠 수 있지만 꾸미기뿐).
+// 온라인은 서버(server/src/progress.ts)가 같은 함수로 셈해 D1 에 두고, 폰은 먼저 보여 준 뒤 서버 값으로 맞춘다. 사기·입기도 서버가 검사.
 import { RULES } from './rules';
 
 const R = RULES.reward;

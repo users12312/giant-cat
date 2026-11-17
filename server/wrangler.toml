@@ -44,3 +44,8 @@ simple = { limit = 60, period = 60 }
 name = "RL_READ"
 namespace_id = "1003"
 simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "RL_ME"
+namespace_id = "1004"
+simple = { limit = 90, period = 60 } # 내 진행(/me…) — shared/rules/nation.ts rate.ipPerMin 과 같게

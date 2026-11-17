@@ -96,3 +96,14 @@ export async function recentDays(db: D1Database, days: number): Promise<Record<s
     .all<Record<string, unknown>>();
   return r.results;
 }
+
+/** 지난 전국 고양이 시즌 한 줄(D1 nation_seasons, migrations/0001). 같은 시즌을 두 번 써도 처음 것만(다시 시도해도 안전) */
+export async function writeSeason(db: D1Database, r: import('../../shared/nationApi').SeasonRec): Promise<void> {
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO nation_seasons (season, started_at, ended_at, total, adds, th, pioneers, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(r.season, r.startedAt, r.endedAt, r.total, r.adds, JSON.stringify(r.th), JSON.stringify(r.pioneers), Date.now())
+    .run();
+}

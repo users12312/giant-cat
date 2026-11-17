@@ -4,12 +4,15 @@
 //                꽉 차면 503 {watch:true} → 폰은 "구경 모드"(GET /cat 를 몇 초마다)
 //   GET  /cat  → 지금 고양이 상태(2초 보관본. 구경 모드·첫 화면용)
 //   GET  /hall → 명예의 전당 최근 7일(60초 보관본)
+//   GET  /nation → 전국 고양이 시즌(10초 보관본) · POST /me, /me/match·fish·climb·buy·equip → 내 진행(me.ts, 약속 shared/nationApi.ts)
 // 페이지·모델 파일은 여기서 주지 않는다(Cloudflare 정적 파일로 따로, 무료).
 import type { Env } from './env';
 import { catStub, roomStub } from './env';
 import { issueToken, verifyToken } from './auth';
 import { recentDays } from './db';
 import { PROTOCOL_VERSION } from '../../shared/protocol';
+import { RULES } from '../../shared/rules';
+import { handleMe } from './me';
 
 export { RoomDO } from './room';
 export { CatDO } from './cat';
@@ -35,6 +38,13 @@ export default {
       }
       if (url.pathname === '/hall' && req.method === 'GET') {
         return await cached(req, ctx, 60, cors, async () => json(await recentDays(env.DB, 7), 200));
+      }
+      if (url.pathname === '/nation' && req.method === 'GET') {
+        return await cached(req, ctx, RULES.nation.cacheSec, cors, async () => json(await catStub(env).nationLook(), 200));
+      }
+      if ((url.pathname === '/me' || url.pathname.startsWith('/me/')) && req.method === 'POST') {
+        const [st, body] = await handleMe(req, url.pathname, env);
+        return json(body, st, cors);
       }
       return new Response('없는 주소', { status: 404, headers: cors });
     } catch (e) {
@@ -71,19 +81,20 @@ async function connect(req: Request, url: URL, env: Env, cors: Record<string, st
 }
 
 /**
- * 한 주소(IP)가 너무 자주 부르면 막는다(1분 기준): 신분증 40번, 접속 60번, 나머지 120번. 교실처럼 한 주소를 여럿이 쓰는 곳을 생각해 넉넉히.
+ * 한 주소(IP)가 너무 자주 부르면 막는다(1분 기준): 신분증 40번, 접속 60번, 내 진행(/me…) rules.nation.rate.ipPerMin, 나머지 120번. 교실처럼 한 주소를 여럿이 쓰는 곳을 생각해 넉넉히.
  * 두 겹: 이 서버 조각이 직접 세는 수(바로 막힘) + Cloudflare 횟수 제한(느슨하지만 여러 조각에 걸쳐 셈. 설정이 없으면 건너뜀).
  */
-const LIMITS: Record<string, number> = { '/id': 40, '/ws': 60 };
+const LIMITS: Record<string, number> = { '/id': 40, '/ws': 60, '/me': RULES.nation.rate.ipPerMin };
 const seen = new Map<string, { n: number; at: number }>();
 async function underLimit(req: Request, path: string, env: Env): Promise<boolean> {
   const ip = req.headers.get('CF-Connecting-IP') ?? 'none';
-  const kind = path in LIMITS ? path : '*', key = kind + ip, now = Date.now();
+  const p = path.startsWith('/me/') ? '/me' : path;
+  const kind = p in LIMITS ? p : '*', key = kind + ip, now = Date.now();
   if (seen.size > 5000) for (const [k, v] of seen) if (now - v.at > 60_000) seen.delete(k);
   const c = seen.get(key);
   if (!c || now - c.at > 60_000) seen.set(key, { n: 1, at: now });
   else if (++c.n > (LIMITS[kind] ?? 120)) return false;
-  const rl = path === '/id' ? env.RL_ID : path === '/ws' ? env.RL_WS : env.RL_READ;
+  const rl = p === '/id' ? env.RL_ID : p === '/ws' ? env.RL_WS : p === '/me' ? env.RL_ME : env.RL_READ;
   if (!rl) return true;
   try { return (await rl.limit({ key: ip })).success; } catch (e) { console.error('횟수 제한 오류', e); return true; }
 }
@@ -103,7 +114,7 @@ function corsHeaders(origin: string | null, env: Env): Record<string, string> {
   const list = allowed(env);
   const allow = origin && (list.length === 0 || list.includes(origin)) ? origin : '';
   return allow
-    ? { 'Access-Control-Allow-Origin': allow, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', Vary: 'Origin' }
+    ? { 'Access-Control-Allow-Origin': allow, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' }
     : {};
 }
 

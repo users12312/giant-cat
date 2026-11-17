@@ -1,9 +1,11 @@
 // 광장 기록판(서쪽 게시판 앞에서 열기): 전국 고양이 이번 시즌 · 내 기록(rewardStore) · 개척자(층을 처음 연 사람들).
-// TODO server: 시즌 값·개척자 이름은 서버가 붙으면 받아 온다. 지금은 이 브라우저 값과 빈 칸 안내만.
+// 온라인이면 시즌 값·개척자 이름·지난 시즌은 서버(lab/hub/hubNation.ts → GET /nation). 혼자 모드는 이 브라우저 값과 빈 칸 안내만.
 import './theme';
 import { rewardStore } from './rewardStore';
 import { yarnIcon } from './rewardArt';
 import { uiSfx } from './soundBtn';
+import { NICK_FRONT, NICK_BACK } from './nickWords';
+import type { Nick } from '../../shared/protocol';
 
 const CSS = `
 .hbd{position:fixed;inset:0;z-index:var(--gc-z-modal);display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(43,26,16,.15),rgba(43,26,16,.5));font-family:var(--gc-font);color:var(--gc-ink);pointer-events:auto}
@@ -25,7 +27,19 @@ body.pc .hbd-card{zoom:var(--gc-zoom,1)}
 `;
 const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
 
-export interface BoardNation { season: number; layer: number; name: string; nextName: string | null; size: number; pts: number; need: number; have: number }
+export interface BoardNation {
+  season: number; layer: number; name: string; nextName: string | null; size: number; pts: number; need: number; have: number;
+  pioneers?: Record<string, Nick[]>; history?: { season: number; total: number }[];
+}
+const nickName = (n: Nick) => `${NICK_FRONT[n[0]] ?? ""} ${NICK_BACK[n[1]] ?? ""}`.trim() || "고양이";
+/** 개척자 칸: 층마다 이름(온라인), 없으면 안내 */
+function pioneerHtml(n: BoardNation): string {
+  const rows = Object.entries(n.pioneers ?? {}).filter(([, v]) => v.length).sort(([a], [b]) => Number(a) - Number(b))
+    .map(([k, v]) => `<p class="hbd-note"><b>${k}층 꼭대기</b> ${v.slice(0, 10).map(nickName).join(", ")}</p>`);
+  const past = (n.history ?? []).slice(0, 3).map((h) => `<p class="hbd-note">시즌 ${h.season}: 우주까지 ${fmt(h.total)}</p>`);
+  return rows.length || past.length ? [...rows, ...past].join("")
+    : `<p class="hbd-note">층이 처음 열릴 때 함께 키운 사람들의 이름이 여기에 적혀요.${n.layer < 2 ? " 아직 2층은 열리지 않았어요." : ""}</p>`;
+}
 
 let open = false;
 /** 기록판 열기(닫히면 끝나는 Promise) */
@@ -44,7 +58,7 @@ ${n.nextName ? row(`${n.layer + 1}층 ${n.nextName}까지`, fmt(Math.max(0, n.ne
 <h3>내 기록</h3><div class="hbd-box">
 ${row('한 판', fmt(L.matches))}${row('이긴 판', fmt(L.wins))}${row('뺏은 꼬리', fmt(L.steals))}${row('갖다 준 꼬리', fmt(L.delivers))}
 ${row('모은 털실', fmt(L.yarnEarned), yarnIcon(22))}${row('오늘 낚시 털실', `${fish.got} / ${fish.cap}`)}</div>
-<h3>개척자</h3><div class="hbd-box"><p class="hbd-note">층이 처음 열릴 때 함께 키운 사람들의 이름이 여기에 적혀요.${n.layer < 2 ? ' 아직 2층은 열리지 않았어요.' : ''}</p></div>
+<h3>개척자</h3><div class="hbd-box">${pioneerHtml(n)}</div>
 <button type="button" class="hbd-close">닫기</button></div>`;
   document.body.appendChild(root);
   return new Promise<void>((res) => {

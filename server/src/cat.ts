@@ -1,6 +1,7 @@
 // 고양이 서버(전국에 하나, 이름 'main').
 // 하는 일: ① 방들이 3초마다 보내는 "츄르 합계"를 더해 몸무게·몸집·단계 계산 ② 시간이 지나면 소화(대사량)
-//         ③ 방 배정 ④ 오늘의 집사 순위 ⑤ 한국 시각 새벽 4시 초기화 + 명예의 전당 기록.
+//         ③ 방 배정 ④ 오늘의 집사 순위 ⑤ 한국 시각 새벽 4시 초기화 + 명예의 전당 기록
+//         ⑥ 전국 고양이 시즌(꼬리 뺏기·오르기 몫 더하기, 우주에 닿으면 시즌 넘김, 오르기 개척자). 계산은 nation.ts, 저장소 'nation'.
 // 성장 계산은 shared/growth.ts 를 그대로 쓴다(복사 금지). 날짜 계산은 shared/coat.ts 의 gameDayKst.
 // 사람 수만큼 바빠지지 않게: 폰은 고양이 서버와 직접 이야기하지 않는다. 방만 이야기한다.
 import { DurableObject } from 'cloudflare:workers';
@@ -12,7 +13,9 @@ import { gameDayKst, coatForDay } from '../../shared/coat';
 import { RULES } from '../../shared/rules';
 import type { CatView, Nick, TopEntry } from '../../shared/protocol';
 import type { Env } from './env';
-import { writeDay, type DayRecord } from './db';
+import { writeDay, writeSeason, type DayRecord } from './db';
+import { freshNation, addPts, pioneer, infoOf, thOf, type NationState } from './nation';
+import type { NationInfo } from '../../shared/nationApi';
 
 /** 방이 보내는 보고 */
 export interface RoomReport {
@@ -79,6 +82,7 @@ export class CatDO extends DurableObject<Env> {
   private nextRoom = 1;
   private savedAt = 0;
   private topCache: { at: number; list: TopEntry[] } = { at: 0, list: [] };
+  private nation: NationState = freshNation(1, Date.now(), thOf(this.env));
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -89,6 +93,8 @@ export class CatDO extends DurableObject<Env> {
         this.s = got;
         for (const [id, a, b, fed] of got.top) this.feeders.set(id, { nick: [a, b], fed });
       }
+      const nat = await ctx.storage.get<NationState>('nation');
+      if (nat) this.nation = nat;
       if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(nextResetMs(Date.now()) + 1000);
     });
   }
@@ -195,14 +201,48 @@ export class CatDO extends DurableObject<Env> {
     return this.view(now);
   }
 
+  // ───────── 전국 고양이(입구 me.ts 가 부름)
+
+  /** 지금 시즌(GET /nation) */
+  async nationLook(): Promise<NationInfo> {
+    this.nation.th = thOf(this.env);
+    return infoOf(this.nation, Date.now());
+  }
+
+  /** 몫 더하기(입구가 하루 상한을 이미 자름). 우주에 닿으면 시즌을 넘기고 지난 시즌을 D1 에 */
+  async nationAdd(pts: number): Promise<NationInfo> {
+    const now = Date.now();
+    const rolled = addPts(this.nation, pts, now, thOf(this.env));
+    await this.ctx.storage.put('nation', this.nation);
+    if (rolled) await this.flushSeasons();
+    return infoOf(this.nation, now);
+  }
+
+  /** 오르기 층 꼭대기: 이번 시즌 이 층의 먼저 N명 안인가 */
+  async nationPioneer(pid: string, nick: Nick, layer: number): Promise<boolean> {
+    const yes = pioneer(this.nation, pid, nick, layer);
+    if (yes) await this.ctx.storage.put('nation', this.nation);
+    return yes;
+  }
+
+  /** 못 쓴 지난 시즌을 D1 에. 실패하면 남겨 두고 알람이 다시 */
+  private async flushSeasons(): Promise<void> {
+    while (this.nation.pending.length > 0) {
+      try { await writeSeason(this.env.DB, this.nation.pending[0]); this.nation.pending.shift(); }
+      catch (e) { console.error('시즌 기록 쓰기 실패, 나중에 다시', e); break; }
+    }
+    await this.ctx.storage.put('nation', this.nation);
+  }
+
   // ───────── 알람: 새벽 4시 초기화, 못 쓴 기록 다시 쓰기
   async alarm(): Promise<void> {
     const now = Date.now();
     await this.tick(now);
     await this.flushPending();
+    if (this.nation.pending.length > 0) await this.flushSeasons();
     await this.persist(now);
     let next = nextResetMs(now) + 1000;
-    if (this.s.pending.length > 0) next = Math.min(next, now + 60_000); // D1 이 실패했으면 1분 뒤 다시
+    if (this.s.pending.length > 0 || this.nation.pending.length > 0) next = Math.min(next, now + 60_000); // D1 이 실패했으면 1분 뒤 다시
     await this.ctx.storage.setAlarm(next);
   }
 

@@ -2,6 +2,7 @@
 import { TAIL_TAG_RULES } from './rules/tailTag';
 import { HUB_RULES } from './rules/hub';
 import { CLIMB_RULES } from './rules/climb';
+import { NATION_RULES } from './rules/nation';
 const EMOTE_COOLDOWN_SEC = 1.5; // 감정 표현 사이 최소 간격. 폰 단추 막기(emote)와 서버 검사(net.emoteSec)가 같은 값을 쓴다
 
 export const RULES = {
@@ -420,7 +421,7 @@ export const RULES = {
     guideBag: 4, // 처음 안내: 짐이 이만큼 모이면 '냥님께 먹여요'(입구 쪽 돌 2개 ≈ 30초 안 첫 먹이기)
   },
   tailTag: TAIL_TAG_RULES, // 꼬리 뺏기 → shared/rules/tailTag.ts
-  // 보상(꾸미기만, 힘 없음 — docs/꼬리잡기-설계.md 5장). 식·물건 목록은 shared/reward.ts. 지금은 폰에만 저장(서버 붙이면 서버가 셈)
+  // 보상(꾸미기만, 힘 없음 — docs/꼬리잡기-설계.md 5장). 식·물건 목록은 shared/reward.ts. 혼자 모드는 폰에 저장, 온라인은 서버가 같은 식으로 셈(server/src/progress.ts, 상한 rules.nation)
   reward: {
     // 판마다 털실: 참여 + 뺏은 꼬리 × + 갖다 준 꼬리 × + 황금 꼬리 갖다 줌 × + 이김(비김) + 그날 첫 판(한국 시각 4시 기준) → 한 판 최대
     yarn: { base: 10, steal: 2, deliver: 3, gold: 5, win: 10, draw: 5, firstOfDay: 20, max: 80 },
@@ -437,6 +438,7 @@ export const RULES = {
   },
   hub: HUB_RULES, // 광장 → shared/rules/hub.ts
   climb: CLIMB_RULES, // 거대 고양이 오르기 → shared/rules/climb.ts
+  nation: NATION_RULES, // 전국 고양이·내 진행을 서버에 둘 때 상한 → shared/rules/nation.ts
 } as const;
 
 const clampLv = (level: number) => Math.min(RULES.pickaxe.maxLevel, Math.max(1, Math.floor(level) || 1));

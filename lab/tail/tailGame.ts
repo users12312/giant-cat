@@ -181,8 +181,8 @@ export function createTailGame(c: TailCtx) {
     if (win === myTeam) sfx.win(); else sfx.lose();
     const badge = r.topSteal === meP.id && meP.steals > 0 ? '가장 많이 뺏음' : r.topDeliver === meP.id && meP.delivers > 0 ? '가장 많이 갖다 줌' : null;
     hud.show(false); hud.fx.setBadges([]); hud.fx.setHome(null);
-    // reward hook: 이 판 기록 → 털실·새 꾸미기(rewardStore, 지금은 이 브라우저에만 저장)
-    const rw = rewardStore.recordMatch({ steals: meP.steals, delivers: meP.delivers, golds: myGolds, win: win === -1 ? null : win === myTeam });
+    // reward hook: 이 판 기록 → 털실·새 꾸미기(rewardStore: 혼자 모드는 이 브라우저, 온라인은 서버가 다시 셈)
+    const rw = rewardStore.recordMatch({ steals: meP.steals, delivers: meP.delivers, golds: myGolds, win: win === -1 ? null : win === myTeam, score: [w.score[myTeam], w.score[enemy]] }); // 온라인: 서버가 점수로 전국 몫·상한 계산
     const reward = rewardBlock(rw, { sfx: uiSfx(), onCloset: () => void openCloset({ fresh: rw.newItems }) });
     const gain = nationalGain(w.score);
     const next = await flow.result({ myTeam, win, score: [w.score[0], w.score[1]], gain, steals: meP.steals, delivers: meP.delivers, badge, reward, back: fromHub ? '광장으로' : undefined });

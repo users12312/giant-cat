@@ -6,7 +6,7 @@ import { CLOSE, PROTOCOL_VERSION, type CatView, type ClientMsg, type ServerMsg }
 import { RULES } from '../../shared/rules';
 
 const DEFAULT_SERVER = 'http://127.0.0.1:8787';
-const TOKEN_KEY = 'bigcat.token';
+export const TOKEN_KEY = 'bigcat.token'; // src/net/progressApi.ts 도 같은 신분증을 씀
 const COLOR_KEY = 'bigcat.color';
 const RETRY_FIRST_SEC = 1, RETRY_MAX_SEC = 15; // 다시 접속 간격: 1 → 2 → 4 → 8 → 15 → 15 …
 const PING_SEC = 20; // 살아 있나 확인 간격(설계서 3장)
@@ -278,7 +278,7 @@ export function createNetClient(opts: { room?: string } = {}): NetClient {
 }
 
 /** 내 닉네임 번호 "앞-뒤". 처음 한 번 무작위로 정해 저장(저장 안 되면 매번 새로) */
-function myNick(): string {
+export function myNick(): string {
   try {
     const v = localStorage.getItem('bigcat.nick');
     if (v && /^\d+-\d+$/.test(v)) return v;

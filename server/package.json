@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "db:local": "wrangler d1 execute bigcat --local --file=src/schema.sql",
+    "db:local": "wrangler d1 execute bigcat --local --file=src/schema.sql && wrangler d1 migrations apply bigcat --local",
     "check": "tsc -p ."
   },
   "devDependencies": {
