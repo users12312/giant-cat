@@ -1,4 +1,4 @@
-// 오르기 효과음: 깃발 방울 '딩'(climb-bell.mp3)·바람 루프(climb/wind-loop.ogg)만 CC0 녹음(docs/출처.md, 오르기에서만 받음), 나머지는 코드 합성.
+// 오르기 효과음: 깃발 방울 '딩'(climb-bell.mp3)·바람 루프(climb/wind-loop.ogg)·점프·착지·발판·층·기록·귀끝·단추 녹음 7개가 CC0(docs/출처.md, 오르기에서만 받음), 나머지는 코드 합성.
 // 점프 · 착지(세기) · 발판마다 한 칸씩 올라가는 음(층마다 음계를 이어 감) · 깃발 딩 · 떨어질 때 휘익 · 푹신 방석 퐁 · 높이 따라 커지는 바람(반복) ·
 // 몸 털기 예고·우르릉 · 꼭 잡기 · 신기록 · 층 도착 · 귀끝 도착. uiSfx() 의 음소거·크기를 그대로 따른다(소리 단추로 같이 꺼짐).
 import type { Sfx } from './sfx';
@@ -15,13 +15,15 @@ export interface ClimbSfx {
   stop(): void;
 }
 
+const SAMPLES = ['jump', 'pop', 'thump', 'layer', 'record', 'top', 'tap']; // 오르기에서만 받는 CC0 녹음(public/sounds/climb/, 못 받으면 합성음)
 const SCALE = [0, 2, 4, 7, 9]; // 5음 음계(어느 칸이 이어져도 듣기 좋게)
 
 export function createClimbSfx(base: Sfx): ClimbSfx {
   let ctx: AudioContext | null = null, out: GainNode | null = null, bell: AudioBuffer | null = null, bellLoading = false;
   let windBuf: AudioBuffer | null = null, windLoading = false; // 바람 루프(CC0 녹음, 없으면 합성 잡음)
   let windSrc: AudioBufferSourceNode | null = null, windGain: GainNode | null = null, windF: BiquadFilterNode | null = null;
-  let windReal = false;
+  let windReal = false, samplesLoading = false;
+  const samples: Record<string, AudioBuffer | undefined> = {};
   let armed = false; // 브라우저는 누르기 전에는 소리를 못 켬 → 처음 누를 때까지 아무것도 만들지 않음
   const arm = () => { armed = true; removeEventListener('pointerdown', arm, true); removeEventListener('keydown', arm, true); };
   addEventListener('pointerdown', arm, true); addEventListener('keydown', arm, true);
@@ -34,6 +36,10 @@ export function createClimbSfx(base: Sfx): ClimbSfx {
       if (!bell && !bellLoading) {
         bellLoading = true;
         fetch('/sounds/climb-bell.mp3').then((r) => r.arrayBuffer()).then((a) => ctx!.decodeAudioData(a)).then((b) => { bell = b; }).catch(() => { /* 없으면 합성 딩 */ });
+      }
+      if (!samplesLoading) {
+        samplesLoading = true;
+        for (const n of SAMPLES) fetch(`/sounds/climb/${n}.mp3`).then((r) => r.arrayBuffer()).then((a) => ctx!.decodeAudioData(a)).then((b) => { samples[n] = b; }).catch(() => { /* 없으면 합성음 */ });
       }
       if (!windBuf && !windLoading) {
         windLoading = true;
@@ -66,6 +72,12 @@ export function createClimbSfx(base: Sfx): ClimbSfx {
     src.connect(f); f.connect(g); g.connect(o); src.start(t, Math.random()); src.stop(t + dur + 0.05);
   }
   const notes = (fs: number[], gap: number, dur: number, v: number, type: OscillatorType = 'triangle', delay = 0) => fs.forEach((f, i) => tone(f, f * 1.004, dur, v, type, delay + i * gap));
+  /** 녹음이 이미 받아져 있으면 재생하고 true, 아니면 false(그때는 합성음) */
+  function sample(name: string, rate = 1, v = 0.5): boolean {
+    const b = samples[name], g0 = b && get(); if (!b || !g0) return false;
+    const [c, o] = g0, s = c.createBufferSource(), g = c.createGain();
+    s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(o); s.start(); return true;
+  }
   function ding(rate = 1, v = 0.55) {
     const g0 = get(); if (!g0) return;
     if (!bell) { notes([1568 * rate, 2093 * rate], 0.05, 0.6, 0.16, 'sine'); return; }
@@ -73,10 +85,11 @@ export function createClimbSfx(base: Sfx): ClimbSfx {
     s.buffer = bell; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(o); s.start();
   }
   return {
-    jump(high) { tone(280, high ? 760 : 560, 0.15, 0.13, 'sine'); noise(0.12, 900, 2200, 0.8, 0.05); },
-    land(k) { const v = Math.min(1, k); tone(150, 70, 0.12 + v * 0.08, 0.12 + v * 0.18, 'sine'); noise(0.1 + v * 0.1, 500, 160, 0.7, 0.06 + v * 0.12); },
+    jump(high) { if (sample('jump', high ? 1.25 : 1, 0.6)) return; tone(280, high ? 760 : 560, 0.15, 0.13, 'sine'); noise(0.12, 900, 2200, 0.8, 0.05); },
+    land(k) { const v = Math.min(1, k); if (sample('thump', 0.9 - v * 0.35, 0.35 + v * 0.45)) return; tone(150, 70, 0.12 + v * 0.08, 0.12 + v * 0.18, 'sine'); noise(0.1 + v * 0.1, 500, 160, 0.7, 0.06 + v * 0.12); },
     step(n) {
       const i = Math.max(0, n), oct = Math.floor(i / SCALE.length), f = 392 * Math.pow(2, (SCALE[i % SCALE.length] + 12 * Math.min(2, oct)) / 12);
+      if (sample('pop', f / 392, 0.45)) return;
       tone(f, f * 1.003, 0.22, 0.12, 'triangle', 0.02); tone(f * 2, f * 2, 0.12, 0.04, 'sine', 0.02);
     },
     chime() { ding(1, 0.6); notes([1047, 1319, 1568], 0.08, 0.35, 0.07, 'sine', 0.05); },
@@ -100,10 +113,10 @@ export function createClimbSfx(base: Sfx): ClimbSfx {
     warn() { notes([880, 660, 880, 660], 0.13, 0.12, 0.12, 'square'); tone(196, 180, 0.5, 0.12, 'sawtooth'); },
     rumble() { tone(70, 48, 1.5, 0.3, 'sine'); noise(1.5, 300, 120, 0.6, 0.25, 0, 'lowpass'); noise(1.2, 2600, 1800, 1.5, 0.05, 0.1); },
     grip() { tone(520, 420, 0.08, 0.12, 'triangle'); },
-    record() { notes([784, 988, 1175, 1568], 0.07, 0.28, 0.12, 'triangle'); ding(1.5, 0.35); },
-    layer() { notes([523, 659, 784, 1047], 0.1, 0.35, 0.14, 'triangle'); ding(1.26, 0.45); },
-    top() { notes([523, 659, 784, 1047, 1319, 1568], 0.1, 0.45, 0.14, 'triangle'); ding(1, 0.6); ding(1.5, 0.4); },
-    tap() { tone(660, 520, 0.06, 0.1, 'triangle'); },
+    record() { if (sample('record', 1, 0.5)) { ding(1.5, 0.3); return; } notes([784, 988, 1175, 1568], 0.07, 0.28, 0.12, 'triangle'); ding(1.5, 0.35); },
+    layer() { if (sample('layer', 1, 0.5)) { ding(1.26, 0.3); return; } notes([523, 659, 784, 1047], 0.1, 0.35, 0.14, 'triangle'); ding(1.26, 0.45); },
+    top() { if (sample('top', 1, 0.55)) { ding(1.5, 0.3); return; } notes([523, 659, 784, 1047, 1319, 1568], 0.1, 0.45, 0.14, 'triangle'); ding(1, 0.6); ding(1.5, 0.4); },
+    tap() { if (sample('tap', 1, 0.4)) return; tone(660, 520, 0.06, 0.1, 'triangle'); },
     stop() { if (windGain) windGain.gain.value = 0; },
   };
 }
