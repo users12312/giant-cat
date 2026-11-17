@@ -6,7 +6,7 @@
   --gold: #f2b544; --gold-l: #ffc02e; --orange: #f08a3c; --orange-d: #c9692a; --red: #d9534a; --line: #ecd9b8;
   --sky: linear-gradient(#4f94e0 0%, #86bdf0 45%, #f3d9c4 100%);
   --head: 'Jua', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
-  --text: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+  --text: 'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }

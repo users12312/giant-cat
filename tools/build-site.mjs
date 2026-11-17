@@ -105,7 +105,7 @@ function layout({ url, title, seoTitle = '', description, body, banner = '', sid
 <link rel="icon" type="image/png" href="/favicon-96.png" sizes="96x96" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="alternate" type="application/rss+xml" title="${esc(CFG.name)} 개발 일지" href="/rss.xml" />
-<link rel="stylesheet" href="/site/jua.css" /><link rel="stylesheet" href="/site/site.css" />
+<link rel="stylesheet" href="/site/jua.css" /><link rel="stylesheet" href="/site/pretendard.css" /><link rel="stylesheet" href="/site/site.css" />
 ${headExtra()}
 ${extraLd}
 </head>
@@ -193,6 +193,12 @@ function copyFont() {
   css = css.replace(/url\(\.\/files\/([^)]+?\.woff2)\) format\('woff2'\),\s*url\([^)]+\) format\('woff'\)/g, (_, f) => { used.add(f); return `url(/site/fonts/${f}) format('woff2')`; });
   for (const f of used) copyFileSync(join(src, 'files', f), join(dst, f));
   writeFileSync(join(OUT, 'site/jua.css'), css);
+  // 긴 글 글꼴(Pretendard, OFL): 글자 묶음별 작은 파일 92개 중 페이지에 쓰인 것만 브라우저가 받는다
+  const ps = join(ROOT, 'node_modules/pretendard/dist/web/variable'), pd = join(OUT, 'site/fonts/pretendard');
+  mkdirSync(pd, { recursive: true });
+  let pc = readFileSync(join(ps, 'pretendardvariable-dynamic-subset.css'), 'utf8');
+  pc = pc.replace(/url\(\.\/woff2-dynamic-subset\/([^)]+?\.woff2)\)/g, (_, f) => { copyFileSync(join(ps, 'woff2-dynamic-subset', f), join(pd, f)); used.add(f); return `url(/site/fonts/pretendard/${f})`; });
+  writeFileSync(join(OUT, 'site/pretendard.css'), pc);
   return used.size;
 }
 
