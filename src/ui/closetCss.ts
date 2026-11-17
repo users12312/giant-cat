@@ -22,7 +22,7 @@ export const CLOSET_CSS = `
 .cl-panel{position:relative;flex:0 0 auto;background:var(--gc-paper);border-radius:30px 30px 0 0;box-shadow:0 -6px 0 rgba(74,42,20,.12);
  padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
 .cl-tabs{display:flex;gap:8px;background:var(--gc-paper-2);border-radius:999px;padding:5px}
-.cl-tab{flex:1;height:44px;border:0;border-radius:999px;background:transparent;font:400 19px var(--gc-font);color:var(--gc-ink-sub);cursor:pointer;
+.cl-tab{flex:1;min-width:0;height:44px;border:0;border-radius:999px;background:transparent;font:400 19px var(--gc-font);color:var(--gc-ink-sub);cursor:pointer;
  display:flex;align-items:center;justify-content:center;gap:4px;transition:background .2s,color .2s,transform .16s var(--gc-ease-pop)}
 .cl-tab.on{background:var(--gc-paper);color:var(--gc-ink);box-shadow:0 3px 0 rgba(74,42,20,.2)}
 .cl-tab:active{transform:scale(.94)}
@@ -32,6 +32,9 @@ export const CLOSET_CSS = `
  box-shadow:0 4px 0 var(--gc-paper-lip);font:400 15px var(--gc-font);color:var(--gc-ink);cursor:pointer;min-height:112px;
  transition:transform .22s var(--gc-ease-pop),box-shadow .2s;animation:cl-card .32s var(--gc-ease-pop) both}
 .cl-card svg{width:52px;height:52px;transition:transform .25s var(--gc-ease-pop)}
+.cl-card img.th{width:64px;height:64px;margin:-6px 0 -4px;object-fit:contain;transition:transform .25s var(--gc-ease-pop);filter:drop-shadow(0 3px 2px rgba(74,42,20,.18))}
+.cl-card.sel img.th{transform:rotate(-6deg) scale(1.1)}
+.cl-card.lock img.th{filter:grayscale(.85) opacity(.55)}
 .cl-card .nm{font-size:16px;line-height:1.1;text-align:center;word-break:keep-all}
 .cl-card .hw{font-size:14px;color:var(--gc-ink-sub);display:flex;align-items:center;gap:2px}
 .cl-card .hw svg{width:18px;height:18px}
@@ -66,6 +69,7 @@ export const CLOSET_CSS = `
  .cl-grid{grid-template-columns:repeat(3,1fr);gap:14px}
  .cl-card{min-height:136px;font-size:17px}
  .cl-card svg{width:66px;height:66px}
+ .cl-card img.th{width:80px;height:80px}
  .cl-card .nm{font-size:18px}
  .cl-tab{height:52px;font-size:21px}
  .cl-go{height:72px;font-size:27px}

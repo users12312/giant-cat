@@ -449,12 +449,30 @@ export const RULES = {
     // 판마다 털실: 참여 + 뺏은 꼬리 × + 갖다 준 꼬리 × + 황금 꼬리 갖다 줌 × + 이김(비김) + 그날 첫 판(한국 시각 4시 기준) → 한 판 최대
     yarn: { base: 10, steal: 2, deliver: 3, gold: 5, win: 10, draw: 5, firstOfDay: 20, max: 80 },
     // 털실로 사는 값(한 판 평균 약 30~40 → 줄무늬는 1~2판, 전부 사면 약 15판)
-    price: { tail_stripe: 40, ear_flower: 60, tail_fluff: 100, ear_bow: 150, tail_ribbon: 200 },
+    price: { tail_stripe: 40, ear_flower: 60, neck_bowtie: 80, tail_fluff: 100, neck_bell: 120, ear_bow: 150, tail_ribbon: 200, back_pack: 250 },
     // 누적이 넘으면 저절로 열림: 무엇을 셀지 · 문턱
     mile: {
       badge_hunter: { stat: 'steals', at: 30 }, badge_boss: { stat: 'matches', at: 30 }, ear_crown: { stat: 'wins', at: 20 },
       tail_star: { stat: 'delivers', at: 60 }, badge_legend: { stat: 'yarnEarned', at: 2500 },
     },
+    // 광장 낚시(lab/hub/hubFish.ts → src/ui/rewardStore.ts recordFish): 물고기 종류(rules.fish.kinds 순서: 작은·큰·황금)마다 털실, 하루(한국 시각 4시 기준) 상한.
+    // 한 마리 약 7초 → 1분에 약 7개(평균 1.15) ≈ 판 1분 털실(약 17)의 1/3 남짓. 상한 60 = 판 두 번쯤
+    fish: { yarn: [1, 1, 4] as readonly [number, number, number], dayCap: 60 },
+  },
+  // 광장(game.html?hub=1, docs/광장-설계.md): 들어오면 먼저 서는 작은 둥근 광장. 가운데 전국 고양이 · 북 놀이 문 · 남 호수 · 동 옷장 가게 · 서 기록판. 길이 m · 시간 초
+  hub: {
+    walkR: 25, // 걷는 둥근 땅 반지름(가운데에서). 남쪽은 호수 물가에서 막힘(나루 위는 걸음)
+    moveSpeed: 6.5, runMul: 1.6, // 광장은 작아서 마을(11)보다 천천히
+    catSize: [7.5, 10] as readonly [number, number], // 전국 고양이 보이는 크기(배): 1층 처음 → 5층 끝. 층 안에서는 쌓인 몫만큼 사이 값
+    // 전국 고양이(TODO server: 지금은 이 브라우저 값). 층 문턱 = 쌓인 성장 몫(꼬리 뺏기 결과 nationalGain 합). 처음엔 낮게(사람이 적어도 열리게)
+    nation: { startPts: 3400, layers: [0, 6000, 20000, 60000, 150000] as readonly number[] },
+    layerNames: ['마을', '지붕', '구름', '하늘', '우주'] as readonly string[],
+    npc: 6, // 돌아다니는 AI 수(꾸미기 아무거나)
+    matchEvery: [45, 80] as readonly [number, number], // '판이 열렸어요' 알림 간격(TODO server: 지금은 흉내, 혼자 판은 언제든 들어감)
+    petCd: 1.4, // 쓰다듬기 다시 하기까지
+    reach: { gate: 4, dock: 1.6, closet: 3.6, board: 3.4, pet: 4.5 }, // 행동 단추가 뜨는 거리
+    // 폰: 가까이 단계(뼈 있는 몸 + 꾸미기) 인원을 지난 프레임 삼각형으로 조절(넘으면 줄이고 남으면 늘림, nearMax 까지). PC 는 nearMax 고정
+    lod: { nearMax: 4, pcNearMax: 8, hi: 46000, lo: 40000, step: 0.3 },
   },
 } as const;
 

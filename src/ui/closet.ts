@@ -6,13 +6,12 @@ import { CLOSET_CSS } from './closetCss';
 import { rewardStore } from './rewardStore';
 import { itemArt, yarnIcon, badgeChip } from './rewardArt';
 import { uiSfx } from './soundBtn';
-import { ITEMS, itemOf, howText, SLOT_KO, STAT_KO, type ItemId, type Slot, type RewardState, type Lifetime } from '../../shared/reward';
+import { ITEMS, SLOTS, WEAR_SLOTS, itemOf, howText, SLOT_KO, STAT_KO, type ItemId, type Slot, type RewardState, type Lifetime } from '../../shared/reward';
 import type { ClosetPreview } from './closetPreview';
 
 const el = <K extends keyof HTMLElementTagNameMap>(t: K, cls = '', html = '') => { const e = document.createElement(t); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 const LOCK = '<svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3" fill="#B3A28C" stroke="#4A2A14" stroke-width="2"/><path d="M8 10 V7 a4 4 0 0 1 8 0 V10" fill="none" stroke="#4A2A14" stroke-width="2.4"/></svg>';
 const NONE = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="20" fill="none" stroke="#CDB28A" stroke-width="5" stroke-dasharray="6 7"/></svg>';
-const SLOTS: Slot[] = ['tail', 'ear', 'badge'];
 
 export interface ClosetOpts { /** 막 열린 물건(NEW 표시) */ fresh?: ItemId[]; /** 처음 고를 칸 */ slot?: Slot; /** 처음 골라 둘 물건(그 칸으로) */ pick?: ItemId }
 
@@ -29,7 +28,7 @@ async function run(o: ClosetOpts): Promise<void> {
   const fresh = new Set(o.fresh ?? []);
   let st: RewardState = rewardStore.get();
   let slot: Slot = o.slot ?? 'tail';
-  const pk = o.pick ? itemOf(o.pick) : null;
+  const pk = o.pick ? itemOf(o.pick) : o.fresh?.length ? itemOf(o.fresh[0]) : null; // 막 열린 것이 있으면 그것을 골라 둠
   if (pk) slot = pk.slot;
   let sel: ItemId | null = pk ? pk.id : st.equip[slot];
 
@@ -56,10 +55,17 @@ async function run(o: ClosetOpts): Promise<void> {
   // 미리보기(3D 는 따로 받음 — 화면은 먼저 뜬다)
   let pv: ClosetPreview | null = null;
   const look = () => {
-    const tail = slot === 'tail' ? sel : st.equip.tail, ear = slot === 'ear' ? sel : st.equip.ear;
-    return { tail, ear };
+    const l = Object.fromEntries(WEAR_SLOTS.map((k) => [k, k === slot ? sel : st.equip[k]]));
+    return l as unknown as import('../miner/cat2Cos').CosLook;
   };
-  void import('./closetPreview').then((m) => m.createClosetPreview(stage, look())).then((p) => { if (!root.isConnected) { p.dispose(); return; } pv = p; });
+  void import('./closetPreview').then((m) => m.createClosetPreview(stage, look())).then((p) => {
+    if (!root.isConnected) { p.dispose(); return; }
+    pv = p;
+    if (sel && fresh.has(sel)) setTimeout(() => pv?.reveal(slot), 350); // 막 열린 꾸미기: 반짝 + 다가가기
+  });
+  // 카드 아이콘: 3D 꾸미기를 찍은 그림이 준비되면 손그림을 바꿈
+  let thumbs = new Map<ItemId, string>();
+  void import('./cosThumbs').then((m) => m.cosThumbs()).then((t) => { thumbs = t; if (root.isConnected && t.size) drawGrid(); });
 
   const owned = (id: ItemId) => st.owned.includes(id);
   const have = (k: keyof Lifetime) => st.life[k];
@@ -79,7 +85,8 @@ async function run(o: ClosetOpts): Promise<void> {
     const lock = !!id && !owned(id) && !canBuy, worn = st.equip[slot] === id;
     const c = el('button', 'cl-card' + (id === sel ? ' sel' : '') + (lock ? ' lock' : '') + (canBuy ? ' buy' : '') + (id ? '' : ' none')); c.type = 'button';
     c.style.animationDelay = `${i * 0.035}s`;
-    c.innerHTML = (it ? itemArt(it.id, 52) : NONE) + `<span class="nm">${it ? it.name : '없음'}</span>`;
+    const th = it && thumbs.get(it.id);
+    c.innerHTML = (th ? `<img class="th" src="${th}" alt="">` : it ? itemArt(it.id, 52) : NONE) + `<span class="nm">${it ? it.name : '없음'}</span>`;
     if (it && !owned(it.id)) c.innerHTML += it.how.k === 'yarn' ? `<span class="hw">${yarnIcon(18)}${it.how.price}</span>` : `<span class="hw">${howText(it)}</span>` + (lock ? LOCK : '');
     else if (it) c.innerHTML += `<span class="hw">${worn ? '' : '가짐'}</span>`;
     if (worn) c.append(el('span', 'tag', '입는 중'));
@@ -129,6 +136,7 @@ async function run(o: ClosetOpts): Promise<void> {
       const before = st.yarn;
       if (!rewardStore.buy(it.id)) return;
       st = rewardStore.get(); sfx.unlock(); sfx.upgrade(0.8); countTo(before, st.yarn); pop('새 꾸미기!');
+      fresh.delete(it.id); drawAll(); pv?.set(look()); pv?.reveal(slot); return;
     } else {
       tap(); rewardStore.setEquip(slot, sel); st = rewardStore.get();
       if (sel) { sfx.poof(0.6); pop(slot === 'badge' ? '달았다!' : '입었다!'); }

@@ -1,4 +1,4 @@
-// 보상 그림(SVG 글자열, 외부 그림 없음): 꾸미기 물건 12개 아이콘 · 털실 공 · 이름 옆 배지 칩. 색은 theme.css 와 같은 가족(진갈색 선 · 크림 · 금).
+// 보상 그림(SVG 글자열, 외부 그림 없음): 꾸미기 물건 아이콘(옷장 카드는 3D 썸네일 cosThumbs.ts 가 받아지면 그것으로 바뀜) · 털실 공 · 이름 옆 배지 칩. 색은 theme.css 와 같은 가족(진갈색 선 · 크림 · 금).
 import type { ItemId } from '../../shared/reward';
 import { itemOf } from '../../shared/reward';
 import { INK, GOLD } from './tailArt';
@@ -20,6 +20,9 @@ const ART: Record<ItemId, (n: number) => string> = {
   ear_bow: (n) => S(`${ear}${bow(40, 46, '#EC6474', 1.1)}`, n),
   ear_crown: (n) => S(`<path d="M10 48 L12 22 L22 34 L32 14 L42 34 L52 22 L54 48 Z" fill="${GOLD}"/><path d="M10 48 H54 V54 H10 Z" fill="#E0A21C"/><circle cx="32" cy="12" r="4" fill="#EC6474"/><circle cx="12" cy="20" r="3" fill="#FFF6E3"/><circle cx="52" cy="20" r="3" fill="#FFF6E3"/>`, n),
   ear_pioneer: (n) => S(`<path d="M20 58 V8" fill="none" stroke-width="5"/><path d="M20 58 V8" fill="none" stroke="#8A5A34" stroke-width="2"/><path d="M21 10 L52 20 L21 31 Z" fill="#6CBF63"/><circle cx="20" cy="7" r="4.5" fill="${GOLD}"/>`, n),
+  neck_bowtie: (n) => S(`${bow(32, 30, '#2F55C8', 2.1).replace(/<path d="M-2 2[^>]*>/, '')}`, n),
+  neck_bell: (n) => S(`<path d="M8 22 Q32 34 56 22" fill="none" stroke-width="11"/><path d="M8 22 Q32 34 56 22" fill="none" stroke="#E3404C" stroke-width="6"/><circle cx="32" cy="42" r="12" fill="${GOLD}"/><path d="M22 42 H42" fill="none" stroke-width="2.4"/><circle cx="32" cy="48" r="2.4" fill="${INK}"/>`, n),
+  back_pack: (n) => S(`<rect x="14" y="14" width="36" height="42" rx="11" fill="#4FA8D6"/><path d="M14 26 Q14 14 26 14 H38 Q50 14 50 26 V32 H14 Z" fill="#2F78A8"/><rect x="28" y="28" width="8" height="7" rx="2" fill="${GOLD}"/><rect x="22" y="40" width="20" height="11" rx="4" fill="#FFF3DC"/><path d="M26 14 Q32 4 38 14" fill="none"/>`, n),
   badge_sprout: (n) => S(`<path d="M32 56 V32" fill="none" stroke-width="4"/><path d="M32 34 C 20 34, 12 26, 12 16 C 24 16, 32 22, 32 34 Z" fill="#7CC86E"/><path d="M32 30 C 40 30, 50 24, 52 12 C 40 12, 32 18, 32 30 Z" fill="#9BD889"/>`, n),
   badge_hunter: (n) => S(`${tail('#F08A3C')}<g transform="translate(44 44)"><ellipse cy="4" rx="9" ry="7" fill="#FFF6E3"/><circle cx="-8" cy="-6" r="3.6" fill="#FFF6E3"/><circle cx="0" cy="-9" r="3.6" fill="#FFF6E3"/><circle cx="8" cy="-6" r="3.6" fill="#FFF6E3"/></g>`, n),
   badge_boss: (n) => S(`<path d="M8 40 Q32 8 56 40 Z" fill="#A84C16"/><path d="M4 40 H60 Q60 48 32 48 Q4 48 4 40 Z" fill="#7A3A12"/><path d="${starP(32, 30, 7)}" fill="${GOLD}" stroke-width="2"/>`, n),

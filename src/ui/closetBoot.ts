@@ -11,7 +11,7 @@ async function boot() {
   const fresh = q.get('pioneer') === '1' ? store.grantPioneer(1) : [];
   const slot = q.get('slot');
   const pick = (q.get('pick') ?? undefined) as import('../../shared/reward').ItemId | undefined;
-  const closing = openCloset({ fresh, pick, slot: slot === 'ear' || slot === 'badge' ? slot : fresh.length ? 'ear' : 'tail' });
+  const closing = openCloset({ fresh, pick, slot: (rw.SLOTS as readonly string[]).includes(slot ?? '') ? slot as import('../../shared/reward').Slot : fresh.length ? 'ear' : 'tail' });
   if (q.get('rewardDemo') === '1') {
     const { rewardBlock } = await import('./rewardCard');
     const { uiSfx } = await import('./soundBtn');

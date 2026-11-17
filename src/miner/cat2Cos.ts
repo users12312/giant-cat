@@ -1,27 +1,35 @@
 // 광부 고양이(cat2) 꾸미기 보상 입히기: 꼬리(줄무늬·솜털 끝·리본·별빛 끝) · 귀(꽃·리본·왕관·개척자 깃발). 배지는 3D 가 아니라 이름 옆(src/ui/rewardArt.ts).
-// cat2 파일은 건드리지 않는다: 뼈 있는 몸(cat.body)의 뼈대에서 뼈를 이름으로 찾아 작은 도형을 자식으로 붙임 → 뼈 따라 같이 움직이고,
+// 모델: public/models/cosmetics.glb(블렌더 스크립트 tools/blender/build_cosmetics.sh 로 만듦 — 점토 같은 둥근 모양 + 꼭짓점 색·빛 가림 굽기, 물건마다 700~1,500 삼각형).
+//  줄무늬만 모델이 아니라 꼬리 겉면에 그리는 셰이더(cat2CosStripe.ts).
+// cat2 파일은 건드리지 않는다: 뼈 있는 몸(cat.body)의 뼈대에서 뼈를 이름으로 찾아 자식으로 붙임 → 꼬리 용수철·귀 흔들림을 그대로 따라가고,
 //  꼬리를 뺏기면(첫 마디 크기 0) 꼬리 꾸미기도 같이 접힌다. 멀리 단계(showFull(false))에선 몸과 같이 숨김(인스턴스의 showFull 을 감쌈).
-// 자리·굵기는 모델에서 잰다: 묶기 자세(bind) 꼭짓점을 뼈마다 모아 꼬리 둘레·귀 크기·정수리 높이를 구함(모델이 바뀌어도 맞음). 처음 한 번만 재고 모두 같이 씀.
-// 모양: 저폴리 둥근 도형 + 꼭짓점 색 + cat2 와 같은 부드러운 램버트(soften). 꾸미기 하나 = 그리기 1번(뼈 하나에 몰아 붙임, 줄무늬만 3번).
+// 자리·크기는 모델에서 잰다: 묶기 자세(bind) 꼭짓점을 뼈마다 모아 꼬리 굵기·귀 크기·정수리 높이를 구함(모델이 바뀌어도 맞음).
+// 모델은 처음 dressCat2 때 받기 시작(약 50KB) → 받기 전에 set 한 것은 받은 뒤 저절로 입혀짐. 입을 때 '뿅' 하고 튀어나옴(크기 용수철).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { soften } from '../world/soft';
+import { createStripeShell, type TailLine } from './cat2CosStripe';
 import type { Cat2Miner } from './cat2';
-import type { ItemId } from '../../shared/reward';
+import { WEAR_SLOTS, type ItemId } from '../../shared/reward';
 
-export interface CosLook { tail: ItemId | null; ear: ItemId | null }
-type Part = { bone: string; geo: THREE.BufferGeometry; glow?: boolean };
+/** 입은 것(칸마다). neck·back 은 없어도 됨(예전 호출 그대로 됨) */
+export interface CosLook { tail: ItemId | null; ear: ItemId | null; neck?: ItemId | null; back?: ItemId | null }
 
 // ── 모델 재기(묶기 자세 = 모델 단위, 꼬리 뿌리 → 끝)
-interface Measure {
-  tail: { p: THREE.Vector3[]; r: number[]; tip: THREE.Vector3; rAt(c: THREE.Vector3, dir: THREE.Vector3, span: number): number }; // 마디 뿌리 5 + 끝 · 마디 가운데 굵기(반지름) · 아무 데나 굵기
+export interface CosMeasure {
+  tail: { p: THREE.Vector3[]; r: number[]; tip: THREE.Vector3; rAt(c: THREE.Vector3, dir: THREE.Vector3, span: number): number };
   ear: Record<'L' | 'R', { base: THREE.Vector3; tip: THREE.Vector3; out: number; w: number; front: THREE.Vector3 }>;
   head: { top: THREE.Vector3; w: number };
   inv: Map<string, THREE.Matrix4>; // 뼈 이름 → 묶기 자세 역행렬(묶기 공간 → 뼈 안 좌표)
+  line: TailLine;
+  /** 몸 단면(높이 y 에서): 가운데 · 각도별 바깥 반지름(0 = 앞 +z, 시계 반대 48칸) · 평균 반지름 */
+  ring(y: number): { c: THREE.Vector3; r: number[]; mean: number; at(th: number): number };
+  neckY: number;
 }
-const cache = new WeakMap<THREE.BufferGeometry, Measure>();
+const cache = new WeakMap<THREE.BufferGeometry, CosMeasure>();
 
-function measure(mesh: THREE.SkinnedMesh): Measure {
+export function measureCat2(mesh: THREE.SkinnedMesh): CosMeasure {
   const hit = cache.get(mesh.geometry); if (hit) return hit;
   const sk = mesh.skeleton, g = mesh.geometry;
   const pos = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
@@ -39,7 +47,6 @@ function measure(mesh: THREE.SkinnedMesh): Measure {
     let a = groups.get(bj); if (!a) groups.set(bj, a = []); a.push(v.clone());
   }
   const vs = (...ns: string[]) => ns.flatMap((n) => groups.get(idx(n)) ?? []);
-  // 꼬리: 마디 뿌리 5 + 끝(마지막 마디 꼭짓점 중 가장 먼 것)
   const p = [1, 2, 3, 4, 5].map((i) => bp('tail_' + i));
   const tv = vs('tail_1', 'tail_2', 'tail_3', 'tail_4', 'tail_5');
   const d5 = p[4].clone().sub(p[3]).normalize();
@@ -56,177 +63,212 @@ function measure(mesh: THREE.SkinnedMesh): Measure {
     const dir = ends[i + 1].clone().sub(ends[i]), L = dir.length(); dir.normalize();
     return radiusAt(ends[i].clone().addScaledVector(dir, L / 2), dir, Math.max(0.015, L * 0.18));
   });
-  // 귀: 뿌리(가장 낮은 쪽 가운데) · 끝(가장 높은 점) · 바깥쪽 부호 · 폭
   const ear = (s: 'L' | 'R') => {
     const a = vs('ear_' + s, 'ear_' + s + '2');
     const box = new THREE.Box3().setFromPoints(a), c = box.getCenter(new THREE.Vector3());
     const top = a.reduce((m, q) => (q.y > m.y ? q : m), a[0]);
     const by = box.min.y + (box.max.y - box.min.y) * 0.3, low = a.filter((q) => q.y < box.min.y + (box.max.y - box.min.y) * 0.5);
-    const f = low.reduce((m, q) => (q.z > m.z ? q : m), low[0] ?? c); // 귀 아래쪽 앞면(가장 앞으로 나온 점)
+    const f = low.reduce((m, q) => (q.z > m.z ? q : m), low[0] ?? c);
     return { base: new THREE.Vector3(c.x, by, c.z), tip: top.clone(), out: Math.sign(c.x) || 1, w: box.max.x - box.min.x, front: new THREE.Vector3(c.x, by, f.z) };
   };
   const eL = ear('L'), eR = ear('R');
   const hv = vs('body_top').filter((q) => Math.abs(q.x) < Math.abs(eL.base.x - eR.base.x) * 0.25);
   const top = hv.reduce((m, q) => (q.y > m.y ? q : m), hv[0] ?? eL.base.clone());
-  const m: Measure = {
+  // 몸 단면: 팔·꼬리·귀 점은 빼고(몸통만) 높이 y 근처 점을 각도별로 모아 가장 바깥 반지름
+  const torso = [...groups.entries()].filter(([b]) => /^(root|body_)/.test(sk.bones[b]?.name ?? '')).flatMap(([, a]) => a);
+  const ringCache = new Map<number, ReturnType<CosMeasure['ring']>>();
+  const ring = (y: number) => {
+    const key = Math.round(y * 1000); const hit = ringCache.get(key); if (hit) return hit;
+    const sl = torso.filter((q) => Math.abs(q.y - y) < 0.035);
+    const bx = new THREE.Box3().setFromPoints(sl), c = bx.getCenter(new THREE.Vector3()); c.y = y;
+    const N = 48, rr = new Array<number>(N).fill(0);
+    for (const q of sl) { const th = Math.atan2(q.x - c.x, q.z - c.z), i = ((Math.round(th / (Math.PI * 2) * N) % N) + N) % N; rr[i] = Math.max(rr[i], Math.hypot(q.x - c.x, q.z - c.z)); }
+    for (let k = 0; k < 3; k++) for (let i = 0; i < N; i++) if (!rr[i]) rr[i] = Math.max(rr[(i + N - 1) % N], rr[(i + 1) % N]); // 빈 칸 메우기
+    const sm = rr.map((_, i) => (rr[(i + N - 1) % N] + 2 * rr[i] + rr[(i + 1) % N]) / 4);
+    const mean = sm.reduce((a, b) => a + b, 0) / N;
+    const at = (th: number) => { const f = ((th / (Math.PI * 2)) * N % N + N) % N, i = Math.floor(f), t = f - i; return sm[i] * (1 - t) + sm[(i + 1) % N] * t; };
+    const o = { c, r: sm, mean, at }; ringCache.set(key, o); return o;
+  };
+  const yMid = bp('body_mid').y, yTop = bp('body_top').y;
+  const m: CosMeasure = {
+    ring, neckY: yMid + (yTop - yMid) * 0.6,
     tail: { p: ends, r, tip, rAt: radiusAt },
     ear: { L: eL, R: eR }, head: { top: top.clone(), w: Math.abs(eL.base.x - eR.base.x) }, inv,
+    line: { p: ends, up: new THREE.Vector3(0, 1, 0) },
   };
   cache.set(mesh.geometry, m);
   return m;
 }
 
-// ── 도형 도우미(꼭짓점 색 + 위치 놓기 → 하나로 합침)
-const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-function paint(g: THREE.BufferGeometry, hex: number) {
-  const n = g.index ? g.toNonIndexed() : g;
-  n.deleteAttribute('uv');
-  const c = new THREE.Color(hex), a = new Float32Array(n.getAttribute('position').count * 3);
-  for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; }
-  n.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  return n;
-}
-/** g 를 크기 s(숫자 또는 xyz) → y 축을 dir 로 → at 으로 옮김 */
-function put(g: THREE.BufferGeometry, at: THREE.Vector3, dir: THREE.Vector3 = Y, s: number | [number, number, number] = 1, spin = 0) {
-  if (spin) g.rotateY(spin);
-  _s.set(...(typeof s === 'number' ? [s, s, s] as [number, number, number] : s));
-  _q.setFromUnitVectors(Y, dir.clone().normalize());
-  return g.applyMatrix4(_m.compose(at, _q, _s));
-}
-const ball = (r: number, hex: number, w = 10, h = 7) => paint(new THREE.SphereGeometry(r, w, h), hex);
-const merge = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs)!;
-
-const COL = { stripe: 0x9a4a1c, cream: 0xfff1d8, pink: 0xff9cbc, pinkDeep: 0xe86f96, gold: 0xffc94a, goldDeep: 0xe0a21c, red: 0xec6474, petal: 0xfff6f0, leaf: 0x6cbf63, pole: 0x8a5a34 };
-
-/** 리본 매듭(가운데 + 고리 둘 + 꼬리 둘). 크기 k, 앞 = +z, 위 = +y */
-function bow(k: number, hex: number, deep: number) {
-  const gs: THREE.BufferGeometry[] = [ball(k * 0.32, deep)];
-  for (const sx of [-1, 1]) {
-    gs.push(put(paint(new THREE.SphereGeometry(k * 0.5, 10, 7), hex), new THREE.Vector3(sx * k * 0.52, k * 0.08, 0), new THREE.Vector3(sx, 0.25, 0), [0.62, 1, 0.42]));
-    gs.push(put(paint(new THREE.ConeGeometry(k * 0.2, k * 0.75, 6), hex), new THREE.Vector3(sx * k * 0.25, -k * 0.45, 0), new THREE.Vector3(-sx * 0.35, 1, 0)));
+// ── 모델 받기(한 번)
+const NODE: Partial<Record<ItemId, string>> = {
+  ear_flower: 'cos_flower', ear_bow: 'cos_bow', ear_crown: 'cos_crown', ear_pioneer: 'cos_flag',
+  tail_ribbon: 'cos_tailbow', tail_fluff: 'cos_fluff', tail_star: 'cos_star',
+  neck_bowtie: 'cos_bowtie', neck_bell: 'cos_collar', back_pack: 'cos_pack',
+};
+/** 몸에 두르는 물건(고리 반지름 1 = 몸 반지름): 각도마다 몸 단면에 맞게 바깥으로 밀어 둔 도형(모두 같이 씀) */
+const RING_ITEMS: Partial<Record<ItemId, { pad: number }>> = { neck_bell: { pad: 0.02 } };
+const warped = new WeakMap<CosMeasure, Map<ItemId, CosGeo>>();
+function ringGeo(id: ItemId, M: CosMeasure): CosGeo | null {
+  const c = cosGeo(id), w = RING_ITEMS[id]; if (!c || !w) return c;
+  let mm = warped.get(M); if (!mm) warped.set(M, mm = new Map());
+  const hit = mm.get(id); if (hit) return hit;
+  const R = M.ring(M.neckY), g = c.geo.clone(), src = c.geo.getAttribute('position'), n = src.count;
+  const out = new Float32Array(n * 3), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(src, i).applyMatrix4(c.node); // 압축 풀기 → 물건 좌표
+    const rad = Math.hypot(v.x, v.z), th = Math.atan2(v.x, v.z), k = R.at(th) / R.mean;
+    const nr = rad + (k - 1) + w.pad;
+    if (rad > 1e-5) { v.x *= nr / rad; v.z *= nr / rad; }
+    v.toArray(out, i * 3);
   }
-  return merge(gs);
+  g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+  const nm = c.geo.getAttribute('normal'); if (nm) g.setAttribute('normal', nm); // 법선은 그대로(밀기만 해서 거의 같음)
+  g.computeBoundingBox(); g.computeBoundingSphere(); // 복제가 들고 온 옛(압축 단위) 상자는 버림
+  const o = { geo: g, node: new THREE.Matrix4() }; mm.set(id, o); return o;
 }
-/** 별(통통한 쿠키 모양). 지름 k, 앞 = +z */
-function star(k: number, hex: number) {
-  const sh = new THREE.Shape();
-  for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + (i * Math.PI) / 5, rr = (i % 2 ? 0.45 : 1) * k / 2; i ? sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-  const g = new THREE.ExtrudeGeometry(sh, { depth: k * 0.16, bevelEnabled: true, bevelThickness: k * 0.08, bevelSize: k * 0.07, bevelSegments: 2 });
-  g.translate(0, 0, -k * 0.08);
-  return paint(g, hex);
+/** 도형 + 노드 행렬(압축 때 생긴 양자화 풀기 크기 — 도형에 굽지 않고 붙일 때 곱함) */
+export interface CosGeo { geo: THREE.BufferGeometry; node: THREE.Matrix4 }
+let geos: Map<string, CosGeo> | null = null;
+let loading: Promise<Map<string, CosGeo>> | null = null;
+/** 꾸미기 모델을 받아 둠(두 번 불러도 한 번만) */
+export function loadCosmetics(base = '/models/'): Promise<Map<string, CosGeo>> {
+  return (loading ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + 'cosmetics.glb').then((gl) => {
+    const m = new Map<string, CosGeo>();
+    gl.scene.updateMatrixWorld(true);
+    gl.scene.traverse((o) => {
+      const me = o as THREE.Mesh; if (!me.isMesh) return;
+      const name = me.name.startsWith('cos_') || !me.parent ? me.name : me.parent.name;
+      me.geometry.computeBoundingSphere();
+      m.set(name, { geo: me.geometry, node: me.matrixWorld.clone() });
+    });
+    return (geos = m);
+  }));
 }
+export const cosGeo = (id: ItemId) => { const n = NODE[id]; return (n && geos?.get(n)) || null; };
+export const cosmeticsReady = () => geos !== null;
 
-function build(id: ItemId, M: Measure): Part[] {
-  const T = M.tail, seg = (i: number, f: number) => T.p[i].clone().lerp(T.p[i + 1], f), dirOf = (i: number) => T.p[i + 1].clone().sub(T.p[i]).normalize();
-  const rTip = T.r[4];
+// ── 붙이는 자리: 물건 좌표(cosmetics_build.py 머리말) → 묶기 공간. 돌려줌: 뼈 이름 · 행렬 · 별처럼 도는 축(물건 좌표)
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** 물건의 앞(+z) → F, 위(+y) → 대략 U */
+function faceTo(at: THREE.Vector3, F: THREE.Vector3, U: THREE.Vector3, s: number) {
+  const Z = F.clone().normalize(), X = U.clone().cross(Z).normalize(), Y = Z.clone().cross(X);
+  return new THREE.Matrix4().makeBasis(X.multiplyScalar(s), Y.multiplyScalar(s), Z.multiplyScalar(s)).setPosition(at);
+}
+/** 물건의 +y → A(축), +z → 대략 U */
+function alongTo(at: THREE.Vector3, A: THREE.Vector3, U: THREE.Vector3, s: number) {
+  const Y = A.clone().normalize(), Z = U.clone().addScaledVector(Y, -U.dot(Y)).normalize(), X = Y.clone().cross(Z);
+  return new THREE.Matrix4().makeBasis(X.multiplyScalar(s), Y.multiplyScalar(s), Z.multiplyScalar(s)).setPosition(at);
+}
+export interface Place { bone: string; m: THREE.Matrix4; spin?: boolean; glow?: boolean }
+export function placeOf(id: ItemId, M: CosMeasure): Place | null {
+  const T = M.tail, dirOf = (i: number) => T.p[i + 1].clone().sub(T.p[i]).normalize();
+  const up = V(0, 1, 0);
   switch (id) {
-    case 'tail_stripe': { // 꼬리 길이의 30·52·74% 자리에 납작한 띠(꼬리 둘레에 딱 붙게, 그 자리 굵기로)
-      const lens = [0, 1, 2, 3, 4].map((i) => T.p[i + 1].distanceTo(T.p[i])), all = lens.reduce((a, b) => a + b, 0);
-      return [0.3, 0.52, 0.74].map((f) => {
-        let d = f * all, i = 0; while (i < 4 && d > lens[i]) d -= lens[i++];
-        const dir = dirOf(i), c = seg(i, d / lens[i]), r = T.rAt(c, dir, lens[i] * 0.2);
-        return { bone: 'tail_' + (i + 1), geo: put(paint(new THREE.TorusGeometry(r * 0.97, r * 0.12, 5, 20).rotateX(Math.PI / 2), COL.stripe), c, dir, [1, 2.6, 1]) };
-      });
+    case 'tail_fluff': { const d = dirOf(4), r = T.r[4]; return { bone: 'tail_5', m: alongTo(T.tip.clone().addScaledVector(d, -r * 0.55), d, up, r * 1.05) }; }
+    case 'tail_star': { const d = dirOf(4), r = T.r[4], s = r * 3.7; return { bone: 'tail_5', m: alongTo(T.tip.clone().addScaledVector(d, s * 0.3), d, V(1, 0, 0), s), spin: true, glow: true }; }
+    case 'tail_ribbon': {
+      const i = 1, d = dirOf(i), c = T.p[i].clone().lerp(T.p[i + 1], 0.4), r = T.rAt(c, d, T.p[i].distanceTo(T.p[i + 1]) * 0.25);
+      return { bone: 'tail_2', m: alongTo(c, d, up, r * 0.95) };
     }
-    case 'tail_fluff': { // 끝에 크림색 솜뭉치(큰 공 + 작은 공 넷)
-      const d = dirOf(4), c = T.tip.clone().addScaledVector(d, -rTip * 0.4), gs = [ball(rTip * 1.4, COL.cream, 12, 9)];
-      const side = new THREE.Vector3().crossVectors(d, Y).normalize(), up = new THREE.Vector3().crossVectors(side, d);
-      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; gs.push(put(ball(rTip * 0.95, COL.cream, 9, 6), c.clone().addScaledVector(side, Math.cos(a) * rTip * 1.2).addScaledVector(up, Math.sin(a) * rTip * 1.2).addScaledVector(d, -rTip * 0.5))); }
-      gs.forEach((g, k) => { if (!k) put(g, c); });
-      return [{ bone: 'tail_5', geo: merge(gs) }];
+    case 'ear_flower': {
+      const e = M.ear.L, at = e.front.clone().add(V(e.out * e.w * 0.32, -e.w * 0.02, e.w * 0.02));
+      return { bone: 'ear_L', m: faceTo(at, V(e.out * 0.5, 0.25, 1), V(-e.out * 0.35, 1, 0), e.w * 2.0) };
     }
-    case 'tail_ribbon': { // 첫 마디 끝쪽: 분홍 띠 + 위에 리본
-      const i = 1, c = seg(i, 0.35), d = dirOf(i), r = T.r[i];
-      const band = put(paint(new THREE.TorusGeometry(r * 1.0, r * 0.2, 6, 18).rotateX(Math.PI / 2), COL.pink), c, d, [1, 1.6, 1]);
-      const side = new THREE.Vector3().crossVectors(d, Y).normalize(), up = new THREE.Vector3().crossVectors(side, d).normalize();
-      const b = bow(r * 2.1, COL.pink, COL.pinkDeep);
-      b.applyMatrix4(_m.makeBasis(new THREE.Vector3().crossVectors(up, d), up, d)); // 리본 앞면이 꼬리 끝 쪽(뒤에서 보임)
-      b.translate(...c.clone().addScaledVector(up, r * 1.05).toArray());
-      return [{ bone: 'tail_2', geo: merge([band, b]) }];
+    case 'ear_bow': {
+      const e = M.ear.R, at = e.front.clone().add(V(e.out * e.w * 0.28, 0, e.w * 0.02));
+      return { bone: 'ear_R', m: faceTo(at, V(e.out * 0.45, 0.2, 1), V(-e.out * 0.55, 1, 0), e.w * 2.2) };
     }
-    case 'tail_star': { // 끝에 금별(은은히 빛남)
-      const d = dirOf(4), side = new THREE.Vector3().crossVectors(d, Y);
-      if (side.lengthSq() < 1e-6) side.set(1, 0, 0); else side.normalize();
-      const g = merge([star(rTip * 3.4, COL.gold), star(rTip * 3.4, COL.gold).rotateY(Math.PI / 2)]); // 십자로 두 장 → 어느 쪽에서 봐도 별
-      g.applyMatrix4(_m.makeBasis(new THREE.Vector3().crossVectors(Y, side).normalize(), Y, side));
-      g.translate(...T.tip.clone().addScaledVector(d, rTip * 0.6).toArray());
-      return [{ bone: 'tail_5', geo: g, glow: true }];
+    case 'ear_crown': {
+      const s = M.head.w * 1.15, at = V(0, M.head.top.y - s * 0.08, M.head.top.z - s * 0.04);
+      return { bone: 'body_top', m: alongTo(at, V(0.07, 1, -0.1), V(0, 0, 1), s) };
     }
-    case 'ear_flower': { // 왼쪽 귀 바깥 아래: 꽃잎 다섯 + 금빛 가운데, 앞을 봄
-      const e = M.ear.L, k = e.w * 0.75, c = e.front.clone().add(new THREE.Vector3(e.out * e.w * 0.3, -e.w * 0.05, k * 0.25));
-      const gs = [put(ball(k * 0.42, COL.gold, 8, 6), new THREE.Vector3(0, 0, k * 0.2), Y, [1, 1, 0.7])];
-      for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5; gs.push(put(ball(k * 0.48, COL.pink, 8, 6), new THREE.Vector3(Math.cos(a) * k * 0.62, Math.sin(a) * k * 0.62, 0), Y, [1, 1, 0.45])); }
-      const g = merge(gs); g.rotateY(e.out * 0.35); g.rotateZ(e.out * -0.3); g.translate(c.x, c.y, c.z);
-      return [{ bone: 'ear_L', geo: g }];
+    case 'ear_pioneer': {
+      const e = M.ear.L, s = e.w * 3.3, at = e.base.clone().add(V(-e.out * e.w * 0.5, -e.w * 0.4, -e.w * 0.5));
+      const A = V(e.out * 0.28, 1, -0.2).normalize(), X = V(e.out, 0, -0.3).normalize();
+      const Z = X.clone().cross(A).normalize(), Xo = A.clone().cross(Z);
+      return { bone: 'body_top', m: new THREE.Matrix4().makeBasis(Xo.multiplyScalar(s), A.clone().multiplyScalar(s), Z.multiplyScalar(s)).setPosition(at) };
     }
-    case 'ear_bow': { // 오른쪽 귀 뿌리 바깥
-      const e = M.ear.R, c = e.front.clone().add(new THREE.Vector3(e.out * e.w * 0.25, 0, e.w * 0.15));
-      const g = bow(e.w * 0.8, COL.red, 0xc84a5c); g.rotateZ(e.out * -0.45); g.rotateY(e.out * 0.35); g.translate(c.x, c.y, c.z);
-      return [{ bone: 'ear_R', geo: g }];
+    case 'neck_bell': { // 고리: 몸 단면 가운데, 평균 반지름 크기(모양은 ringGeo 가 각도마다 맞춤)
+      const R = M.ring(M.neckY);
+      return { bone: 'body_top', m: new THREE.Matrix4().makeScale(R.mean, R.mean, R.mean).setPosition(R.c) };
     }
-    case 'ear_crown': { // 정수리 가운데: 금 띠 + 뾰족 다섯 + 끝 구슬, 살짝 기울임
-      const W = M.head.w * 0.85, h = W * 0.42, rr = W * 0.5, gs: THREE.BufferGeometry[] = [];
-      gs.push(paint(new THREE.CylinderGeometry(rr, rr * 0.92, h, 14, 1, true), COL.gold));
-      gs.push(paint(new THREE.CylinderGeometry(rr * 0.92, rr * 0.92, h * 0.2, 14).translate(0, -h * 0.4, 0), COL.goldDeep));
-      for (let i = 0; i < 5; i++) {
-        const a = i * Math.PI * 2 / 5, x = Math.sin(a) * rr * 0.92, z = Math.cos(a) * rr * 0.92;
-        gs.push(put(paint(new THREE.ConeGeometry(rr * 0.3, h * 0.8, 5), COL.gold), new THREE.Vector3(x, h * 0.85, z)));
-        gs.push(put(ball(rr * 0.13, i === 0 ? COL.red : 0xfff6e3, 6, 4), new THREE.Vector3(x * 1.04, h * 1.3, z * 1.04)));
-      }
-      const g = merge(gs); g.rotateZ(0.12); g.rotateX(-0.1);
-      g.translate(M.head.top.x, M.head.top.y + h * 0.3, M.head.top.z - W * 0.05);
-      return [{ bone: 'body_top', geo: g }];
+    case 'neck_bowtie': {
+      const R = M.ring(M.neckY), at = R.c.clone().add(V(0, -R.mean * 0.04, R.at(0) + R.mean * 0.02));
+      return { bone: 'body_top', m: faceTo(at, V(0, 0.2, 1), up, R.mean * 0.95) };
     }
-    case 'ear_pioneer': { // 왼쪽 귀 옆 머리에 꽂은 작은 깃발: 나무 막대 + 초록 삼각 깃 + 금 구슬
-      const e = M.ear.L, H = e.w * 2.1, gs: THREE.BufferGeometry[] = [];
-      gs.push(put(paint(new THREE.CylinderGeometry(e.w * 0.04, e.w * 0.05, H, 6), COL.pole), new THREE.Vector3(0, H / 2, 0)));
-      const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(H * 0.55, -H * 0.17); sh.lineTo(0, -H * 0.36); sh.lineTo(0, 0);
-      gs.push(paint(new THREE.ExtrudeGeometry(sh, { depth: e.w * 0.05, bevelEnabled: true, bevelThickness: e.w * 0.03, bevelSize: e.w * 0.03, bevelSegments: 1 }).translate(e.w * 0.03, H * 0.98, -e.w * 0.025), COL.leaf));
-      gs.push(put(ball(e.w * 0.1, COL.gold, 8, 6), new THREE.Vector3(0, H * 1.02, 0)));
-      const g = merge(gs); g.rotateZ(e.out * -0.35); g.rotateY(e.out > 0 ? Math.PI : 0);
-      g.translate(e.base.x - e.out * e.w * 0.55, e.base.y - e.w * 0.25, e.base.z - e.w * 0.15);
-      return [{ bone: 'body_top', geo: g }];
+    case 'back_pack': {
+      const y = M.neckY - (M.neckY - M.tail.p[0].y) * 0.42, R = M.ring(y), at = R.c.clone().add(V(0, 0, -R.at(Math.PI) + R.mean * 0.06));
+      return { bone: 'body_mid', m: faceTo(at, V(0, 0.12, -1), up, R.mean * 1.25) };
     }
-    default: return [];
+    default: return null;
   }
 }
 
-// 같은 물건 도형은 모두가 같이 씀(뼈 안 좌표로 바꿔 둠)
-const geoCache = new WeakMap<Measure, Map<ItemId, { bone: string; geo: THREE.BufferGeometry; glow?: boolean }[]>>();
-function partsOf(id: ItemId, M: Measure) {
-  let c = geoCache.get(M); if (!c) geoCache.set(M, c = new Map());
-  let p = c.get(id);
-  if (!p) { p = build(id, M).map((x) => ({ ...x, geo: x.geo.applyMatrix4(M.inv.get(x.bone)!) })); p.forEach((x) => x.geo.computeBoundingSphere()); c.set(id, p); }
-  return p;
-}
-let matCache: { base: THREE.Material; glow: THREE.Material } | null = null;
-function mats() {
+// ── 재질(모두 같이 씀): cat2 와 같은 부드러운 램버트 + 꼭짓점 색
+let matCache: { base: THREE.MeshLambertMaterial; glow: THREE.MeshLambertMaterial } | null = null;
+export function cosMats() {
   return (matCache ??= {
-    base: soften(new THREE.MeshLambertMaterial({ vertexColors: true }), { wrap: 0.65, rim: 0.2, pastel: 0 }),
-    glow: soften(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffb830, emissiveIntensity: 0.45 }), { wrap: 0.8, rim: 0.3, pastel: 0 }),
+    base: soften(new THREE.MeshLambertMaterial({ vertexColors: true }), { wrap: 0.6, rim: 0.28, pastel: 0 }),
+    glow: soften(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffb024, emissiveIntensity: 0.32 }), { wrap: 0.8, rim: 0.35, pastel: 0 }),
   });
 }
 
-/** cat2 한 마리에 꾸미기를 입힘. set 으로 바꿔 입기, 멀리 단계에선 저절로 숨음 */
+// ── 입었을 때 움직임: 뿅(크기 용수철) · 별은 꼬리 축으로 천천히 돎. 그릴 때(onBeforeRender) 행렬을 바꿈 → 따로 update 를 부를 필요 없음
+const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _s = new THREE.Matrix4();
+interface WornData { base: THREE.Matrix4; node: THREE.Matrix4; t0: number; spin: boolean }
+/** 꾸미기 한 개의 지금 행렬(뼈 안 좌표): 자리 × (돎) × (뿅) × 노드 */
+export function cosAnimMatrix(u: WornData, out: THREE.Matrix4) {
+  const now = performance.now() / 1000, t = now - u.t0;
+  const k = t < 0 ? 0 : t > 1.2 ? 1 : 1 - Math.exp(-7 * t) * Math.cos(t * 17) * (1 - Math.min(1, t * 0.4)); // 0 → 1.1 → 1 튕김
+  out.copy(u.base);
+  if (u.spin) out.multiply(_r.makeRotationY(now * 1.4));
+  if (k !== 1) out.multiply(_s.makeScale(k, k, k));
+  return out.multiply(u.node);
+}
+/** 꾸미기 메시 하나(뼈에 붙이기 전). base = 물건 좌표 → 붙일 곳 좌표 */
+export function cosMesh(id: ItemId, base: THREE.Matrix4, pop: boolean, glow = false, spin = false, M?: CosMeasure): THREE.Mesh | null {
+  const c = M ? ringGeo(id, M) : cosGeo(id); if (!c) return null;
+  const m = new THREE.Mesh(c.geo, glow ? cosMats().glow : cosMats().base);
+  const u: WornData = { base, node: c.node, t0: pop ? performance.now() / 1000 : -9, spin };
+  m.matrixAutoUpdate = false; m.matrix.copy(base).multiply(c.node);
+  m.onBeforeRender = () => { if (m.parent) m.matrixWorld.multiplyMatrices(m.parent.matrixWorld, cosAnimMatrix(u, _m)); };
+  return m;
+}
+
+/** cat2 한 마리에 꾸미기를 입힘. set 으로 바꿔 입기(입을 때 뿅), 멀리 단계에선 저절로 숨음 */
 export function dressCat2(cat: Cat2Miner, look: CosLook = { tail: null, ear: null }) {
-  const M = measure(cat.body);
+  const M = measureCat2(cat.body);
   const bones = new Map(cat.body.skeleton.bones.map((b) => [b.name, b]));
-  let worn: THREE.Mesh[] = [], shown = true;
+  let worn: THREE.Object3D[] = [], shown = true, shadow = false, cur: ItemId[] = [], want = look;
+  const ids = (l: CosLook) => WEAR_SLOTS.map((k) => l[k] ?? null).filter((x): x is ItemId => !!x);
   const orig = cat.showFull.bind(cat);
   cat.showFull = (v: boolean) => { shown = v; orig(v); for (const m of worn) m.visible = v; };
-  function set(l: CosLook) {
+  function put(id: ItemId, pop: boolean) {
+    if (id === 'tail_stripe') { const sh = createStripeShell(cat.body, M.line); cat.body.add(sh); worn.push(sh); return; }
+    const pl = placeOf(id, M), b = pl && bones.get(pl.bone);
+    const m = pl && b && cosMesh(id, new THREE.Matrix4().multiplyMatrices(M.inv.get(pl.bone)!, pl.m), pop, pl.glow, pl.spin, M);
+    if (!m || !b) return;
+    m.castShadow = shadow; m.visible = shown; m.name = 'cos:' + id;
+    b.add(m); worn.push(m);
+  }
+  function apply(l: CosLook) {
+    const prev = cur;
     for (const m of worn) m.removeFromParent();
     worn = [];
-    for (const id of [l.tail, l.ear]) {
-      if (!id) continue;
-      for (const p of partsOf(id, M)) {
-        const b = bones.get(p.bone); if (!b) continue;
-        const m = new THREE.Mesh(p.geo, p.glow ? mats().glow : mats().base);
-        m.visible = shown; m.name = 'cos:' + id; b.add(m); worn.push(m);
-      }
-    }
+    cur = ids(l);
+    for (const id of cur) put(id, !prev.includes(id));
+    for (const m of worn) m.visible = shown;
   }
-  set(look);
-  return { set, castShadow(v: boolean) { for (const m of worn) m.castShadow = v; } };
+  function set(l: CosLook) {
+    want = { ...l };
+    if (geos) apply(want);
+    else void loadCosmetics().then(() => apply(want));
+  }
+  if (geos) { cur = ids(look); apply(look); } else set(look);
+  return {
+    set,
+    castShadow(v: boolean) { shadow = v; for (const m of worn) if (m.name !== 'cos:tail_stripe') m.castShadow = v; },
+  };
 }
 export type Cat2Dress = ReturnType<typeof dressCat2>;

@@ -6,11 +6,16 @@
 import { RULES } from './rules';
 
 const R = RULES.reward;
-export type Slot = 'tail' | 'ear' | 'badge';
+/** 칸 목록(옷장 칸 순서). 새 칸 = 여기와 SLOT_KO 에 한 줄. 몸에 입는 칸(WEAR_SLOTS)은 src/miner/cat2Cos.ts 가 3D 로 붙임, 배지는 이름 옆 */
+export const SLOTS = ['tail', 'ear', 'neck', 'back', 'badge'] as const;
+export type Slot = typeof SLOTS[number];
+export const WEAR_SLOTS = ['tail', 'ear', 'neck', 'back'] as const;
+export type WearSlot = typeof WEAR_SLOTS[number];
 export type StatKey = 'matches' | 'wins' | 'steals' | 'delivers' | 'golds' | 'yarnEarned';
 export type ItemId =
   | 'tail_stripe' | 'tail_fluff' | 'tail_ribbon' | 'tail_star'
   | 'ear_flower' | 'ear_bow' | 'ear_crown' | 'ear_pioneer'
+  | 'neck_bowtie' | 'neck_bell' | 'back_pack'
   | 'badge_sprout' | 'badge_hunter' | 'badge_boss' | 'badge_legend';
 
 /** 어떻게 여나: 털실로 사기 · 누적 문턱 · 처음부터 · 새 층 개척자 */
@@ -20,7 +25,7 @@ export interface RewardItem { id: ItemId; slot: Slot; name: string; how: How; li
 const price = (id: keyof typeof R.price): How => ({ k: 'yarn', price: R.price[id] });
 const mile = (id: keyof typeof R.mile): How => ({ k: 'mile', stat: R.mile[id].stat as StatKey, at: R.mile[id].at });
 
-/** 물건 12개(꼬리 4 · 귀 4 · 배지 4). 순서 = 옷장에 보이는 순서 */
+/** 물건 15개(꼬리 4 · 귀 4 · 목 2 · 등 1 · 배지 4). 순서 = 옷장에 보이는 순서. 새 물건 = 한 줄 + ItemId + (3D 면) cat2Cos.ts NODE·placeOf + rules.reward.price */
 export const ITEMS: readonly RewardItem[] = [
   { id: 'tail_stripe', slot: 'tail', name: '줄무늬', how: price('tail_stripe'), line: '진한 줄 세 개' },
   { id: 'tail_fluff', slot: 'tail', name: '솜털 끝', how: price('tail_fluff'), line: '꼬리 끝이 몽실몽실' },
@@ -30,6 +35,9 @@ export const ITEMS: readonly RewardItem[] = [
   { id: 'ear_bow', slot: 'ear', name: '귀 리본', how: price('ear_bow'), line: '오른쪽 귀에 리본' },
   { id: 'ear_crown', slot: 'ear', name: '작은 왕관', how: mile('ear_crown'), line: '귀 사이에 금빛 왕관' },
   { id: 'ear_pioneer', slot: 'ear', name: '개척자 깃발', how: { k: 'pioneer' }, line: '새 층이 열릴 때 함께한 기념' },
+  { id: 'neck_bowtie', slot: 'neck', name: '나비넥타이', how: price('neck_bowtie'), line: '목에 파란 나비넥타이' },
+  { id: 'neck_bell', slot: 'neck', name: '방울 목걸이', how: price('neck_bell'), line: '빨간 띠에 금방울' },
+  { id: 'back_pack', slot: 'back', name: '작은 배낭', how: price('back_pack'), line: '등에 하늘색 배낭' },
   { id: 'badge_sprout', slot: 'badge', name: '새싹', how: { k: 'free' }, line: '처음 온 고양이' },
   { id: 'badge_hunter', slot: 'badge', name: '꼬리 사냥꾼', how: mile('badge_hunter'), line: '꼬리를 많이 뺏은 고양이' },
   { id: 'badge_boss', slot: 'badge', name: '골목 대장', how: mile('badge_boss'), line: '판을 많이 한 고양이' },
@@ -37,7 +45,7 @@ export const ITEMS: readonly RewardItem[] = [
 ];
 export const itemOf = (id: string) => ITEMS.find((i) => i.id === id) ?? null;
 export const STAT_KO: Record<StatKey, string> = { matches: '판', wins: '이긴 판', steals: '뺏은 꼬리', delivers: '갖다 준 꼬리', golds: '황금 꼬리', yarnEarned: '모은 털실' };
-export const SLOT_KO: Record<Slot, string> = { tail: '꼬리', ear: '귀', badge: '배지' };
+export const SLOT_KO: Record<Slot, string> = { tail: '꼬리', ear: '귀', neck: '목', back: '등', badge: '배지' };
 
 export interface Lifetime { matches: number; wins: number; steals: number; delivers: number; golds: number; yarnEarned: number; bestSteals: number }
 export interface RewardState {
@@ -45,7 +53,7 @@ export interface RewardState {
   yarn: number; // 지금 가진 털실(쓰면 줄어듦)
   life: Lifetime; // 누적(줄지 않음)
   owned: ItemId[];
-  equip: { tail: ItemId | null; ear: ItemId | null; badge: ItemId | null };
+  equip: Record<Slot, ItemId | null>; // 칸마다 입은 것(배지는 늘 하나, 없으면 새싹)
   lastDay: string; // 마지막으로 판을 한 날(YYYY-MM-DD, 한국 시각 4시 기준) — 그날 첫 판 덤
   pioneer: number[]; // 개척자로 함께한 층 번호
 }
@@ -54,10 +62,12 @@ export interface MatchIn { steals: number; delivers: number; golds?: number; win
 export interface YarnPart { label: string; n: number }
 export interface MatchReward { gained: number; parts: YarnPart[]; newItems: ItemId[]; before: RewardState; after: RewardState }
 
+const emptyEquip = () => Object.fromEntries(SLOTS.map((k) => [k, k === 'badge' ? 'badge_sprout' : null])) as Record<Slot, ItemId | null>;
+
 export function newState(): RewardState {
   return {
     v: 1, yarn: 0, life: { matches: 0, wins: 0, steals: 0, delivers: 0, golds: 0, yarnEarned: 0, bestSteals: 0 },
-    owned: ['badge_sprout'], equip: { tail: null, ear: null, badge: 'badge_sprout' }, lastDay: '', pioneer: [],
+    owned: ['badge_sprout'], equip: emptyEquip(), lastDay: '', pioneer: [],
   };
 }
 
@@ -75,7 +85,7 @@ export function sanitize(raw: unknown): RewardState {
   if (Array.isArray(o.pioneer)) s.pioneer = o.pioneer.map(int).filter((n, i, a) => n > 0 && a.indexOf(n) === i);
   if (typeof o.lastDay === 'string' && /^\d{4}-\d\d-\d\d$/.test(o.lastDay)) s.lastDay = o.lastDay;
   const e = (o.equip ?? {}) as Partial<RewardState['equip']>;
-  for (const slot of ['tail', 'ear', 'badge'] as const) {
+  for (const slot of SLOTS) {
     const id = e[slot]; const it = id ? itemOf(id) : null;
     s.equip[slot] = it && it.slot === slot && s.owned.includes(it.id) ? it.id : slot === 'badge' ? 'badge_sprout' : null;
   }
