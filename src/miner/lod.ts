@@ -13,6 +13,8 @@ export interface LodLook {
   shadow(y: number, s: number[]): void;
   /** 넘겨받은 팀 색(16진)을 이 모양이 쓸 색으로 바꿈(말랑이: 털빛). 없으면 그대로 */
   tint?(c: THREE.Color): void;
+  /** 단계와 상관없이 한꺼번에 더 그릴 것(cat2: 든 꼬리). 장면에 한 번 만들고, 돌려준 함수를 매 update 끝에 부름 */
+  extra?(scene: THREE.Scene): () => void;
 }
 
 const CAP = 128; // 한 방 정원(rules.room.capacity)보다 넉넉히
@@ -42,6 +44,7 @@ export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true) {
   shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   shadow.count = 0; shadow.frustumCulled = false; shadow.renderOrder = -1;
   scene.add(mid, far, shadow);
+  const extra = look.extra?.(scene);
   const list = new Map<Miner, Entry>();
   const _m = new THREE.Matrix4(), _s = new THREE.Matrix4();
   const cand: Entry[] = [];
@@ -93,6 +96,7 @@ export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true) {
     setHat(m: Miner, hat: number) { const e = list.get(m); if (e) e.hat.copy(color(hat)); },
     /** 매 프레임, 광부들 update 뒤에. 안 보이는 광부(root.visible = false)는 건너뛴다 */
     update(cam: THREE.Vector3) {
+      extra?.();
       cand.length = 0;
       for (const e of list.values()) {
         if (!e.m.root.visible) continue;

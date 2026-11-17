@@ -296,29 +296,52 @@ export const RULES = {
     reach: 3, // 옷장 앞(계산대 자리)에서 이 거리 안이면 옷장 카드가 뜸(m). 서버는 mapPoints SHOPS.wardrobes 의 r 로 넉넉히 봄
     hintSec: 15, // 정장 없이 조공 자리에 가면 옷장 쪽 화살표를 이만큼 보여 줌(정장을 입으면 바로 꺼짐)
   },
-  // 새 광부 고양이 움직임(src/miner/cat2.ts, 시험장 lab/cat2.html). 각도는 라디안, 길이는 모델 키 1.06 기준, k·c = 용수철 단단함·멈춤 힘
+  // 새 광부 고양이 움직임(src/miner/cat2*.ts, 시험장 lab/cat2.html, 설계 docs/꼬리잡기-설계.md 3장). 각도 라디안, 길이 모델 키 1.06 기준, 시간 초.
+  // 용수철은 진동수 Hz · 감쇠비 ζ(1 = 안 튐, 낮을수록 출렁). 숫자 근거는 docs/기록/조사-움직임-1117.md
   cat2Anim: {
     walkEase: 10, // 걷기 빠르기 따라가는 빠르기(클수록 바로)
-    stepRate: 10.5, stepRateRun: 5, stepRateSprint: 8, // 걸음 박자(라디안/초): 걷기 + 달리기 더함 + 1.6 넘는 빠른 달리기 더함
-    bob: 0.035, bobRun: 0.055, // 걸음마다 통통 뜨는 높이
+    stepRate: 10.5, stepRateRun: 5, stepRateSprint: 8, // 걸음 박자(라디안/초 → 걷기 초당 3.3걸음, 달리기 5~6걸음)
+    bob: 0.03, bobRun: 0.03, // 걸음마다 통통 뜨는 높이(키의 3~6%)
     stepSquash: 1.35, stepSquashRun: 1.7, // 발 디딜 때 찌그러짐 세기(용수철에 주는 속도)
-    squashK: 260, squashC: 9, // 찌그러짐 용수철(젤리처럼 흔들리다 멈춤)
-    breathe: 0.014, breatheHz: 2.3, // 숨쉬기(가만히 있을 때만)
-    leanWalk: 0.1, leanRun: 0.26, leanK: 70, leanC: 7, // 앞으로 기울기
-    waddle: 0.1, rollK: 120, rollC: 14, // 좌우 뒤뚱
-    wobK: 55, wobC: 4.5, wobGain: 0.9, // 윗몸이 한 박자 늦게 따라와 출렁(폴가이즈식 젤리 느낌)
-    stopLurch: 2.2, stopSquash: 1.6, stopFlop: 3, // 달리다 멈출 때 앞으로 쏠림·출렁·귀꼬리 튐
+    squashHz: 2.6, squashZ: 0.28, // 찌그러짐 용수철(젤리처럼 흔들리다 멈춤)
+    breathe: 0.022, breatheSec: 3.1, // 숨쉬기: 키 ±2.2%, 한 번에 3.1초(성격 따라 ±)
+    weightMin: 8, weightMax: 12, weightRoll: 0.05, // 무게 옮기기: 이 간격마다 한쪽 발로(몸 3도)
+    // 기울기: 가속도에 반응. atan2(가속, 9.8) × accLean, 상한 leanMax(22도). 게임 속도(m/초)는 너무 빨라 walkMps(걷기 값 1당 m/초)로 바꿔 잼
+    walkMps: 2.4, motionMps: 0.3, accLean: 0.5, leanMax: 0.384, leanHz: 3, leanZ: 0.6,
+    leanWalk: 0.08, leanRun: 0.16, // 달리는 동안 늘 조금 앞으로
+    lurchHz: 3.5, lurchZ: 0.4, lurchGain: 0.012, lurchMax: 0.33, // 급정지·급출발: 윗몸이 관성으로 쏠렸다 출렁(12~20도)
+    startCrouch: 1.6, // 출발할 때 웅크림(찌그러짐 용수철에 주는 속도)
+    waddle: 0.085, rollHz: 1.8, rollZ: 0.65, // 좌우 뒤뚱(±5도)
+    wobHz: 1.2, wobZ: 0.3, wobGain: 0.9, // 윗몸이 한 박자 늦게 따라와 출렁
     armOut: 0.12, armSwing: 0.55, armSwingRun: 0.45, // 팔 벌림(기본)·걸을 때 앞뒤 흔들기
     flailOut: 0.85, flailWave: 0.4, // 달리면 팔을 옆으로 들고 휘적휘적
     stride: 0.07, strideRun: 0.06, footLift: 0.05, footLiftRun: 0.05, // 발 종종걸음
+    // 꼬리 5마디 용수철 사슬(뿌리 tailHz, 끝으로 갈수록 ×tailFall → 늦게 휨). 방향 틀기·옆 가속에 늦게 따라옴
+    tailHz: 3.6, tailZ: 0.45, tailFall: 0.8, tailAcc: 0.035, tailLiftV: 0.12, tailMaxJ: 0.75,
+    tailWag: 0.22, tailWagRun: 0.12, tailIdle: 0.13, tailIdleSec: 2.4, // 살랑(걸음 반 박자 · 가만히 느리게)
+    tailFloor: 0.05, // 꼬리 끝이 땅(발바닥)보다 이만큼 위
+    // 귀 2마디: 위아래 가속에 끝이 접혔다 펴짐, 착지 때 파닥
+    earHz: 8, earZ: 0.42, earTipHz: 6.5, earTipZ: 0.35, earAcc: 0.022, earTwitchMin: 2.5, earTwitchMax: 7, earTwitch: 0.45,
+    // 작은 짓(가만히 있을 때): 두리번·귀 털기·꼬리 끝 까딱·발 구르기, 기지개는 따로 드물게
+    fidgetMin: 5, fidgetMax: 15, stretchMin: 30, stretchMax: 60, stretchSec: 1.7,
+    // 눈: 깜빡임 간격 · 감기 · 뜨기 · 쌍깜빡임 확률 · 시선 옮길 때 깜빡임 확률 · 작은 떨림(초당 번, 눈 반지름 비율)
+    blinkMin: 2, blinkMax: 6, blinkClose: 0.08, blinkOpen: 0.14, doubleBlink: 0.12, gazeBlink: 0.2, jitterHz: 1.5, jitter: 0.05,
+    eyeShift: 0.55, // 눈동자 옮김(눈 반지름 비율, 점 눈이라 눈 전체가 옮겨 감)
+    // 시선: 눈 먼저 → 20도 넘으면 고개(최대 50도) → 그 넘으면 몸 비틀기
+    headStart: 0.35, headMax: 0.87, headHz: 2.2, bodyMax: 0.4, bodyHz: 1.1, lookSec: [2, 4] as readonly [number, number],
+    moodSec: 0.25, // 감정 바뀌는 시간
+    vary: 0.15, sizeVary: 0.06, // 캐릭터마다 빠르기 ±15% · 크기 ±6%
+    // 놀이 동작 길이(꼬리 뺏기 rules.tailTag 과 맞춤): 덮치기 예비·돌진 · 성공 · 빗나감 · 뺏김(반응 늦음 포함) · 구르기 셋 · 다시 자람
+    lungeWind: 0.12, lungeDash: 0.25, hitSec: 0.4, missSec: 0.35, missGetUp: 0.3, stolenDelay: 0.05, stolenSec: 0.25,
+    tumbleRoll: 0.3, tumbleLie: 0.5, tumbleUp: 0.5, growSec: 0.4, safeHz: 8, sadSec: 2.2,
+    lungeStretch: 0.28, lungeLean: 0.95, // 돌진 때 몸 늘어남(키 배율 +) · 앞으로 눕기
+    carrySway: 0.6, // 든 꼬리 출렁(몸 가속에 반응하는 세기)
     hopSec: 0.62, hopHeight: 0.3, // 깡충(작은 기쁨, Miner.hop)
     jumpSec: 0.85, jumpHeight: 0.6, // 점프
     crouch: 0.16, landSquash: 5, // 뛰기 전 웅크림 · 착지 납작
     swingSec: 0.27, swingHit: 0.62, tossSec: 0.55, tossRel: 0.56, // 곡괭이질·던지기 길이(초)와 타격·손 떠나는 순간(0~1)
-    cheerSec: 1.6, cheerHops: 3, cheerHeight: 0.13, // 기뻐하기(먹이고 난 뒤): 만세하며 통통 세 번, 눈은 ^^
-    earFlop: 0.75, earTwitchMin: 2.5, earTwitchMax: 7, earTwitch: 0.45, // 귀: 출렁 따라가기 · 가끔 한쪽 쫑긋(초·각도)
-    tailWag: 0.3, tailWagRun: 0.3, tailIdle: 0.16, // 꼬리 살랑(걸을 때·달릴 때 더함·가만히)
-    blinkMin: 2, blinkMax: 5.5, blinkSec: 0.14, doubleBlink: 0.2, // 깜빡임 간격(초)·길이·두 번 깜빡일 확률
+    cheerSec: 1.6, cheerHops: 3, cheerHeight: 0.13, // 기뻐하기: 만세하며 통통 세 번, 눈은 ^^
+    pickScale: 0.72, // 곡괭이 크기(말랑이 손 기준 모양을 이 몸에 맞게)
     graySat: 0.12, grayVal: 0.85, // 파랑 팀: 주황 털을 이 채도·밝기의 회색으로(냥님 rivalCoat* 0.35 는 작은 몸에선 갈색으로 보여 더 차갑게)
   },
   // 처음 30초 안내 (lab/mapGuide.ts)
@@ -391,6 +414,26 @@ export const RULES = {
     aiMineMaxSec: 45, // 광산에서 이 초가 넘으면 짐이 덜 찼어도 돌아감
     npcDefault: 14, npcMin: 8, npcMax: 60, // ?npc= 기본·최소·최대(반씩 두 팀, 나는 주황)
     guideBag: 4, // 처음 안내: 짐이 이만큼 모이면 '냥님께 먹여요'(입구 쪽 돌 2개 ≈ 30초 안 첫 먹이기)
+  },
+  // 미니게임 꼬리 뺏기(혼자 모드 ?game=tail, docs/꼬리잡기-설계.md 1장). 판정·점수 식은 shared/tailTag.ts, 판 돌리기는 lab/tail/. 길이 m · 시간 초
+  tailTag: {
+    roundSec: 90, teamSize: 12, npcMin: 8, npcMax: 40, // 판 길이 · 기본 팀 인원(?npc= 는 전체 인원, 짝수로)
+    moveSpeed: 7.5, accelSec: 0.08, turnK: 14, // 이동(마을 걷기 11 은 쫓기엔 빨라 줄임) · 속도 따라가기 · 몸 돌리기
+    lungeWind: 0.12, lungeDash: 0.25, lungeDist: 3.0, lungeCd: 1.2, missStun: 0.35, // 덮치기: 예비 → 돌진(거리) · 다시 쓰기 · 빗나간 헛디딤
+    handFwd: 0.45, grabR: 0.9, tailBack: 0.55, tailLag: 7, bodyR: 0.45, // 손 = 몸 앞 · 판정 반지름 · 꼬리 끝 = 몸 뒤 · 꼬리 방향 따라오기(1/초) · 몸 반지름(서로 못 뚫음)
+    aimCone: 0.6, // 덮치기 방향 도움: 앞 ±이 각(라디안) 안 상대 꼬리 쪽으로 돌진
+    thiefSafe: 0.8, victimSafe: 1.5, knock: 4, // 뺏은 사람 무적 · 뺏긴 사람 보호(깜빡임) · 뺏긴 사람 앞으로 튕김(m/초)
+    carryMax: 3, carrySlow: 0.04, regrow: 6, bareFast: 0.08, // 든 꼬리 최대(황금 포함) · 1개마다 느려짐 · 다시 자람 · 꼬리 없을 때 빨라짐
+    jumpSafe: 0.3, jumpCd: 1.5, jumpSec: 0.45, jumpH: 0.9, // 점프: 뜨는 동안 못 뺏김 · 다시 쓰기 · 체공 · 높이
+    deliverR: 4, // 우리 고양이 얼굴 앞 이 반지름 안이면 저절로 넘김
+    pawR: 6.5, pawDwell: 0.6, pawWarn: 1.0, pawCd: 3, tumble: 1.5, // 상대 고양이 앞 앞발 톡: 구역 · 머문 시간 · 신호 · 다시 쓰기 · 구르기
+    dropLife: 12, pickR: 1.1, // 떨어진 꼬리가 남는 시간 · 줍는 거리
+    goldAt: 30, goldScore: 5, goldSpot: { x: 0, z: 15.4 }, goldPickR: 1.8, // 황금 꼬리: 남은 시간 · 점수 · 분수 남쪽 둘레(가운데는 동상이 가림) · 줍는 거리
+    growPer: 1.12, sizeMax: 40, // 고양이 크기 = growPer ^ 점수 (상한)
+    hitStop: 0.065, // 뺏는 순간 화면 멈춤
+    chaseR: 4, // 등 뒤 이 거리 안 상대 = 추격자 경고
+    // AI: 반응 지연(사이 고르게) · 노리는 자리 오차 · 속도 배율(사람보다 조금 못하게) · 성격 비율(사냥꾼·운반꾼·겁쟁이, 팀마다 같은 수)
+    ai: { react: [0.25, 0.6] as readonly [number, number], aimErr: 0.45, speedMul: 0.95, mix: [0.45, 0.3, 0.25] as readonly [number, number, number], jumpDodge: 0.35, sight: 26 },
   },
 } as const;
 

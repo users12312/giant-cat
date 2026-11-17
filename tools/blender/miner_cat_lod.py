@@ -102,6 +102,26 @@ def make_lod(fused, name, tris, px, eyes, skin, H):
     return o
 
 
+def tail_param(o, tail, body, TP, TC):
+    """중간·멀리 단계 점마다 UV.x = 꼬리 따라 잰 길이(0 뿌리 ~ 1 끝, 몸 점은 0). 꼬리 조각에 더 가까운 점만 꼬리로 친다"""
+    import miner_cat_parts as P
+    bt, bb = BVHTree.FromBMesh(tail), BVHTree.FromBMesh(body)
+    _, s0 = P.line_dist(TP, np.array(tuple(TC)))
+    seg = np.linalg.norm(np.diff(TP, axis=0), axis=1).sum()
+    TL = seg - s0
+    me = o.data
+    val = np.zeros(len(me.vertices))
+    for v in me.vertices:
+        dt = bt.find_nearest(v.co)[3]; db = bb.find_nearest(v.co)[3]
+        if dt < db:
+            _, sv = P.line_dist(TP, np.array(tuple(v.co)))
+            val[v.index] = min(1.0, max(0.0, (sv - s0) / TL))
+    lay = me.uv_layers.new(name='UVMap')
+    for l in me.loops:
+        lay.data[l.index].uv = (float(val[l.vertex_index]), 0.0)
+    print('TAILPARAM', o.name, int((val > 0).sum()), 'of', len(val))
+
+
 def _export(path, objs, **kw):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
@@ -122,6 +142,6 @@ def export_near(mesh, rig, path):
             export_vertex_color='NONE')
 
 
-def export_lod(o, path):
+def export_lod(o, path, uv=False):
     o.data.materials.clear()
-    _export(path, [o], export_skins=False, export_texcoords=False, export_materials='NONE', export_vertex_color='ACTIVE')
+    _export(path, [o], export_skins=False, export_texcoords=uv, export_materials='NONE', export_vertex_color='ACTIVE')

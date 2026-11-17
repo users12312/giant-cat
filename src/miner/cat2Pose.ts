@@ -3,15 +3,26 @@
 // 팔 각도는 어깨에서 아래로 늘어진 팔 기준(음수 = 앞으로 듦). 말랑이(blob.ts)와 같은 약속이라 곡괭이 모양(pickLook.ts)이 그대로 맞는다.
 
 export interface Spring { x: number; v: number }
-export const spring = (): Spring => ({ x: 0, v: 0 });
-/** 목표로 가되 넘쳤다 돌아오며 멈춤(k 단단함, c 멈춤 힘). 큰 dt 는 둘로 나눠 안 터지게 */
-export function stepSpring(s: Spring, target: number, k: number, c: number, dt: number) {
-  const n = dt > 0.034 ? 2 : 1, h = dt / n;
-  for (let i = 0; i < n; i++) { s.v += (k * (target - s.x) - c * s.v) * h; s.x += s.v * h; }
+export const spring = (x = 0): Spring => ({ x, v: 0 });
+/** 진동수 hz·감쇠비 z 용수철을 목표로 한 걸음. 암시적 식(Allen Chou)이라 폰에서 프레임이 튀어도 터지지 않는다 */
+export function sp(s: Spring, target: number, hz: number, z: number, dt: number) {
+  const w = 2 * Math.PI * hz, f = 1 + 2 * dt * z * w, hoo = dt * w * w, hhoo = dt * hoo, inv = 1 / (f + hhoo);
+  const x = (f * s.x + dt * s.v + hhoo * target) * inv;
+  s.v = (s.v + hoo * (target - s.x)) * inv; s.x = x;
 }
 
 export const ease = (x: number) => x * x * (3 - 2 * x);
-export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+export const clamp01 = (x: number) => clamp(x, 0, 1);
+/** 0~1 구간 [a, b] 안에서 0 → 1 (부드럽게) */
+export const band = (x: number, a: number, b: number) => ease(clamp01((x - a) / (b - a)));
+/** 끝에서 조금 넘쳤다 돌아오는 0 → 1 */
+export const backOut = (x: number, k = 1.7) => { const u = x - 1; return 1 + (k + 1) * u * u * u + k * u * u; };
+/** 각도 차(-π ~ π) */
+export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** dt 마다 목표로 지수 따라가기(반응 시간 tau 초) */
+export const follow = (x: number, t: number, tau: number, dt: number) => x + (t - x) * (1 - Math.exp(-dt / Math.max(1e-4, tau)));
+export const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export const CH = 8;
 export type Pose = number[];
