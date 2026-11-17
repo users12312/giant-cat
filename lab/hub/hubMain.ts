@@ -1,7 +1,8 @@
-// 광장 본체(game.html?hub=1, 설계 docs/광장-설계.md): 들어오면 먼저 서는 곳. 가운데 전국 고양이 · 북 놀이 문(1층 꼬리 뺏기, 2~5층 잠김) · 남 호수 낚시(털실) ·
-// 동 옷장 가게(openCloset) · 서 기록판. 내 캐릭터는 cat2 + 입은 꾸미기(곡괭이 없음), 돌아다니는 AI 몇. 옛 광산·가게·정장·털 떨구기는 없음.
-// 카메라는 사용자가 끌어서(위아래 = 올려다보기, rules.camera.auto 는 그대로 false). 놀이 문 → ?game=tail&from=hub, 판이 끝나면 &back 으로 돌아와 고양이가 자라는 장면.
-// 시험 주소: &stats=1(삼각형·그리기) · &view=gate|fish|closet|board|look|climb(그 자리에서 시작) · &grow=40(돌아온 장면 흉내) · &fishtest=1(바로 던지기) · &at=x,z · &yaw= · &hour=
+// 광장 본체(game.html?hub=1, 설계 docs/광장-설계.md): 들어오면 먼저 서는 곳. 가운데 전국 고양이 · 앞발 앞 오르기 문(주 놀이, 빛 발자국) · 북서 놀이 문(꼬리 뺏기) ·
+// 고양이 뒤 잠긴 문(2~5층) · 남 호수 낚시(털실) · 동북동 옷장 가게(openCloset) · 서 기록판. 첫 방문 안내 말풍선(hubTips) · 돌아온 순간(hubGrow). 내 캐릭터는 cat2 + 입은 꾸미기(곡괭이 없음), 돌아다니는 AI 몇. 옛 광산·가게·정장·털 떨구기는 없음.
+// 카메라는 사용자가 끌어서(위아래 = 올려다보기, rules.camera.auto 는 그대로 false, 막히면 옆·위로 비켜 섬 hubCam). 놀이 문 → ?game=tail&from=hub · 오르기 문 → ?game=climb&from=hub,
+// 돌아오면 이번 몫이 털실 공으로 날아가 고양이가 반김(hubGrow, 3초·누르면 넘김).
+// 시험 주소: &stats=1(삼각형·그리기) · &view=gate|fish|closet|board|look|climb(그 자리에서 시작) · &grow=40(꼬리 뺏기 돌아온 장면 흉내) · &cback=1(오르기 돌아온 장면 흉내) · &tips=1(첫 안내 다시)·0(안 보임) · &fishtest=1 · &at=x,z · &yaw= · &hour=
 import * as THREE from 'three';
 import { createQuality, type Tier } from '../../src/core/quality';
 import { enableShadowLayer } from '../../src/cat/catLod';
@@ -30,8 +31,12 @@ import { buildHubWorld } from './hubWorld';
 import { createHubLife } from './hubLife';
 import { createHubCat } from './hubCat';
 import { createHubNpcs } from './hubNpc';
-import { nationView, addNation, takeBack } from './hubNation';
-import { CAT_C, DAIS_R, GATES, CLOSET, BOARD, FISH_AT, POND, SPAWN, CLIMB_DOOR, catFace, constrain, pierAt } from './hubPlace';
+import { nationView, addNation, takeBack, onNation } from './hubNation';
+import { CAT_C, DAIS_R, GATES, CLOSET, BOARD, FISH_AT, POND, SPAWN, CLIMB_DOOR, constrain, pierAt } from './hubPlace';
+import { createHubCam } from './hubCam';
+import { createClimbGlow } from './hubGlow';
+import { createHubGrow, markClimbLeave, takeClimbBack } from './hubGrow';
+import { startHubTips } from './hubTips';
 
 const q = new URLSearchParams(location.search);
 initDevice();
@@ -74,8 +79,9 @@ const sfx = uiSfx();
 
 // ── 전국 고양이(TODO server: hubNation 흉내 값). 판 끝나고 돌아왔으면 자라기 전 크기로 앉았다가 자람
 const back = takeBack() ?? (q.get('grow') ? { gain: Number(q.get('grow')) || 40, win: true } : null);
-const before = nationView();
-const after = back ? addNation(back.gain) : before;
+const climbBack = back ? null : takeClimbBack() ?? (q.get('cback') ? { before: nationView(), gain: 0, yarn: 0, best: rewardStore.climbRecord().best, newBest: false } : null);
+const before = climbBack ? climbBack.before : nationView();
+const after = back ? addNation(back.gain) : nationView();
 const CAT_R = DAIS_R + 1.1; // 걷기 막힘: 돌 단 아래 칸 바깥
 const cat = await createHubCat({ scene, sun, seatY: world.seatY, size: before.size, full: () => quality.fullCat, light: !isPc(), fx });
 
@@ -85,9 +91,10 @@ me.root.scale.setScalar(MS); me.setOutfit('butler'); scene.add(me.root);
 if (me.body) { const dress = dressCat2(me, rewardStore.get().equip); rewardStore.on((s) => dress.set(s.equip)); }
 const pos = new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
 let startYaw = Number(q.get('yaw') ?? 0) || 0, startPitch = isPc() ? 0.06 : 0.12;
-if (isPc()) pos.z = SPAWN.z - 3; // PC 가로 화면: 조금 더 가까이·낮게 서서 고양이가 크게 보이게
+if (isPc()) pos.z = SPAWN.z - 1; // PC 가로 화면: 조금 더 가까이(오르기 문 단추가 바로 뜨지 않을 만큼)
+const G0 = GATES[0], gFront = (d: number): [number, number] => [G0.x + Math.sin(G0.yaw) * d, G0.z + Math.cos(G0.yaw) * d];
 const VIEW: Record<string, [number, number, number, number]> = { // x, z, 카메라 방향, 올려다봄
-  gate: [0, -15.5, 0, 0.2], climb: [CLIMB_DOOR.x + 2.6, CLIMB_DOOR.z + 9, 0.14, 0.3], fish: [FISH_AT[0].x, FISH_AT[0].z, Math.PI, 0.3], closet: [15, 3.2, -Math.PI / 2, 0.22], board: [-15, 3.2, Math.PI / 2, 0.22], look: [0, 17, 0, -0.14],
+  gate: [...gFront(7), G0.yaw, 0.2], climb: [CLIMB_DOOR.x, CLIMB_DOOR.z + 2.4, 0, 0.3], fish: [FISH_AT[0].x, FISH_AT[0].z, Math.PI, 0.3], closet: [15, 3.2, -Math.PI / 2, 0.22], board: [-15, 3.2, Math.PI / 2, 0.22], look: [0, 17, 0, -0.14],
 };
 const vw = VIEW[q.get('view') ?? ''];
 if (vw) { pos.set(vw[0], 0, vw[1]); startYaw = vw[2]; startPitch = vw[3]; }
@@ -117,17 +124,18 @@ interface Spot { key: string; x: number; z: number; r: number; view(): ActView; 
 let petCd = 0, going = false;
 const R = H.reach;
 const spots: Spot[] = [
-  { key: 'gate', x: GATES[0].x, z: GATES[0].z + 2.6, r: R.gate, view: () => ({ label: '들어가기', sub: '꼬리 뺏기' }),
+  { key: 'gate', x: gFront(2.6)[0], z: gFront(2.6)[1], r: R.gate, view: () => ({ label: '들어가기', sub: '꼬리 뺏기' }),
     act() { if (going) return; going = true; sfx.unlock(); sfx.uiTap(0.8); goScene(`/game.html?game=tail&from=hub${q.get('hour') ? `&hour=${encodeURIComponent(q.get('hour')!)}` : ''}`, '꼬리 뺏기', '고양이를 데려오는 중…'); } },
   ...GATES.slice(1).map((g): Spot => ({ key: 'lock' + g.layer, x: g.x + Math.sin(g.yaw) * 2.6, z: g.z + Math.cos(g.yaw) * 2.6, r: R.gate - 0.6,
     view: () => ({ label: '잠김', sub: `${g.layer}층 ${H.layerNames[g.layer - 1]}`, off: true }),
     act: () => toast(`전국 고양이가 ${g.layer}층 ${H.layerNames[g.layer - 1]} 높이까지 자라면 열려요`) })),
   { key: 'closet', x: CLOSET.front.x, z: CLOSET.front.z, r: R.closet, view: () => ({ label: '옷장', sub: '꾸미기' }), act: () => { sfx.unlock(); void openCloset(); } },
   { key: 'board', x: BOARD.front.x, z: BOARD.front.z, r: R.board, view: () => ({ label: '기록판', sub: '보기' }), act: () => { void openHubBoard(nationView()); } },
-  { key: 'climb', x: CLIMB_DOOR.x + Math.sin(CLIMB_DOOR.yaw) * 1.8, z: CLIMB_DOOR.z + Math.cos(CLIMB_DOOR.yaw) * 1.8, r: R.gate - 0.8, view: () => ({ label: '오르기', sub: '거대 고양이' }),
-    act() { if (going) return; going = true; sfx.unlock(); sfx.uiTap(0.8); goScene(`/game.html?game=climb&from=hub${q.get('hour') ? `&hour=${encodeURIComponent(q.get('hour')!)}` : ''}`, '오르기', '고양이 발끝으로 가는 중…'); } },
-  { key: 'pet', x: 0, z: 0, r: R.pet, view: () => ({ label: '쓰다듬기', off: petCd > 0 }),
-    act() { if (petCd > 0) return; petCd = H.petCd; cat.pet(); me.cheer(); sfx.unlock(); sfx.uiTap(0.5); } },
+  { key: 'climb', x: CLIMB_DOOR.x + Math.sin(CLIMB_DOOR.yaw) * 0.4, z: CLIMB_DOOR.z + Math.cos(CLIMB_DOOR.yaw) * 0.4, r: R.gate - 1.2, view: () => ({ label: '오르기', sub: '거대 고양이', hot: true }),
+    act() { if (going) return; going = true; sfx.unlock(); sfx.uiTap(0.8); markClimbLeave(); goScene(`/game.html?game=climb&from=hub${q.get('hour') ? `&hour=${encodeURIComponent(q.get('hour')!)}` : ''}`, '오르기', '고양이 발끝으로 가는 중…'); } },
+  ...[-1, 1].map((sd): Spot => ({ key: 'pet' + sd, x: CAT_C.x + Math.sin(sd * 0.62) * (CAT_R + 0.9), z: CAT_C.z + Math.cos(sd * 0.62) * (CAT_R + 0.9), r: R.pet, // 앞발 양옆(앞 가운데는 오르기 문)
+    view: () => ({ label: '쓰다듬기', off: petCd > 0 }),
+    act() { if (petCd > 0) return; petCd = H.petCd; cat.pet(); me.cheer(); sfx.unlock(); sfx.uiTap(0.5); } })),
 ];
 let near: Spot | null = null;
 function act() { if (near) near.act(); else fish.act(); }
@@ -138,42 +146,43 @@ const input = createMapInput({ canvas, ui, actBtn: btn, chip, zoom: Number(q.get
 // ── 판이 열렸어요(TODO server: 사람 모으기가 붙기 전까지 흉내 시계. 혼자 판은 문으로 언제든 들어감)
 let readyT = (H.matchEvery[0] + Math.random() * (H.matchEvery[1] - H.matchEvery[0])) * 0.5, pingT = 0;
 
-// ── 돌아온 장면: 띠는 자라기 전 값에서 시작 → 잠깐 뒤 고양이 자람 + 숫자 올라감
+// ── 돌아온 순간(hubGrow): 띠는 자라기 전 값에서 시작 → 털실 공이 나 → 고양이로 → 반김 + 숫자 올라감(3초, 누르면 넘김)
 hud.setBand(before);
-if (back) setTimeout(() => {
-  cat.grow(after.size);
-  setTimeout(() => {
-    hud.growBand(before, after); toast(`전국 고양이가 +${Math.round(back.gain)} 자랐어요!`, 'hot');
-    const s = screen(cat.headTop(new THREE.Vector3())); if (s) hud.float(`+${Math.round(back.gain)}`, { x: s.x, y: Math.max(260, s.y) }, true);
-  }, 1500);
-}, 1200);
+const tmp2 = new THREE.Vector3();
+let growing = !!(back || climbBack); // 돌아온 순간 동안은 서버 값으로 띠를 덮지 않음(끝나면 최신 값으로)
+const grow = createHubGrow({ scene, cat, hud, sfx, fx, me: () => tmp2.copy(me.root.position).setY(me.root.position.y + MINER_H * 0.8), screen,
+  onEnd: () => { growing = false; hud.setBand(nationView()); } });
+onNation((v) => { if (!growing) hud.setBand(v); });
+if (back || climbBack) setTimeout(() => {
+  const lines: string[] = [];
+  if (climbBack) {
+    if (climbBack.best > 0) lines.push(`오르기 최고 ${climbBack.best.toFixed(1)}m${climbBack.newBest ? ' · 새 기록!' : ''}`);
+    if (climbBack.yarn > 0) lines.push(`털실 +${climbBack.yarn}`);
+  }
+  grow.play({ before, after, gain: back ? back.gain : climbBack!.gain, lines });
+}, 700);
+// 첫 방문 안내(한 번만): 오르기 문 · 옷장 · 낚시
+let tips: ReturnType<typeof startHubTips> = null;
+if (!back && !climbBack && q.get('tips') !== '0' && (!vw || q.get('tips') === '1')) setTimeout(() => {
+  const pt = (x: number, y: number, z: number) => { const s = screen(new THREE.Vector3(x, y, z)); return s && s.x > 0 && s.x < innerWidth && s.y > 0 && s.y < innerHeight ? s : null; };
+  tips = startHubTips([
+    { title: '고양이 발밑 분홍 문으로 가면 거대 고양이를 올라갈 수 있어요', sub: '빛나는 발자국을 따라가요', at: () => pt(CLIMB_DOOR.x, 0.1, CLIMB_DOOR.z + 0.3), lift: 74 }, // '오르기' 팻말 위를 가리킴
+    { title: '옷장 가게에서 꾸미기를 골라 입어요', sub: '털실로 사요 · 광장 오른쪽', at: () => pt(CLOSET.at.x, 4.2, CLOSET.at.z) },
+    { title: '호수 나루에서 낚시를 하면 털실이 조금 생겨요', sub: '처음 선 곳 뒤쪽(남쪽) 호수', at: () => pt(FISH_AT[0].x, 1.5, FISH_AT[0].z) },
+  ], q.get('tips') === '1');
+}, 900);
 if (q.get('fishtest') === '1') setTimeout(() => fish.act(), 900);
 
 // ── 시험·측정
 const dbg = q.has('stats') ? Object.assign(document.createElement('div'), { className: 'hb-dbg' }) : null;
 if (dbg) { dbg.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;font:12px monospace;background:rgba(255,255,255,.8);padding:4px 6px;border-radius:6px;white-space:pre;pointer-events:none'; document.body.appendChild(dbg); Object.assign(window, { __hub: { scene, renderer, camera, cat, pos } }); }
 
-// ── 카메라(사용자 시점: 나 뒤 zoom 만큼, 끌어서 위아래 = 올려다보기). 고양이 몸·숲 밖으로는 안 나감
-const P0 = Math.atan(0.32), LOOK_UP = 14;
-const camPos = new THREE.Vector3(), head = new THREE.Vector3(), tmp = new THREE.Vector3();
-function placeCamera() {
-  const yaw = input.yaw, ax = -Math.sin(yaw), az = -Math.cos(yaw), dist = input.zoom, pitch = input.pitch;
-  const back = dist * Math.cos(pitch) / Math.cos(P0), up = dist * Math.sin(pitch) / Math.cos(P0);
+// ── 카메라(사용자 시점: 나 뒤 zoom 만큼, 끌어서 위아래 = 올려다보기). 고양이 몸에 막히면 옆·위로 비켜 섬(hubCam)
+const cam = createHubCam(camera), glow = createClimbGlow(scene);
+const head = new THREE.Vector3(), tmp = new THREE.Vector3();
+function placeCamera(dt: number) {
   head.copy(me.root.position).setY(me.root.position.y + MINER_H * 0.9);
-  camPos.set(head.x - ax * back, Math.max(head.y - 0.7, head.y + 0.9 + up), head.z - az * back);
-  // 고양이 몸 안으로 안 들어감: 나 → 카메라 선이 몸 원기둥에 닿으면 그 앞(나 쪽)으로 당김(나는 늘 몸 밖에 있음)
-  const cr = cat.bodyR() + 1.0, hx = head.x - CAT_C.x, hz = head.z - CAT_C.z, vx = camPos.x - head.x, vz = camPos.z - head.z;
-  const a2 = vx * vx + vz * vz, b2 = 2 * (hx * vx + hz * vz), c2 = hx * hx + hz * hz - cr * cr, disc = b2 * b2 - 4 * a2 * c2;
-  if (a2 > 1e-6 && disc > 0 && camPos.y < world.seatY + 1.9 * cat.size * 0.95) {
-    const t0 = (-b2 - Math.sqrt(disc)) / (2 * a2);
-    if (t0 > 0 && t0 < 1) {
-      const t = Math.max(0.3, t0 - 0.05); // 나에게 당김(높이도 같은 비율 → 내려다보는 각은 그대로)
-      camPos.x = head.x + vx * t; camPos.z = head.z + vz * t; camPos.y = head.y + (camPos.y - head.y) * Math.max(t, 0.55);
-    }
-  }
-  const L = Math.hypot(camPos.x, camPos.z); if (L > 33) { camPos.x *= 33 / L; camPos.z *= 33 / L; }
-  camera.position.copy(camPos).addScaledVector(fx.shake, RULES.camera.shakeMul);
-  camera.lookAt(head.x + ax * 4, head.y + 0.6 + Math.max(0, P0 - pitch) * LOOK_UP, head.z + az * 4);
+  cam.update(dt, head, input.yaw, input.pitch, input.zoom, { x: CAT_C.x, z: CAT_C.z, r: cat.bodyR() * 1.3 + 1.2, top: world.seatY + 1.9 * cat.size * 0.95 } /* 앉은 엉덩이·꼬리가 걷기 막힘 원보다 넓어 카메라는 더 넉넉히 */, null);
 }
 
 // ── 루프
@@ -192,7 +201,6 @@ renderer.setAnimationLoop(() => {
   me.setWalk(ml > 0.01 && !busy ? (run ? 2.0 : 1.4) * Math.min(ml, 1) : 0);
   me.update(dt);
   // 가까운 행동 자리(고양이 쓰다듬기는 지금 얼굴 앞)
-  const f = catFace(cat.size); spots[spots.length - 1].x = f.x; spots[spots.length - 1].z = f.z + 1.2;
   const prev = near; near = null; let best = 1e9;
   for (const sp of spots) { const d = Math.hypot(pos.x - sp.x, pos.z - sp.z) - (sp === prev ? 0.6 : 0); if (d < sp.r && d < best) { best = d; near = sp; } }
   if (fish.fishing()) near = null;
@@ -205,7 +213,7 @@ renderer.setAnimationLoop(() => {
   npcs.update(dt, me.root.position);
   showcase.root.rotation.y += dt * 0.5; showcase.update(dt);
   input.update(dt);
-  placeCamera();
+  placeCamera(dt);
   // 빛(마을과 같은 값): 해·하늘빛 세기는 시간대 기준값 그대로
   hemi.intensity = HEMI_BASE; sun.intensity = SUN_BASE; hemi.groundColor.copy(lookGround.giant);
   cat.slot.afterCamera(camera);
@@ -215,32 +223,28 @@ renderer.setAnimationLoop(() => {
   }
   lod.update(camera.position, camera);
   catTopY = cat.headTop(tmp).y;
-  const dg = Math.hypot(pos.x - GATES[0].x, pos.z - GATES[0].z);
+  const dg = Math.hypot(pos.x - GATES[0].x, pos.z - GATES[0].z), dc = Math.hypot(pos.x - CLIMB_DOOR.x, pos.z - CLIMB_DOOR.z);
   life.update(dt, catTopY, THREE.MathUtils.clamp(1 - (dg - 3) / 8, 0, 1));
+  glow.update(dt, THREE.MathUtils.clamp(1 - (dc - 2) / 8, 0, 1));
+  grow.update(dt); tips?.update();
   fx.update(dt, null, [], camera.position);
   fish.update(dt, camera);
   // 판 알림
   if ((readyT -= dt) <= 0) {
     readyT = H.matchEvery[0] + Math.random() * (H.matchEvery[1] - H.matchEvery[0]); pingT = 7;
-    if (dg > 9) toast('꼬리 뺏기 판이 열렸어요 · 북쪽 놀이 문으로!', 'hot');
+    if (dg > 9 && !grow.playing && !tips?.open) toast('꼬리 뺏기 판이 열렸어요 · 북서쪽 놀이 문으로!');
   }
   pingT -= dt;
   // 화면 글자: 고양이 띠 · 이름표(가까울수록 또렷)
   const bp = screen(cat.headTop(tmp).setY(catTopY + 1.2)), cp = screen(tmp.set(CAT_C.x, world.seatY + catTopY * 0.4, CAT_C.z));
   const catOn = !!cp && cp.x > -40 && cp.x < innerWidth + 40 && cp.y > -40 && cp.y < innerHeight + 40;
   hud.placeBand(catOn ? bp : null);
-  // 놀이 문이 고양이 몸에 가려졌나(화면에서 고양이 몸 폭 안 + 고양이보다 멂) → 이름표 대신 띠 아래 한 줄
-  const gp = screen(tmp.set(GATES[0].x, 4, GATES[0].z));
-  const camGate = camera.position.distanceTo(tmp), camCat = Math.hypot(camera.position.x - CAT_C.x, camera.position.z - CAT_C.z);
-  const halfPx = cp ? (cat.bodyR() * 0.75 / Math.max(1, camCat)) * (innerHeight / 2) / Math.tan((camera.fov * Math.PI) / 360) : 0;
-  const hidden = !!gp && !!cp && catOn && camGate > camCat && Math.abs(gp.x - cp.x) < halfPx;
-  hud.hint(hidden ? '고양이 뒤 놀이 문 · 꼬리 뺏기' : null, pingT > 0);
   const tagAt = (x: number, y: number, z: number) => screen(tmp.set(x, y, z));
   const fade = (x: number, z: number, a = 9, b = 30) => THREE.MathUtils.clamp(1 - (Math.hypot(pos.x - x, pos.z - z) - a) / (b - a), 0, 1);
-  hud.tag('gate', '놀이 문 · 꼬리 뺏기', 'go' + (pingT > 0 ? ' ping' : ''), hidden ? null : tagAt(GATES[0].x, 8.4, GATES[0].z), Math.max(0.55, fade(GATES[0].x, GATES[0].z, 10, 40)));
+  hud.tag('climb', '오르기<small>거대 고양이를 올라가요</small>', 'main', grow.playing ? null : tagAt(CLIMB_DOOR.x, 0.1, CLIMB_DOOR.z + 0.3), THREE.MathUtils.clamp((dc - 3) / 2.5, 0, 1)); // 문 앞에 서면 큰 단추가 대신 // 문 밑에 선 팻말처럼(고양이 얼굴을 안 가림)
+  hud.tag('gate', '꼬리 뺏기', 'side' + (pingT > 0 ? ' ping' : ''), tagAt(G0.x, 6.6 * G0.s + 1.2, G0.z), Math.max(0.6, fade(G0.x, G0.z, 10, 40)));
   for (const g of GATES.slice(1)) hud.tag('g' + g.layer, `${g.layer}층 ${H.layerNames[g.layer - 1]}<small>잠김</small>`, 'lock', tagAt(g.x, g.lift + 7.1, g.z), fade(g.x, g.z, 6, 18));
   hud.tag('closet', '옷장', '', tagAt(CLOSET.at.x, 6.4, CLOSET.at.z), fade(CLOSET.at.x, CLOSET.at.z, 8, 24));
-  hud.tag('climb', '오르기 문', 'go', tagAt(CLIMB_DOOR.x, 4.6, CLIMB_DOOR.z), fade(CLIMB_DOOR.x, CLIMB_DOOR.z, 6, 22));
   hud.tag('board', '기록판', '', tagAt(BOARD.at.x, 4.8, BOARD.at.z), fade(BOARD.at.x, BOARD.at.z, 8, 24));
   FISH_AT.forEach((fa, i) => hud.tag('fish' + i, '낚시', '', tagAt(fa.x, 2.6, fa.z), busy || Math.hypot(pos.x - fa.x, pos.z - fa.z) < 2 ? 0 : fade(fa.x, fa.z, 5, 18)));
   if (dbg) dbg.textContent = `삼각형 ${renderer.info.render.triangles} · 그리기 ${renderer.info.render.calls}\n세상 ${world.tris} · ${world.draws}`;

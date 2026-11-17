@@ -41,11 +41,23 @@ body.pc .hb-top{zoom:var(--gc-zoom,1)}
 .hb-tag small{font-size:12px;opacity:.75;margin-left:4px}
 .hb-float.big{font-size:54px;-webkit-text-stroke:9px var(--gc-ink);animation-duration:2s}
 .hb-float{position:fixed;left:0;top:0;z-index:var(--gc-z-tag);pointer-events:none;font:400 22px var(--gc-font);color:var(--gc-gold);-webkit-text-stroke:5px var(--gc-ink);paint-order:stroke fill;animation:hb-up 1.1s ease-out forwards;white-space:nowrap}
+.hb-tag.main{font-size:26px;padding:7px 20px 8px;background:linear-gradient(180deg,#ffb3c8,#ff8fb1);color:#5a1f2e;box-shadow:0 4px 0 #d9667f,0 0 0 4px rgba(255,246,227,.85),0 8px 22px rgba(255,120,150,.45);animation:hb-bob 1.6s ease-in-out infinite}
+.hb-tag.main small{display:block;font-size:13px;margin:0;opacity:.85;text-align:center}
+.hb-tag.side{font-size:16px;background:var(--gc-gold);box-shadow:0 3px 0 var(--gc-gold-lip)}
+.hb-gain{position:absolute;right:-14px;top:-18px;padding:2px 12px;border-radius:999px;background:#ff8fb1;color:#fff;font-size:24px;-webkit-text-stroke:5px #7a2a3e;paint-order:stroke fill;box-shadow:0 3px 0 #d9667f;animation:hb-gain 2.2s var(--gc-ease-pop) forwards}
+.hb-burst{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;border-radius:50%;pointer-events:none;
+  box-shadow:0 -70px 0 #ffd36a,49px -49px 0 #ff8fb1,70px 0 0 #ffd36a,49px 49px 0 #ff8fb1,0 70px 0 #ffd36a,-49px 49px 0 #ff8fb1,-70px 0 0 #ffd36a,-49px -49px 0 #ff8fb1;animation:hb-burst .8s ease-out forwards}
+.hb-note{margin:8px auto 0;width:max-content;max-width:280px;padding:6px 14px;border-radius:16px;background:var(--gc-paper);box-shadow:0 3px 0 var(--gc-paper-lip);font-size:15px;line-height:1.35;word-break:keep-all;animation:hb-fade 4.5s ease forwards}
+.hb-skip{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:var(--gc-z-tag);padding:4px 12px;border-radius:999px;background:rgba(43,26,16,.45);color:#fff;font:400 13px var(--gc-font);pointer-events:none}
+@keyframes hb-bob{0%,100%{translate:0 0}50%{translate:0 -6px}}
+@keyframes hb-gain{0%{transform:scale(.3);opacity:0}18%{transform:scale(1.25);opacity:1}30%{transform:scale(1)}80%{opacity:1}100%{transform:translateY(-12px);opacity:0}}
+@keyframes hb-burst{0%{transform:scale(.2);opacity:1}100%{transform:scale(1.6);opacity:0}}
+@keyframes hb-fade{0%{opacity:0}8%{opacity:1}85%{opacity:1}100%{opacity:0}}
 @keyframes hb-pop{0%{transform:scale(1)}35%{transform:scale(1.12)}100%{transform:scale(1)}}
 @keyframes hb-ping{to{transform:translate(-50%,-100%) scale(1.12)}}
 @keyframes hb-up{0%{transform:translate(-50%,0) scale(.6);opacity:0}20%{transform:translate(-50%,-14px) scale(1.1);opacity:1}100%{transform:translate(-50%,-60px);opacity:0}}
 body.pc .hb-band,body.pc .hb-tag{zoom:var(--gc-zoom,1)}
-@media (prefers-reduced-motion:reduce){.hb-tag.ping,.hb-band.grow .hb-card{animation:none}}
+@media (prefers-reduced-motion:reduce){.hb-tag.ping,.hb-tag.main,.hb-band.grow .hb-card{animation:none}}
 `;
 const el = <K extends keyof HTMLElementTagNameMap>(t: K, cls = '', html = '') => { const e = document.createElement(t); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
@@ -98,6 +110,17 @@ export function createHubHud(hud: HTMLElement, ui: HTMLElement) {
       const z = uiZoom(), W = innerWidth, y = p ? Math.max(84 * z, Math.min(innerHeight * 0.42, p.y - 70 * z)) : 76 * z, x = p ? Math.max(135 * z, Math.min(W - 135 * z, p.x)) : W / 2;
       band.style.transform = `translate(${(x / z).toFixed(0)}px,${(y / z).toFixed(0)}px)${p ? '' : ' scale(.82)'}`; // PC 는 zoom 이 걸려 있어 화면 px 를 나눠 줌
       band.classList.toggle('mini', !p);
+    },
+    /** 자람 순간: 띠 오른쪽 위 '+N' 배지 + 둘레 터짐(약 2초 뒤 사라짐) */
+    bandGain(text: string) {
+      const card = band.querySelector('.hb-card')!, g = el('div', 'hb-gain'), b = el('div', 'hb-burst');
+      g.textContent = text; card.append(g, b); setTimeout(() => { g.remove(); b.remove(); }, 2300);
+    },
+    /** 띠 아래 짧은 글 몇 줄(돌아온 순간 내 기록 등). 4.5초 뒤 사라짐 */
+    note(lines: string[]) {
+      band.querySelector('.hb-note')?.remove();
+      const n = el('div', 'hb-note'); n.innerHTML = lines.map((l) => l.replace(/[<>&]/g, '')).join('<br>'); band.append(n);
+      setTimeout(() => n.remove(), 4600);
     },
     /** 띠 아래 금빛 한 줄(놀이 문이 고양이 뒤에 가려졌을 때 등). null 이면 숨김 */
     hint(text: string | null, ping = false) {

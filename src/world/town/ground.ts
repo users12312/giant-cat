@@ -65,7 +65,7 @@ export function buildGround(o: GroundOpt) {
   // 발바닥 자국(바닥에 납작)
   const k = new Kit(rng(5), 0);
   for (const [x, z, yaw] of o.paws) pawAt(k, 0x9a7f58, M([x, 0.06, z], 1, [0, yaw, 0]).multiply(M([0, 0, 0], 1, [-Math.PI / 2, 0, 0])), 0.5);
-  const merged = mergeGeometries([g.toNonIndexed(), k.build()], false)!;
+  const merged = o.paws.length ? mergeGeometries([g.toNonIndexed(), k.build()], false)! : g.toNonIndexed(); // 자국이 없으면(광장) 땅만
   const gm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   applyPathShader(gm, o.segs, o.disc);
   const mesh = new THREE.Mesh(merged, SOFT ? soften(gm, { rim: 0, pastel: 0.1 }) : gm);
