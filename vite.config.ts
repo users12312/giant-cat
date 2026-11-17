@@ -8,7 +8,7 @@ export default defineConfig({
       input: {
         index: r('index.html'), game: r('game.html'), credits: r('credits.html'),
         map: r('lab/map.html'), catlab: r('lab/cat.html'), minerlab: r('lab/miner.html'), shoplab: r('lab/shop.html'), minelab: r('lab/mine.html'),
-        bloblab: r('lab/blob.html'),
+        bloblab: r('lab/blob.html'), cat2lab: r('lab/cat2.html'),
       },
     },
   },
