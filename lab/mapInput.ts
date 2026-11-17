@@ -11,6 +11,8 @@ const DRAG_YAW = 0.006; // 끌기 1px 당 시점 회전(라디안)
 const KEY_YAW = 1.8; // Q·E 시점 돌리기(라디안/초)
 const CLICK_PX = 6; // 마우스가 이만큼 넘게 움직이면 누르기가 아니라 시점 끌기
 const STYLE_ID = 'gc-input-style';
+export const PITCH0 = Math.atan(0.32); // default elevation (same as the old fixed angle)
+const PITCH_MIN = -0.5, PITCH_MAX = 1.25; // look up from near the ground .. look down from above
 const CSS = `body.pc #c{cursor:grab} body.pc.dragging #c{cursor:grabbing}`;
 
 export interface InputCtx {
@@ -30,6 +32,8 @@ export interface InputCtx {
 export interface MapInput {
   /** 카메라가 보는 방향(0 = 북쪽) */
   readonly yaw: number;
+  /** camera elevation angle (rad): drag up/down. Low = look up at the giant cat */
+  readonly pitch: number;
   /** 사용자 확대 값(카메라 거리, m) */
   readonly zoom: number;
   /** 이동 입력(조이스틱 + 키): x 오른쪽, z 화면 아래쪽(+). 길이는 1 넘을 수 있음 */
@@ -46,7 +50,7 @@ export function createMapInput(c: InputCtx): MapInput {
   if (!document.getElementById(STYLE_ID)) {
     const s = document.createElement('style'); s.id = STYLE_ID; s.textContent = CSS; document.head.appendChild(s);
   }
-  let yaw = c.yaw, zoom = c.zoom;
+  let yaw = c.yaw, zoom = c.zoom, pitch = PITCH0;
   const clampZoom = (z: number) => THREE.MathUtils.clamp(z, c.zMin, c.zMax);
 
   // ── 키보드
@@ -99,6 +103,7 @@ export function createMapInput(c: InputCtx): MapInput {
     }
     if (e.pointerType === 'mouse' && e.buttons === 0) return;
     yaw -= (e.clientX - prev.x) * DRAG_YAW;
+    pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, pitch + (e.clientY - prev.y) * DRAG_YAW));
     pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
   });
   const up = (e: PointerEvent) => {
@@ -125,6 +130,7 @@ export function createMapInput(c: InputCtx): MapInput {
 
   return {
     get yaw() { return yaw; },
+    get pitch() { return pitch; },
     get zoom() { return zoom; },
     stick() {
       let x = joyV.x, z = -joyV.y;

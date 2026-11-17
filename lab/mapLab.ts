@@ -239,7 +239,7 @@ const chip = document.getElementById('keychip')!, chipText = document.getElement
 let chipLabel = '';
 // zoom = 사용자가 바꾼 확대 값(냥님 곁에서는 mapCamera 후퇴 배율이 곱해짐), yaw = 카메라 방향(0 = 북쪽 광산 쪽, 두 팀 모두. π/2 = 서쪽 주황 냥님 쪽)
 const input = createMapInput({ canvas, ui: document.getElementById('ui')!, actBtn: btn, chip,
-  zoom: Number(q.get('zoom') ?? (TOP ? 46 : CAM_ZOOM0)), zMin: TOP ? 12 : 3.5, zMax: TOP ? 400 : 40,
+  zoom: Number(q.get('zoom') ?? (TOP ? 46 : CAM_ZOOM0)), zMin: TOP ? 12 : 3.5, zMax: TOP ? 400 : RULES.camera.zoomMax,
   yaw: Number(q.get('yaw') ?? 0), act: () => act(), isOre: () => near?.kind === 'ore' });
 const assist = createYawAssist(); // 조공 자리에 멈춰 서면 시점을 우리 냥님 쪽으로(냥님이 서·동쪽이라)
 const mover = createMover(me.root); // 이동 가속·감속 · 몸 부드럽게 돌리기
@@ -294,7 +294,7 @@ renderer.setAnimationLoop(() => {
   const SPEED = T.moveSpeed * (run ? T.runMul : 1);
   // 시점 = 사용자 시점 + 냥님 쪽으로 돌려 준 만큼(mapCamera createYawAssist). 조공 자리에 멈춰 서 있을 때만 돈다
   assist.update(dt, input.yaw, ml > 0.01, pos, near?.kind === 'cat' ? myCat.center : fish.look()); // 나루 끝에서는 호수 쪽
-  const yaw = input.yaw + assist.off;
+  const yaw = input.yaw + (RULES.camera.auto ? assist.off : 0);
   { // 카메라 방향 기준으로 돌려서 움직인다(위로 밀면 화면 안쪽으로). 속도·몸 방향은 mover 가 부드럽게 따라감
     const k = ml > 0.01 ? Math.min(ml, 1) / ml : 0;
     const cy = TOP ? 0 : yaw, c = Math.cos(cy), sn = Math.sin(cy);
@@ -386,12 +386,12 @@ renderer.setAnimationLoop(() => {
   if (!TOP) {
     const head = me.root.position.clone().setY(me.root.position.y + MINER_H * 0.9);
     camRig.update(dt, camera, {
-      head, yaw, zoom, catLen: CAT_LEN * cc.size, catY: CAT_Y, cat: cc.place, center: cc.center, faceR: cc.face().r,
+      head, yaw, zoom, pitch: input.pitch, catLen: CAT_LEN * cc.size, catY: CAT_Y, cat: cc.place, center: cc.center, faceR: cc.face().r,
       inMine: area.open(pos.x, pos.z), // 광산 안·문턱에서는 후퇴 안 함
       fit: (h, c) => area.fitCamera(h, c), // 굴 안에서는 벽·천장 밖으로 안 나가게
     });
     gcam.fit(camera, scene.fog as THREE.Fog | null, Math.max(size, rivalCat?.size ?? 0));
-    gcam.apply(dt, camera, { size: cc.size, head, yaw, zoomRatio: zoom / CAM_ZOOM0, catY: CAT_Y, inMine: area.open(pos.x, pos.z), tilt: sky.tilt, cat: cc.place, catHead: cc.head });
+    if (RULES.camera.auto) gcam.apply(dt, camera, { size: cc.size, head, yaw, zoomRatio: zoom / CAM_ZOOM0, catY: CAT_Y, inMine: area.open(pos.x, pos.z), tilt: sky.tilt, cat: cc.place, catHead: cc.head });
     const sk = RULES.camera.shakeMul; // 흔들림은 약하게만(멀미)
     camera.position.addScaledVector(myCat.giant.shake, sk).addScaledVector(feel.shake, sk); // 거대 냥님 땅 흔들림 + 곡괭이 타격 떨림
     if (l2) camera.position.addScaledVector(l2.shake, sk); // loop2 완벽 타격 흔들림

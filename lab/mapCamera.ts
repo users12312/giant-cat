@@ -32,6 +32,8 @@ const LIFT_K = 5; // easing speed (1/s)
 const STATUE = { x: PLAZA.x, z: PLAZA.z, r: 2.6 };
 const SEE_MIN = 0.2, SEE_K = 8; // opacity when fully in the way, easing speed (1/s)
 
+const P0 = Math.atan(0.32); // default elevation angle (rad)
+const LOOK_UP = 14; // m the look target rises per rad below the default angle
 const smooth01 = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
@@ -40,6 +42,8 @@ export interface CamInput {
   head: THREE.Vector3;
   /** 바라보는 방향 (0 = 북쪽) */
   yaw: number;
+  /** user elevation angle (rad, optional). Omitted = default */
+  pitch?: number;
   /** 사용자 확대 값(거리, m) */
   zoom: number;
   /** 냥님 몸길이(m) = 기본 길이 × 지금 크기 */
@@ -59,11 +63,14 @@ export interface CamInput {
 }
 
 /** 카메라를 놓는다: 나(head) 뒤 dist 만큼 떨어지고 dist*0.32 만큼 높이 올라가 앞쪽 4m 를 본다 */
-function place(cam: THREE.PerspectiveCamera, head: THREE.Vector3, yaw: number, dist: number, fit?: CamInput['fit'], lift = 0) {
+function place(cam: THREE.PerspectiveCamera, head: THREE.Vector3, yaw: number, dist: number, fit?: CamInput['fit'], lift = 0, pitch = P0) {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-  cam.position.set(head.x - fx * dist, head.y + 0.9 + dist * 0.32 + lift, head.z - fz * dist);
+  // pitch = user-chosen elevation. Default P0 gives the old fixed angle (height = dist * 0.32). The camera never goes under the feet.
+  const back = pitch === P0 ? dist : dist * Math.cos(pitch) / Math.cos(P0), up = pitch === P0 ? dist * 0.32 : dist * Math.sin(pitch) / Math.cos(P0);
+  cam.position.set(head.x - fx * back, Math.max(head.y - 0.7, head.y + 0.9 + up + lift), head.z - fz * back);
   fit?.(head, cam.position);
-  cam.lookAt(head.x + fx * 4, head.y + 0.6, head.z + fz * 4);
+  // Lower than default = look up (target rises), so the player can look up at the giant cat on their own
+  cam.lookAt(head.x + fx * 4, head.y + 0.6 + Math.max(0, P0 - pitch) * LOOK_UP, head.z + fz * 4);
 }
 
 export interface CameraRig {
@@ -123,12 +130,12 @@ export function createCameraRig(): CameraRig {
       const d = Math.hypot(i.head.x - i.cat.x, i.head.z - i.cat.z);
       const inner = Math.max(NEAR_M, i.faceR + 2);
       const w = i.inMine ? 0 : 1 - smooth01((d - inner) / CFG.fadeM);
-      const solved = w > 0.001 ? solve(cam, i) : 1;
+      const solved = CFG.auto && w > 0.001 ? solve(cam, i) : 1; // auto pull-back near the cat is off: the player frames the cat themselves
       const target = 1 + (solved - 1) * w;
       pull += (target - pull) * (1 - Math.exp(-CFG.smooth * dt));
       const dist = Math.min(i.zoom * pull, DIST_MAX);
       lift += ((i.inMine ? 0 : liftNeed(i.head, i.yaw, dist)) - lift) * (1 - Math.exp(-LIFT_K * dt));
-      place(cam, i.head, i.yaw, dist, i.fit, lift);
+      place(cam, i.head, i.yaw, dist, i.fit, lift, i.pitch ?? P0);
       const st = plazaStatue.mesh;
       if (st) {
         const fx = -Math.sin(i.yaw), fz = -Math.cos(i.yaw), ox = STATUE.x - i.head.x, oz = STATUE.z - i.head.z, along = -(ox * fx + oz * fz);
