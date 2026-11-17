@@ -41,8 +41,8 @@ function noFog(root: THREE.Object3D) {
   root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; for (const mt of (Array.isArray(m.material) ? m.material : [m.material]) as (THREE.Material & { fog?: boolean })[]) { mt.fog = false; mt.needsUpdate = true; } });
 }
 
-/** full = false 면 고화질을 받지 않는다(약한 폰, quality.fullCat) */
-export async function createCatLod(opts: { lodUrl: string; url: string; length?: number; full?: boolean }): Promise<CatLod> {
+/** full = false 면 고화질을 받지 않는다(약한 폰, quality.fullCat). farNoShadow = 고화질이 안 보일 때(멀 때)는 진짜 그림자도 안 드리움(그림자 판 삼각형 아낌, 대신 바닥 동그라미는 부르는 쪽이) */
+export async function createCatLod(opts: { lodUrl: string; url: string; length?: number; full?: boolean; farNoShadow?: boolean }): Promise<CatLod> {
   const lite = await createCat({ url: opts.lodUrl, length: opts.length });
   let full: Cat | null = null;
   let wantFull = false;
@@ -73,9 +73,10 @@ export async function createCatLod(opts: { lodUrl: string; url: string; length?:
       for (const m of liteMats) { m.colorWrite = !f; m.depthWrite = !f; }
     }
     if (full) setCast(full, false);
-    setCast(lite, true);
+    setCast(lite, f || !opts.farNoShadow);
   }
   reapply.push(() => { if (full) apply(); }); // 고화질이 오기 전엔 apply 를 한 번도 안 부르던 예전 동작 그대로
+  if (opts.farNoShadow) setCast(lite, false); // 고화질이 올 때까지(멀리 보일 때와 같게) 그림자 없음
   if (opts.full !== false) createCat({ url: opts.url, length: opts.length }).then((c) => {
     c.play(lite.current(), 0);
     for (const [k, v] of shapes) c.setShape(k, v);

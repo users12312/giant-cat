@@ -1,8 +1,7 @@
-// 꼬리 뺏기 맵 막힘(순수 계산, THREE 없음): 걷는 땅 네모 · 광산 입구 닫음 · 둥근 막힘(건물·나무·분수) · 호수 · 두 고양이 몸.
+// 꼬리 뺏기 맵 막힘(순수 계산, THREE 없음): 걷는 땅 네모 · 광산 입구 닫음 · 둥근 막힘(건물·나무·분수) · 호수 · 가운데 고양이 몸(mapPoints TAIL_CAT).
 // 화면(lab/tail/tailGame.ts)과 가상 시합(tools/tail-sim.ts)이 같은 식을 쓴다. 막힘 목록은 화면이 맵을 지을 때 나온 것(mapWorld buildWorld blockers),
 // 가상 시합은 그 목록을 적어 둔 lab/tail/blockers.json.
-import { WALK, catSpot, pondPush } from '../../shared/mapPoints';
-import type { TeamId } from '../../shared/round';
+import { WALK, TAIL_CAT, pondPush } from '../../shared/mapPoints';
 import type { Collide } from '../../shared/tailTag';
 
 export interface Circle { x: number; z: number; r: number }
@@ -10,7 +9,7 @@ export interface Circle { x: number; z: number; r: number }
 /** 광산 입구(z -34, x ±4.5) 앞을 막는 선: 이 판에서 광산은 닫힘 */
 const MINE_GATE = { halfX: 6, z: -33.2 };
 
-export function makeCollide(blockers: readonly Circle[], catSize: (t: TeamId) => number, extra?: (p: { x: number; z: number }, r: number) => void): Collide {
+export function makeCollide(blockers: readonly Circle[], extra?: (p: { x: number; z: number }, r: number) => void): Collide {
   return (p, r) => {
     p.x = Math.min(WALK.maxX - r, Math.max(WALK.minX + r, p.x));
     p.z = Math.min(WALK.maxZ - r, Math.max(WALK.minZ + r, p.z));
@@ -19,10 +18,8 @@ export function makeCollide(blockers: readonly Circle[], catSize: (t: TeamId) =>
       const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), m = b.r + r;
       if (d < m && d > 1e-4) { p.x = b.x + (dx / d) * m; p.z = b.z + (dz / d) * m; }
     }
-    for (const t of [0, 1] as TeamId[]) {
-      const b = catSpot(t, catSize(t)).body, dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), m = b.r + r;
-      if (d < m && d > 1e-4) { p.x = b.x + (dx / d) * m; p.z = b.z + (dz / d) * m; }
-    }
+    const b = TAIL_CAT.body, dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), m = b.r + r;
+    if (d < m && d > 1e-4) { p.x = b.x + (dx / d) * m; p.z = b.z + (dz / d) * m; }
     pondPush(p, r * 0.5);
     extra?.(p, r);
   };

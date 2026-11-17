@@ -1,10 +1,8 @@
-// 꼬리 뺏기 효과(3D): 뺏는 순간 '뽁' 터짐(작은 알갱이 + 고리) · 상대 단 앞발 톡 신호(바닥 빛 고리가 차오름 → 톡 충격 고리) ·
-// 황금 꼬리 빛기둥 · 구르는 사람 머리 위 어지러운 별. 모두 합쳐 그리기 6번 안팎. 화면 흔들림 값은 shake(카메라에 rules.camera.shakeMul 을 곱해 더함).
+// 꼬리 뺏기 효과(3D): 뺏는 순간 '뽁' 터짐(작은 알갱이 + 고리) · 가운데 고양이 앞발 톡 신호(진치기: 바닥 빛 고리가 차오름 → 톡 충격 고리) ·
+// 황금 꼬리 빛기둥 + 둘레 따뜻한 빛무리 + 반짝이 8개(점 1번) · 구르는 사람 머리 위 어지러운 별. 모두 합쳐 그리기 8번 안팎. 화면 흔들림 값은 shake(카메라에 rules.camera.shakeMul 을 곱해 더함).
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
-import { TEAM_POINTS } from '../../shared/mapPoints';
-import type { TeamId } from '../../shared/round';
-import { daisGroundY } from '../mapWorld';
+import { TAIL_CAT } from '../../shared/mapPoints';
 
 const R = RULES.tailTag;
 const BITS = 48;
@@ -43,13 +41,14 @@ export function createTailFx(scene: THREE.Scene) {
     return { m, t: 1, dur: 0.35, r0: 0.2, r1: 1.4 };
   });
   let ringI = 0;
-  // 앞발 톡 신호: 팀 고양이마다 바닥 원(테두리 + 차오르는 속)
+  // 앞발 톡 신호: 고양이 앞자리 바닥 원(테두리 + 차오르는 속)
   const warnTex = softTex('rgba(200,64,47,0.0)', 'rgba(200,64,47,0.55)');
-  const paws = ([0, 1] as TeamId[]).map((t) => {
-    const f = TEAM_POINTS[t].face;
+  const F = TAIL_CAT.face;
+  const paws = [0].map(() => {
+    const f = F;
     const edge = new THREE.Mesh(new THREE.RingGeometry(R.pawR - 0.35, R.pawR, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8402f, transparent: true, opacity: 0.8, depthWrite: false }));
     const fill = new THREE.Mesh(new THREE.CircleGeometry(R.pawR, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: warnTex, transparent: true, depthWrite: false }));
-    const g = new THREE.Group(); g.add(fill, edge); g.position.set(f.x, daisGroundY(f.x, f.z) + 0.06, f.z); g.visible = false; g.renderOrder = 3;
+    const g = new THREE.Group(); g.add(fill, edge); g.position.set(f.x, 0.06, f.z); g.visible = false; g.renderOrder = 3;
     scene.add(g);
     return { g, fill, edge, t: -1 };
   });
@@ -57,6 +56,24 @@ export function createTailFx(scene: THREE.Scene) {
   const pillar = new THREE.Sprite(new THREE.SpriteMaterial({ map: pillarTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   pillar.center.set(0.5, 0); pillar.scale.set(2.6, 22, 1);
   pillar.visible = false; pillar.renderOrder = 6; scene.add(pillar);
+  // 황금 꼬리 빛무리(꼬리 자리에서 숨 쉬듯) + 반짝이(꼬리 둘레를 돌며 깜빡, 점 8개 = 그리기 1번)
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex('rgba(255,170,60,0.55)', 'rgba(255,140,20,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.visible = false; halo.renderOrder = 6; scene.add(halo);
+  const SPK = 8, spkPos = new Float32Array(SPK * 3), spkCol = new Float32Array(SPK * 3);
+  const spkGeo = new THREE.BufferGeometry();
+  spkGeo.setAttribute('position', new THREE.BufferAttribute(spkPos, 3).setUsage(THREE.DynamicDrawUsage));
+  spkGeo.setAttribute('color', new THREE.BufferAttribute(spkCol, 3).setUsage(THREE.DynamicDrawUsage));
+  const sparkTex = (() => { // 네 갈래 반짝(가운데 하얗고 끝은 금빛으로 사라짐)
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d')!;
+    x.translate(32, 32);
+    const g = x.createRadialGradient(0, 0, 0, 0, 0, 30); g.addColorStop(0, 'rgba(255,255,240,1)'); g.addColorStop(0.25, 'rgba(255,226,140,.8)'); g.addColorStop(1, 'rgba(255,190,60,0)');
+    x.fillStyle = g;
+    for (let i = 0; i < 2; i++) { x.rotate(Math.PI / 2 * i); x.beginPath(); x.moveTo(-30, 0); x.quadraticCurveTo(0, -3.5, 30, 0); x.quadraticCurveTo(0, 3.5, -30, 0); x.fill(); }
+    x.beginPath(); x.arc(0, 0, 7, 0, Math.PI * 2); x.fill();
+    return new THREE.CanvasTexture(cv);
+  })();
+  const sparks = new THREE.Points(spkGeo, new THREE.PointsMaterial({ map: sparkTex, size: 0.6, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  sparks.frustumCulled = false; sparks.visible = false; sparks.renderOrder = 7; scene.add(sparks);
   // 어지러운 별(구르는 사람 머리 위, 많아야 몇 명)
   const starTex = (() => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d')!;
@@ -91,13 +108,13 @@ export function createTailFx(scene: THREE.Scene) {
     /** 화면 흔들림(약하게. 실제 카메라에는 rules.camera.shakeMul 이 또 곱해짐) */
     kick(a: number, sec = 0.16) { shakeA = Math.max(shakeA, a); shakeT = Math.max(shakeT, sec); },
     /** 앞발 톡 신호 시작 / 톡(충격 고리) */
-    pawWarn(t: TeamId) { paws[t].t = 0; paws[t].g.visible = true; },
-    pawHit(t: TeamId) {
-      paws[t].t = -1; paws[t].g.visible = false;
-      const f = TEAM_POINTS[t].face; ring(new THREE.Vector3(f.x, daisGroundY(f.x, f.z) + 0.1, f.z), 0xffe9c0, R.pawR + 1.5, 0.45);
+    pawWarn() { paws[0].t = 0; paws[0].g.visible = true; },
+    pawHit() {
+      paws[0].t = -1; paws[0].g.visible = false;
+      ring(new THREE.Vector3(F.x, 0.1, F.z), 0xffe9c0, R.pawR + 1.5, 0.45);
     },
-    /** 매 프레임. gold = 황금 꼬리 자리(없으면 null) · dizzy = 구르는 사람 머리 위 자리들 */
-    update(dt: number, gold: THREE.Vector3 | null, dizzy: THREE.Vector3[]) {
+    /** 매 프레임. gold = 황금 꼬리 자리(없으면 null) · dizzy = 구르는 사람 머리 위 자리들 · cam = 카메라 자리(빛기둥·빛무리를 꼬리 뒤로 살짝 물려 꼬리 색을 덮지 않게) */
+    update(dt: number, gold: THREE.Vector3 | null, dizzy: THREE.Vector3[], cam?: THREE.Vector3) {
       time += dt;
       // 알갱이
       bitMesh.count = 0;
@@ -124,8 +141,21 @@ export function createTailFx(scene: THREE.Scene) {
         p.fill.scale.setScalar(0.15 + k * 0.85); (p.fill.material as THREE.MeshBasicMaterial).opacity = 0.5 + k * 0.5;
         (p.edge.material as THREE.MeshBasicMaterial).opacity = 0.45 + 0.45 * Math.abs(Math.sin(time * 14));
       }
-      pillar.visible = !!gold;
-      if (gold) { pillar.position.set(gold.x, 0, gold.z); pillar.material.opacity = 0.8 + Math.sin(time * 5) * 0.2; }
+      pillar.visible = halo.visible = sparks.visible = !!gold;
+      if (gold) {
+        let bx = 0, bz = 0;
+        if (cam) { const dx = gold.x - cam.x, dz = gold.z - cam.z, d = Math.hypot(dx, dz) || 1; bx = dx / d * 0.8; bz = dz / d * 0.8; }
+        pillar.position.set(gold.x + bx, 0, gold.z + bz); pillar.material.opacity = 0.8 + Math.sin(time * 5) * 0.2;
+        const gy = gold.y > 0.2 ? gold.y : 0.85; // 땅의 황금 꼬리는 떠서 돎(tailActors)
+        halo.position.set(gold.x + bx, gy, gold.z + bz); halo.scale.setScalar(1.25 + Math.sin(time * 3.2) * 0.15); halo.material.opacity = 0.6 + Math.sin(time * 3.2) * 0.15;
+        for (let i = 0; i < SPK; i++) {
+          const a = time * 1.3 + (i / SPK) * Math.PI * 2, r = 0.55 + 0.2 * Math.sin(time * 1.7 + i * 2.3);
+          spkPos[i * 3] = gold.x + Math.cos(a) * r; spkPos[i * 3 + 1] = gy - 0.2 + 0.5 * (0.5 + 0.5 * Math.sin(time * 2.1 + i * 1.9)); spkPos[i * 3 + 2] = gold.z + Math.sin(a) * r;
+          const tw = Math.pow(Math.max(0, Math.sin(time * 4.2 + i * 1.7)), 3); // 하나씩 번갈아 깜빡
+          spkCol[i * 3] = tw; spkCol[i * 3 + 1] = tw * 0.92; spkCol[i * 3 + 2] = tw * 0.7;
+        }
+        spkGeo.attributes.position.needsUpdate = true; spkGeo.attributes.color.needsUpdate = true;
+      }
       stars.forEach((s, i) => {
         const at = dizzy[Math.floor(i / 3)];
         s.visible = !!at;

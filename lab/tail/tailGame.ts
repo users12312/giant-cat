@@ -1,13 +1,13 @@
 // 미니게임 꼬리 뺏기(혼자 모드 ?game=tail): 판 흐름·이벤트 → 손맛(멈춤·뽁·흔들림·소리)·화면. mapLab 은 연결 몇 줄만(stepMe·lunge·jump·slow·meY·catSize·shake·update).
 // 판 계산은 shared/tailTag.ts, AI 는 tailAi.ts, 모습은 tailActors.ts, 효과는 tailFx.ts, 화면은 src/ui/tailHud.ts·tailFlow.ts, 소리는 src/audio/sfxTail.ts.
-// 시험 주소(사진용): &tt=play(바로 판) · chase(등 뒤 추격자) · count(3·2·1부터) · rules(규칙 화면) · steal(앞 상대 꼬리 뺏는 순간에서 멈춤) · deliver(꼬리 3개 넘기기) · gold(황금 꼬리) · result(빨리 돌린 판의 결과)
-// TODO(11-17 결정): 고양이 한 마리를 마을 가운데에 두고 두 팀이 같은 고양이에게 넘기기. 지금 맵은 팀 고양이 둘(서·동)이라 넘기는 곳 = 팀 고양이 앞(shared/tailTag homeOf 한 곳만 바꾸면 됨).
+// 시험 주소(사진용): &tt=play(바로 판) · auto(내 캐릭터도 AI 가 움직임 — 성능 재기) · chase(등 뒤 추격자) · count(3·2·1부터) · rules(규칙 화면) · steal(앞 상대 꼬리 뺏는 순간에서 멈춤) · deliver(꼬리 3개 넘기기) · gold(황금 꼬리) · result(빨리 돌린 판의 결과)
+// 고양이는 마을 가운데 한 마리(mapLab 이 광장 분수 자리에 앉힘, 자리 shared/mapPoints TAIL_CAT). 두 팀 모두 그 고양이 앞에 넘기고, 판 안에서는 안 자람.
 import * as THREE from 'three';
 import type { Miner } from '../../src/miner/miner';
 import type { MinerLod } from '../../src/miner/lod';
 import { RULES } from '../../shared/rules';
 import type { TeamId } from '../../shared/round';
-import { aimTarget, catSizeOf, held, homeOf, newWorld, resetWorld, room, startJump, startLunge, stepWorld, tagResult, type TagEvent } from '../../shared/tailTag';
+import { aimTarget, held, homeOf, inFront, nationalGain, newWorld, resetWorld, room, startJump, startLunge, stepWorld, tagResult, type TagEvent } from '../../shared/tailTag';
 import { uiSfx } from '../../src/ui/soundBtn';
 import { createTailSfx } from '../../src/audio/sfxTail';
 import { createTailHud } from '../../src/ui/tailHud';
@@ -38,7 +38,7 @@ body.tt-on .joy.run{border-color:rgba(255,246,227,.8);box-shadow:none}body.tt-on
   document.head.appendChild(s);
   const span = document.querySelector('#load span'), small = document.querySelector('#load small');
   if (span) span.textContent = '고양이를 데려오는 중…';
-  if (small) small.textContent = '꼬리를 뺏어 우리 고양이를 키워요';
+  if (small) small.textContent = '꼬리를 뺏어 가운데 고양이에게 갖다 줘요';
 }
 
 export function createTailGame(c: TailCtx) {
@@ -47,7 +47,9 @@ export function createTailGame(c: TailCtx) {
   const w = newWorld(people, 0);
   const meP = w.players[0], myTeam = meP.team, enemy: TeamId = myTeam === 0 ? 1 : 0;
   const shown: [number, number] = [0, 0]; // 화면 점수(넘긴 꼬리가 고양이 입에 닿을 때 오름)
-  const collide = makeCollide(c.blockers, (t) => catSizeOf(shown[t]), (p, r) => c.area.constrain(p as THREE.Vector3, r));
+  const collide = makeCollide(c.blockers, (p, r) => c.area.constrain(p as THREE.Vector3, r));
+  const auto = test === 'auto'; // 성능 재기: 내 캐릭터도 AI 가 몰아 카메라가 판 곳곳을 봄
+  if (auto) meP.human = false;
   const ai = createTailAi(w, c.blockers);
   const actors = createTailActors({ scene: c.scene, w, me: c.me, ms: c.ms, lod: c.lod, area: c.area });
   const fx = createTailFx(c.scene);
@@ -105,12 +107,13 @@ export function createTailGame(c: TailCtx) {
       }
     } else if (e.k === 'regrow') { if (e.p === meP.id) sfx.regrow(); }
     else if (e.k === 'pick') { if (e.p === meP.id) sfx.pick(); }
-    else if (e.k === 'pawWarn') {
-      fx.pawWarn(e.team); c.catOf(e.team)?.play('paw_tap');
-      const h = homeOf(e.team);
-      if (e.team !== myTeam && Math.hypot(meP.x - h.x, meP.z - h.z) < 18) sfx.pawWarn();
+    else if (e.k === 'pawWarn') { // 고양이 앞 진치기 신호(바닥 빛 + 앞발 톡 동작이 1초 뒤 내려옴)
+      fx.pawWarn(); c.catOf(myTeam)?.play('paw_tap');
+      const h = homeOf(myTeam);
+      if (Math.hypot(meP.x - h.x, meP.z - h.z) < 18) sfx.pawWarn();
+      if (inFront(meP) && held(meP) === 0) { const s = screen(_a.set(meP.x, 1.8, meP.z)); if (s) hud.float('앞발 조심!', s.x, s.y - 40, 'sad'); }
     } else if (e.k === 'paw') {
-      fx.pawHit(e.team);
+      fx.pawHit();
       if (e.hit.includes(meP.id)) { sfx.pawHit(); fx.kick(0.6, 0.25); } else if (e.hit.length) sfx.pawHit();
     } else if (e.k === 'goldSpawn') { sfx.gold(); void flow.big('황금 꼬리!', 1300); if (test === 'gold') setTimeout(() => { hitStop = 999; }, 600); }
   }
@@ -145,7 +148,7 @@ export function createTailGame(c: TailCtx) {
     if (win === myTeam) sfx.win(); else sfx.lose();
     const badge = r.topSteal === meP.id && meP.steals > 0 ? '가장 많이 뺏음' : r.topDeliver === meP.id && meP.delivers > 0 ? '가장 많이 갖다 줌' : null;
     hud.show(false);
-    await flow.result({ myTeam, win, score: [w.score[0], w.score[1]], size: [catSizeOf(w.score[0]), catSizeOf(w.score[1])], steals: meP.steals, delivers: meP.delivers, badge });
+    await flow.result({ myTeam, win, score: [w.score[0], w.score[1]], gain: nationalGain(w.score), steals: meP.steals, delivers: meP.delivers, badge });
   }
 
   // ── 시험 장면(사진용)
@@ -156,7 +159,7 @@ export function createTailGame(c: TailCtx) {
       else { lunge(); clearInterval(tick); } }, 100); }
   if (test === 'chase') { const v = w.players.find((p) => p.team === enemy)!; v.human = true; // 사진용: 등 뒤 3m 에 상대(추격자 경고)
     setInterval(() => { v.x = meP.x - Math.sin(meP.yaw) * 3; v.z = meP.z - Math.cos(meP.yaw) * 3 + 0.8; v.yaw = meP.yaw; v.ix = v.iz = 0; }, 50); }
-  if (test === 'deliver') { shown[0] = w.score[0] = 14; shown[1] = w.score[1] = 9; meP.carried = 3; meP.x = homeOf(myTeam).x + 7; placeMe(); }
+  if (test === 'deliver') { shown[0] = w.score[0] = 14; shown[1] = w.score[1] = 9; meP.carried = 3; meP.x = homeOf(myTeam).x + 1; meP.z = homeOf(myTeam).z + 9; meP.yaw = Math.PI; placeMe(); } // 고양이 정면 남쪽에서 북쪽으로(사진은 &yaw=0)
   if (test === 'gold') { w.left = R.goldAt + 1.5; meP.x = R.goldSpot.x - 7; meP.z = R.goldSpot.z + 2; meP.yaw = Math.PI / 2; placeMe(); }
   if (test === 'result') { // AI 끼리 빨리 돌린 판의 결과
     meP.human = false; const a2 = createTailAi(w, c.blockers);
@@ -172,8 +175,8 @@ export function createTailGame(c: TailCtx) {
     stepMe(dt: number, pos: THREE.Vector3, wx: number, wz: number) {
       if (teleport) teleport = false; else { meP.x = pos.x; meP.z = pos.z; }
       const go = phase === 'play' || phase === 'end';
-      meP.ix = phase === 'play' ? wx : 0; meP.iz = phase === 'play' ? wz : 0;
-      if (test === 'deliver' && phase === 'play' && meP.carried) { meP.ix = -1; meP.iz = 0; }
+      if (!auto) { meP.ix = phase === 'play' ? wx : 0; meP.iz = phase === 'play' ? wz : 0; }
+      if (test === 'deliver' && phase === 'play' && meP.carried) { meP.ix = 0; meP.iz = -1; }
       if (go && dt > 0) {
         ai.update(dt);
         stepWorld(w, dt, collide);
@@ -191,8 +194,8 @@ export function createTailGame(c: TailCtx) {
     slow(dt: number) { if (hitStop > 0) { hitStop -= dt; return 0; } return dt; },
     /** 내 캐릭터 높이(점프) */
     meY() { return actors.poses[0].m.jump || meP.jumpT < 0 ? 0 : 4 * R.jumpH * (meP.jumpT / R.jumpSec) * (1 - meP.jumpT / R.jumpSec); },
-    /** 팀 고양이 크기 = growPer ^ 화면 점수 */
-    catSize: (t: TeamId) => catSizeOf(shown[t]),
+    /** 가운데 고양이 크기(판 안에서 안 자람) */
+    catSize: () => R.catSize,
     shake,
     /** 카메라를 놓은 뒤: 모습·효과·화면 */
     update(dt: number, camera: THREE.Camera) {
@@ -206,7 +209,7 @@ export function createTailGame(c: TailCtx) {
       else { const d = w.drops.find((x) => x.gold); if (d) gold = new THREE.Vector3(d.x, 0, d.z); }
       const dizzy: THREE.Vector3[] = [];
       for (const p of w.players) if (p.tumbleT > 0 && p.tumbleT < R.tumble - 0.35 && dizzy.length < 3) dizzy.push(new THREE.Vector3(p.x, actors.poses[p.id].m.root.position.y + 1.45, p.z));
-      fx.update(dt, gold, dizzy);
+      fx.update(dt, gold, dizzy, camera.position);
       shake.copy(fx.shake);
       // 화면
       hud.setTime(w.left);

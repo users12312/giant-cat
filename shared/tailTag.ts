@@ -1,10 +1,12 @@
 // 미니게임 꼬리 뺏기의 판 계산(화면·서버 부품 없는 순수 계산, docs/꼬리잡기-설계.md 1장). 혼자 모드(lab/tail/)·가상 시합(tools/tail-sim.ts)이 같이 쓰고,
 // 나중에 서버가 같은 식을 쓴다. 숫자는 shared/rules.ts tailTag 한 곳.
-// 한 판: 모두 자기 팀 단 앞에서 꼬리 1개 → 덮치기(예비 → 돌진, 내 손 자리와 상대 꼬리 끝 자리 거리로 판정) → 뺏은 꼬리는 엉덩이에(최대 3)
-//   → 우리 고양이 얼굴 앞에 들어가면 저절로 넘김(1개 = 1점, 황금 = 5점) → 90초 뒤 점수가 높은 팀이 이김. 고양이 크기 = growPer ^ 점수.
+// 한 판: 두 팀이 마을 서·동쪽 끝에서 꼬리 1개 → 덮치기(예비 → 돌진, 내 손 자리와 상대 꼬리 끝 자리 거리로 판정) → 뺏은 꼬리는 엉덩이에(최대 3)
+//   → 마을 가운데 고양이 한 마리(mapPoints TAIL_CAT) 얼굴 앞에 들어가면 저절로 넘김(1개 = 1점, 황금 = 5점) → 90초 뒤 점수가 높은 팀이 이김.
+//   고양이는 판 안에서 안 자라고, 판이 끝나면 두 팀 점수 합(이긴 팀 winMul 배)만큼 전국 고양이가 자란다(nationalGain).
+//   고양이 앞 진치기: 꼬리를 안 든 채 앞자리에 pawDwell 넘게 머물면 신호 → pawWarn 뒤 앞발 톡(구름).
 // 좌표: x 동(+)·서(-), z 남(+)·북(-). 방향 yaw = atan2(dx, dz)(광부·AI 와 같은 약속), 앞 = (sin yaw, cos yaw).
 import { RULES } from './rules';
-import { TEAM_POINTS } from './mapPoints';
+import { TAIL_CAT, TEAM_POINTS } from './mapPoints';
 import type { TeamId } from './round';
 
 const R = RULES.tailTag;
@@ -23,18 +25,19 @@ export interface TagPlayer {
   safeT: number; tumbleT: number; // 무적·보호 남은 시간 · 구르는 중
   speedMul: number; // 사람 1, AI 는 rules.tailTag.ai.speedMul
   steals: number; delivers: number; lost: number; // 기록: 뺏은 수 · 갖다 준 꼬리 수 · 뺏긴 수
+  campT: number; // 꼬리를 안 든 채 고양이 앞자리에 머문 시간(진치기)
 }
 /** 땅에 떨어진 꼬리(구르면서 떨어뜨린 것 · 분수의 황금 꼬리). 누구나 주움 */
 export interface TagDrop { x: number; z: number; vx: number; vz: number; life: number; gold: boolean; r: number; team: TeamId | -1 } // team = 꼬리 색(누구 꼬리였나, 황금 -1)
-/** 상대 단 앞발 톡(팀 번호 = 그 고양이의 팀): 상대가 머문 시간 · 신호 남은 시간(> 0 이면 곧 톡) · 다시 쓰기 */
-export interface TagPaw { dwell: number; warn: number; cd: number }
+/** 가운데 고양이 앞발 톡: 신호 남은 시간(> 0 이면 곧 톡) · 다시 쓰기 */
+export interface TagPaw { warn: number; cd: number }
 
 export type TagEvent =
   | { k: 'lunge'; p: number } | { k: 'miss'; p: number } | { k: 'jump'; p: number }
   | { k: 'steal'; p: number; v: number; what: 'own' | 'carried' | 'gold' }
   | { k: 'deliver'; p: number; n: number; gold: boolean; team: TeamId }
   | { k: 'regrow'; p: number } | { k: 'pick'; p: number; gold: boolean }
-  | { k: 'pawWarn'; team: TeamId } | { k: 'paw'; team: TeamId; hit: number[] }
+  | { k: 'pawWarn' } | { k: 'paw'; hit: number[] }
   | { k: 'drop'; p: number; n: number } | { k: 'goldSpawn' };
 
 export interface TagWorld {
@@ -43,7 +46,7 @@ export interface TagWorld {
   score: [number, number];
   drops: TagDrop[];
   goldState: 0 | 1 | 2; // 0 아직 · 1 나옴(땅 또는 누가 듦) · 2 갖다 줌
-  paw: [TagPaw, TagPaw];
+  paw: TagPaw;
   events: TagEvent[]; // 이번 걸음에 일어난 일(화면·소리가 읽고 비움)
   step: number; // 걸음 수(판정 차례를 걸음마다 뒤집어 어느 팀도 먼저 판정받지 않게)
 }
@@ -73,50 +76,52 @@ export const hasLoot = (p: TagPlayer) => p.tail || p.carried > 0 || p.gold;
 export const room = (p: TagPlayer) => R.carryMax - p.carried - (p.gold ? 1 : 0);
 /** 든 꼬리 칸(황금 포함) */
 export const held = (p: TagPlayer) => p.carried + (p.gold ? 1 : 0);
-/** 점수 → 고양이 크기 배율 */
-export const catSizeOf = (score: number) => Math.min(R.sizeMax, Math.pow(R.growPer, Math.max(0, score)));
+/** 판 끝 전국 고양이 성장 몫: 두 팀 점수 합, 이긴 팀 몫은 winMul 배(비기면 둘 다 1배) */
+export const nationalGain = (score: readonly [number, number]) =>
+  score[0] * (score[0] > score[1] ? R.winMul : 1) + score[1] * (score[1] > score[0] ? R.winMul : 1);
 /** 지금 최고 속도(m/초): 든 꼬리마다 느려짐 · 꼬리가 없으면 빨라짐 */
 export function speedOf(p: TagPlayer) {
   return R.moveSpeed * p.speedMul * (1 - R.carrySlow * held(p)) * (p.tail ? 1 : 1 + R.bareFast);
 }
 /** 덮치기·점프를 할 수 있는 상태인가(구르기·헛디딤·덮치기 중이 아님) */
 export const free = (p: TagPlayer) => p.tumbleT <= 0 && p.lunge === 0;
-/** 팀 고양이 얼굴 앞(넘기는 자리 가운데) */
-export const homeOf = (t: TeamId) => TEAM_POINTS[t].face;
+/** 꼬리를 넘기는 자리 가운데 = 가운데 고양이 얼굴 앞(두 팀 같은 곳. 팀 인자는 나중에 층마다 다를 수 있어 남김) */
+export const homeOf = (_t: TeamId) => TAIL_CAT.face;
+/** 고양이 앞자리(진치기 구역) 안인가 */
+export const inFront = (p: { x: number; z: number }, pad = 0) => hyp(p.x - TAIL_CAT.face.x, p.z - TAIL_CAT.face.z) < R.pawR + pad;
 
-/** 처음 자리: 자기 팀 고양이 앞 줄지어(사람은 맨 앞 가운데). 인원 n 은 두 팀 합(짝수로 맞춤) */
+/** 처음 자리: 자기 팀 끝(서·동) 단 앞에 줄지어(사람은 맨 앞 가운데). 인원 n 은 두 팀 합(짝수로 맞춤) */
 export function newWorld(n: number, humanTeam: TeamId | -1): TagWorld {
   const per = Math.max(1, Math.round(n / 2)), players: TagPlayer[] = [];
   for (let t = 0 as TeamId; t <= 1; t = (t + 1) as TeamId) {
     for (let i = 0; i < per; i++) {
       const p: TagPlayer = { id: players.length, team: t, human: humanTeam === t && i === 0, x: 0, z: 0, vx: 0, vz: 0, yaw: 0, tailYaw: 0, ix: 0, iz: 0,
         tail: true, regrowT: 0, carried: 0, gold: false, lunge: 0, lungeT: 0, ldx: 0, ldz: 1, lungeCd: 0, jumpT: -1, jumpCd: 0, safeT: 0, tumbleT: 0,
-        speedMul: humanTeam === t && i === 0 ? 1 : R.ai.speedMul, steals: 0, delivers: 0, lost: 0 };
+        speedMul: humanTeam === t && i === 0 ? 1 : R.ai.speedMul, steals: 0, delivers: 0, lost: 0, campT: 0 };
       spawnAt(p, i, per);
       players.push(p);
     }
   }
-  return { players, left: R.roundSec, score: [0, 0], drops: [], goldState: 0, paw: [{ dwell: 0, warn: 0, cd: 0 }, { dwell: 0, warn: 0, cd: 0 }], events: [], step: 0 };
+  return { players, left: R.roundSec, score: [0, 0], drops: [], goldState: 0, paw: { warn: 0, cd: 0 }, events: [], step: 0 };
 }
 
 /** 같은 선수로 새 판(한 판 더): 꼬리·기록·자리·시간을 처음으로 */
 export function resetWorld(w: TagWorld) {
   const idx: [number, number] = [0, 0], per = Math.ceil(w.players.length / 2);
   for (const p of w.players) {
-    Object.assign(p, { tail: true, regrowT: 0, carried: 0, gold: false, lunge: 0, lungeT: 0, lungeCd: 0, jumpT: -1, jumpCd: 0, safeT: 0, tumbleT: 0, steals: 0, delivers: 0, lost: 0 });
+    Object.assign(p, { tail: true, regrowT: 0, carried: 0, gold: false, lunge: 0, lungeT: 0, lungeCd: 0, jumpT: -1, jumpCd: 0, safeT: 0, tumbleT: 0, steals: 0, delivers: 0, lost: 0, campT: 0 });
     spawnAt(p, idx[p.team]++, per);
   }
   w.left = R.roundSec; w.score = [0, 0]; w.drops.length = 0; w.goldState = 0; w.events.length = 0;
-  for (const c of w.paw) { c.dwell = 0; c.warn = 0; c.cd = 0; }
+  w.paw.warn = 0; w.paw.cd = 0;
 }
 
-/** i 번째(팀 안 순서) 시작 자리: 고양이 단 계단 앞(얼굴 앞 15m)부터 줄(한 줄 최대 6명), 가운데부터 좌우로 */
+/** i 번째(팀 안 순서) 시작 자리: 마을 서(팀 0)·동(팀 1)쪽, 고양이와 같은 줄(z)에서 가운데를 보고 줄지어(한 줄 최대 6명, 가운데부터 좌우로) */
 export function spawnAt(p: TagPlayer, i: number, per: number) {
-  const tp = TEAM_POINTS[p.team], cols = Math.min(6, Math.max(3, Math.ceil(per / 3)));
+  const side = TEAM_POINTS[p.team].side, cols = Math.min(6, Math.max(3, Math.ceil(per / 3)));
   const row = Math.floor(i / cols), c = i % cols, lane = (c % 2 === 0 ? 1 : -1) * Math.ceil(c / 2) + (cols % 2 === 0 ? 0.5 : 0);
-  const ahead = 15 + row * 2.6, side = lane * 2.6;
-  p.x = tp.face.x + tp.dir.x * ahead; p.z = tp.face.z + side;
-  p.yaw = p.tailYaw = Math.atan2(tp.dir.x, tp.dir.z);
+  p.x = side * (R.startX + row * R.startGap); p.z = TAIL_CAT.body.z + lane * R.startGap;
+  p.yaw = p.tailYaw = Math.atan2(-side, 0);
   p.vx = p.vz = 0; p.ix = p.iz = 0;
 }
 
@@ -183,7 +188,7 @@ export function tumble(w: TagWorld, p: TagPlayer, awayX: number, awayZ: number) 
     w.drops.push({ x: p.x, z: p.z, vx: Math.sin(a) * 5, vz: Math.cos(a) * 5, life: gold ? Infinity : R.dropLife, gold, r: R.pickR, team: gold ? -1 : p.team === 0 ? 1 : 0 });
   }
   if (n) w.events.push({ k: 'drop', p: p.id, n });
-  p.carried = 0; p.gold = false; p.lunge = 0; p.tumbleT = R.tumble;
+  p.carried = 0; p.gold = false; p.lunge = 0; p.tumbleT = R.tumble; p.campT = 0;
   p.vx = awayX * 7; p.vz = awayZ * 7;
 }
 
@@ -238,7 +243,7 @@ export function stepWorld(w: TagWorld, dt: number, collide: Collide) {
   // 덮치기 판정(돌진 중, 한 번에 하나)
   for (const p of P) if (p.lunge === 2) for (const v of P) if (canGrab(p, v)) { steal(w, p, v); break; }
 
-  // 우리 고양이 앞이면 저절로 넘김
+  // 고양이 앞이면 저절로 넘김
   for (const p of P) {
     if (!p.carried && !p.gold) continue;
     const h = homeOf(p.team);
@@ -268,26 +273,25 @@ export function stepWorld(w: TagWorld, dt: number, collide: Collide) {
     w.events.push({ k: 'goldSpawn' });
   }
 
-  // 상대 단 앞발 톡: 상대가 얼굴 앞에 머물면 신호 → pawWarn 뒤 톡(구역 안 상대가 구름, 뜬 사람은 피함)
-  for (const t of [0, 1] as TeamId[]) {
-    const c = w.paw[t], h = homeOf(t), dir = TEAM_POINTS[t].dir;
-    const inZone = (p: TagPlayer) => p.team !== t && p.tumbleT <= 0 && hyp(p.x - h.x, p.z - h.z) < R.pawR;
-    if (c.warn > 0) {
-      c.warn -= dt;
-      if (c.warn <= 0) {
-        const hit: number[] = [];
-        for (const p of P) if (inZone(p) && p.jumpT < 0) {
-          const dx = p.x - h.x + dir.x * 2, dz = p.z - h.z + dir.z * 2, d = hyp(dx, dz) || 1;
-          tumble(w, p, dx / d, dz / d); hit.push(p.id);
-        }
-        c.cd = R.pawCd; c.dwell = 0;
-        w.events.push({ k: 'paw', team: t, hit });
+  // 고양이 앞 진치기: 꼬리를 안 든 채(내 꼬리는 못 넘기므로 안 침) 앞자리에 pawDwell 넘게 머물면 신호 → pawWarn 뒤 톡.
+  // 톡은 그때 구역 안에서 pawDwell 넘게 머문 사람만 맞음(신호 뒤에 막 들어온 사람·뜬 사람은 안 맞음). 맞으면 고양이 몸 반대쪽으로 구름
+  const c = w.paw, B = TAIL_CAT.body;
+  const camping = (p: TagPlayer) => p.tumbleT <= 0 && held(p) === 0 && inFront(p);
+  for (const p of P) p.campT = camping(p) ? p.campT + dt : Math.max(0, p.campT - dt * 2);
+  if (c.warn > 0) {
+    c.warn -= dt;
+    if (c.warn <= 0) {
+      const hit: number[] = [];
+      for (const p of P) if (camping(p) && p.jumpT < 0 && p.campT >= R.pawDwell) {
+        const dx = p.x - B.x, dz = p.z - B.z, d = hyp(dx, dz) || 1;
+        tumble(w, p, dx / d, dz / d); hit.push(p.id);
       }
-      continue;
+      c.cd = R.pawCd;
+      w.events.push({ k: 'paw', hit });
     }
+  } else {
     c.cd = Math.max(0, c.cd - dt);
-    c.dwell = P.some(inZone) ? c.dwell + dt : Math.max(0, c.dwell - dt);
-    if (c.dwell >= R.pawDwell && c.cd <= 0) { c.warn = R.pawWarn; w.events.push({ k: 'pawWarn', team: t }); }
+    if (c.cd <= 0 && P.some((p) => p.campT >= R.pawDwell)) { c.warn = R.pawWarn; w.events.push({ k: 'pawWarn' }); }
   }
 }
 

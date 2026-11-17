@@ -35,6 +35,8 @@ body.pc .tf-card,body.pc .tf-big,body.pc .tf-wipe b{zoom:var(--gc-zoom,1)}
 .tf-cat b{font-weight:400;font-size:24px}
 .tf-cat.t0 b{color:${TEAM_DEEP[0]}}.tf-cat.t1 b{color:${TEAM_DEEP[1]}}
 .tf-cat.winner{position:relative}
+.tf-nat{display:flex;align-items:center;justify-content:center;gap:6px;font-size:16px;color:var(--gc-ink-sub);margin:0 0 2px;animation:tf-in .3s .25s var(--gc-ease-pop) both;word-break:keep-all}
+.tf-nat b{font-weight:400;color:var(--gc-or-deep);font-size:19px}
 .tf-rows{background:#fbefd9;border-radius:18px;padding:8px 14px;margin:8px 0 16px;text-align:left}
 .tf-row{display:flex;align-items:center;gap:8px;font-size:17px;height:34px;animation:tf-in .3s var(--gc-ease-pop) both}
 .tf-row span{flex:1}.tf-row b{font-weight:400;font-size:22px}
@@ -51,7 +53,8 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const TEAM_NAME = ['주황', '파랑'] as const;
 
 export interface ResultView {
-  myTeam: 0 | 1; win: 0 | 1 | -1; score: [number, number]; size: [number, number];
+  myTeam: 0 | 1; win: 0 | 1 | -1; score: [number, number];
+  gain: number; // 이번 판 전국 고양이 성장 몫(두 팀 점수 합, 이긴 팀 1.5배 — shared/tailTag nationalGain). 서버가 없어 지금은 이 판 값만 보임
   steals: number; delivers: number; badge: string | null; // 내 기록 · 으뜸 이름(없으면 null)
 }
 
@@ -71,7 +74,7 @@ export function createTailFlow(o: { tap(): void }) {
     async start(myTeam: 0 | 1) {
       const f = open('dim');
       const c = el('div', 'tf-card');
-      c.innerHTML = `<div class="tf-title">${tailIcon(TEAM_FILL[1], 46)}꼬리 뺏기</div><p class="tf-sub">상대 꼬리를 뺏어 우리 고양이를 키워요</p>`;
+      c.innerHTML = `<div class="tf-title">${tailIcon(TEAM_FILL[1], 46)}꼬리 뺏기</div><p class="tf-sub">상대 꼬리를 뺏어 가운데 고양이에게 갖다 줘요</p>`;
       const tm = el('div', 'tf-team', `${catFace(myTeam, 30)}나는 ${TEAM_NAME[myTeam]} 팀`); tm.style.background = TEAM_FILL[myTeam];
       const go = el('button', 'tf-go', '시작'); go.type = 'button';
       c.append(tm, go); f.append(c);
@@ -105,16 +108,16 @@ export function createTailFlow(o: { tap(): void }) {
       f.append(el('div', 'tf-big' + (text.length > 1 ? ' word' : ''), text));
       await wait(ms); close();
     },
-    /** 결과: 두 고양이 크기 → 이김/짐 → 내 기록 + 으뜸 → [한 판 더] */
+    /** 결과: 이김/짐 → 두 팀 점수 → 전국 고양이가 자란 몫 한 줄 → 내 기록 + 으뜸 → [한 판 더] */
     async result(v: ResultView) {
       const f = open('dim');
       const c = el('div', 'tf-card tf-res');
       const head = v.win === -1 ? '비겼다!' : v.win === v.myTeam ? '이겼다!' : '아쉽게 졌다';
       const h = el('h2', v.win === -1 ? '' : v.win === v.myTeam ? 'win' : 'lose', head);
-      const cats = el('div', 'tf-cats'), mx = Math.max(v.size[0], v.size[1], 1);
+      const cats = el('div', 'tf-cats'), mx = Math.max(v.score[0], v.score[1], 1);
       for (const t of [0, 1] as const) {
-        const k = 0.45 + 0.55 * Math.sqrt(v.size[t] / mx);
-        const box = el('div', `tf-cat t${t}${v.win === t ? ' winner' : ''}`, `${catFace(t, 100)}<b>${v.score[t]}점</b><span>${t === v.myTeam ? '우리 팀' : '상대 팀'} · ${v.size[t].toFixed(1)}배</span>`);
+        const k = 0.5 + 0.5 * Math.sqrt(v.score[t] / mx);
+        const box = el('div', `tf-cat t${t}${v.win === t ? ' winner' : ''}`, `${catFace(t, 100)}<b>${v.score[t]}점</b><span>${t === v.myTeam ? '우리 팀' : '상대 팀'}</span>`);
         const svg = box.querySelector('svg')!; svg.style.transform = 'scale(.3)';
         setTimeout(() => { svg.style.transform = `scale(${k})`; }, 120 + t * 120);
         cats.append(box);
@@ -124,7 +127,8 @@ export function createTailFlow(o: { tap(): void }) {
         + `<div class="tf-row" style="animation-delay:.5s">${catFace(v.myTeam, 26)}<span>갖다 준 꼬리</span><b>${v.delivers}</b></div>`
         + `<div class="tf-row" style="animation-delay:.65s">${v.badge ? `<span class="tf-badge">${tailIcon(GOLD, 20, 'rgba(74,42,20,.35)')}${v.badge}</span><span></span>` : '<span style="color:var(--gc-ink-sub)">다음엔 으뜸을 노려 봐요</span>'}</div>`;
       const again = el('button', 'tf-go', '한 판 더'); again.type = 'button';
-      c.append(h, cats, rows, again); f.append(c);
+      const nat = el('p', 'tf-nat', `${tailIcon(GOLD, 22, 'rgba(74,42,20,.35)')}<span>전국 고양이가 <b>+${Math.round(v.gain * 10) / 10}</b> 자랐어요</span>`);
+      c.append(h, cats, nat, rows, again); f.append(c);
       await click(again); close();
     },
   };

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Miner } from './miner';
 import { cat2Assets } from './cat2Load';
-import { cat2TailMaterial } from './cat2Mat';
+import { cat2TailMaterial, tailClock } from './cat2Mat';
 
 interface TailOwner extends Miner { tailMats(out: THREE.Matrix4[], kinds: number[]): number }
 const owners = new Set<TailOwner>();
@@ -15,11 +15,12 @@ const CAP = 200;
 let loose: { m: THREE.Matrix4; kind: number }[] = [];
 /** 땅에 떨어진 꼬리·황금 꼬리(세상 변환, kind 0 주황 · 1 회색 · 2 황금). 놀이 쪽이 바뀔 때마다 넘김 */
 export function setLooseTails(list: { m: THREE.Matrix4; kind: number }[]) { loose = list; }
-/** 땅에 놓인 꼬리 변환 만들기(scale = 캐릭터 화면 배율: U × 광부 배율) */
-export function looseTailMatrix(out: THREE.Matrix4, x: number, y: number, z: number, yaw: number, scale: number) {
-  return out.compose(_p.set(x, y + 0.03 * scale, z), _q.setFromAxisAngle(_up, yaw), _s.setScalar(scale));
+/** 땅에 놓인 꼬리 변환 만들기(scale = 캐릭터 화면 배율: U × 광부 배율). tilt = 꼬리 끝을 드는 각(라디안, 떠 있는 황금 꼬리) */
+export function looseTailMatrix(out: THREE.Matrix4, x: number, y: number, z: number, yaw: number, scale: number, tilt = 0) {
+  _q.setFromAxisAngle(_up, yaw); if (tilt) _q.multiply(_qt.setFromAxisAngle(_ax, tilt));
+  return out.compose(_p.set(x, y + 0.03 * scale, z), _q, _s.setScalar(scale));
 }
-const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _ax = new THREE.Vector3(1, 0, 0);
 
 /** lod.ts 가 장면 하나에 한 번 만든다. 돌려준 함수를 매 프레임(캐릭터 update 뒤) 부른다 */
 export function createCat2Tails(scene: THREE.Scene) {
@@ -32,6 +33,7 @@ export function createCat2Tails(scene: THREE.Scene) {
   scene.add(im);
   const mats: THREE.Matrix4[] = [], kinds: number[] = [];
   return () => {
+    tailClock.value = performance.now() / 1000; // 황금 꼬리 반짝 띠
     let n = 0;
     for (const m of owners) {
       if (!m.root.parent) { owners.delete(m); continue; }

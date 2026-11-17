@@ -34,7 +34,7 @@ const mesh = (g: THREE.BufferGeometry, m: THREE.Material, name: string) => {
 };
 
 /** 방석: 8갈래 호박 모양 + 가운데 단추 + 둘레 금테. 색은 팀 색 */
-function cushionMesh(col: readonly number[]) {
+export function cushionMesh(col: readonly number[]) {
   const k = new Kit(rng(11), 0.03);
   const prof = [[0, 0], [1.5, 0], [1.68, 0.1], [1.74, 0.25], [1.66, 0.4], [1.4, 0.5], [1.0, 0.54], [0.5, 0.5], [0, 0.44]];
   let lathe: THREE.BufferGeometry = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 32);

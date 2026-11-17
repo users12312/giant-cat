@@ -18,8 +18,10 @@ export interface LodLook {
 }
 
 const CAP = 128; // 한 방 정원(rules.room.capacity)보다 넉넉히
-const NEAR = 12, NEAR_OUT = 14, FAR = 45, FAR_OUT = 41; // 카메라에서 미터(들어갈 때·나올 때 선을 달리해 깜빡임 방지)
-const NEAR_MAX = 6; // 가까운 진짜 광부는 많아야 이만큼(나머지는 중간 단계)
+/** 단계 거리(카메라에서 미터, 들어갈 때·나올 때 선을 달리해 깜빡임 방지) · 가까운 진짜 광부 최대 수(나머지는 중간 단계) */
+export interface LodDist { near: number; nearOut: number; far: number; farOut: number; nearMax: number; midMax?: number }
+const DEFAULT_DIST: LodDist = { near: 12, nearOut: 14, far: 45, farOut: 41, nearMax: 6 }; // 평소 마을·광산
+
 const T_NEAR = 0, T_MID = 1, T_FAR = 2;
 
 interface Entry { m: Miner; hat: THREE.Color; tier: number; d2: number }
@@ -34,9 +36,10 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material) {
   return im;
 }
 
-/** on=false 면 전부 진짜 광부로 그림(성능 비교용 ?lod=0) */
-export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true) {
+/** on=false 면 전부 진짜 광부로 그림(성능 비교용 ?lod=0). dist = 단계 거리(꼬리 뺏기는 rules.tailTag.lod 로 더 좁게) */
+export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true, dist: LodDist = DEFAULT_DIST) {
   const mat = look.mat, sc = [0, 0];
+  const { near: NEAR, nearOut: NEAR_OUT, far: FAR, farOut: FAR_OUT, nearMax: NEAR_MAX } = dist, MID_MAX = dist.midMax ?? Infinity; // 중간 단계도 가까운 순으로 이만큼만(나머지는 멀리)
   const color = (hex: number) => { const c = new THREE.Color(hex); look.tint?.(c); return c; };
   const mid = instanced(look.mid, mat), far = instanced(look.far, mat);
   mid.name = 'miner-lod-mid'; far.name = 'miner-lod-far';
@@ -46,7 +49,8 @@ export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true) {
   scene.add(mid, far, shadow);
   const extra = look.extra?.(scene);
   const list = new Map<Miner, Entry>();
-  const _m = new THREE.Matrix4(), _s = new THREE.Matrix4();
+  const _m = new THREE.Matrix4(), _s = new THREE.Matrix4(), _pv = new THREE.Matrix4();
+  const frustum = new THREE.Frustum(), _sp = new THREE.Sphere(new THREE.Vector3(), 1.6); // 화면 밖 판별(몸 + 바닥 그림자를 넉넉히 감싸는 공)
   const cand: Entry[] = [];
 
   // 모자 색 칸은 값이 바뀐 칸만 GPU 로 올린다(바뀐 칸의 처음·끝)
@@ -94,13 +98,20 @@ export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true) {
     track(m: Miner, hat: number) { if (!on) return; m.ownShadow(false); list.set(m, { m, hat: color(hat), tier: T_NEAR, d2: 0 }); },
     untrack(m: Miner) { if (list.delete(m)) { m.showFull(true); m.ownShadow(true); } },
     setHat(m: Miner, hat: number) { const e = list.get(m); if (e) e.hat.copy(color(hat)); },
-    /** 매 프레임, 광부들 update 뒤에. 안 보이는 광부(root.visible = false)는 건너뛴다 */
-    update(cam: THREE.Vector3) {
+    /** 매 프레임, 광부들 update 뒤에. 안 보이는 광부(root.visible = false)는 건너뛴다.
+     *  view(카메라)를 주면 화면 밖 광부는 그리지 않는다(인스턴싱은 한 덩어리라 렌더러가 못 자름). 가까이·중간 자리 수도 화면 안 사람끼리만 나눔 */
+    update(cam: THREE.Vector3, view?: THREE.Camera) {
       extra?.();
       cand.length = 0;
+      if (view) frustum.setFromProjectionMatrix(_pv.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
       for (const e of list.values()) {
         if (!e.m.root.visible) continue;
         e.m.root.updateWorldMatrix(true, false); // 몸통 자리만(뼈·자식은 렌더러가 갱신)
+        if (view) {
+          const me = e.m.root.matrixWorld.elements;
+          _sp.center.set(me[12], me[13] + 0.7, me[14]);
+          if (!frustum.intersectsSphere(_sp)) { if (e.tier !== T_FAR) { e.tier = T_FAR; e.m.showFull(false); } continue; } // 화면 밖: 그리지 않음(다시 들어오면 거리로 단계를 정함)
+        }
         cand.push(e);
       }
       if (cand.length === 0) { // 그릴 광부가 없으면 올릴 것도 없다
@@ -114,7 +125,7 @@ export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true) {
         e.d2 = dx * dx + dy * dy + dz * dz;
       }
       cand.sort((a, b) => a.d2 - b.d2);
-      let near = 0, nm = 0, nf = 0, ns = 0;
+      let near = 0, mids = 0, nm = 0, nf = 0, ns = 0;
       for (const e of cand) {
         const d = Math.sqrt(e.d2);
         let t = e.tier;
@@ -122,6 +133,7 @@ export function createMinerLod(scene: THREE.Scene, look: LodLook, on = true) {
         else if (t === T_MID) t = d < NEAR ? T_NEAR : d > FAR ? T_FAR : T_MID;
         else t = d < FAR_OUT ? (d < NEAR ? T_NEAR : T_MID) : T_FAR;
         if (t === T_NEAR && ++near > NEAR_MAX) t = T_MID;
+        if (t === T_MID && ++mids > MID_MAX) t = T_FAR;
         if (t !== e.tier) { e.tier = t; e.m.showFull(t === T_NEAR); }
         if (t === T_MID && nm < CAP) put(mid, nm++, e);
         else if (t === T_FAR && nf < CAP) put(far, nf++, e);

@@ -4,11 +4,12 @@
 // mine : 지금 단계 모델(고화질은 뒤에서) · 진짜 그림자 · 목소리 · 왕냥 교체 · 큰 밥그릇(25배~, 시험 주소에서만).
 // rival: 가벼운 모델(cat-adult-lod2.glb, 약 5천)만 · 바닥 동그라미 그림자 · 목소리·밥그릇 없음 · 화면 밖이면 안 그림(동작도 멈춤).
 // 팀 1(파랑) 냥님은 털 채도를 rules.duel.rivalCoatSat 배로 낮춰 회색 줄무늬로(하루 무늬 위에 곱함, 텍스처는 그대로).
+// spot 을 주면(꼬리 뺏기 가운데 고양이) 팀 자리 대신 그 자리·높이에 고정해 앉는다. light 면 가벼운 쌍(lod2 그림자 + lod1 보임, 폰 삼각형 예산).
 import * as THREE from 'three';
 import type { CatAction } from '../src/cat/cat';
 import { createCatLod, type CatLod } from '../src/cat/catLod';
 import { lookOfSize, allowedActions, isAllowed, MODEL_URL, LOD_URL, type CatModel } from '../src/cat/stages';
-import { RULES } from '../shared/rules';
+import { RULES, catBodyRadius } from '../shared/rules';
 import { TEAM_POINTS, catSpot, faceGap } from '../shared/mapPoints';
 import type { TeamId } from '../shared/round';
 import type { CoatDesign } from '../shared/coat';
@@ -45,8 +46,10 @@ export function bodyCenter(team: TeamId, size: number, out: THREE.Vector3) {
 /** 몸 가운데 → 입 앞끝(앞으로 몸길이 × mouthFrac) */
 export function headPoint(center: THREE.Vector3, p: CatPlace, size: number, out: THREE.Vector3) {
   const a = RULES.giant.anchor.mouthFrac * CAT_LEN * size;
-  return out.set(center.x + p.fx * a, CAT_Y, center.z + p.fz * a);
+  return out.set(center.x + p.fx * a, center.y, center.z + p.fz * a);
 }
+/** 팀 자리 대신 고정 자리(꼬리 뺏기 가운데 고양이): 얼굴 앞 · 바라보는 쪽 · 모델 방향 · 앉는 높이 */
+export interface FixedSpot { face: { x: number; z: number }; dir: { x: number; z: number }; yaw: number; seatY: number }
 /** 팀 털 색: 팀 0(주황)은 기본 털색, 팀 1(파랑)은 채도를 낮추고 조금 어둡게. rules.duel.dayCoat 가 꺼져 있으면 하루 무늬의 색은 쓰지 않는다 */
 export function teamCoat(d: CoatDesign, team: TeamId): CoatDesign {
   const b = RULES.duel.dayCoat ? d : { ...d, hueShiftDeg: 0, saturation: 1, brightness: 1 };
@@ -121,6 +124,10 @@ export interface CatSlotOpts {
   dropFur?: (n: number) => void; // 몸 털기 뒤 털 떨어뜨리기(혼자 모드만)
   toast?: (s: string) => void;
   eatTest?: boolean; // ?eat=1
+  /** 고정 자리(꼬리 뺏기 가운데 고양이). 있으면 setTeam 은 털 색만 바꾼다 */
+  spot?: FixedSpot;
+  /** 가벼운 쌍: 그림자·먼 거리 lod2(약 5천) + 보이는 것 lod1(약 1.5만). 고화질(5.2만)은 안 받음(폰 꼬리 뺏기) */
+  light?: boolean;
 }
 
 /** 매 프레임 넘겨주는 값 */
@@ -180,11 +187,14 @@ export interface CatSlot {
 }
 
 export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
-  const mine = o.role === 'mine';
-  let team = o.team, place = teamPlace(team);
+  const mine = o.role === 'mine', fixed = o.spot ?? null, seatY = fixed?.seatY ?? CAT_Y;
+  const fixedPlace = (f: FixedSpot): CatPlace => ({ x: f.face.x, z: f.face.z, yaw: f.yaw, fx: f.dir.x, fz: f.dir.z });
+  let team = o.team, place = fixed ? fixedPlace(fixed) : teamPlace(team);
   // 모델: mine = 지금 단계 모델(가벼운 것 먼저, 고화질은 뒤에서) · rival = lod2 만
   let curModel: CatModel = mine ? lookOfSize(o.size, o.stage).model : 'adult';
-  const loadCat = (m: CatModel) => mine
+  const loadCat = (m: CatModel) => mine && o.light
+    ? createCatLod({ lodUrl: RIVAL_URL, url: LOD_URL[m], length: CAT_LEN, full: true, farNoShadow: true }) // 멀면 진짜 그림자 대신 바닥 동그라미
+    : mine
     ? createCatLod({ lodUrl: LOD_URL[m], url: MODEL_URL[m], length: CAT_LEN, full: o.full() }) // 느린 폰(low)은 고화질을 받지 않음
     : createCatLod({ lodUrl: RIVAL_URL, url: RIVAL_URL, length: CAT_LEN, full: false });
   // 털 색: 하루 무늬를 받아 팀 색을 곱해 입힘. 팀이 바뀌면 마지막 무늬로 다시
@@ -202,14 +212,16 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
   const evo = mine ? createEvolution(o.scene) : null;
   const giant = createGiant(o.scene, mine && o.shake, mine); // 상대는 밥그릇·흔들림 없음
   const shadow = mine && o.sun ? createShadowFit(o.sun) : null; // 진짜 그림자는 우리 냥님만
-  const blob = mine ? null : createBlob(o.scene);
+  const blob = mine && !o.light ? null : createBlob(o.scene); // 상대 · 가벼운 쌍(멀 때만 보임)
   const voice = mine ? createCatVoice() : null;
-  let decor = o.decor?.(team) ?? null, topY = CAT_Y;
+  let decor = o.decor?.(team) ?? null, topY = seatY;
 
   let size = o.size;
   const center = new THREE.Vector3(), head = new THREE.Vector3();
   const place3 = () => {
-    bodyCenter(team, size, center); headPoint(center, place, size, head);
+    if (fixed) { const g = faceGap(size); center.set(fixed.face.x - fixed.dir.x * g, seatY, fixed.face.z - fixed.dir.z * g); }
+    else bodyCenter(team, size, center);
+    headPoint(center, place, size, head);
     cat.root.rotation.y = place.yaw; cat.root.position.copy(center);
   };
   place3();
@@ -223,25 +235,27 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
   function mouth() {
     if (giant.bowlMode) return giant.bowlPos.clone().setY(giant.bowlPos.y + 0.6 * giant.bowlR);
     const L = CAT_LEN * size;
-    return new THREE.Vector3(center.x + place.fx * L * 0.42, CAT_Y + L * 0.42, center.z + place.fz * L * 0.42);
+    return new THREE.Vector3(center.x + place.fx * L * 0.42, seatY + L * 0.42, center.z + place.fz * L * 0.42);
   }
-  const face = () => catSpot(team, size).face;
+  const face = () => fixed ? { x: fixed.face.x, z: fixed.face.z, r: RULES.town.tributeZone.base + size * RULES.town.tributeZone.perSize } : catSpot(team, size).face;
 
   return {
-    role: o.role, y: CAT_Y, center, head, giant,
+    role: o.role, y: seatY, center, head, giant,
     get team() { return team; },
     get place() { return place; },
     get size() { return size; },
     get eating() { return eatTimer > 0; },
     setTeam(t) {
       if (t === team) return;
-      team = t; place = teamPlace(t); decor = o.decor?.(t) ?? null;
+      team = t;
+      if (fixed) { for (const p of coats) p(); return; } // 고정 자리: 털 색만
+      place = teamPlace(t); decor = o.decor?.(t) ?? null;
       if (kingCat) kingCat.root.rotation.y = place.yaw;
       for (const p of coats) p();
       place3();
     },
     snapSize(s) { size = s; },
-    body: () => catSpot(team, size).body, // 서버 털 자리·AI 막힘과 같은 식
+    body: () => fixed ? { x: center.x, z: center.z, r: catBodyRadius(size) } : catSpot(team, size).body, // 서버 털 자리·AI 막힘과 같은 식
     face,
     fitTributeZone(z) {
       if (giant.bowlMode) { // 거대(시험 주소): 큰 밥그릇 앞
@@ -273,7 +287,7 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
       if (evo && kingCat && !evo.active && curModel === 'adult' && want.model === 'king') {
         const L = CAT_LEN * size;
         o.toast?.('냥님이 왕냥으로 자랐다!');
-        evo.start(cat, kingCat, new THREE.Vector3(center.x, CAT_Y + L * 0.3, center.z), L * 0.6, (now) => {
+        evo.start(cat, kingCat, new THREE.Vector3(center.x, seatY + L * 0.3, center.z), L * 0.6, (now) => {
           cat = now as CatLod; curModel = 'king'; // 지금 동작·크기·따라보기는 그대로 이어짐(따라보기는 아래에서 매 프레임 지정)
           if (!isAllowed('king', cat.current())) cat.play('idle', 0);
         });
@@ -309,22 +323,23 @@ export async function createCatSlot(o: CatSlotOpts): Promise<CatSlot> {
       else cat.setLookTarget(f.me.clone().setY(f.me.y + f.minerH), dMe < 12 + size * 2);
       // 고화질 고양이는 화면에서 클 때만(카메라 거리 대비 몸길이, 켜고 끄는 선을 달리해 깜빡임 방지)
       const catFrac = CAT_LEN * size / Math.max(1, f.camPos.distanceTo(cat.root.position));
-      cat.setDetail(fullOn = mine && o.full() && catFrac > (fullOn ? 0.1 : 0.14));
+      if (o.light) cat.setDetail(fullOn = catFrac > (fullOn ? 0.4 : 0.45)); // 가벼운 쌍: 화면에서 클 때(약 17m 안)만 lod1, 그 밖은 lod2(폰 세로 화면에서는 나란히 봐도 차이가 거의 없음)
+      else cat.setDetail(fullOn = mine && o.full() && catFrac > (fullOn ? 0.1 : 0.14));
       if (mine || seen) cat.update(dt); // 상대 냥님이 화면 밖이면 뼈 동작 계산도 쉼
       voice?.update(dt, Math.max(0, dMe - CAT_LEN * size * 0.5), size, f.stage);
     },
     afterCamera(camera) {
       const L = CAT_LEN * size;
       // 그림자 판은 냥님 몸(과 밥그릇)에 맞춘다(mapShadow.ts)
-      shadow?.update(center, L, CAT_Y, giant.bowlMode ? Math.hypot(giant.bowlPos.x - center.x, giant.bowlPos.z - center.z) + giant.bowlR + 2 : 0);
+      shadow?.update(center, L, seatY, giant.bowlMode ? Math.hypot(giant.bowlPos.x - center.x, giant.bowlPos.z - center.z) + giant.bowlR + 2 : 0);
       // 냥님이 화면 밖(그림자 판 밖도)이면 아예 그리지 않는다 (뼈 모델은 자동 판별이 꺼져 있음)
       camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      sphere.center.copy(center).setY(CAT_Y + L * 0.3); sphere.radius = L * 1.1;
+      sphere.center.copy(center).setY(seatY + L * 0.3); sphere.radius = L * 1.1;
       seen = frustum.intersectsSphere(sphere) || !!evo?.active;
       cat.root.visible = seen;
       if (blob) { // 상대: 몸 아래 타원 그림자(몸 앞뒤로 길게)
-        blob.visible = seen;
-        blob.position.set(center.x, Math.max(CAT_Y, topY) + 0.04, center.z); blob.rotation.y = place.yaw; // 방석 윗면 위
+        blob.visible = seen && !(o.light && fullOn); // 가벼운 쌍은 가까울 때 진짜 그림자
+        blob.position.set(center.x, Math.max(seatY, topY) + 0.04, center.z); blob.rotation.y = place.yaw; // 방석 윗면 위
         blob.scale.set(L * 0.36, 1, L * 0.6);
       }
     },

@@ -1,10 +1,11 @@
 // 꼬리 뺏기 AI(순수 계산, THREE 없음 → 가상 시합 tools/tail-sim.ts 도 같은 두뇌). 설계 docs/꼬리잡기-설계.md 1장 AI.
-// 상태: 사냥(등을 보인 가까운 상대) · 운반(꼬리를 들면 우리 고양이로, 상대를 피해 돌아감) · 도망(쫓기면 꺾고 가끔 점프) · 지키기(우리 단 근처) · 줍기(떨어진·황금 꼬리).
+// 상태: 사냥(등을 보인 가까운 상대) · 운반(꼬리를 들면 가운데 고양이로, 상대를 피해 돌아감) · 도망(쫓기면 꺾고 가끔 점프) · 지키기(고양이 앞 우리 쪽 옆) · 줍기(떨어진·황금 꼬리).
+// 진치기 금지: 빈손으로 고양이 앞자리에 오래 있거나 앞발 신호가 뜨면 먼저 빠져나온다.
 // 사람처럼: 생각은 반응 지연(rules.tailTag.ai.react)마다, 노리는 자리에 오차, 성격(사냥꾼·운반꾼·겁쟁이)은 팀마다 같은 수. 사람보다 조금 느림(ai.speedMul).
 import { RULES } from '../../shared/rules';
-import { TEAM_POINTS } from '../../shared/mapPoints';
+import { TAIL_CAT, TEAM_POINTS } from '../../shared/mapPoints';
 import { route, type Pt } from '../../shared/aiBrain';
-import { aimTarget, free, hasLoot, held, homeOf, isSafe, room, startJump, startLunge, tailTip, type TagPlayer, type TagWorld } from '../../shared/tailTag';
+import { aimTarget, free, hasLoot, held, homeOf, inFront, isSafe, room, startJump, startLunge, tailTip, type TagPlayer, type TagWorld } from '../../shared/tailTag';
 import { steerAround, type Circle } from './tailMap';
 
 const R = RULES.tailTag, A = R.ai;
@@ -27,7 +28,8 @@ export interface TailAi {
   reset(): void;
 }
 
-export function createTailAi(w: TagWorld, blockers: readonly Circle[], rand: () => number = Math.random): TailAi {
+export function createTailAi(w: TagWorld, mapBlockers: readonly Circle[], rand: () => number = Math.random): TailAi {
+  const blockers = [...mapBlockers, TAIL_CAT.body]; // 비켜 가기에 가운데 고양이 몸도
   const minds = new Map<number, Mind>();
   const rr = (a: number, b: number) => a + rand() * (b - a);
 
@@ -51,8 +53,8 @@ export function createTailAi(w: TagWorld, blockers: readonly Circle[], rand: () 
 
   const byId = (id: number) => w.players[id];
   const d2 = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-  const guardPt = (p: TagPlayer) => { const tp = TEAM_POINTS[p.team]; return { x: tp.face.x + tp.dir.x * 11, z: tp.face.z }; };
-  const enemyHome = (p: TagPlayer) => homeOf(p.team === 0 ? 1 : 0);
+  // 지키기 자리: 고양이 앞자리(진치기 구역) 바로 바깥, 우리 팀 쪽 옆(팀 0 서쪽 · 팀 1 동쪽 = 거울)
+  const guardPt = (p: TagPlayer) => { const h = homeOf(p.team); return { x: h.x + TEAM_POINTS[p.team].side * (R.pawR + 3), z: h.z }; };
 
   /** 나를 노리는 상대(가까이서 나를 보고 있거나 덮치는 중) */
   function threatOf(p: TagPlayer): TagPlayer | null {
@@ -67,15 +69,14 @@ export function createTailAi(w: TagWorld, blockers: readonly Circle[], rand: () 
     return best;
   }
 
-  /** 사냥 대상: 가진 것이 많을수록·가까울수록·등을 보일수록. 상대 단 앞(앞발 톡 구역)은 황금이 아니면 피함 */
+  /** 사냥 대상: 가진 것이 많을수록·가까울수록·등을 보일수록. 앞발 신호가 뜬 동안 고양이 앞자리 사람은 황금이 아니면 피함 */
   function pickPrey(p: TagPlayer, cx: number, cz: number, range: number): TagPlayer | null {
     let best: TagPlayer | null = null, bs = 0;
-    const eh = enemyHome(p);
     for (const v of w.players) {
       if (v.team === p.team || !hasLoot(v) || v.safeT > 0.5) continue;
       const d = Math.hypot(v.x - cx, v.z - cz);
       if (d > range) continue;
-      if (!v.gold && d2(v, eh) < R.pawR + 1.5) continue;
+      if (!v.gold && w.paw.warn > 0 && inFront(v, 1)) continue;
       const val = (v.gold ? 6 : 0) + v.carried * 1.6 + (v.tail ? 1 : 0);
       const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), dd = d2(v, p) || 1;
       const back = ((v.x - p.x) * fx + (v.z - p.z) * fz) / dd; // + = 등을 보임
@@ -96,9 +97,8 @@ export function createTailAi(w: TagWorld, blockers: readonly Circle[], rand: () 
     const r = rand();
     m.errX = (r - 0.5) * 2 * A.aimErr; m.errZ = (rand() - 0.5) * 2 * A.aimErr;
     const n = held(p), home = homeOf(p.team);
-    // 앞발 신호가 뜬 상대 단 앞이면 먼저 빠져나옴
-    const ep = w.paw[p.team === 0 ? 1 : 0], eh = enemyHome(p);
-    if (ep.warn > 0 && d2(p, eh) < R.pawR + 1) { m.mode = 'flee'; m.threat = -1; m.fleeT = 0.8; return; }
+    // 빈손으로 고양이 앞자리: 앞발 신호가 떴거나 오래 있었으면 먼저 빠져나옴(진치기 금지)
+    if (n === 0 && inFront(p, 1) && (w.paw.warn > 0 || p.campT > R.pawDwell * 0.3)) { m.mode = 'flee'; m.threat = -1; m.fleeT = 0.8; return; }
     // 쫓김: 잃을 것이 있으면 도망(겁쟁이는 멀리서도, 사냥꾼은 든 것이 있거나 아주 가까울 때만)
     const th = threatOf(p);
     const scared = th && hasLoot(p) && (m.persona === 2 || n > 0 || d2(th, p) < 3.2) && !(m.mode === 'carry' && d2(p, home) < 9);
@@ -107,7 +107,7 @@ export function createTailAi(w: TagWorld, blockers: readonly Circle[], rand: () 
     // 운반: 황금이면 바로, 남은 시간이 적으면 하나라도, 아니면 성격마다 몇 개 모이면
     const want = m.persona === 0 && !m.guard ? 2 : 1;
     if (n > 0 && (p.gold || n >= want || w.left < 14 || room(p) <= 0)) {
-      if (m.mode !== 'carry' || !m.path.length) goTo(m, p, home.x + TEAM_POINTS[p.team].dir.x * 1.5, home.z);
+      if (m.mode !== 'carry' || !m.path.length) goTo(m, p, home.x, home.z);
       m.mode = 'carry'; return;
     }
     // 줍기: 황금은 가까운 절반이, 떨어진 꼬리는 가까우면
@@ -140,8 +140,8 @@ export function createTailAi(w: TagWorld, blockers: readonly Circle[], rand: () 
     let dx = 0, dz = 0;
     if (m.mode === 'flee') {
       m.fleeT -= dt;
-      const th = m.threat >= 0 ? byId(m.threat) : null, eh = enemyHome(p);
-      const from = th ?? eh;
+      const th = m.threat >= 0 ? byId(m.threat) : null;
+      const from = th ?? TAIL_CAT.body; // 쫓는 사람이 없으면(진치기 빠져나오기) 고양이에게서 멀어짐
       dx = p.x - from.x; dz = p.z - from.z;
       const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       if (held(p) > 0) { const h = homeOf(p.team), hx = h.x - p.x, hz = h.z - p.z, hl = Math.hypot(hx, hz) || 1; dx += hx / hl * 0.8; dz += hz / hl * 0.8; }

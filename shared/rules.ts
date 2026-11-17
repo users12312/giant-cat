@@ -425,12 +425,17 @@ export const RULES = {
     thiefSafe: 0.8, victimSafe: 1.5, knock: 4, // 뺏은 사람 무적 · 뺏긴 사람 보호(깜빡임) · 뺏긴 사람 앞으로 튕김(m/초)
     carryMax: 3, carrySlow: 0.04, regrow: 6, bareFast: 0.08, // 든 꼬리 최대(황금 포함) · 1개마다 느려짐 · 다시 자람 · 꼬리 없을 때 빨라짐
     jumpSafe: 0.3, jumpCd: 1.5, jumpSec: 0.45, jumpH: 0.9, // 점프: 뜨는 동안 못 뺏김 · 다시 쓰기 · 체공 · 높이
-    deliverR: 4, // 우리 고양이 얼굴 앞 이 반지름 안이면 저절로 넘김
-    pawR: 6.5, pawDwell: 0.6, pawWarn: 1.0, pawCd: 3, tumble: 1.5, // 상대 고양이 앞 앞발 톡: 구역 · 머문 시간 · 신호 · 다시 쓰기 · 구르기
+    startX: 26, startGap: 2.8, // 시작 줄: 마을 가운데에서 서·동으로 이 거리(m)부터, 사람 사이 간격(줄·옆 모두)
+    catSize: 4, // 가운데 고양이 한 마리(광장 분수 자리, 남쪽을 봄)의 크기 배율. 판 안에서는 안 자람(11-17 결정: 판 끝 결과에서만 전국 고양이가 자람)
+    deliverR: 4, // 고양이 얼굴 앞 이 반지름 안이면 저절로 넘김(두 팀 같은 자리)
+    pawR: 5.5, pawDwell: 1.5, pawWarn: 1.0, pawCd: 2, tumble: 1.5, // 고양이 앞 진치기: 꼬리를 안 든 사람이 이 구역에 머문 시간이 넘으면 신호 → 신호 뒤 앞발 톡(구름) · 다시 쓰기
     dropLife: 12, pickR: 1.1, // 떨어진 꼬리가 남는 시간 · 줍는 거리
-    goldAt: 30, goldScore: 5, goldSpot: { x: 0, z: 15.4 }, goldPickR: 1.8, // 황금 꼬리: 남은 시간 · 점수 · 분수 남쪽 둘레(가운데는 동상이 가림) · 줍는 거리
-    growPer: 1.12, sizeMax: 40, // 고양이 크기 = growPer ^ 점수 (상한)
+    goldAt: 30, goldScore: 5, goldSpot: { x: 0, z: 27 }, goldPickR: 1.8, // 황금 꼬리: 남은 시간 · 점수 · 광장 남쪽 잔디(고양이 앞에서 11m, 가로등 사이) · 줍는 거리
+    winMul: 1.5, // 전국 고양이 성장 = 두 팀 점수 합(이긴 팀 몫은 이 배)
     hitStop: 0.065, // 뺏는 순간 화면 멈춤
+    // 선수 모습 단계(src/miner/lod.ts, 카메라에서 m): 24명이 몰려도 폰 삼각형 5만 안에. 가까이(뼈 있는 몸 약 2천) 최대 nearMax 명,
+    // 중간(약 460) 최대 midMax 명, 나머지는 멀리(약 150). 평소 마을은 12·14 / 45·41 / 6명 / 제한 없음
+    lod: { near: 8, nearOut: 10, far: 18, farOut: 16, nearMax: 2, midMax: 4 },
     chaseR: 4, // 등 뒤 이 거리 안 상대 = 추격자 경고
     // AI: 반응 지연(사이 고르게) · 노리는 자리 오차 · 속도 배율(사람보다 조금 못하게) · 성격 비율(사냥꾼·운반꾼·겁쟁이, 팀마다 같은 수)
     ai: { react: [0.25, 0.6] as readonly [number, number], aimErr: 0.45, speedMul: 0.95, mix: [0.45, 0.3, 0.25] as readonly [number, number, number], jumpDodge: 0.35, sight: 26 },

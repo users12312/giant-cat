@@ -206,6 +206,15 @@ export function catSpot(team: TeamId, size: number): CatSpot {
   };
 }
 
+/**
+ * 꼬리 뺏기(혼자 모드 ?game=tail) 가운데 고양이 한 마리: 광장 분수 자리에 앉아 남쪽(호수 쪽)을 본다. 두 팀이 같은 얼굴 앞(face)에 꼬리를 넘긴다.
+ * 크기는 rules.tailTag.catSize 로 고정(판 안에서 안 자람). 몸 막힘 원·얼굴 자리는 팀 냥님과 같은 식(faceGap·catBodyRadius).
+ */
+export const TAIL_CAT = (() => {
+  const size = RULES.tailTag.catSize, dir = { x: 0, z: 1 }, g = faceGap(size);
+  return { size, dir, yaw: 0, body: { x: PLAZA.x, z: PLAZA.z, r: catBodyRadius(size) } as Spot, face: { x: PLAZA.x + dir.x * g, z: PLAZA.z + dir.z * g } as XZ };
+})();
+
 /** 예전 이름으로 쓰던 곳을 위한 묶음(서버 검사·AI 는 위 SHOPS·WALK·MINE 을 바로 써도 된다) */
 export const MAP_POINTS = {
   /** 마을(걸을 수 있는 곳) = WALK */

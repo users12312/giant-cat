@@ -82,9 +82,9 @@ export function createTailActors(c: ActorCtx) {
   let time = 0;
   const cat2 = !!(c.me as TagMiner).setCarried, TS = avatarHeight(c.ms) / 1.06; // cat2 꼬리 배율(U × 캐릭터 배율)
   const pool: THREE.Matrix4[] = [], loose: { m: THREE.Matrix4; kind: number }[] = [];
-  const pushLoose = (x: number, y: number, z: number, yaw: number, s: number, kind: number) => {
+  const pushLoose = (x: number, y: number, z: number, yaw: number, s: number, kind: number, tilt = 0) => {
     const m = pool[loose.length] ??= new THREE.Matrix4();
-    looseTailMatrix(m, x, y, z, yaw, TS * s); loose.push({ m, kind });
+    looseTailMatrix(m, x, y, z, yaw, TS * s, tilt); loose.push({ m, kind });
   };
 
   /** 선수 등 뒤 꼬리 자리(세계) */
@@ -194,7 +194,7 @@ export function createTailActors(c: ActorCtx) {
       loose.length = 0;
       for (const d of w.drops) {
         if (d.life < 3 && Math.floor(time * 8) % 2) continue;
-        if (cat2) { const floating = d.gold && d.r > R.pickR; pushLoose(d.x, floating ? 0.8 + Math.sin(time * 2.2) * 0.18 : 0.02, d.z, time * (floating ? 1.4 : 0.6) + d.x, floating ? 2.1 : 1, d.gold ? 2 : d.team < 0 ? 0 : d.team); continue; }
+        if (cat2) { const floating = d.gold && d.r > R.pickR; pushLoose(d.x, floating ? 0.55 + Math.sin(time * 2.2) * 0.15 : 0.02, d.z, time * (floating ? 1.4 : 0.6) + d.x, floating ? 2.1 : 1, d.gold ? 2 : d.team < 0 ? 0 : d.team, floating ? 0.75 : 0); continue; } // 떠 있는 황금 꼬리는 끝을 들어 비스듬히(꼬리로 읽히게)
         if (d.gold && d.r > R.pickR) { _p.set(d.x, 0.9 + Math.sin(time * 2.2) * 0.18, d.z); addTail(golds, _p, time * 1.4, 0.55, 0, 1.5, 1); }
         else { _p.set(d.x, 0.12, d.z); addTail(d.gold ? golds : tails, _p, time * 1.2 + d.x, -1.15, 0, d.gold ? 1.3 : 1, 1, LOOSE); }
       }

@@ -63,6 +63,7 @@ ${arms}<circle cx="10" cy="-33" r="2.6" fill="${INK}"/><ellipse cx="14" cy="-27"
 
 const svgWrap = (body: string) => `<svg viewBox="0 0 240 150" width="100%" height="100%" aria-hidden="true">${body}</svg>`;
 const ground = `<ellipse cx="120" cy="128" rx="112" ry="10" fill="rgba(74,42,20,.10)"/>`;
+const pill = (x: number, y: number, fill: string, t: string, ink = INK) => `<g transform="translate(${x} ${y})"><rect x="-26" y="-15" width="52" height="30" rx="15" fill="${fill}" stroke="${INK}" stroke-width="3"/><text y="7" text-anchor="middle" font-family="Jua, sans-serif" font-size="19" fill="${ink}">${t}</text></g>`;
 const spark = (x: number, y: number, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})" fill="${GOLD}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"><path d="M0 -14 L4 -4 L14 0 L4 4 L0 14 L-4 4 L-14 0 L-4 -4 Z"/></g>`;
 
 /** 규칙 3컷: [그림, 한 줄] */
@@ -76,11 +77,10 @@ ${blob(70, 126, 0, { s: 1.05, carry: 1 })}
 <path d="M102 92 h40" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 10"/><path d="M140 82 l12 10 l-12 10" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
 <g transform="translate(160 44)">${catFace(0, 72).replace('<svg', '<svg x="0" y="0"')}</g>
 <g transform="translate(200 30)"><circle r="17" fill="${GOLD}" stroke="${INK}" stroke-width="3"/><text y="7" text-anchor="middle" font-family="Jua, sans-serif" font-size="19" fill="${INK}">+1</text></g>`),
-    '우리 고양이 앞에 가면 <b>저절로</b> 넘겨줘요'],
+    '가운데 고양이 앞에 가면 <b>저절로</b> 넘겨줘요'],
   [svgWrap(`${ground}
-<g transform="translate(14 22)">${catFace(0, 110).replace('<svg', '<svg x="0" y="0"')}</g>
-<g transform="translate(150 66)">${catFace(1, 66).replace('<svg', '<svg x="0" y="0"')}</g>
-${spark(26, 26, 0.9)}${spark(118, 30, 0.7)}
+<g transform="translate(70 14)">${catFace(0, 100).replace('<svg', '<svg x="0" y="0"')}</g>
+${pill(38, 108, TEAM_FILL[0], '12', '#fff')}${pill(202, 108, TEAM_FILL[1], '9', '#fff')}${spark(30, 70, 0.8)}
 <g transform="translate(196 34)"><rect x="-26" y="-15" width="52" height="30" rx="15" fill="${PAPER}" stroke="${INK}" stroke-width="3"/><text y="7" text-anchor="middle" font-family="Jua, sans-serif" font-size="18" fill="${INK}">90초</text></g>`),
-    '90초 뒤 <b>더 큰 고양이</b> 팀이 이겨요'],
+    '90초 뒤 <b>점수가 많은</b> 팀이 이겨요'],
 ];

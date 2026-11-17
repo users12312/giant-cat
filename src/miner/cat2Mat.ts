@@ -156,26 +156,54 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.98, 0.92), vFlash);`)
   return soften(lm, { wrap: 0.65, rim: 0.2, pastel: 0 });
 }
 
-/** 떼어 낸 꼬리 재질(cat2Tails.ts 인스턴싱): iKind 0 주황 · 1 회색(파랑 팀 꼬리) · 2 황금(빛남) */
+/** 황금 꼬리 반짝임 시계(초). cat2Tails 가 매 프레임 올린다 */
+export const tailClock = { value: 0 };
+/**
+ * 황금 꼬리(iKind 2) 겉: 뿌리 짙은 호박색 → 끝 옅은 금(꼬리 길이 = 모델 로컬 -z, 0.41) · 금속처럼 어두운 바탕 + 가짜 하늘 반사(반사 방향 위쪽이 밝음)
+ * · 가장자리 빛(프레넬) · 꼬리를 따라 지나가는 반짝 띠(꼬리마다 때가 다름). 텍스처·환경 지도 없이 셰이더 몇 줄(싸다)
+ */
+const GOLD_GLSL = `
+vec3 goldBase(float t) {
+  vec3 g = mix(vec3(0.5, 0.14, 0.0), vec3(1.0, 0.46, 0.02), smoothstep(0.0, 0.5, t));
+  return mix(g, vec3(1.0, 0.74, 0.2), smoothstep(0.65, 1.0, t));
+}
+vec3 goldShine(vec3 n, vec3 v, float t, float ph, float time) {
+  float ndv = clamp(dot(n, v), 0.0, 1.0), fres = pow(1.0 - ndv, 2.5);
+  vec3 r = reflect(-v, n);
+  float sky = smoothstep(-0.2, 0.9, r.y);
+  float hot = pow(max(dot(r, normalize(vec3(-0.35, 0.75, 0.55))), 0.0), 10.0) + 0.6 * pow(max(dot(r, normalize(vec3(0.6, 0.2, 0.75))), 0.0), 16.0); // 하늘 쪽 큰 반사 + 옆 작은 반사
+  float sweep = fract(time * 0.45 + ph) * 1.6 - 0.3;
+  float glint = exp(-pow((t - sweep) * 9.0, 2.0));
+  return goldBase(t) * (0.3 + 0.6 * sky) + hot * vec3(1.0, 0.93, 0.72) * 1.5 + fres * vec3(1.0, 0.66, 0.16) * 0.55 + glint * vec3(1.0, 0.9, 0.6) * (0.8 + fres);
+}`;
+
+/** 떼어 낸 꼬리 재질(cat2Tails.ts 인스턴싱): iKind 0 주황 · 1 회색(파랑 팀 꼬리) · 2 황금(금속 빛·반짝 띠, GOLD_GLSL) */
 export function cat2TailMaterial() {
-  const u = { uAmb: getKit().amb, uGS: graySat(), uGV: grayVal() };
+  const u = { uAmb: getKit().amb, uGS: graySat(), uGV: grayVal(), uTime: tailClock };
   const lm = new THREE.MeshLambertMaterial({ vertexColors: true });
   lm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float iKind; varying float vKind;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvKind = iKind;');
+      .replace('#include <common>', '#include <common>\nattribute float iKind; varying float vKind; varying float vTailT; varying float vPh;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+vKind = iKind; vTailT = clamp(-position.z / 0.41, 0.0, 1.0);
+#ifdef USE_INSTANCING
+vPh = fract(instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.17);
+#else
+vPh = 0.0;
+#endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uAmb, uGS, uGV; varying float vKind;${TEAM_GLSL}`)
+uniform float uAmb, uGS, uGV, uTime; varying float vKind; varying float vTailT; varying float vPh;${TEAM_GLSL}${GOLD_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float gold = step(1.5, vKind);
 diffuseColor.rgb = cat2Team(diffuseColor.rgb, step(0.5, vKind) * (1.0 - gold), uGS, uGV);
-float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.62, 0.08) * (0.55 + lum * 1.4), gold);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${CAVE_LIFT}\ntotalEmissiveRadiance += diffuseColor.rgb * gold * 0.45;`);
+diffuseColor.rgb = mix(diffuseColor.rgb, goldBase(vTailT) * 0.7, gold); // 금속: 바탕은 어둡게(짙은 호박 → 금), 빛은 아래 반사로`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+${CAVE_LIFT}
+if (gold > 0.5) totalEmissiveRadiance += goldShine(normal, normalize(vViewPosition), vTailT, vPh, uTime);`);
   };
-  lm.customProgramCacheKey = () => 'cat2-tail-v1';
+  lm.customProgramCacheKey = () => 'cat2-tail-v2';
   return soften(lm, { wrap: 0.65, rim: 0.25, pastel: 0 });
 }
 
