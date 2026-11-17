@@ -29,9 +29,11 @@ export const RULES = {
     anchor: { mouthFrac: 0.42, startSize: 12, fullSize: 40, headZ12: -24, headZFull: -33 },
     bowl: { startSize: 25, fullSize: 60, minR: 3, maxR: 9, ahead: 3.5 }, // 큰 밥그릇: 입 앞(남쪽) ahead m, 반지름 minR→maxR
     eatEverySec: [9, 14] as [number, number], eatSec: 3.2, // 거대할 때 고개 숙여 그릇 먹는 간격·길이
-    cam: { startSize: 30, fullSize: 55, backFrac: 1.05, backMax: 280, heightFrac: 0.1, faceFrac: 0.36, nearM: 24,
+    cam: { ease: 0.9, startSize: 30, fullSize: 55, // ease: 앞마당↔올려다보기 시점이 바뀌는 빠르기(1/초). 예전 2.2 는 어지러워서 느리게(11-17)
+ backFrac: 1.05, backMax: 280, heightFrac: 0.1, faceFrac: 0.36, nearM: 24,
       heroStart: 70, heroFull: 130, heroH: 7, heroOver: 70, heroBackFrac: 0.4, heroLookFrac: 0.27, heroLookZ: 0.12, heroFov: 8 }, // 영웅 샷: 땅높이(m)·입에서 뒤로 물러날 몸길이 비율·바라볼 높이/앞뒤 비율·시야각 더함, // 올려다보기 카메라
     cloudY: 42, skyShowSize: 30, // 구름 층 높이(m), 구름·하늘이 나타나기 시작하는 크기
+    clouds: false, // 구름 층 켜기. 11-17 끔: 냥님이 서쪽·동쪽 둘이 되면서 구름이 두 냥님과 마을을 가려 답답해 보임(사장님 의견). 켜면 lab/mapClouds.ts 그대로
     shake: { startSize: 40, amp: 0.04, ampPerSize: 0.0012 }, // 땅 흔들림(m)
   },
   // 맵 시험장 카메라 후퇴 (lab/mapCamera.ts). 냥님이 커지면 거리·높이를 늘려 얼굴이 화면 위쪽 1/3에 들어오게
@@ -41,6 +43,7 @@ export const RULES = {
     maxPull: 14, // 후퇴 배율 상한
     fadeM: 24, // 앞마당 가장자리에서 이만큼 멀어지면 원래 거리
     smooth: 2.2, // 따라가는 빠르기(1/초)
+    shakeMul: 0.25, // 화면 흔들림(땅 흔들림·타격·완벽 타격)을 카메라에 전하는 비율. 1 = 예전. 멀미 줄이려 낮춤(11-17)
   },
   // 화면 가로세로비에 따른 세로 시야각(도) (lab/mapLab.ts, viewFov). 가로로 넓을수록 줄여 PC 에서 냥님이 작아 보이지 않게
   view: {
@@ -290,6 +293,31 @@ export const RULES = {
     swapAt: 0.15, // 연기가 퍼진 뒤 이 초에 옷이 바뀜(연기에 가려서)
     reach: 3, // 옷장 앞(계산대 자리)에서 이 거리 안이면 옷장 카드가 뜸(m). 서버는 mapPoints SHOPS.wardrobes 의 r 로 넉넉히 봄
     hintSec: 15, // 정장 없이 조공 자리에 가면 옷장 쪽 화살표를 이만큼 보여 줌(정장을 입으면 바로 꺼짐)
+  },
+  // 새 광부 고양이 움직임(src/miner/cat2.ts, 시험장 lab/cat2.html). 각도는 라디안, 길이는 모델 키 1.06 기준, k·c = 용수철 단단함·멈춤 힘
+  cat2Anim: {
+    walkEase: 10, // 걷기 빠르기 따라가는 빠르기(클수록 바로)
+    stepRate: 10.5, stepRateRun: 5, stepRateSprint: 8, // 걸음 박자(라디안/초): 걷기 + 달리기 더함 + 1.6 넘는 빠른 달리기 더함
+    bob: 0.035, bobRun: 0.055, // 걸음마다 통통 뜨는 높이
+    stepSquash: 1.35, stepSquashRun: 1.7, // 발 디딜 때 찌그러짐 세기(용수철에 주는 속도)
+    squashK: 260, squashC: 9, // 찌그러짐 용수철(젤리처럼 흔들리다 멈춤)
+    breathe: 0.014, breatheHz: 2.3, // 숨쉬기(가만히 있을 때만)
+    leanWalk: 0.1, leanRun: 0.26, leanK: 70, leanC: 7, // 앞으로 기울기
+    waddle: 0.1, rollK: 120, rollC: 14, // 좌우 뒤뚱
+    wobK: 55, wobC: 4.5, wobGain: 0.9, // 윗몸이 한 박자 늦게 따라와 출렁(폴가이즈식 젤리 느낌)
+    stopLurch: 2.2, stopSquash: 1.6, stopFlop: 3, // 달리다 멈출 때 앞으로 쏠림·출렁·귀꼬리 튐
+    armOut: 0.12, armSwing: 0.55, armSwingRun: 0.45, // 팔 벌림(기본)·걸을 때 앞뒤 흔들기
+    flailOut: 0.85, flailWave: 0.4, // 달리면 팔을 옆으로 들고 휘적휘적
+    stride: 0.07, strideRun: 0.06, footLift: 0.05, footLiftRun: 0.05, // 발 종종걸음
+    hopSec: 0.62, hopHeight: 0.3, // 깡충(작은 기쁨, Miner.hop)
+    jumpSec: 0.85, jumpHeight: 0.6, // 점프
+    crouch: 0.16, landSquash: 5, // 뛰기 전 웅크림 · 착지 납작
+    swingSec: 0.27, swingHit: 0.62, tossSec: 0.55, tossRel: 0.56, // 곡괭이질·던지기 길이(초)와 타격·손 떠나는 순간(0~1)
+    cheerSec: 1.6, cheerHops: 3, cheerHeight: 0.13, // 기뻐하기(먹이고 난 뒤): 만세하며 통통 세 번, 눈은 ^^
+    earFlop: 0.75, earTwitchMin: 2.5, earTwitchMax: 7, earTwitch: 0.45, // 귀: 출렁 따라가기 · 가끔 한쪽 쫑긋(초·각도)
+    tailWag: 0.3, tailWagRun: 0.3, tailIdle: 0.16, // 꼬리 살랑(걸을 때·달릴 때 더함·가만히)
+    blinkMin: 2, blinkMax: 5.5, blinkSec: 0.14, doubleBlink: 0.2, // 깜빡임 간격(초)·길이·두 번 깜빡일 확률
+    graySat: 0.12, grayVal: 0.85, // 파랑 팀: 주황 털을 이 채도·밝기의 회색으로(냥님 rivalCoat* 0.35 는 작은 몸에선 갈색으로 보여 더 차갑게)
   },
   // 처음 30초 안내 (lab/mapGuide.ts)
   guide: { doneSec: 5 }, // 첫 조공 뒤 마무리 말풍선이 떠 있는 시간

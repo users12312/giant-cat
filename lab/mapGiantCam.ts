@@ -25,7 +25,7 @@ export function createGiantCam(): GiantCam {
       const L = CAT_LEN * o.size, p = o.cat, h = o.catHead;
       const d = Math.hypot(o.head.x - p.x, o.head.z - p.z); // 얼굴 앞(조공 자리 가운데) 기준
       const want = o.inMine ? 0 : sm(C.startSize, C.fullSize, o.size) * (1 - sm(DAIS_R + C.nearM * 0.4, DAIS_R + C.nearM * 2.4, d));
-      g += (want - g) * (1 - Math.exp(-2.2 * dt));
+      g += (want - g) * (1 - Math.exp(-C.ease * dt)); // 시점이 바뀌는 빠르기: 느릴수록 멀미가 덜함
       if (g < 0.002) return 0;
       const fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw);
       const back = Math.min(C.backMax, L * C.backFrac) * o.zoomRatio;

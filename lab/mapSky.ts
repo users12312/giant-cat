@@ -84,7 +84,7 @@ export function createSky(scene: THREE.Scene, startSize: number, testSky: boolea
         // 머리가 구름을 넘은 정도 → 구멍 크기. 연출 중엔 구멍이 더 넓어짐
         const pierce = sm(G.cloudY - 20, G.cloudY + 20, 0.4 * L);
         const wide = 1 + (ev >= 0 ? 0.6 * (1 - Math.pow(1 - Math.min(1, ev / 2.8), 3)) : 0);
-        clouds.update(show, cam, { hole: (0.13 * L + 4) * wide, az: headZ - 0.04 * L, bz: headZ - 0.7 * L, cx, collar: pierce });
+        clouds.update(G.clouds ? show : 0, cam, { hole: (0.13 * L + 4) * wide, az: headZ - 0.04 * L, bz: headZ - 0.7 * L, cx, collar: pierce });
       } else clouds.update(0, cam, { hole: 0, az: 0, bz: 0, cx, collar: 0 });
       // 연출
       const t = ev;

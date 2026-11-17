@@ -392,8 +392,9 @@ renderer.setAnimationLoop(() => {
     });
     gcam.fit(camera, scene.fog as THREE.Fog | null, Math.max(size, rivalCat?.size ?? 0));
     gcam.apply(dt, camera, { size: cc.size, head, yaw, zoomRatio: zoom / CAM_ZOOM0, catY: CAT_Y, inMine: area.open(pos.x, pos.z), tilt: sky.tilt, cat: cc.place, catHead: cc.head });
-    camera.position.add(myCat.giant.shake).add(feel.shake); // 거대 냥님 땅 흔들림 + 곡괭이 타격 떨림
-    if (l2) camera.position.add(l2.shake); // loop2 완벽 타격 흔들림
+    const sk = RULES.camera.shakeMul; // 흔들림은 약하게만(멀미)
+    camera.position.addScaledVector(myCat.giant.shake, sk).addScaledVector(feel.shake, sk); // 거대 냥님 땅 흔들림 + 곡괭이 타격 떨림
+    if (l2) camera.position.addScaledVector(l2.shake, sk); // loop2 완벽 타격 흔들림
     applyView(); // 거대 카메라가 바꾼 시야각에 화면 비율 보정을 다시 입힘
   } else {
   const look = q.has('all') ? new THREE.Vector3(0, 0, -2) : new THREE.Vector3(THREE.MathUtils.clamp(pos.x, WALK.minX + 4, WALK.maxX - 4), 0, pos.z - 3);
