@@ -1,54 +1,54 @@
-// 거대 고양이 '벌린 입': 고양이 모델에는 입안이 없어(하품 동작은 턱만 조금 내림 — 사진으로 확인) 블렌더로 만든 입안 덮개(public/models/snacks.glb 'sn_mouth':
-// 진한 입술 테 · 짙은 장밋빛 입안 · 분홍 혀 · 작은 송곳니)를 주둥이 앞에 머리 뼈로 붙이고, 벌린 만큼 아래로 늘린다. 아래턱 뼈도 같이 내림(climbCat.setJaw).
-// 자리 숫자(m, 46배 서 있는 자세): 윗입술 가운데 LIP · 다 벌렸을 때 폭 W·높이 H · 오목한 깊이 D · 아래쪽을 뒤로 젖힌 각 TILT. 고양이 모델·크기가 바뀌면 다시 맞춘다.
+// 거대 고양이 입: 모델에 입안이 없어 크게 벌리지 않는다(큰 입안 덮개는 얼굴에 뚫린 구멍처럼 보여 뺌 — A2).
+// 대신 ① 진짜 입선(턱·머리 뼈 무게가 반반인 정점들, 브라우저에서 잼) 자리에서 아래턱 뼈만 조금 '앙'·우물우물(climbCat.setJaw)
+//      → 간식은 입선 바로 안쪽 점으로 날아가 털 겉면에 가려지며 '쏙' 들어감
+// ② 먹고 나서 분홍 혀(블렌더 public/models/snacks.glb 'sn_tongue')가 입선에서 살짝 나와 윗입술·코 쪽을 한 번 쓸어 핥고 들어감(실제 고양이가 맛있게 먹은 뒤 하는 행동).
+// 혀 뿌리는 입선 안쪽(털 속)에 있어 들어가면 저절로 안 보임(깊이 그대로, 꼼수 없음). 머리 뼈에 붙어 고개를 들어도 같이 움직임.
+// 자리 숫자(m, 46배 서 있는 자세): 입선 가운데 LIP · 혀 길이 TL · 폭 TW · 두께 TT · 내미는 방향(아래로 기운 각) DOWN.
 import * as THREE from 'three';
 import type { ClimbCat } from './climbCat';
 import { loadSnackModels, propMat } from './climbProps';
 
-const LIP = new THREE.Vector3(3.2, 38.0, 40.0), W = 4.0, H = 3.0, D = 1, TILT = 0.5, JAW = 8, PULL = 1.4;
+const LIP = new THREE.Vector3(4.0, 36.95, 39.9), TL = 2.3, TW = 2.0, TT = 2.2, DOWN = 0.3;
 
 export interface ClimbMouth {
-  /** 벌림 0~1(0 = 숨김). 아래턱도 같이 내림 */
-  setOpen(k: number): void;
-  /** 입 안 가운데(간식이 들어가는 곳) 세상 자리 */
+  /** 아래턱 벌림(도). 0 = 그대로 */
+  setJaw(deg: number): void;
+  /** 핥기 진행 0~1(0·1 = 혀가 안에). 그 사이: 나옴 → 위로 쓸어 올리며 옆으로 → 들어감 */
+  setLick(k: number): void;
+  /** 간식이 들어가는 점(입선 바로 안쪽) 세상 자리 */
   center(out: THREE.Vector3): THREE.Vector3;
   readonly tris: number;
 }
 
 export async function createClimbMouth(cc: ClimbCat): Promise<ClimbMouth> {
-  const geo = (await loadSnackModels()).get('sn_mouth');
-  if (!geo) throw new Error('입 모델 없음 sn_mouth');
-  const mat = propMat(); mat.side = THREE.DoubleSide; (mat as THREE.Material & { fog?: boolean }).fog = false;
-  // 털 겉면에 딱 붙여 놓고(옆에서 봐도 판처럼 뜨지 않게), 그리기만 카메라 쪽으로 PULL m 당겨 털에 묻히지 않게 함(입 둘레 굴곡을 다 못 따라가도 됨)
-  const prev = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, r) => {
-    prev?.call(mat, sh, r);
-    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      mvPosition.xyz -= normalize(mvPosition.xyz) * ${PULL.toFixed(2)}; gl_Position = projectionMatrix * mvPosition;`);
-  };
-  mat.customProgramCacheKey = () => 'mouth-pull';
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false; mesh.visible = false;
-  // 지금(쉬는 자세) 세상 자리로 놓은 뒤 머리 뼈에 붙임 → 하품·먹기로 머리가 움직이면 같이
-  const pivot = new THREE.Group();
-  pivot.position.copy(LIP); pivot.rotation.x = TILT;
-  pivot.add(mesh);
-  cc.cat.root.parent?.add(pivot);
-  cc.attachHead(pivot);
+  const geo = (await loadSnackModels()).get('sn_tongue');
+  if (!geo) throw new Error('혀 모델 없음 sn_tongue');
+  const mat = propMat(0.05); (mat as THREE.Material & { fog?: boolean }).fog = false;
+  const tongue = new THREE.Mesh(geo, mat);
+  tongue.scale.set(TW, TT, TL); tongue.visible = false; tongue.frustumCulled = false;
+  // 뿌리 자리(입선 안쪽): 여기서 혀를 앞(+z, 조금 아래)으로 내밂. yaw·pitch 를 따로 돌리려고 둘로 나눔
+  const root = new THREE.Group(), swing = new THREE.Group();
+  root.position.copy(LIP); root.rotation.x = DOWN;
+  root.add(swing); swing.add(tongue);
+  cc.cat.root.parent?.add(root);
+  cc.attachHead(root);
+  const mouthIn = new THREE.Group(); mouthIn.position.set(LIP.x, LIP.y - 0.1, LIP.z - 0.6); // 간식이 '쏙' 사라지는 점
+  cc.cat.root.parent?.add(mouthIn); cc.attachHead(mouthIn);
   const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
-  const inner = new THREE.Vector3();
-  let open = 0;
+  const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
   return {
-    get tris() { return open > 0.01 ? tris : 0; },
-    setOpen(k) {
-      open = Math.max(0, k);
-      mesh.visible = open > 0.01;
-      mesh.scale.set(W * (0.86 + 0.14 * Math.min(1, open)), H * Math.max(0.02, open), D);
-      cc.setJaw(JAW * open);
+    get tris() { return tongue.visible ? tris : 0; },
+    setJaw(d) { cc.setJaw(d); },
+    setLick(k) {
+      if (k <= 0 || k >= 1) { tongue.visible = false; return; }
+      tongue.visible = true;
+      // 0~0.2 나옴 · 0.2~0.75 위로 쓸어 올림(왼 → 오른) · 0.75~1 들어감
+      const out = k < 0.2 ? ease(k / 0.2) : k > 0.8 ? 1 - ease((k - 0.8) / 0.2) : 1;
+      const up = k < 0.15 ? 0 : k < 0.5 ? ease((k - 0.15) / 0.35) : k < 0.8 ? 1 - ease((k - 0.5) / 0.3) * 0.7 : 0.3 * (1 - ease((k - 0.8) / 0.2));
+      const side = k < 0.2 ? -1 : k < 0.75 ? -1 + 2 * ease((k - 0.2) / 0.55) : 1;
+      tongue.position.set(0, 0, -TL * 0.95 * (1 - out)); // 들어가면 끝까지 털 속
+      swing.rotation.set(-1.05 * up, 0.38 * side * up, 0);
     },
-    center(out) {
-      inner.set(0, -0.5 * H * Math.max(0.3, open), -0.15 * D);
-      return out.copy(inner).applyMatrix4(pivot.matrixWorld);
-    },
+    center(o) { return mouthIn.getWorldPosition(o); },
   };
 }

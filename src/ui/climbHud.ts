@@ -66,7 +66,13 @@ body.pc .cl-tip{top:84px}
 .cl-snack.pop{animation:cl-pop .45s var(--gc-ease-pop)}
 .cl-skip{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:var(--gc-z-hud);padding:6px 14px;border-radius:999px;background:rgba(255,246,227,.82);font:400 15px var(--gc-font);color:var(--gc-ink-sub);pointer-events:none;opacity:0;transition:opacity .4s}
 .cl-skip.on{opacity:1}
-.cl-float.big{font-size:40px;-webkit-text-stroke:7px var(--gc-ink);animation-duration:1.8s}
+.cl-float.plus{color:#fff;-webkit-text-stroke:6px var(--gc-ink);font-size:26px;filter:drop-shadow(0 3px 0 rgba(74,42,20,.45))}
+.cl-float.big{font-size:30px;color:var(--gc-ink);-webkit-text-stroke:0;padding:6px 18px 8px;border-radius:999px;background:var(--gc-paper);border:4px solid var(--gc-ink);box-shadow:0 5px 0 rgba(74,42,20,.35);animation:cl-big 2.2s var(--gc-ease-pop) forwards}
+.cl-float.big b{font-weight:400;color:#e2557a}
+@keyframes cl-big{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}14%{transform:translate(-50%,-50%) scale(1.12);opacity:1}24%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1;transform:translate(-50%,-60%)}100%{opacity:0;transform:translate(-50%,-90%)}}
+.cl-dip{position:fixed;inset:0;z-index:var(--gc-z-sheet);background:#2a1a12;opacity:0;pointer-events:none}
+.cl-dip.go{animation:cl-dp .7s ease-in-out}
+@keyframes cl-dp{0%{opacity:0}36%{opacity:.6}100%{opacity:0}}
 .cl-card .fat{margin:2px 0 12px;font-size:14px;color:var(--gc-ink-sub)}
 .cl-card .fat i{display:block;height:12px;margin-top:5px;border-radius:999px;background:var(--gc-paper-2);overflow:hidden}
 .cl-card .fat b{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ffb84a,#ff8fb1);transition:width 1s var(--gc-ease-pop)}
@@ -81,7 +87,7 @@ const SNACK = '<svg viewBox="0 0 36 36" aria-hidden="true"><ellipse cx="18" cy="
 
 export type MenuAct = 'pause' | 'resume' | 'flag' | 'restart' | 'hub' | 'again';
 export interface TopInfo { time: number; first: boolean; yarn: number; items: ItemId[]; best: number }
-/** 배달 결과: 먹인 간식 수 · 자람 합 · 이번 판 털실 · 통통함 0~1(먹기 전 → 뒤) · 걸린 초 */
+/** 배달 결과: 먹인 간식 수 · 자람 합 · 이번 판 털실 · 통통함 0~1(먹기 전 → 뒤) · 걸린 초(0 = 숨김: 시험 주소로 중간에서 시작했을 때) */
 export interface FeedInfo { count: number; grow: number; yarn: number; fat0: number; fat1: number; time: number }
 
 export function createClimbHud(hudEl: HTMLElement, ui: HTMLElement, o: { top: number; layers: readonly { name: string; from: number }[]; onMenu: (a: MenuAct) => void; fromHub: boolean }) {
@@ -113,6 +119,7 @@ export function createClimbHud(hudEl: HTMLElement, ui: HTMLElement, o: { top: nu
   const tip = el('cl-tip');
   const warn = el('cl-warn', '<i>!</i><span>몸을 털어요 · 꼭 잡기!</span>');
   const flash = el('cl-flash');
+  const dip = el('cl-dip');
   // 멈춤 창 · 도착 카드
   const modal = el('cl-modal');
   const card = el('cl-card', '', modal);
@@ -149,7 +156,14 @@ export function createClimbHud(hudEl: HTMLElement, ui: HTMLElement, o: { top: nu
       if (label && warn.querySelector('span')!.textContent !== label) warn.querySelector('span')!.textContent = label;
     },
     flash() { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); },
-    float(text: string, p: { x: number; y: number }, big = false) { const d = el(big ? 'cl-float big' : 'cl-float', ''); d.textContent = text; d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; setTimeout(() => d.remove(), 1500); },
+    /** 장면 넘어갈 때: 짧게 어둡게 → 밝게(0.7초, 가장 어두울 때 0.25초) */
+    dip() { dip.classList.remove('go'); void dip.offsetWidth; dip.classList.add('go'); },
+    /** 떠오르는 글자. style: 'plus' = 흰 글자 진한 테(+1) · 'big' = 종이 띠 안 진한 글자(자람 +N, 뒤 숫자 강조) */
+    float(text: string, p: { x: number; y: number }, style: '' | 'plus' | 'big' = '') {
+      const d = el(style ? `cl-float ${style}` : 'cl-float', '');
+      if (style === 'big') { const m = /^(.*?)(\+\d+)$/.exec(text); d.innerHTML = ''; d.append(m ? m[1] : text); if (m) { const b = document.createElement('b'); b.textContent = m[2]; d.append(b); } } else d.textContent = text;
+      d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; setTimeout(() => d.remove(), style === 'big' ? 2300 : 1500);
+    },
     isOpen: () => modal.classList.contains('on'),
     openPause(hasFlag: boolean) {
       card.innerHTML = '<h2>잠깐 쉬기</h2><p>고양이도 같이 숨을 고르고 있어요</p>';
@@ -170,7 +184,7 @@ export function createClimbHud(hudEl: HTMLElement, ui: HTMLElement, o: { top: nu
     openFeed(f: FeedInfo) {
       const mm = Math.floor(f.time / 60), ss = Math.floor(f.time % 60);
       card.innerHTML = `<h2>냠냠, 배달 완료!</h2><p>간식 ${f.count}개를 먹였어요. 고양이가 조금 통통해졌어요</p>
-        <div class="row"><div><small>자람</small>+${f.grow}</div><div><small>걸린 시간</small>${mm}분 ${ss}초</div>${f.yarn > 0 ? `<div><small>털실</small>+${f.yarn}</div>` : ''}</div>
+        <div class="row"><div><small>자람</small>+${f.grow}</div>${f.time > 0 ? `<div><small>걸린 시간</small>${mm}분 ${ss}초</div>` : ''}${f.yarn > 0 ? `<div><small>털실</small>+${f.yarn}</div>` : ''}</div>
         <div class="fat">통통함<i><b style="width:${Math.round(f.fat0 * 100)}%"></b></i></div>`;
       card.append(btn('한 번 더 배달', 'again', true), btn('광장으로', 'hub'));
       modal.classList.add('on');

@@ -12,8 +12,8 @@ export interface ClimbSfx {
   /** 바람 세기 0~1(높이). 매 프레임 불러도 됨 */
   wind(k: number): void;
   warn(): void; rumble(): void; grip(): void; record(): void; layer(): void; top(): void; tap(): void;
-  /** 간식 배달: 줍기 '뽁'(n = 이제 등에 진 수, 음이 올라감) · 떨어뜨림(굴러감) · 고양이가 입 벌림 '아~' · 냠(i 번째, 한 칸씩 올라감) · 앙 다묾 · 골골(초, 0 = 멈춤) */
-  pick(n: number): void; drop(): void; ahh(): void; nom(i: number): void; gulp(): void; purr(sec: number): void;
+  /** 간식 배달: 줍기 '뽁'(n = 이제 등에 진 수, 음이 올라감) · 떨어뜨림(굴러감) · 고양이가 입 벌림 '아~' · 냠(i 번째, 한 칸씩 올라감) · 다묾 · 골골(초, 0 = 멈춤) · 혀로 핥기 '할짝' */
+  pick(n: number): void; drop(): void; ahh(): void; nom(i: number): void; gulp(): void; purr(sec: number): void; lick(): void;
   stop(): void;
 }
 
@@ -124,6 +124,7 @@ export function createClimbSfx(base: Sfx): ClimbSfx {
     ahh() { noise(0.7, 500, 900, 1.2, 0.05); tone(180, 230, 0.7, 0.07, 'sine'); },
     nom(i) { const f = 330 * Math.pow(2, SCALE[i % SCALE.length] / 12); tone(f * 1.5, f * 0.75, 0.11, 0.2, 'sine'); noise(0.07, 1400, 700, 1.2, 0.05); if (!sample('pop', (f * 2) / 392, 0.3)) tone(f * 2, f * 2, 0.08, 0.05, 'triangle', 0.03); },
     gulp() { tone(260, 120, 0.16, 0.22, 'sine'); noise(0.1, 600, 300, 1, 0.06); },
+    lick() { noise(0.16, 2600, 1300, 2.5, 0.07); noise(0.12, 2200, 1100, 2.5, 0.05, 0.2); },
     purr(sec) {
       if (purrStop) { purrStop(); purrStop = null; }
       const g0 = sec > 0 ? get() : null; if (!g0) return;

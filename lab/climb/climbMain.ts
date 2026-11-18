@@ -208,7 +208,7 @@ function outward(x: number, y: number, z: number) {
 }
 
 // ── 간식 배달(climbDeliver): 간식 지기·줍기·무게·떨어뜨리기·입에 먹이는 장면
-const deliver = await createClimbDeliver({ scene, cc, cam, fx, hud, sfx, me, canvas, screen, tip, onScene: (on) => input.setEnabled(!on) });
+const deliver = await createClimbDeliver({ scene, cc, cam, fx, hud, sfx, me, canvas, screen, tip, onScene: (on) => input.setEnabled(!on), onCut: (on) => sky.setClouds(!on), timed: atQ < 0 });
 deliver.reset();
 
 // ── 시험·측정

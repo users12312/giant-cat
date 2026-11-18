@@ -16,6 +16,8 @@ const KEYS: { h: number; top: number; hor: number; sun: number; sunI: number; he
 export interface ClimbSky {
   /** 매 프레임: 카메라 자리 · 지금 높이(부드럽게 바뀐 값) · 시각 */
   update(cam: THREE.Vector3, height: number, t: number): void;
+  /** 구름 띠 보이기(먹이는 장면의 낮은 카메라에서는 끔 — 가까운 구름 바닥이 화면을 가림) */
+  setClouds(on: boolean): void;
   readonly tris: number;
 }
 
@@ -85,6 +87,7 @@ export function createClimbSky(scene: THREE.Scene, hemi: THREE.HemisphereLight, 
 
   return {
     get tris() { return tris; },
+    setClouds(on) { clouds.visible = on; },
     update(cam, height, t) {
       const { a, b, s: k } = mixKey(height);
       domeU.uTop.value.copy(c1.setHex(a.top)).lerp(c2.setHex(b.top), k);

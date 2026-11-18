@@ -1,8 +1,8 @@
-# 간식 배달 모델(docs/배달-설계.md 3장): 기본 간식(발바닥 쿠키) · 생선 · 황금 생선 + 거대 고양이 '벌린 입'(입안 덮개) → _원본모델/snacks/snacks.glb → (gltfpack) public/models/snacks.glb
+# 간식 배달 모델(docs/배달-설계.md 3장): 기본 간식(발바닥 쿠키) · 생선 · 황금 생선 + 거대 고양이 혀(먹고 나서 입가 핥기) → _원본모델/snacks/snacks.glb → (gltfpack) public/models/snacks.glb
 # 사용: sh tools/blender/build_snacks.sh  (블렌더 배경 실행, 무작위 없음 — 다시 돌려도 같은 결과)
 # 만드는 법은 오르기 발판(climb_props_build.py)·꾸미기와 같은 점토 결: 메타볼 → 메시 줄이기 → 꼭짓점 색 → 빛 가림(AO) 굽기.
 # 좌표(게임 기준, m): 위 +y · 앞 +z. 간식은 바닥 y 0 에 놓임(등에 쌓을 때 높이 = 모델 키).
-# 게임 쪽: lab/climb/climbSnackView.ts(간식 인스턴싱) · lab/climb/climbMouth.ts(입: 위 가장자리 y 0, 아래로 1 — 벌린 만큼 y 로 늘림)
+# 게임 쪽: lab/climb/climbSnack.ts(간식 인스턴싱) · lab/climb/climbMouth.ts(혀: 뿌리 z 0 → 끝 z 1)
 import bpy, sys, os, math
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(__file__))
@@ -84,86 +84,65 @@ def fish(name, back, belly, fin, eye='#3b2626', glow=0.0):
     return ground([body, tl, dorsal] + eyes + hi + blush)
 
 
-# ── 벌린 입(입안 덮개): 고양이 얼굴 앞에 붙여 벌린 만큼 아래로 늘림. 위 가장자리 y 0 · 아래 y -1 · 폭 x -0.5~0.5 · 앞 +z(오목하게 들어감)
-#    진한 입술 테 → 안은 짙은 장밋빛(안쪽일수록 어둡게) · 아래에 분홍 혀 · 위 양 끝에 작은 송곳니
-def mouth():
+# ── 고양이 혀(먹고 나서 입가를 한 번 핥음): 뿌리 z 0 → 끝 z 1(앞), 폭 x ±0.5, 납작하고 끝이 둥글며 살짝 위로 말림.
+#    윗면 가운데 골(조금 진함) · 끝은 밝은 분홍 · 아래·옆은 조금 진한 분홍. 게임은 뿌리를 입선 안쪽에 두고 앞으로 내밀었다 위로 쓸어 올림(lab/climb/climbMouth.ts)
+def tongue():
     import bmesh
-    NU, NV = 22, 8
-    lip, inner, deep = lin('#4a2a26'), lin('#9c3f4c'), lin('#4a1622')
+    NU, NV = 16, 18
+    top, side, tip, groove = lin('#f4889a'), lin('#d9667c'), lin('#ffb2c0'), lin('#d86a80')
     bm = bmesh.new()
     rows = []
-    def edge(a):  # 둘레: 위는 납작(가운데 살짝 들어감 = 인중), 아래는 둥글게
-        x = math.sin(a) * 0.5
-        y = -0.5 - math.cos(a) * 0.5
-        if y > -0.25:
-            y = -0.25 + (y + 0.25) * 0.55 - 0.03 * math.exp(-(x / 0.08) ** 2)
-        return x, y
-    for i in range(NU):
-        a = i * TAU / NU
-        ex, ey = edge(a)
+    def wid(u):  # 폭(반): 뿌리 조금 좁고 가운데 넓고 끝은 둥글게 닫힘
+        if u < 0.45:
+            return 0.5 * (0.82 + 0.18 * u / 0.45)
+        k = (u - 0.45) / 0.55
+        return 0.5 * math.sqrt(max(0.0, 1 - k ** 2.2))
+    for i in range(NU + 1):
+        u = i / NU
+        w = max(0.012, wid(u)); t = 0.12 * (1 - 0.45 * u)
+        curl = 0.16 * u ** 3  # 끝이 살짝 위로
         row = []
-        for j in range(1, NV + 1):
-            k = j / NV
-            x, y = ex * k, -0.45 + (ey + 0.45) * k
-            z = -0.12 * (1 - k * k)  # 가운데 깊이
-            row.append(bm.verts.new(L.G(x, y, z)))
+        for j in range(NV):
+            a = j * TAU / NV
+            x, y = math.cos(a) * w, math.sin(a) * t
+            if y > 0:
+                y *= 0.75 - 0.35 * math.exp(-(x / max(0.05, w * 0.22)) ** 2)  # 윗면 납작 + 가운데 골
+            row.append(bm.verts.new(L.G(x, y + curl, u)))
         rows.append(row)
-    c = bm.verts.new(L.G(0, -0.45, -0.12))
     for i in range(NU):
-        i2 = (i + 1) % NU
-        bm.faces.new((c, rows[i][0], rows[i2][0]))
-        for j in range(NV - 1):
-            bm.faces.new((rows[i][j], rows[i][j + 1], rows[i2][j + 1], rows[i2][j]))
-    me = bpy.data.meshes.new('sn_mouth_c'); bm.to_mesh(me); bm.free()
-    cav = bpy.data.objects.new('sn_mouth_c', me); bpy.context.scene.collection.objects.link(cav)
-    L.smooth(cav)
+        for j in range(NV):
+            j2 = (j + 1) % NV
+            bm.faces.new((rows[i][j], rows[i][j2], rows[i + 1][j2], rows[i + 1][j]))
+    bm.faces.new(rows[0][::-1])
+    me = bpy.data.meshes.new('sn_tongue_m'); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('sn_tongue_m', me); bpy.context.scene.collection.objects.link(ob)
+    L.smooth(ob)
+    bpy.context.view_layer.objects.active = ob
+    for o in bpy.context.view_layer.objects:
+        o.select_set(o == ob)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
 
     def col(p, n):
-        # 둘레까지 비율(대략): 가운데(0,-0.45) 기준
-        r = min(1.0, math.hypot(p.x / 0.5, (p.y + 0.45) / 0.5))
-        c = mix(deep, inner, min(1, r * 1.3))
-        return mix(c, lip, max(0.0, (r - 0.82) / 0.18))
-    L.paint(cav, col)
-    # 입술 테(두툼한 고리): 둘레를 따라 작은 공을 이어 붙인 점토 띠
-    bm2 = bmesh.new(); NR, SR, rr = 36, 8, 0.05
-    ring_ = []
-    for i in range(NR):
-        a = i * TAU / NR
-        ex, ey = edge(a); fx, fy = edge(a + 0.01)
-        tx, ty = fx - ex, fy - ey; tl_ = math.hypot(tx, ty) or 1; nx, ny = ty / tl_, -tx / tl_  # 바깥 방향
-        ring_.append([bm2.verts.new(L.G(ex + nx * rr * 0.3 + nx * math.cos(b) * rr, ey + ny * rr * 0.3 + ny * math.cos(b) * rr, 0.01 + math.sin(b) * rr * 0.8)) for b in [k * TAU / SR for k in range(SR)]])
-    for i in range(NR):
-        i2 = (i + 1) % NR
-        for j in range(SR):
-            j2 = (j + 1) % SR
-            bm2.faces.new((ring_[i][j], ring_[i2][j], ring_[i2][j2], ring_[i][j2]))
-    me2 = bpy.data.meshes.new('sn_mouth_r'); bm2.to_mesh(me2); bm2.free()
-    rm = bpy.data.objects.new('sn_mouth_r', me2); bpy.context.scene.collection.objects.link(rm)
-    L.smooth(rm); L.paint(rm, lambda p, n: shine(lip, n, 0.12))
-    tongue = mk('sn_mouth_t', [E((0, -0.78, -0.04), (0.27, 0.09, 0.1)), E((0, -0.68, -0.06), (0.22, 0.1, 0.08))], 120,
-                lambda p, n: shine(mix(lin('#e97a8c'), lin('#ffb0bd'), max(0.0, n.y)), n, 0.3), res=0.012)
-    fangs = []
-    for s in (1, -1):
-        fangs.append(mk('sn_mouth_f%d' % (s > 0), [E((s * 0.3, -0.3, 0.0), 0.04), E((s * 0.295, -0.36, 0.0), 0.03), E((s * 0.29, -0.41, 0.0), 0.016)], 30,
-                        lambda p, n: shine(lin('#fff6ea'), n, 0.4), res=0.006))
-    parts = [cav, rm, tongue] + fangs
-    for o in parts:  # 고양이 주둥이 둥근 면을 따라 양옆을 뒤로 감쌈(옆에서 봐도 얼굴에 붙어 보이게)
-        for v in o.data.vertices:
-            p = L.unG(v.co); p.z -= 0.55 * (2 * p.x) ** 2; v.co = L.G(*p)
-        o.data.update()
-    return parts
+        c = mix(side, top, max(0.0, n.y) ** 0.7)
+        if n.y > 0.3:
+            c = mix(c, groove, math.exp(-(p.x / 0.05) ** 2) * 0.55 * min(1, p.z / 0.3))
+        c = mix(c, tip, max(0.0, (p.z - 0.6) / 0.4) * 0.8)
+        return shine(c, n, 0.35)
+    L.paint(ob, col)
+    return [ob]
 
 
 ITEMS = [('sn_basic', cookie, 0.12), ('sn_fish', lambda: fish('sn_fish', '#6f9cc6', '#eef3f6', '#9cc4e6'), 0.12),
-         ('sn_gold', lambda: fish('sn_gold', '#f0a51c', '#fff0a8', '#ffd24a', eye='#5a3412', glow=0.15), 0.12), ('sn_mouth', mouth, 0.25)]
+         ('sn_gold', lambda: fish('sn_gold', '#f0a51c', '#fff0a8', '#ffd24a', eye='#5a3412', glow=0.15), 0.12), ('sn_tongue', tongue, 0)]  # 혀는 얇아 빛 가림을 구우면 속이 어두워짐 → 안 구움
 LO = 60  # 먼 간식(발판 위, 카메라에서 멀 때): 실루엣·색만
 done = []
 for name, make, ao in ITEMS:
     ob = L.join(name, make())
-    L.bake_ao(ob, ao)
+    if ao > 0:
+        L.bake_ao(ob, ao)
     done.append(ob)
     print('ITEM', name, L.tris(ob), 'tris', [round(x, 3) for x in ob.dimensions])
-    if name != 'sn_mouth':
+    if name != 'sn_tongue':
         lo = ob.copy(); lo.data = ob.data.copy(); lo.name = name + '_lo'; lo.data.name = name + '_lo'
         bpy.context.scene.collection.objects.link(lo)
         L.reduce(lo, LO)
