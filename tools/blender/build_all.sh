@@ -4,8 +4,11 @@ set -e
 cd "$(dirname "$0")/../.."
 B="/c/Program Files/Blender Foundation/Blender 5.2/blender.exe"
 W=_원본모델/work
+# ANIM_ONLY=1: 뼈대·가중치·보정 키(cat_rig.blend)는 그대로 두고 동작만 다시 굽기(새 동작을 보탤 때. 메시·기존 동작은 바이트까지 같게 나옴)
+if [ "$ANIM_ONLY" != "1" ]; then
 "$B" -b --python tools/blender/rig_build.py -- _원본모델/meshy/청년냥-리깅-캐릭터.glb _원본모델/meshy/청년냥-원본.glb $W/cat_rig.blend | grep -E "SAVED|BLINK|Error"
 "$B" -b --python tools/blender/corrective.py -- $W/cat_rig.blend | grep -E "CORRECTIVE|Error"
+fi
 for x in "cat-adult 1" "cat-adult-lod1 0.2865" "cat-adult-lod2 0.0955"; do
   set -- $x
   "$B" -b --python tools/blender/export.py -- $W/cat_rig.blend $W/$1.glb $2 | grep -E "TRIS|EXPORTED|Error"

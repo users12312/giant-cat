@@ -14,7 +14,8 @@ export type CatAction =
   | 'idle' | 'idle_sit' | 'loaf' | 'sleep' | 'lie_side_belly'
   | 'stand_to_sit' | 'sit_to_stand' | 'stand_to_lie' | 'lie_to_stand'
   | 'walk' | 'run' | 'eat' | 'groom' | 'groom_lie' | 'kneading' | 'stretch' | 'yawn' | 'paw_tap'
-  | 'roll' | 'pounce' | 'shake_off' | 'headbutt';
+  | 'roll' | 'pounce' | 'shake_off' | 'headbutt'
+  | 'jump_takeoff' | 'jump_air' | 'jump_land' | 'paw_swipe';
 
 /** 모델 동작 이름과 같으면 우선, 없으면 이 글자가 들어 있는 것 (앞에 있는 것 우선) */
 const ACTION_MAP: Record<CatAction, string[]> = {
@@ -40,13 +41,21 @@ const ACTION_MAP: Record<CatAction, string[]> = {
   pounce: ['pounce'],
   shake_off: ['shake_off'],
   headbutt: ['headbutt', 'play', 'attack'],
+  // 집고양이 동작(tools/blender/clips_house.py): 점프 3단계 + 앞발로 쳐내기. 높이·궤적은 게임이 정함
+  jump_takeoff: ['jump_takeoff'],
+  jump_air: ['jump_air'],
+  jump_land: ['jump_land'],
+  paw_swipe: ['paw_swipe'],
 };
 
 /** 한 번만 하는 동작: 끝나면 이어서 할 동작 (null = 앞서 하던 반복 동작으로 돌아감) */
 const ONESHOT: Partial<Record<CatAction, CatAction | null>> = {
   stand_to_sit: 'idle_sit', sit_to_stand: 'idle', stand_to_lie: 'loaf', lie_to_stand: 'idle',
   stretch: 'idle', yawn: null, paw_tap: 'idle', roll: 'lie_side_belly', pounce: 'idle', shake_off: 'idle',
+  jump_takeoff: 'jump_air', jump_land: 'idle', paw_swipe: 'idle',
 };
+/** 한 번 하고 마지막 자세로 멈춰 있는 동작(공중: 체공 시간은 게임이 timeScale 로 맞추고 착지 때 jump_land 로 바꿈) */
+const HOLD: CatAction[] = ['jump_air'];
 
 /** 제자리 반복 동작의 '모델 단위' 이동 속도(m/s, 모델 원래 크기 기준). tools/blender/clips_b.py 와 같게 */
 const CLIP_SPEED: Partial<Record<CatAction, number>> = { walk: 0.60 / (22 / 30), run: 1.10 / (14 / 30) };
@@ -64,6 +73,8 @@ export interface Cat {
   setShape(name: string, v: number): void;
   /** 걷기·달리기를 발 미끄러짐 없이 하려면 고양이가 이 속도(세상 단위/초)로 움직여야 함 */
   speedOf(action: CatAction): number;
+  /** 동작을 직접 다룰 때(시험장: 시간·무게를 손으로 정해 앞뒤로 넘겨 보기). 없는 동작이면 undefined. 한 모델짜리(createCat)만 있음 */
+  actionOf?(action: CatAction): THREE.AnimationAction | undefined;
   update(dt: number): void;
 }
 
@@ -107,7 +118,7 @@ export async function createCat(opts: CatOptions = {}): Promise<Cat> {
     for (const pat of pats) { if (clip) break; clip = clips.find((c) => nameOf(c).includes(pat) && !used(c)); }
     if (!clip) continue;
     const a = mixer.clipAction(clip);
-    if (key in ONESHOT) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    if (key in ONESHOT || HOLD.includes(key)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     actions.set(key, a);
   }
   function used(c: THREE.AnimationClip) { for (const a of actions.values()) if (a.getClip() === c) return true; return false; }
@@ -176,6 +187,7 @@ export async function createCat(opts: CatOptions = {}): Promise<Cat> {
       }
     },
     speedOf: (a) => (CLIP_SPEED[a] ?? 0) * k * root.scale.x,
+    actionOf: (a) => actions.get(a),
     update(dt) {
       t += dt;
       look?.begin();
