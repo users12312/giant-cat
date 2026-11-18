@@ -59,6 +59,19 @@ export const CLIMB_RULES = {
     intro: { hold: 2.1, move: 3.4, skip: 0.6, dist: 118, yaw: 0.62, height: 30 }, // 여는 장면: 멀리서 고양이 전체(초) → 내 뒤로 천천히(초) · 누르면 이 초 만에 · 거리·방향(고양이 앞 기준)·눈높이(m)
   },
 
+  // ── 간식 배달(docs/배달-설계.md 1·3장, 계산 shared/climbSnack.ts · 화면 lab/climb/climbSnack*.ts · climbFeed.ts)
+  snack: {
+    max: 5, // 등에 질 수 있는 간식 수
+    start: 1, // 출발할 때 등에 지는 기본 간식
+    // 종류: grow = 먹였을 때 자람(+N) · weight = 점프 높이를 줄이는 비율(합해서 씀). 생선·황금 생선은 낚시에서(아직 얻는 길 없음)
+    kinds: { basic: { grow: 1, weight: 0.012 }, fish: { grow: 3, weight: 0.08 }, gold: { grow: 8, weight: 0.15 } },
+    maxLoad: 0.3, // 무게 합 상한(점프 높이가 이보다 더 줄지는 않음)
+    pickR: 1.15, // 이 거리(m, 내 몸 가운데 ↔ 간식) 안으로 지나가면 자동으로 주움
+    mouthR: 1.4, // 입 앞 발판 위 이 거리 안에 서면 먹이기 시작
+    fatStep: 0.035, // 간식 자람 1 마다 그 자리에서 오르는 통통함(0~1, 진짜 값은 서버 D 단계)
+    feedT: 3.2, // 먹는 장면 길이(초, 누르면 건너뜀)
+  },
+
   // ── 보상(src/ui/rewardStore.ts recordClimb). 층에 처음 닿을 때(2~5층) · 귀끝 처음 · 그 뒤 귀끝마다(하루 한 번) · 옆길 선물
   reward: { layer: [0, 8, 12, 16, 20] as readonly number[], top: 40, topAgain: 10, gift: 6 }, // gift = 옆길 끝 선물 털실(선물마다 하루 한 번)
   // 층 이름은 광장과 같은 RULES.hub.layerNames(마을·지붕·구름·하늘·우주)

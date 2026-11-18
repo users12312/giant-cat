@@ -27,6 +27,7 @@ import { createClimbInput } from './climbInput';
 import { createClimbBot } from './climbBot';
 import { createClimbGround } from './climbGround';
 import { createClimbIntro } from './climbIntro';
+import { createClimbDeliver } from './climbDeliver';
 
 const q = new URLSearchParams(location.search);
 initDevice();
@@ -139,9 +140,13 @@ if (intro) input.setEnabled(false); else setTimeout(() => tip(TIPS[0], 6), 900);
 function menu(a: MenuAct) {
   sfx.tap();
   if (a === 'pause') { paused = true; input.setEnabled(false); hud.openPause(run.rest >= 0); sfx.stop(); return; }
-  hud.close(); paused = false; input.setEnabled(true);
+  hud.close(); paused = false; input.setEnabled(!deliver.feeding); // 먹이는 장면 중이면 조종은 계속 꺼 둠
+  deliver.release();
   if (a === 'flag') rescue(run.rest, false);
-  else if (a === 'restart') { run = newRun(); recordSaid = false; bestAtStart = rewardStore.climbRecord().best; placeAt(-1); input.setYaw(startYaw); input.setView(START_PITCH, START_ZOOM); tip(TIPS[0]); }
+  else if (a === 'restart' || a === 'again') { // 처음부터 · [한 번 더 배달]: 등에 간식 다시, 시작 풀밭에서
+    run = newRun(); recordSaid = false; bestAtStart = rewardStore.climbRecord().best; deliver.reset(); placeAt(-1); input.setYaw(startYaw); input.setView(START_PITCH, START_ZOOM); tip(TIPS[0]);
+    if (a === 'again') deliver.again();
+  }
   else if (a === 'hub') { paused = true; input.setEnabled(false); goScene(`/game.html?hub=1${q.get('hour') ? `&hour=${encodeURIComponent(q.get('hour')!)}` : ''}`, '광장', '광장으로 돌아가는 중…'); }
 }
 
@@ -152,6 +157,7 @@ function rescue(to: number, fall = true) {
   if (fall) { sfx.whoosh(); hud.flash(); }
   placeAt(to);
   if (to >= 0) { holds.bump(to, 0.8); input.setYaw(outYaw(curPos)); }
+  if (fall) deliver.dropped(to, curPos); // 떨어지면 맨 위 간식 하나가 아래 발판으로 굴러감
   if (fall && run.falls === 1) tip('괜찮아요! 마지막 깃발 발판에서 다시 시작해요', 4);
 }
 function handle(ev: RunEvents) {
@@ -164,19 +170,19 @@ function handle(ev: RunEvents) {
   if (ev.layer !== undefined) {
     const r = rewardStore.recordClimb({ layer: ev.layer, height: curPos.y });
     sfx.layer();
-    hud.banner(`${ev.layer}층 ${LNAME[ev.layer - 1]} 도착!`, r.gained > 0 ? `털실 +${r.gained}` : '');
+    hud.banner(`${ev.layer}층 ${LNAME[ev.layer - 1]} 도착!`, r.gained > 0 ? `털실 +${r.gained}` : ''); deliver.addYarn(r.gained);
     if (ev.layer === 3) setTimeout(() => tip('등 위는 걸어갈 수 있어요 · 구름이 발밑으로 지나가요'), 2800);
     if (ev.layer === 4) setTimeout(() => tip('수염 그네는 가까이 올 때 뛰어요'), 2800);
   }
   if (ev.top) {
-    const r = rewardStore.recordClimb({ top: true, height: curPos.y, time: run.time });
+    const r = rewardStore.recordClimb({ top: true, height: curPos.y, time: run.time }); deliver.addYarn(r.gained);
     sfx.top(); fx.confetti(curPos);
     hud.banner('귀끝 도착!', r.gained > 0 ? `털실 +${r.gained}` : '');
     setTimeout(() => { paused = true; input.setEnabled(false); hud.openTop({ time: run.time, first: r.first, yarn: r.gained, items: r.newItems, best: r.rec.best }); }, 2600);
   }
   if (ev.rescue !== undefined) rescue(ev.rescue);
   if (ev.gift !== undefined) { // 옆길 끝 선물 털실
-    const r = rewardStore.recordClimb({ gift: ev.gift });
+    const r = rewardStore.recordClimb({ gift: ev.gift }); deliver.addYarn(r.gained);
     sfx.record(); fx.confetti(curPos);
     const s = screen(tmp.copy(curPos).setY(curPos.y + 2.2)); if (s) hud.float(r.gained > 0 ? `털실 +${r.gained}` : '오늘은 받았어요', s);
   }
@@ -201,12 +207,16 @@ function outward(x: number, y: number, z: number) {
   return { x: ox / l, z: oz / l };
 }
 
+// ── 간식 배달(climbDeliver): 간식 지기·줍기·무게·떨어뜨리기·입에 먹이는 장면
+const deliver = await createClimbDeliver({ scene, cc, cam, fx, hud, sfx, me, canvas, screen, tip, onScene: (on) => input.setEnabled(!on) });
+deliver.reset();
+
 // ── 시험·측정
 const stats = q.has('stats');
 const dbg = stats ? Object.assign(document.createElement('div'), { className: 'cl-dbg' }) : null;
 if (dbg) { dbg.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;font:12px monospace;background:rgba(255,255,255,.85);padding:4px 6px;border-radius:6px;white-space:pre;pointer-events:none'; document.body.appendChild(dbg); }
 if (q.get('shake') === 'now') { run.zone = 0; run.nextShake = 0.6; run.progress = Math.max(run.progress, 19); }
-Object.assign(window, { __climb: { scene, renderer, camera, cc, get mv() { return mv; }, get run() { return run; }, placeAt } });
+Object.assign(window, { __climb: { scene, renderer, camera, cc, deliver, get mv() { return mv; }, get run() { return run; }, placeAt } });
 if (q.get('edit') === '1') void import('./climbEdit').then((m) => m.startEdit({ scene, camera, canvas, cc, renderer }));
 
 // ── 루프
@@ -236,6 +246,7 @@ renderer.setAnimationLoop((now) => {
       acc -= DT;
       prevPos.set(mv.x, mv.y, mv.z);
       if (bot) { const b = bot.input(mv, cc.world, run.progress, DT); inp.x = b.x; inp.z = b.z; inp.jump = b.jump; inp.grip = run.phase !== 'off'; } // 로봇은 조종 단계마다 판단
+      mv.load = deliver.load; // 진 간식 무게만큼 점프가 낮아짐
       const e = stepMover(mv, inp, cc.world, DT);
       if (e.jumped) { sfx.jump(inp.jump); squashV += 6; }
       if (e.landed) {
@@ -254,6 +265,7 @@ renderer.setAnimationLoop((now) => {
         sfx.whoosh(); fx.dust(tmp.set(mv.x, mv.y, mv.z), 1, 0xf6c38a);
       }
       handle(tick(run, DT, mv.y, !grounded(mv), holdY, Math.random));
+      deliver.step(mv, run);
       curPos.set(mv.x, mv.y, mv.z);
     }
   }
@@ -272,7 +284,7 @@ renderer.setAnimationLoop((now) => {
   if (bot) { const o = outward(drawPos.x, drawPos.y, drawPos.z); input.setYaw(input.yaw + Math.atan2(Math.sin(Math.atan2(o.x, o.z) - input.yaw), Math.cos(Math.atan2(o.x, o.z) - input.yaw)) * Math.min(1, dt * 1.2)); } // 로봇 영상만: 바깥에서 보게
   // 4) 카메라(4~5층은 얼굴에서 멀리)
   setFov(drawPos.y);
-  const nextI = run.done ? -1 : Math.min(GOAL, run.progress + 1), nh = nextI >= 0 ? cc.world.holds[nextI] : null;
+  const nextI = deliver.next(run, mv.ground), nh = nextI >= 0 ? cc.world.holds[nextI] : null;
   cam.update(dt, drawPos, input.yaw, input.pitch, input.zoom, cc.world.caps, cc.camCaps, run.layer >= 4 && drawPos.y > 38, nh ? nextPos.set(nh.x, nh.y, nh.z) : null);
   if (intro?.active) intro.update(dt, camera, cam.look);
   // 5) 하늘·발판·효과
@@ -280,6 +292,7 @@ renderer.setAnimationLoop((now) => {
   sky.update(camera.position, smoothH, t);
   holds.update(camera.position, nextI, run.reached, run.gifts, t, dt);
   ground.update(drawPos.y);
+  deliver.update(paused ? 0 : dt, t, drawPos, me.root.rotation.y, sq, camera.position);
   fx.shadow(drawPos, cc.world);
   if (shaking && Math.random() < dt * 14) { const h = cc.world.holds[Math.min(GOAL, Math.max(0, run.progress + Math.floor(Math.random() * 3) - 1))]; fx.dust(tmp.set(h.x, h.y + 0.3, h.z), 0.6, 0xf6c38a); }
   fx.update(dt);

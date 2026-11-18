@@ -102,7 +102,7 @@ export const HOLDS: readonly HoldDef[] = [
   HW('collar', 4, 'neck', [1.5, 41.38, 16.8], 1.4),
   HW('collar', 4, 'neck', [5.8, 41.89, 18.2], 1.3),
   HW('collar', 4, 'neck', [8, 42.2, 20.5], 1.3),
-  HW('collar', 4, 'neck', [11.2, 41.6, 23.4], 1.3),
+  HW('collar', 4, 'neck', [11.2, 41.6, 23.4], 1.3, { id: 'col4' }),
   HW('bell', 4, 'head', [13.14, 43, 26.6], 1.2),
   HW('whisker', 4, 'head', [15.03, 44.4, 30.4], 1.1, SW(1.1, 0)),
   HW('whisker', 4, 'head', [14.08, 45.8, 26.8], 1.1, SW(1.1, 0.25)),
@@ -133,16 +133,30 @@ const TAIL_SIDE: readonly HoldDef[] = [
   HW('gift', 3, 'tail5', [17.6, 35.4, -40.4], 1.2, { from: 's5', id: 'gift' }),
 ];
 
+/** 배달 길(docs/배달-설계.md): 목줄 끝에서 왼 볼 아래를 따라 내려가 고양이 입 앞(턱 밑 발판 'mouth')까지. 처음은 깃발(떨어지면 여기로).
+ * 한 칸에 2.3m 이하로 내려감(떨어짐 판정: 마지막에 선 곳보다 fallBelow 넘게 아래). 가슴 뼈에 붙임(하품·먹기로 머리가 움직여도 발판은 그대로) */
+const MOUTH_SIDE: readonly HoldDef[] = [
+  HW('rest', 4, 'chest', [13.6, 39.4, 27.2], 1.7, { from: 'col4', id: 'm1' }),
+  HW('tuft', 4, 'chest', [11.6, 37.1, 32.4], 1.3, { from: 'm1', id: 'm2' }),
+  HW('ribbon', 4, 'chest', [10.8, 34.8, 36], 1.3, { from: 'm2', id: 'm3' }),
+  HW('paw', 4, 'chest', [4.6, 32.6, 38.6], 2, { from: 'm3', id: 'mouth' }),
+];
+
 /** 처음 서는 곳(앞발 앞 풀밭 돌길 마당, 거대 고양이가 한눈에 보이게 조금 떨어짐)과 바라보는 각(atan2(x, z): 고양이 앞발 쪽) */
 export const START: V3 = [16, 0, 45];
 export const START_FACE = Math.atan2(9.8 - START[0], 25.5 - START[2]);
-/** 옆길 발판(본길 뒤에 붙임): 끝의 gift 를 밟으면 털실. 떨어져도 마지막 깃발로 돌아갈 뿐 */
-export const SIDE: readonly HoldDef[] = TAIL_SIDE;
+/** 옆길 발판(본길 뒤에 붙임): 꼬리 옆길(끝의 gift 를 밟으면 털실) + 배달 길(입 앞까지). 떨어지면 마지막 깃발로 */
+export const SIDE: readonly HoldDef[] = [...TAIL_SIDE, ...MOUTH_SIDE];
 /** 본길 발판 수 · 귀끝 번호(본길 마지막) */
 export const MAIN_N = HOLDS.length;
 export const GOAL = MAIN_N - 1;
 /** 본길 + 옆길(번호 = 본길 뒤로 이어짐). 화면·조종·시험은 이 목록을 쓴다 */
 export const ALL: readonly HoldDef[] = [...HOLDS, ...SIDE];
+/** 배달 목표: 고양이 입 앞(턱 밑) 발판 번호 · 배달 길 발판 번호들(목줄 끝 다음부터 입 앞까지) */
+export const MOUTH = ALL.findIndex((h) => h.id === 'mouth');
+export const MOUTH_PATH: readonly number[] = MOUTH_SIDE.map((d) => ALL.indexOf(d));
+/** 배달 길이 갈라지는 본길 발판(목줄 끝) */
+export const MOUTH_FROM = ALL.findIndex((h) => h.id === 'col4');
 /** 옆길 발판인가 */
 export const isSide = (i: number) => i >= MAIN_N;
 /** 발판 i 로 뛰어오는 발판 번호(본길 = i - 1, 옆길 = from 의 번호, -1 = 시작 풀밭) */

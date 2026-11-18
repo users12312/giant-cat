@@ -19,6 +19,8 @@ export interface ClimbCam {
   update(dt: number, me: THREE.Vector3, yaw: number, pitch: number, zoom: number, caps: readonly Cap[], camCaps: readonly Cap[], far: boolean, next: THREE.Vector3 | null): void;
   /** 순간 이동(시작·깃발로 돌아감) */
   snap(me: THREE.Vector3): void;
+  /** 장면 카메라(먹이는 장면): 이 자리에서 이곳을 봄(null = 사용자 카메라로). snap = 바로 그 자리로(흰 번쩍임 뒤) */
+  frame(pos: THREE.Vector3 | null, look?: THREE.Vector3, snap?: boolean): void;
   /** 지금 바라보는 점(여는 장면이 이어 받음) */
   readonly look: THREE.Vector3;
 }
@@ -26,6 +28,8 @@ export interface ClimbCam {
 export function createClimbCam(camera: THREE.PerspectiveCamera): ClimbCam {
   const target = new THREE.Vector3(), want = new THREE.Vector3(), pos = new THREE.Vector3(), look = new THREE.Vector3(), lookW = new THREE.Vector3(), p = { x: 0, y: 0, z: 0 };
   let dist: number = CAM.dist, first = true, offYaw = 0, offPitch = 0, pick = 0;
+  let fixed = false, fixSnap = false;
+  const fixPos = new THREE.Vector3(), fixLook = new THREE.Vector3();
   const all: Cap[] = [];
   const isFace = (i: number) => i < FACE.length && FACE[i];
   /** 점이 몸(+귀) 캡슐 안인가(여유 pad 의 반) */
@@ -49,7 +53,18 @@ export function createClimbCam(camera: THREE.PerspectiveCamera): ClimbCam {
   return {
     look,
     snap(me) { target.set(me.x, me.y + 1.1, me.z); first = true; offYaw = offPitch = 0; pick = 0; dist = -1; },
+    frame(p0, l0, snap = false) {
+      if (!p0) { if (fixed) { fixed = false; first = true; dist = -1; } return; }
+      fixed = true; fixPos.copy(p0); if (l0) fixLook.copy(l0); if (snap) fixSnap = true;
+    },
     update(dt, me, yaw, pitch, zoom, caps, camCaps, far, next) {
+      if (fixed) { // 장면 카메라: 정한 자리로 부드럽게(돌지 않음)
+        if (fixSnap) { pos.copy(fixPos); look.copy(fixLook); fixSnap = false; }
+        else { pos.lerp(fixPos, Math.min(1, dt * 4)); look.lerp(fixLook, Math.min(1, dt * 4)); }
+        camera.position.copy(pos); camera.lookAt(look);
+        target.set(me.x, me.y + 1.1, me.z);
+        return;
+      }
       all.length = 0; for (const c of caps) all.push(c); for (const c of camCaps) all.push(c);
       // 따라갈 곳: 가로는 바로, 높이는 부드럽게(점프마다 화면이 출렁이지 않게)
       const ty = me.y + 1.1;

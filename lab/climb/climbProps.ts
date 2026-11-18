@@ -10,15 +10,19 @@ export type PropName =
   | 'cp_tuft' | 'cp_bell' | 'cp_ribbon' | 'cp_yarn' | 'cp_gift' | 'cp_paw' | 'cp_cloud' | 'cp_collar' | 'cp_whisker' | 'cp_rest' | 'cp_flagpole' | 'cp_flagcloth' | 'cp_star'
   | 'cv_bush' | 'cv_flowers' | 'cv_fence' | 'cv_lamp' | 'cv_sign' | 'cv_rock' | 'cv_grass';
 
-let loading: Promise<Map<string, THREE.BufferGeometry>> | null = null;
+const loading = new Map<string, Promise<Map<string, THREE.BufferGeometry>>>();
 /** 모델을 받아 이름 → 도형(노드 크기·자리 구움). 두 번 불러도 한 번만 */
-export function loadClimbProps(base = '/models/'): Promise<Map<string, THREE.BufferGeometry>> {
-  return (loading ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + 'climb-props.glb').then((gl) => {
+export function loadClimbProps(base = '/models/'): Promise<Map<string, THREE.BufferGeometry>> { return loadParts(base + 'climb-props.glb'); }
+/** 간식 배달 모델(public/models/snacks.glb, tools/blender/build_snacks.sh): sn_basic·sn_fish·sn_gold(+_lo) · sn_mouth(벌린 입) */
+export function loadSnackModels(base = '/models/'): Promise<Map<string, THREE.BufferGeometry>> { return loadParts(base + 'snacks.glb'); }
+function loadParts(url: string): Promise<Map<string, THREE.BufferGeometry>> {
+  const had = loading.get(url); if (had) return had;
+  const p = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then((gl) => {
     const m = new Map<string, THREE.BufferGeometry>();
     gl.scene.updateMatrixWorld(true);
     gl.scene.traverse((o) => {
       const me = o as THREE.Mesh; if (!me.isMesh) return;
-      const name = /^c[pv]_/.test(me.name) || !me.parent ? me.name : me.parent.name;
+      const name = /^(c[pv]|sn)_/.test(me.name) || !me.parent ? me.name : me.parent.name;
       const g = me.geometry.clone();
       // 양자화된 정수 속성을 보통 실수로(행렬을 굽기 위해)
       for (const k of ['position', 'normal'] as const) {
@@ -40,7 +44,9 @@ export function loadClimbProps(base = '/models/'): Promise<Map<string, THREE.Buf
       m.set(name, g);
     });
     return m;
-  }));
+  });
+  loading.set(url, p);
+  return p;
 }
 
 /** 발판 재질: 꾸미기와 같은 부드러운 램버트(감싸는 빛 + 솜털빛). 그늘에서도 칙칙하지 않게 아주 조금 스스로 밝게 */

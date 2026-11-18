@@ -2,16 +2,28 @@
 // 뛰는 자리(점프 거리)·누르는 시간을 여러 가지로 해 보고, 된 가짓수 = 봐주는 정도(적으면 빡빡). 숨쉬기(위아래 ±breath m)와 그네도 위상을 바꿔 가며.
 // 마지막에 처음부터 귀끝까지 이어서 한 번 오르기(가장 잘 된 방법으로) → 걸린 시간.
 // 사용(저장소 맨 위 폴더에서): npx esbuild tools/climb-sim.ts --bundle --platform=node --format=esm --outfile=<임시>/climb-sim.mjs && node <임시>/climb-sim.mjs [숨 m=0.4]
-// 실패한 발판이 있으면 끝 코드 1.
+// 간식 배달: 세 가지로 돌린다 — 간식 0개 · 기본 간식 5개(무게 = 점프 낮아짐) · 5개 + 고양이 통통함 최대(발판·몸 캡슐이 밀려남, shared/climbFat.ts).
+// 실패한 발판이 하나라도 있으면 끝 코드 1. 인자: [숨 m=0.4] [all|0|5|fat]
 import { RULES } from '../shared/rules';
-import { newMover, stepMover, FLOOR, NONE, CAP0, type Mover, type ClimbWorld, type MoveInput } from '../shared/climbMove';
+import { newMover, stepMover, FLOOR, NONE, CAP0, jumpSpeed, type Mover, type ClimbWorld, type MoveInput } from '../shared/climbMove';
 import { ALL as HOLDS, START, restWorld, simHolds, simCaps, GOAL, fromOf, isSide } from '../shared/climbCourse';
+import { loadOf, type SnackKind } from '../shared/climbSnack';
+import { FAT_HOLD, FAT_CAP } from '../shared/climbFat';
 
 const M = RULES.climb.move, DT = 1 / M.hz;
 const breath = Number(process.argv[2] ?? 0.4);
+const only = process.argv[3] ?? 'all';
 const base = restWorld();
 const world: ClimbWorld = { holds: base.holds.map((h) => ({ ...h })), caps: base.caps.map((c) => ({ ...c })), floorY: 0 };
-const sim = (t: number, br: number) => { simHolds(world.holds, t, br); simCaps(world.caps, base.caps, t); };
+let LOAD = 0, FAT = 0;
+const sim = (t: number, br: number) => {
+  simHolds(world.holds, t, br); simCaps(world.caps, base.caps, t);
+  if (FAT > 0) {
+    world.holds.forEach((h, i) => { const f = FAT_HOLD[i]; h.x += f[0] * FAT; h.y += f[1] * FAT; h.z += f[2] * FAT; });
+    world.caps.forEach((c, i) => { c.r = base.caps[i].r + FAT_CAP[i] * FAT; });
+  } else world.caps.forEach((c, i) => { c.r = base.caps[i].r; });
+};
+if (FAT_HOLD.length !== HOLDS.length || FAT_CAP.length !== base.caps.length) { console.log('통통함 표(shared/climbFat.ts)가 코스와 안 맞음 — 다시 재기'); process.exit(1); }
 
 interface Plan { jumpAt: number; press: number } // 목표 가장자리까지 jumpAt m 남았을 때 뜀 · 누르는 시간(초, 99 = 끝까지)
 const PLANS: Plan[] = [];
@@ -24,6 +36,7 @@ function attempt(from: number, to: number, plan: Plan, t0: number, br = breath):
   const F = from >= 0 ? world.holds[from] : null, T0 = world.holds[to];
   // 서는 자리: 출발 발판에서 목표 반대쪽 가장자리 쪽(달릴 거리 확보) — 처음엔 가운데
   const m: Mover = F ? newMover(F.x, F.y, F.z) : newMover(START[0], 0, START[2]);
+  m.load = LOAD;
   m.ground = F ? from : FLOOR;
   if (F) { const dx = F.x - T0.x, dz = F.z - T0.z, d = Math.hypot(dx, dz) || 1; m.x = F.x + (dx / d) * F.r * 0.5; m.z = F.z + (dz / d) * F.r * 0.5; }
   let jumped = false, pressT = 0, hops = 0;
@@ -52,9 +65,12 @@ function attempt(from: number, to: number, plan: Plan, t0: number, br = breath):
 }
 
 const WAITS = [0, 0.6, 1.2, 1.8, 2.4];
+interface Row { from: number; to: number; dy: number; gap: number; ok: number; okBreath: number; best: Plan | null; time: number }
+
+function runCase(name: string, snacks: number, fat: number, verbose: boolean): boolean {
+LOAD = loadOf(Array.from({ length: snacks }, (): SnackKind => 'basic')); FAT = fat;
 const ALLW: number[] = [];
 let waitSum = 0;
-interface Row { from: number; to: number; dy: number; gap: number; ok: number; okBreath: number; best: Plan | null; time: number }
 const rows: Row[] = [];
 let fails = 0, tight = 0;
 for (let to = 0; to < HOLDS.length; to++) {
@@ -89,7 +105,7 @@ for (let to = 0; to < HOLDS.length; to++) {
 let buried = 0;
 sim(0, 0);
 world.holds.forEach((H, i) => {
-  const m = newMover(H.x, H.y, H.z); m.ground = i; H.vx = H.vy = H.vz = 0;
+  const m = newMover(H.x, H.y, H.z); m.ground = i; m.load = LOAD; H.vx = H.vy = H.vz = 0;
   for (let k = 0; k < 30; k++) stepMover(m, { x: 0, z: 0, jump: false, grip: false }, world, DT);
   if (m.ground !== i || Math.hypot(m.x - H.x, m.z - H.z) > 0.15) { buried++; console.log(`발판 ${i}(${HOLDS[i].kind}) 위에 못 섬: 몸에 밀림(${m.x.toFixed(1)}, ${m.y.toFixed(1)}, ${m.z.toFixed(1)}) 서 있는 곳 ${m.ground}`); }
 });
@@ -108,9 +124,11 @@ for (const r of rows) {
 }
 
 const pad = (s: string | number, n: number) => String(s).padStart(n);
-console.log(`숨 ±${breath}m · 방법 ${PLANS.length}가지 · 최고 점프 ${(M.jumpV * M.jumpV / (2 * M.gravity)).toFixed(2)}m`);
-console.log(' 번호  층 종류      높이차  틈    된방법 숨8  판정');
+const jv = jumpSpeed(LOAD);
+console.log(`\n── ${name}: 숨 ±${breath}m · 방법 ${PLANS.length}가지 · 짐 무게 ${LOAD.toFixed(2)} · 통통함 ${fat} · 최고 점프 ${(jv * jv / (2 * M.gravity)).toFixed(2)}m`);
+if (verbose) console.log(' 번호  층 종류      높이차  틈    된방법 숨8  판정');
 for (const r of rows) {
+  if (!verbose && r.ok >= 12 && r.okBreath === 8) continue; // 짧게: 빡빡·실패만
   const h = HOLDS[r.to];
   const verdict = r.ok === 0 ? '못 닿음' : r.okBreath < 8 ? '숨에 따라 실패' : r.ok < 12 ? '빡빡' : r.ok < 30 ? '보통' : '쉬움';
   console.log(`${pad(r.from, 3)}→${pad(r.to, 2)}${isSide(r.to) ? '*' : ' '}${h.layer}  ${h.kind.padEnd(8)} ${pad(r.dy.toFixed(2), 6)} ${pad(r.gap.toFixed(2), 6)}  ${pad(r.ok, 4)}   ${r.okBreath}/8  ${verdict}`);
@@ -121,4 +139,12 @@ console.log(`층별 발판: ${perLayer.join(' · ')} (본길 ${GOAL + 1} + 옆�
 const restYs = [0, ...HOLDS.map((h, i) => (h.kind === 'rest' && !isSide(i) ? world.holds[i].y : -1)).filter((y) => y >= 0), world.holds[GOAL].y];
 console.log(`깃발 높이: ${restYs.map((y) => y.toFixed(1)).join(' → ')} · 가장 큰 간격 ${Math.max(...restYs.slice(1).map((y, i) => y - restYs[i])).toFixed(1)}m`);
 console.log(chainOk ? `처음부터 귀끝까지 이어 오르기: 됨, 약 ${total.toFixed(0)}초(실수 없이)` : '이어 오르기: 실패');
-process.exit(fails > 0 || !chainOk ? 1 : 0);
+void waitSum;
+return fails === 0 && chainOk;
+}
+
+const CASES: [string, string, number, number][] = [['0', '간식 0개', 0, 0], ['5', '기본 간식 5개', RULES.climb.snack.max, 0], ['fat', '간식 5개 + 통통함 최대', RULES.climb.snack.max, 1]];
+let allOk = true;
+for (const [key, name, n, f] of CASES) if (only === 'all' || only === key) allOk = runCase(name, n, f, key === '0' || only !== 'all') && allOk;
+console.log(allOk ? '\n모든 경우 실패 0' : '\n실패 있음');
+process.exit(allOk ? 0 : 1);

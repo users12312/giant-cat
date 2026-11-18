@@ -27,12 +27,16 @@ export interface Mover {
   air: number; // 공중에 있은 시간
   peak: number; // 이번 공중에서 가장 높았던 발 높이(떨어진 거리 재기용)
   facing: number; // 바라보는 각(atan2(x, z))
+  /** 진 짐 무게(0~1): 점프 높이가 이 비율만큼 낮아짐(간식 배달, shared/climbSnack.ts loadOf) */
+  load: number;
 }
 export interface MoveEvents { jumped: boolean; landed: boolean; landSpeed: number; landOn: number; fell: number; left: boolean }
 
 export function newMover(x: number, y: number, z: number): Mover {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, ground: FLOOR, coyote: 0, buffer: 0, held: false, rising: false, air: 0, peak: y, facing: 0 };
+  return { x, y, z, vx: 0, vy: 0, vz: 0, ground: FLOOR, coyote: 0, buffer: 0, held: false, rising: false, air: 0, peak: y, facing: 0, load: 0 };
 }
+/** 짐 무게 load(0~1)일 때 점프 처음 속도: 높이 = v²/2g 이므로 높이를 (1 - load) 배로 */
+export const jumpSpeed = (load: number) => M.jumpV * Math.sqrt(Math.max(0, 1 - Math.max(0, load)));
 export const grounded = (m: Mover) => m.ground !== NONE;
 
 /** 점 p 에서 선분 a→b 위 가장 가까운 점의 비율 t(0~1) */
@@ -84,7 +88,7 @@ export function stepMover(m: Mover, inp: MoveInput, w: ClimbWorld, dt: number): 
   const pin = inp.grip && on;
   if (m.buffer > 0 && (on || m.coyote > 0) && !pin) {
     const hv = m.ground >= 0 ? w.holds[m.ground]?.vy ?? 0 : 0;
-    m.vy = M.jumpV + Math.max(0, hv); m.ground = NONE; m.coyote = 0; m.buffer = 0; m.rising = true; m.peak = m.y;
+    m.vy = jumpSpeed(m.load) + Math.max(0, hv); m.ground = NONE; m.coyote = 0; m.buffer = 0; m.rising = true; m.peak = m.y;
     ev.jumped = true;
   }
   m.buffer = Math.max(0, m.buffer - dt);

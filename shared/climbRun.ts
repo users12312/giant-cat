@@ -26,11 +26,12 @@ export interface Run {
   steps: number; // 새로 밟은 발판 수
   falls: number;
   time: number; done: boolean;
+  stood: number; // 마지막으로 서 있던 발 높이(배달 길처럼 깃발보다 아래로 내려가는 길에서 떨어짐 판정 기준)
   phase: ShakePhase; phaseT: number; zone: number; nextShake: number;
 }
 
 export function newRun(): Run {
-  return { progress: -1, rest: -1, reached: new Set(), gifts: new Set(), layer: 1, steps: 0, falls: 0, time: 0, done: false, phase: 'off', phaseT: 0, zone: -1, nextShake: 0 };
+  return { progress: -1, rest: -1, reached: new Set(), gifts: new Set(), layer: 1, steps: 0, falls: 0, time: 0, done: false, stood: 0, phase: 'off', phaseT: 0, zone: -1, nextShake: 0 };
 }
 
 /** 지금 깃발(돌아갈 곳)의 발 높이 */
@@ -41,8 +42,9 @@ export function onLand(r: Run, i: number): RunEvents {
   const ev: RunEvents = {};
   if (i < 0 || i >= ALL.length) return ev;
   const d = ALL[i];
-  if (isSide(i)) { // 옆길: 어디까지 왔나·깃발에는 안 셈. 끝의 선물만
+  if (isSide(i)) { // 옆길: 어디까지 왔나에는 안 셈. 끝의 선물 · 배달 길의 깃발만
     if (d.kind === 'gift' && !r.gifts.has(i)) { r.gifts.add(i); ev.gift = i; }
+    if (d.kind === 'rest') { if (!r.reached.has(i)) { r.reached.add(i); ev.rest = i; } r.rest = i; }
     return ev;
   }
   if (i > r.progress) { r.progress = i; r.steps++; ev.step = r.steps; }
@@ -57,8 +59,10 @@ export function onLand(r: Run, i: number): RunEvents {
 export function tick(r: Run, dt: number, y: number, air: boolean, holdY: (i: number) => number, rnd: () => number): RunEvents {
   const ev: RunEvents = {};
   if (!r.done) r.time += dt;
-  // 떨어짐: 마지막 깃발보다 fallBelow 넘게 아래(공중에서) → 그 깃발로
-  if (air && y < restY(r, holdY) - K.fallBelow && r.rest >= 0) { r.falls++; ev.rescue = r.rest; }
+  // 떨어짐: 마지막 깃발과 마지막으로 선 곳 둘 다보다 fallBelow 넘게 아래(공중에서) → 그 깃발로.
+  // (오르는 길에선 선 곳이 깃발보다 높아 예전과 같음. 배달 길처럼 깃발 아래로 내려가는 길에서만 선 곳이 기준)
+  if (!air) r.stood = y;
+  if (air && y < Math.min(restY(r, holdY), r.stood) - K.fallBelow && r.rest >= 0) { r.falls++; ev.rescue = r.rest; r.stood = holdY(r.rest); }
   // 몸 털기: 지금 어느 구역인가
   const z = SHAKE_ZONES.findIndex((s) => r.progress >= s.from && r.progress <= s.to);
   if (z !== r.zone) {

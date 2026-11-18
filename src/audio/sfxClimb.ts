@@ -12,6 +12,8 @@ export interface ClimbSfx {
   /** 바람 세기 0~1(높이). 매 프레임 불러도 됨 */
   wind(k: number): void;
   warn(): void; rumble(): void; grip(): void; record(): void; layer(): void; top(): void; tap(): void;
+  /** 간식 배달: 줍기 '뽁'(n = 이제 등에 진 수, 음이 올라감) · 떨어뜨림(굴러감) · 고양이가 입 벌림 '아~' · 냠(i 번째, 한 칸씩 올라감) · 앙 다묾 · 골골(초, 0 = 멈춤) */
+  pick(n: number): void; drop(): void; ahh(): void; nom(i: number): void; gulp(): void; purr(sec: number): void;
   stop(): void;
 }
 
@@ -56,7 +58,7 @@ export function createClimbSfx(base: Sfx): ClimbSfx {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.start(t); osc.stop(t + dur + 0.03);
   }
-  let noiseBuf: AudioBuffer | null = null;
+  let noiseBuf: AudioBuffer | null = null, purrStop: (() => void) | null = null;
   function noiseBuffer(c: AudioContext) {
     if (noiseBuf) return noiseBuf;
     const n = c.sampleRate * 2, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
@@ -117,6 +119,23 @@ export function createClimbSfx(base: Sfx): ClimbSfx {
     layer() { if (sample('layer', 1, 0.5)) { ding(1.26, 0.3); return; } notes([523, 659, 784, 1047], 0.1, 0.35, 0.14, 'triangle'); ding(1.26, 0.45); },
     top() { if (sample('top', 1, 0.55)) { ding(1.5, 0.3); return; } notes([523, 659, 784, 1047, 1319, 1568], 0.1, 0.45, 0.14, 'triangle'); ding(1, 0.6); ding(1.5, 0.4); },
     tap() { if (sample('tap', 1, 0.4)) return; tone(660, 520, 0.06, 0.1, 'triangle'); },
+    pick(n) { const f = 523 * Math.pow(2, (SCALE[Math.min(4, Math.max(0, n - 1))] + 12) / 12); if (sample('pop', f / 392, 0.5)) { tone(f * 2, f * 2.2, 0.08, 0.05, 'sine', 0.03); return; } tone(f, f * 1.6, 0.09, 0.16, 'sine'); tone(f * 2, f * 2, 0.1, 0.05, 'triangle', 0.04); },
+    drop() { tone(620, 260, 0.32, 0.12, 'triangle'); tone(300, 240, 0.1, 0.08, 'sine', 0.45); tone(280, 230, 0.08, 0.05, 'sine', 0.66); },
+    ahh() { noise(0.7, 500, 900, 1.2, 0.05); tone(180, 230, 0.7, 0.07, 'sine'); },
+    nom(i) { const f = 330 * Math.pow(2, SCALE[i % SCALE.length] / 12); tone(f * 1.5, f * 0.75, 0.11, 0.2, 'sine'); noise(0.07, 1400, 700, 1.2, 0.05); if (!sample('pop', (f * 2) / 392, 0.3)) tone(f * 2, f * 2, 0.08, 0.05, 'triangle', 0.03); },
+    gulp() { tone(260, 120, 0.16, 0.22, 'sine'); noise(0.1, 600, 300, 1, 0.06); },
+    purr(sec) {
+      if (purrStop) { purrStop(); purrStop = null; }
+      const g0 = sec > 0 ? get() : null; if (!g0) return;
+      const [c, o] = g0, t0 = c.currentTime, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), am = c.createGain(), lfo = c.createOscillator(), depth = c.createGain();
+      src.buffer = noiseBuffer(c); src.loop = true; f.type = 'lowpass'; f.frequency.value = 260; f.Q.value = 2;
+      lfo.type = 'sine'; lfo.frequency.value = 24; depth.gain.value = 0.5; am.gain.value = 0.5; // 숨 들이쉬고 내쉬며 '그르르' 떨림(초당 24번)
+      lfo.connect(depth); depth.connect(am.gain);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.55, t0 + 0.35); g.gain.setValueAtTime(0.55, t0 + Math.max(0.4, sec - 0.6)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + sec);
+      src.connect(f); f.connect(am); am.connect(g); g.connect(o);
+      src.start(t0, Math.random()); lfo.start(t0); src.stop(t0 + sec + 0.05); lfo.stop(t0 + sec + 0.05);
+      purrStop = () => { try { g.gain.cancelScheduledValues(c.currentTime); g.gain.setTargetAtTime(0.0001, c.currentTime, 0.08); src.stop(c.currentTime + 0.3); lfo.stop(c.currentTime + 0.3); } catch { /* 이미 멈춤 */ } };
+    },
     stop() { if (windGain) windGain.gain.value = 0; },
   };
 }

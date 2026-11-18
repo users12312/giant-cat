@@ -50,7 +50,7 @@ body.pc .cl-tip{top:84px}
 .cl-float{position:fixed;z-index:var(--gc-z-toast);pointer-events:none;font:400 22px var(--gc-font);color:var(--gc-gold);-webkit-text-stroke:5px var(--gc-ink);paint-order:stroke fill;transform:translate(-50%,-50%);animation:cl-flt 1.4s ease-out forwards;white-space:nowrap}
 @keyframes cl-flt{to{transform:translate(-50%,-160%);opacity:0}}
 .cl-modal{position:fixed;inset:0;z-index:var(--gc-z-modal);background:var(--gc-scrim);display:none;align-items:center;justify-content:center;font-family:var(--gc-font);color:var(--gc-ink)}
-.cl-modal.on{display:flex}
+.cl-modal.on{display:flex;pointer-events:auto}
 .cl-card{width:min(320px,86vw);background:var(--gc-paper);border-radius:26px;padding:20px 18px 18px;box-shadow:0 6px 0 var(--gc-paper-lip);text-align:center;animation:cl-pop .4s var(--gc-ease-pop)}
 .cl-card h2{margin:0 0 6px;font-weight:400;font-size:28px}
 .cl-card p{margin:4px 0 12px;font-size:16px;color:var(--gc-ink-sub);word-break:keep-all}
@@ -60,15 +60,29 @@ body.pc .cl-tip{top:84px}
 .cl-card .item{display:flex;align-items:center;gap:10px;justify-content:center;margin:0 0 12px;padding:8px;border-radius:16px;background:#fff1c9;font-size:17px}
 .cl-card button{display:block;width:100%;margin-top:10px;height:52px;border-radius:16px;border:0;font:400 20px var(--gc-font);color:var(--gc-ink);background:var(--gc-paper-2);box-shadow:0 4px 0 var(--gc-paper-lip);cursor:pointer}
 .cl-card button.main{background:var(--gc-gold);box-shadow:0 4px 0 var(--gc-gold-lip)}
+.cl-snack{padding:0 14px 0 4px}
+.cl-snack svg{width:36px;height:36px}
+.cl-snack.full span{color:#d9534f}
+.cl-snack.pop{animation:cl-pop .45s var(--gc-ease-pop)}
+.cl-skip{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:var(--gc-z-hud);padding:6px 14px;border-radius:999px;background:rgba(255,246,227,.82);font:400 15px var(--gc-font);color:var(--gc-ink-sub);pointer-events:none;opacity:0;transition:opacity .4s}
+.cl-skip.on{opacity:1}
+.cl-float.big{font-size:40px;-webkit-text-stroke:7px var(--gc-ink);animation-duration:1.8s}
+.cl-card .fat{margin:2px 0 12px;font-size:14px;color:var(--gc-ink-sub)}
+.cl-card .fat i{display:block;height:12px;margin-top:5px;border-radius:999px;background:var(--gc-paper-2);overflow:hidden}
+.cl-card .fat b{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ffb84a,#ff8fb1);transition:width 1s var(--gc-ease-pop)}
 .clean .cl-top,.clean .cl-meter,.clean .cl-tip{display:none!important}
 body.pc .cl-top,body.pc .cl-meter{zoom:var(--gc-zoom,1)}
 @media (prefers-reduced-motion:reduce){.cl-banner.show,.cl-warn.on,.cl-card{animation-duration:.01s}}
 `;
 const PAUSE = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="8" y="7" width="6" height="18" rx="2.5" fill="#4A2A14"/><rect x="18" y="7" width="6" height="18" rx="2.5" fill="#4A2A14"/></svg>';
 const LAYER_COL = ['#bfe3f2', '#ffd9a8', '#ffc0b0', '#c9a7e8', '#5d4fa8'];
+/** 간식(발바닥 쿠키) 그림 */
+const SNACK = '<svg viewBox="0 0 36 36" aria-hidden="true"><ellipse cx="18" cy="20" rx="14" ry="11" fill="#d08d45"/><ellipse cx="18" cy="18" rx="13" ry="10" fill="#f7c97c"/><ellipse cx="18" cy="21" rx="4.6" ry="3.6" fill="#ff9fb0"/><circle cx="11.5" cy="16" r="2" fill="#ff9fb0"/><circle cx="15.5" cy="13" r="2" fill="#ff9fb0"/><circle cx="20.5" cy="13" r="2" fill="#ff9fb0"/><circle cx="24.5" cy="16" r="2" fill="#ff9fb0"/></svg>';
 
-export type MenuAct = 'pause' | 'resume' | 'flag' | 'restart' | 'hub';
+export type MenuAct = 'pause' | 'resume' | 'flag' | 'restart' | 'hub' | 'again';
 export interface TopInfo { time: number; first: boolean; yarn: number; items: ItemId[]; best: number }
+/** 배달 결과: 먹인 간식 수 · 자람 합 · 이번 판 털실 · 통통함 0~1(먹기 전 → 뒤) · 걸린 초 */
+export interface FeedInfo { count: number; grow: number; yarn: number; fat0: number; fat1: number; time: number }
 
 export function createClimbHud(hudEl: HTMLElement, ui: HTMLElement, o: { top: number; layers: readonly { name: string; from: number }[]; onMenu: (a: MenuAct) => void; fromHub: boolean }) {
   if (!document.getElementById('cl-hud-css')) { const s = document.createElement('style'); s.id = 'cl-hud-css'; s.textContent = CSS; document.head.appendChild(s); }
@@ -78,6 +92,9 @@ export function createClimbHud(hudEl: HTMLElement, ui: HTMLElement, o: { top: nu
   const left = el('l', '', top), right = el('r', '', top);
   const pauseBtn = document.createElement('button'); pauseBtn.className = 'cl-ic'; pauseBtn.innerHTML = PAUSE; pauseBtn.setAttribute('aria-label', '멈춤'); pauseBtn.title = '멈춤 (Esc)'; left.appendChild(pauseBtn);
   const yarn = el('cl-pill', `${yarnIcon(32)}<span>0</span>`, left);
+  const snack = el('cl-pill cl-snack', `${SNACK}<span>0</span>`, left);
+  snack.setAttribute('aria-label', '등에 진 간식');
+  const skip = el('cl-skip', '누르면 넘어가요');
   right.appendChild(createSoundBtn());
   // 높이 막대
   const meter = el('cl-meter', '<div class="num">0<small>m</small></div><div class="bar"></div>');
@@ -105,6 +122,12 @@ export function createClimbHud(hudEl: HTMLElement, ui: HTMLElement, o: { top: nu
   const y01 = (h: number) => `calc(6px + ${Math.max(0, Math.min(1, h / o.top))} * (100% - 36px))`;
   return {
     pauseBtn,
+    /** 등에 진 간식 수(n/max). pop = 통 튀기 */
+    setSnacks(n: number, max: number, pop = false) {
+      snack.querySelector('span')!.textContent = `${n}/${max}`; snack.classList.toggle('full', n >= max);
+      if (pop) { snack.classList.remove('pop'); void snack.offsetWidth; snack.classList.add('pop'); }
+    },
+    showSkip(on: boolean) { skip.classList.toggle('on', on); },
     setYarn(n: number, pop = false) { yarn.querySelector('span')!.textContent = String(n); if (pop) { yarn.classList.remove('pop'); void yarn.offsetWidth; yarn.classList.add('pop'); } },
     setHeight(h: number, best: number, layer: number) {
       const t = `${Math.max(0, Math.floor(h))}<small>m</small>`;
@@ -126,7 +149,7 @@ export function createClimbHud(hudEl: HTMLElement, ui: HTMLElement, o: { top: nu
       if (label && warn.querySelector('span')!.textContent !== label) warn.querySelector('span')!.textContent = label;
     },
     flash() { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); },
-    float(text: string, p: { x: number; y: number }) { const d = el('cl-float', ''); d.textContent = text; d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; setTimeout(() => d.remove(), 1500); },
+    float(text: string, p: { x: number; y: number }, big = false) { const d = el(big ? 'cl-float big' : 'cl-float', ''); d.textContent = text; d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; setTimeout(() => d.remove(), 1500); },
     isOpen: () => modal.classList.contains('on'),
     openPause(hasFlag: boolean) {
       card.innerHTML = '<h2>잠깐 쉬기</h2><p>고양이도 같이 숨을 고르고 있어요</p>';
@@ -142,6 +165,17 @@ export function createClimbHud(hudEl: HTMLElement, ui: HTMLElement, o: { top: nu
       for (const id of t.items) { const it = itemOf(id); if (it) { const d = document.createElement('div'); d.className = 'item'; d.innerHTML = `${itemArt(id, 44)}<span>새 꾸미기: ${it.name}</span>`; card.append(d); } }
       card.append(btn('다시 오르기', 'restart', true), btn('광장으로', 'hub'));
       modal.classList.add('on');
+    },
+    /** 배달 결과 카드: [한 번 더 배달] · [광장으로] */
+    openFeed(f: FeedInfo) {
+      const mm = Math.floor(f.time / 60), ss = Math.floor(f.time % 60);
+      card.innerHTML = `<h2>냠냠, 배달 완료!</h2><p>간식 ${f.count}개를 먹였어요. 고양이가 조금 통통해졌어요</p>
+        <div class="row"><div><small>자람</small>+${f.grow}</div><div><small>걸린 시간</small>${mm}분 ${ss}초</div>${f.yarn > 0 ? `<div><small>털실</small>+${f.yarn}</div>` : ''}</div>
+        <div class="fat">통통함<i><b style="width:${Math.round(f.fat0 * 100)}%"></b></i></div>`;
+      card.append(btn('한 번 더 배달', 'again', true), btn('광장으로', 'hub'));
+      modal.classList.add('on');
+      const bar = card.querySelector('.fat b') as HTMLElement;
+      requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = `${Math.round(Math.min(1, f.fat1) * 100)}%`; }));
     },
     close() { modal.classList.remove('on'); },
   };
