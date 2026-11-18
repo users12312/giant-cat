@@ -154,24 +154,28 @@ def spiky(name, dirs, base, K=0.04, W=0.55, sub=5, swirl=0.0, round_=False):
     return ob
 
 
-# ── 털 뭉치 방석: 몽실한 크림 방석(윗면 눌러 평평) + 둘레·아래로 뻗은 뾰족한 털 다발 18개(끝은 고양이 털빛 생강색, 살짝 쓸림)
+# ── 털 뭉치 방석: 몽실한 크림 솜뭉치(윗면은 둥근 솜 혹 여럿이 부드럽게 눌린 언덕 — 컵케이크처럼 평평한 뚜껑이 아니게)
+#    + 둘레·아래로 뻗은 털 다발(길이·높이·쓸림을 섞어 종이컵 주름처럼 고르지 않게, 끝은 고양이 털빛 생강색)
 def tuft():
     dirs = []
-    for i, a in enumerate(ring(13, 0.1)):
-        dirs.append((V(math.cos(a), -0.08, math.sin(a)), 0.46 + 0.1 * ((i * 7) % 3) / 2))
-    for i, a in enumerate(ring(11, 0.4)):
-        dirs.append((V(math.cos(a), -0.62, math.sin(a)), 0.42 + 0.08 * ((i * 5) % 3) / 2))
-    for a in ring(5, 0.9):
-        dirs.append((V(math.cos(a), -1.6, math.sin(a)), 0.3))
-    B = (0.66, 0.6, -0.32)
-    ob = spiky('tuft', dirs, B, K=0.028, W=0.42, swirl=0.45)
-    press(ob, 0.0, 0.12)
+    for i, a in enumerate(ring(7, 0.3)):  # 윗면 솜 혹(눌려서 둥근 언덕이 됨)
+        dirs.append((V(math.cos(a) * 0.55, 1.0, math.sin(a) * 0.55), 0.2 + 0.06 * ((i * 3) % 4) / 3))
+    dirs.append((V(0, 1, 0), 0.22))
+    for i, a in enumerate(ring(12, 0.1)):  # 둘레(높이를 엇갈림)
+        dirs.append((V(math.cos(a), 0.12 - 0.3 * ((i * 5) % 3) / 2, math.sin(a)), 0.36 + 0.16 * ((i * 7) % 4) / 3))
+    for i, a in enumerate(ring(9, 0.45)):  # 아래로 처진 다발
+        dirs.append((V(math.cos(a), -0.75 - 0.25 * (i % 2), math.sin(a)), 0.34 + 0.1 * ((i * 5) % 3) / 2))
+    for a in ring(4, 0.9):
+        dirs.append((V(math.cos(a), -1.6, math.sin(a)), 0.26))
+    B = (0.68, 0.62, -0.3)
+    ob = spiky('tuft', dirs, B, K=0.04, W=0.5, swirl=0.6)
+    press(ob, 0.0, 0.26)  # 넓게 부드럽게 눌러 둥근 윗면
     L.reduce(ob, 1150)
     g = grad([(0.0, '#fff4e2'), (0.12, '#fde3c0'), (0.3, '#f6bd80'), (0.5, '#e08a45')])
 
     def col(p, n):
         h = Vector((p.x / B[0], (p.y - B[2]) / B[1], p.z / B[0])).length - 1  # 털 다발이 뻗은 정도(가운데 0 → 끝)
-        h = max(0.0, h) * 0.66 if p.y < -0.06 else 0.0  # 윗면은 크림
+        h = max(0.0, h) * 0.6 if p.y < -0.16 else 0.0  # 윗면은 크림(경계를 낮춰 컵 테두리 띠가 안 생기게)
         return shine(g(h), n, 0.16)
     return [L.paint(ob, col)]
 
@@ -212,7 +216,7 @@ def ribbon():
     parts = [
         mk('ribL', lp, 520, lambda p, n: shine(g(abs(p.x)), n, 0.3), top=0.0, soft=0.12),
         mk('ribK', kn, 110, lambda p, n: shine(lin('#e04a7c'), n, 0.3), top=0.0, soft=0.08),
-    ] + [strip('ribT%d' % (s > 0), lambda u, s=s: V(s * (0.1 + 0.42 * u), -0.12 - 0.9 * u * u, 0.38 + 0.62 * u - 0.1 * u * u), 0.2, 0.05, (0.95, 0.75), lambda p, n: shine(lin('#f2709c'), n, 0.2)) for s in (-1, 1)] + [
+    ] + [strip('ribT%d' % (s > 0), lambda u, s=s: V(s * (0.12 + 0.62 * u), -0.1 - 0.26 * u + 0.06 * math.sin(u * math.pi), 0.34 + 0.46 * u), 0.2, 0.05, (0.95, 1.15), lambda p, n: shine(lin('#f2709c'), n, 0.2)) for s in (-1, 1)] + [  # 끈 둘: 방석 위로 옆·앞으로 펼쳐 누움(아래로 늘어지면 비스듬히 볼 때 다리처럼 보였다)
         mk('ribP', pad, 200, lambda p, n: mix(lin('#ffd3e1'), lin('#f7a9c3'), -p.y * 1.4), top=-0.3, soft=0.06),
     ]
     return parts
@@ -286,8 +290,9 @@ def collar():
         if k in (1, 3, 7, 9):
             o = V(math.sin(th), 0, math.cos(th))
             studs.append(E(tuple(p + o * 0.56 + V(0, -0.02, 0)), 0.11))
-    tag += [E((-0.11, -0.95, 0.6), 0.14), E((0.11, -0.95, 0.6), 0.14), E((0, -1.1, 0.6), (0.13, 0.15, 0.08))]
-    tag.append(E((0, -0.74, 0.58), 0.06, ax=(0, 1, 0), cap=0.08))
+    # 하트 이름표: 띠 아래 가장자리 바깥면에 붙임(고리가 띠에 걸리고 하트 윗부분이 띠와 겹침 — 떠 보이지 않게)
+    tag += [E((-0.11, -1.0, 0.42), 0.14), E((0.11, -1.0, 0.42), 0.14), E((0, -1.15, 0.42), (0.13, 0.15, 0.08))]
+    tag.append(E((0, -0.84, 0.4), 0.08))
 
     def leather(p, n):
         y = p.y
@@ -321,6 +326,20 @@ def rest():
     c = mk('restC', cush, 760, lambda p, n: shine(g(p.y), n, 0.15), top=0.0, soft=0.12)
     press(btn, -0.02, 0.03)
     return [c, pipe, btn]
+
+
+# ── 받침 털 기둥(깃발 방석 밑, 단위 높이 1: 윗면 y 0 → 바닥 y -1, 반지름 약 0.6): 방석과 털 사이가 뜬 곳(꼬리 뿌리)에만 게임이 길이를 맞춰 세움.
+#    위는 방석 밑 크림, 아래로 갈수록 고양이 털빛 생강색, 바닥은 털에 녹아드는 솜 자락
+def seat():
+    col = [E((0, -0.1, 0), (0.6, 0.2, 0.6)), E((0, -0.4, 0), (0.5, 0.26, 0.5)), E((0, -0.7, 0), (0.54, 0.24, 0.54)), E((0, -0.92, 0), (0.66, 0.14, 0.66))]
+    col += [E((math.cos(a) * 0.62, -0.95, math.sin(a) * 0.62), 0.16) for a in ring(8, 0.2)]
+    gs = grad([(-1.0, '#c9773c'), (-0.55, '#e7a66a'), (-0.1, '#f6e1c4')])
+    ob = mk('seat', col, 320, lambda p, n: shine(gs(p.y), n, 0.08))
+    hi = max(L.unG(v.co).y for v in ob.data.vertices); lo = min(L.unG(v.co).y for v in ob.data.vertices)
+    for v in ob.data.vertices:  # 높이를 정확히 0 ~ -1 로
+        p = L.unG(v.co); p.y = (p.y - hi) / (hi - lo); v.co = G(*p)
+    ob.data.update()
+    return [ob]
 
 
 # ── 깃발(쉬는 발판에 꽂음, 단위 m): 나무 막대 + 금 꼭지 · 깃(따로: 게임이 색을 입힘 — 안 닿음 산호, 닿음 금빛)
@@ -367,18 +386,24 @@ from climb_village import VILLAGE
 ITEMS = [('cp_tuft', tuft, 0.5), ('cp_bell', bell, 0.6), ('cp_ribbon', ribbon, 0.5), ('cp_yarn', yarn, 0.5),
          ('cp_gift', lambda: yarn('#ffbf3a', '#ffe48a', '#d9851a', 'gift'), 0.5),
          ('cp_paw', paw, 0.5), ('cp_cloud', cloud, 0.6), ('cp_collar', collar, 0.5), ('cp_whisker', whisker, 0.4),
-         ('cp_rest', rest, 0.5), ('cp_flagpole', flagpole, 0.3), ('cp_flagcloth', flagcloth, 0.2), ('cp_star', star, 0.4)] + VILLAGE
+         ('cp_rest', rest, 0.5), ('cp_seat', seat, 0.4), ('cp_flagpole', flagpole, 0.3), ('cp_flagcloth', flagcloth, 0.2), ('cp_star', star, 0.4)] + VILLAGE
 LO = 180  # 중간 거리용 가벼운 단계(cp_*_lo): 발판만, 삼각형 약 이만큼
+FAR = 64  # 먼 거리용(cp_*_far, 25m 밖): 실루엣·꼭짓점 색만 남긴 아주 가벼운 단계
 done = []
 for name, make, ao in ITEMS:
     ob = L.join(name, make())
     L.bake_ao(ob, ao)
     done.append(ob)
     print('ITEM', name, L.tris(ob), 'tris', [round(x, 2) for x in ob.dimensions])
-    if name.startswith('cp_') and not name.startswith('cp_flag'):
+    if name.startswith('cp_') and not name.startswith('cp_flag') and name != 'cp_seat':
         lo = ob.copy(); lo.data = ob.data.copy(); lo.name = name + '_lo'; lo.data.name = name + '_lo'
         bpy.context.scene.collection.objects.link(lo)
         L.reduce(lo, LO)
         done.append(lo)
         print('ITEM', lo.name, L.tris(lo), 'tris')
+        far = lo.copy(); far.data = lo.data.copy(); far.name = name + '_far'; far.data.name = name + '_far'
+        bpy.context.scene.collection.objects.link(far)
+        L.reduce(far, FAR)
+        done.append(far)
+        print('ITEM', far.name, L.tris(far), 'tris')
 L.export(done, os.path.join(WORK, 'climb-props.glb'))

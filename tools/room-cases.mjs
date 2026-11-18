@@ -1,11 +1,11 @@
 // 방 서버 경우별 확인(내 컴퓨터 wrangler dev 에서만, 접속 1~3개짜리 — 부하 시험 아님).
 // 서버를 시간 줄여서 켠 뒤 돌린다:  cd server && npx wrangler dev --local --port 8787 --var ROUND_SCALE:0.1
-// 사용: node tools/room-cases.mjs [주소]      (전체 약 8분. 끝에 통과/실패 요약. ONLY=fish 면 ⑨ 낚시만 약 1분, ONLY=sec 면 ⑩ 보안만 약 2분)
+// 사용: npm run test:room -- [주소]  (= node tools/run-ts.mjs tools/room-cases.mjs; plain node 는 shared 의 확장자 없는 import 때문에 못 돎)      (전체 약 8분. 끝에 통과/실패 요약. ONLY=fish 면 ⑨ 낚시만 약 1분, ONLY=sec 면 ⑩ 보안만 약 2분)
 // 확인하는 것: ⑨ 낚시(나루 끝만 · 낚시 중 또 던지기 거절 · 물기 전 당기면 early · 시간 안이면 6·15·40 그대로 · 늦으면 late · 1.5m 움직이면 취소 · 자유 시간에도 됨) ⑧ 광석 다툼(더 많이 깎은 팀 · 같으면 마지막에 친 팀 · 팀 안에서 가장 많이 깎은 사람 · 연속 3번째 ×1.1 · 6초 쉬면 풀림 · 대박 1배/2배) ⑦ 자유 시간(준비 없이 캐기·조공 → 냥님 자람 → 목표에서 멈춤 → 대결 시작 때 초기화 → 판 뒤 대기실은 1배) ① 팀 섞기(연결 유지 + 준비 유지) ⑥ 한 맵 대결(상대 팀 위치·광석 알림이 옴 · 상대 냥님 조공은 'far' · 털은 자기 팀만)
 //             ② 같은 아이디 이어받기(판 유지) ③ 혼자 끊겼다 돌아오기(자동으로 다시 시작) ④ 자리 비움 → 쉬기 → 대기실 ⑤ 오래 쉬면 연결 끊기(4006)
 import oreFile from '../shared/mineOres.json' with { type: 'json' };
-import { RULES } from '../shared/rules.ts'; // Node 22.6 이상(타입 지우기)
-import { GROWTH, massFromSize } from '../shared/growth.ts';
+import { RULES } from '../shared/rules'; // tools/run-ts.mjs 가 묶어서 돌림
+import { GROWTH, massFromSize } from '../shared/growth';
 
 const base = process.argv[2] || 'http://127.0.0.1:8787';
 const PV = process.env.PV || 11; // shared/protocol.ts PROTOCOL_VERSION

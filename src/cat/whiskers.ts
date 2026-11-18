@@ -1,8 +1,8 @@
 // 냥님 수염 손질(createCat 이 모델을 받자마자 부름 → 광장·꼬리 뺏기·마을·오르기 고양이 모두).
 // Meshy 모델은 수염을 몸에 붙은 굵은 관(불투명, 단면 3~4각)으로 만들어 두어서, 크게 키우거나 밑에서 보면 흰 덩어리로 보이고
 // 한쪽은 짧게 잘려 있다. 그래서:
-//  1) 머리·턱 뼈에 붙은 점 가운데 '가는 관'(바로 뒤 짧은 거리에 반대쪽을 보는 겉면이 있음)인 삼각형을 찾아 지우고(색인만 뺌),
-//     뿌리 둘레에 남은 관 점은 가장 가까운 얼굴 점 자리로 옮겨 붙인다(구멍·흰 조각 없음)
+//  1) 머리·턱 뼈에 붙은 점 가운데 '가는 관'(바로 뒤 짧은 거리에 반대쪽을 보는 겉면이 있음)이 하나라도 든 삼각형을 지우고(색인만 뺌),
+//     관이 볼과 만나던 자리에 생긴 구멍은 테두리 고리를 찾아 부채꼴로 메운다(무늬는 구멍 가운데 볼 색 한 점 → 주황·회색 조각 없음)
 //  2) 지운 수염의 뿌리·방향·길이로, 긴 쪽을 거울에 비춰 양쪽에 가는 수염 12가닥씩을 다시 그린다:
 //     끝으로 갈수록 가늘어지는 3각 관(가까이서 두께가 보임) + 1화소 선(멀리서도 가는 선이 남음). 머리 뼈에 붙어 같이 움직인다.
 // 주소 ?whisker=old 면 손대지 않음(비교용), ?whisker=0 이면 지우기만.
@@ -13,7 +13,7 @@ const MODE = Q?.get('whisker') ?? null;
 const R_K = 0.03; // 관 판정 거리 = 머리 크기 × 이 값(0.05 도 밑동 판은 못 잡고, 0.08 은 볼에 구멍을 냄)
 const ROWS = [0.035, 0.012, -0.012, -0.035], COLS = [-0.035, 0, 0.035]; // 뿌리 자리(머리 크기 비율): 위아래 줄 × 앞뒤
 const ROW_ANG = [0.18, 0.05, -0.08, -0.22], COL_ANG = [0.2, 0, -0.2]; // 줄마다 위아래로 펼침 · 앞뒤로 펼침(라디안)
-const KEEP_N = 3; // 세 점이 모두 관인 삼각형만 지움(둘만 관이면 뿌리 둘레라 지우면 구멍이 보임)
+const KEEP_N = 1; // 관 점이 이만큼 든 삼각형을 지움. 1 = 하나라도(3 이면 뿌리 둘레 삼각형이 관 무늬·꺾인 모양으로 볼에 남아 회색·주황 조각이 됐음)
 const SEG = 8, R0 = 0.0008; // 한 가닥 마디 수 · 뿌리 반지름(머리 크기 비율)
 
 interface Found { tris: Set<number>; thin: Uint8Array; head: number[]; size: number }
@@ -69,23 +69,72 @@ function strand(tube: number[], tIdx: number[], line: number[], pts: THREE.Vecto
   }
 }
 
-/** 남은 수염 점(뿌리 둘레)을 가장 가까운 얼굴 점 자리로 옮겨 붙인다(위치·뼈 가중치·모양 키 모두) → 지운 자리에 구멍·흰 조각이 안 남음 */
-function collapse(geo: THREE.BufferGeometry, f: Found, used: Uint8Array) {
-  const P = geo.getAttribute('position') as THREE.BufferAttribute, SI = geo.getAttribute('skinIndex') as THREE.BufferAttribute, SW = geo.getAttribute('skinWeight') as THREE.BufferAttribute;
-  const face = f.head.filter((i) => !f.thin[i]), a = new THREE.Vector3(), b = new THREE.Vector3();
-  const morph = Object.values(geo.morphAttributes).flat() as THREE.BufferAttribute[];
-  for (let i = 0; i < P.count; i++) {
-    if (!f.thin[i] || !used[i]) continue;
-    a.fromBufferAttribute(P, i);
-    let best = -1, bd = Infinity;
-    for (const j of face) { const d = b.fromBufferAttribute(P, j).distanceToSquared(a); if (d < bd) { bd = d; best = j; } }
-    if (best < 0) continue;
-    P.setXYZ(i, P.getX(best), P.getY(best), P.getZ(best));
-    for (let k = 0; k < 4; k++) { SI.setComponent(i, k, SI.getComponent(best, k)); SW.setComponent(i, k, SW.getComponent(best, k)); }
-    for (const m of morph) m.setXYZ(i, m.getX(best), m.getY(best), m.getZ(best));
+/** 지운 관이 얼굴과 만나던 자리의 구멍을 찾는다(구멍이 남으면 그 너머 하늘·머릿속 면이 볼 위에 푸른·주황 조각으로 보였다).
+ *  지운 자리 둘레의 테두리 변(반대 방향 짝이 없는 변)을 모아 이어진 덩어리마다 하나의 구멍으로. 같은 자리 점(무늬 이음매로 나뉜 점)은 하나로 본다.
+ *  변은 메울 면이 겉을 보는 방향(남은 삼각형 변의 반대)으로 [시작, 끝] 점 번호 */
+type Hole = [number, number][];
+function findHoles(P: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, idx: THREE.BufferAttribute, f: Found, keep: number[]): Hole[] {
+  const eps = f.size * 1e-4, key = (i: number) => `${Math.round(P.getX(i) / eps)},${Math.round(P.getY(i) / eps)},${Math.round(P.getZ(i) / eps)}`;
+  const near = new Set<string>(); // 지운 삼각형에 들었던 자리
+  for (const t of f.tris) for (let c = 0; c < 3; c++) near.add(key(idx.getX(t * 3 + c)));
+  const half = new Set<string>(), edges: [number, number, string, string][] = [];
+  for (let t = 0; t < keep.length / 3; t++) for (let c = 0; c < 3; c++) {
+    const a = keep[t * 3 + c], b = keep[t * 3 + (c + 1) % 3], ka = key(a), kb = key(b);
+    half.add(ka + '|' + kb); if (near.has(ka) && near.has(kb) && ka !== kb) edges.push([a, b, ka, kb]);
   }
-  P.needsUpdate = SI.needsUpdate = SW.needsUpdate = true;
-  for (const m of morph) m.needsUpdate = true;
+  const open = edges.filter(([, , ka, kb]) => !half.has(kb + '|' + ka));
+  const up = new Map<string, string>(), root = (k: string): string => { let r = k; while (up.has(r) && up.get(r) !== r) r = up.get(r)!; return r; };
+  for (const [, , ka, kb] of open) { const ra = root(ka), rb = root(kb); if (ra !== rb) up.set(ra, rb); }
+  const groups = new Map<string, Hole>();
+  for (const [a, b, ka] of open) { const r = root(ka); let g = groups.get(r); if (!g) groups.set(r, (g = [])); g.push([b, a]); }
+  return [...groups.values()].filter((g) => g.length >= 3);
+}
+
+/** 구멍마다 가운데 점 하나를 두고 테두리 변마다 삼각형 하나로 메운다(테두리가 오목하거나 갈라져도 빈틈 없음).
+ *  테두리 점은 새 점으로 복사하되(자리·뼈 가중치·면 방향은 그대로) 무늬 자리(uv)는 구멍 가운데에서 가장 가까운
+ *  깨끗한 얼굴 점 하나의 값으로 통일 → 메운 면 안에서 무늬가 이음매를 건너 줄무늬로 늘어나지 않음 */
+function capHoles(geo: THREE.BufferGeometry, holes: Hole[], f: Found, dirty: Uint8Array) {
+  type Attr = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+  const attrs = { ...geo.attributes } as Record<string, Attr>;
+  if (!holes.length) return;
+  const P = attrs.position, n0 = P.count;
+  const face = f.head.filter((i) => !f.thin[i] && !dirty[i]), c = new THREE.Vector3(), v = new THREE.Vector3();
+  const src: number[] = [], look: number[] = [], mid = new Map<number, THREE.Vector3>(), tri: number[] = Array.from(geo.getIndex()!.array as ArrayLike<number>);
+  for (const hole of holes) {
+    const pts = [...new Set(hole.flat())], at = new Map<number, number>();
+    c.set(0, 0, 0); for (const i of pts) c.add(v.fromBufferAttribute(P, i)); c.divideScalar(pts.length);
+    let best = pts[0], bd = Infinity;
+    for (const j of face) { const d = v.fromBufferAttribute(P, j).distanceToSquared(c); if (d < bd) { bd = d; best = j; } }
+    for (const i of pts) { at.set(i, n0 + src.length); src.push(i); look.push(best); }
+    const cv = n0 + src.length; mid.set(src.length, c.clone()); src.push(pts[0]); look.push(best); // 가운데 점: 뼈 가중치는 테두리 첫 점 것
+    for (const [a, b] of hole) tri.push(cv, at.get(a)!, at.get(b)!);
+  }
+  const add = src.length;
+  const LOOK = /^(uv\d*|tangent|color)$/; // 면 방향(normal)은 테두리 점 제 것 → 둘레와 같은 빛으로 이어짐(한 점 것으로 하면 밝은 판처럼 떠 보임)
+  const get = (a: Attr, i: number, q: number) => (q === 0 ? a.getX(i) : q === 1 ? a.getY(i) : q === 2 ? a.getZ(i) : a.getW(i));
+  const grow = (a: Attr, isLook: boolean) => { // 섞어 담은(interleaved) 것도 따로 담은 새 배열로 풀어 늘림(같은 숫자 형식)
+    const T = ((a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as THREE.InterleavedBufferAttribute).data.array : (a as THREE.BufferAttribute).array).constructor as new (n: number) => THREE.TypedArray;
+    const g = new THREE.BufferAttribute(new T((n0 + add) * a.itemSize), a.itemSize, a.normalized); g.name = a.name;
+    for (let i = 0; i < n0; i++) for (let q = 0; q < a.itemSize; q++) g.setComponent(i, q, get(a, i, q));
+    for (let k = 0; k < add; k++) { const from = isLook ? look[k] : src[k]; for (let q = 0; q < a.itemSize; q++) g.setComponent(n0 + k, q, get(a, from, q)); }
+    if (a === P) for (const [k, p] of mid) g.setXYZ(n0 + k, p.x, p.y, p.z);
+    return g;
+  };
+  for (const [name, a] of Object.entries(attrs)) geo.setAttribute(name, grow(a, LOOK.test(name)));
+  const MA = geo.morphAttributes as Record<string, Attr[]>;
+  for (const name of Object.keys(MA)) MA[name] = MA[name].map((a) => grow(a, false));
+  geo.setIndex(new THREE.BufferAttribute(n0 + add > 65535 ? new Uint32Array(tri) : new Uint16Array(tri), 1));
+  // 면 방향: 구멍 둘레 점·메운 점은 가장 가까운 깨끗한 얼굴 점 것으로(옛 관 쪽으로 기운 방향이 남으면 하늘빛을 받아 푸른 얼룩이 됐다)
+  const NP = geo.getAttribute('position'), NN = geo.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!NN) return;
+  for (let i = 0; i < n0 + add; i++) {
+    if (i < n0 && !dirty[i]) continue;
+    v.fromBufferAttribute(NP, i);
+    let best = -1, bd = Infinity;
+    for (const j of face) { const d = c.fromBufferAttribute(NP, j).distanceToSquared(v); if (d < bd) { bd = d; best = j; } }
+    if (best >= 0) NN.setXYZ(i, NN.getX(best), NN.getY(best), NN.getZ(best));
+  }
+  NN.needsUpdate = true;
 }
 
 /** 모델 하나의 수염을 손질한다. 지운 삼각형 수를 돌려줌(0 = 수염을 못 찾아 그대로) */
@@ -102,17 +151,15 @@ export function fixWhiskers(model: THREE.Object3D): number {
     const geo = mesh.geometry, idx = geo.getIndex(); if (!idx) return;
     const f = findThin(mesh, [hi, bi('jaw')].filter((i) => i >= 0));
     if (!f.tris.size || f.tris.size > idx.count / 3 * 0.05) return; // 못 찾았거나 너무 많으면(다른 모양 모델) 손대지 않음
-    // 1) 지우기: 남길 삼각형만 새 색인으로
-    const keep: number[] = [], used = new Uint8Array(geo.getAttribute('position').count);
-    for (let t = 0; t < idx.count / 3; t++) {
-      if (f.tris.has(t)) continue;
-      for (let c = 0; c < 3; c++) { const i = idx.getX(t * 3 + c); keep.push(i); used[i] = 1; }
+    // 1) 지울 삼각형 = 관(점 하나라도 관인 삼각형). 뿌리 점(rim)은 지우기 전에 기억
+    const nV = geo.getAttribute('position').count, P = geo.getAttribute('position');
+    const dirty = new Uint8Array(nV), rim = new Uint8Array(nV); // 지운 삼각형에 들었던 점 · 그중 볼과 맞닿았던 관 점(= 뿌리)
+    for (const t of f.tris) {
+      const v3 = [0, 1, 2].map((c) => idx.getX(t * 3 + c));
+      if (v3.some((i) => !f.thin[i])) for (const i of v3) if (f.thin[i]) rim[i] = 1;
     }
-    geo.setIndex(new THREE.BufferAttribute(idx.count > 65535 || geo.getAttribute('position').count > 65535 ? new Uint32Array(keep) : new Uint16Array(keep), 1));
-    removed += f.tris.size;
-    if (MODE === '0') { collapse(geo, f, used); return; }
     // 2) 방향: 귀 두 개로 옆(lat)·가운데 면, 위 = 모델 y, 앞 = 머리가 엉덩이보다 앞
-    const P = geo.getAttribute('position'), eL = bindPos(mesh, el), eR = bindPos(mesh, er), mid = eL.clone().add(eR).multiplyScalar(0.5);
+    const eL = bindPos(mesh, el), eR = bindPos(mesh, er), mid = eL.clone().add(eR).multiplyScalar(0.5);
     const lat = eL.clone().sub(eR).normalize(), up = new THREE.Vector3(0, 1, 0);
     const fwd = new THREE.Vector3().crossVectors(lat, up).normalize();
     const hips = bi('hips') >= 0 ? bindPos(mesh, bi('hips')) : bindPos(mesh, 0);
@@ -120,14 +167,24 @@ export function fixWhiskers(model: THREE.Object3D): number {
     // 쪽마다: 뿌리 = 지운 점 중 남은 몸에도 붙은 점의 평균 · 끝 = 뿌리에서 가장 먼 점
     const sides = [1, -1].map((s) => {
       const root = new THREE.Vector3(); let n = 0; const v = new THREE.Vector3();
-      for (let i = 0; i < P.count; i++) if (f.thin[i] && used[i] && v.fromBufferAttribute(P, i).sub(mid).dot(lat) * s > 0) { root.add(v.add(mid)); n++; }
+      for (let i = 0; i < P.count; i++) if (rim[i] && v.fromBufferAttribute(P, i).sub(mid).dot(lat) * s > 0) { root.add(v.add(mid)); n++; }
       if (!n) return null;
       root.divideScalar(n);
       let far = 0; const tip = new THREE.Vector3();
       for (let i = 0; i < P.count; i++) if (f.thin[i] && v.fromBufferAttribute(P, i).sub(mid).dot(lat) * s > 0) { const d = v.add(mid).distanceTo(root); if (d > far) { far = d; tip.copy(v); } }
       return { s, root, dir: tip.sub(root).normalize(), len: far };
     }).filter((x): x is NonNullable<typeof x> => !!x && x.len > 0);
-    collapse(geo, f, used);
+    const keep: number[] = [];
+    for (let t = 0; t < idx.count / 3; t++) {
+      if (f.tris.has(t)) continue;
+      for (let c = 0; c < 3; c++) keep.push(idx.getX(t * 3 + c));
+    }
+    for (const t of f.tris) for (let c = 0; c < 3; c++) dirty[idx.getX(t * 3 + c)] = 1;
+    const holes = findHoles(P, idx, f, keep);
+    geo.setIndex(new THREE.BufferAttribute(idx.count > 65535 || nV > 65535 ? new Uint32Array(keep) : new Uint16Array(keep), 1));
+    removed += f.tris.size;
+    if (MODE === '0') { capHoles(geo, holes, f, dirty); return; }
+    capHoles(geo, holes, f, dirty);
     if (!sides.length) return;
     const best = sides.reduce((a, b) => (b.len > a.len ? b : a));
     const mirror = (p: THREE.Vector3, point: boolean) => { const q = point ? p.clone().sub(mid) : p.clone(); q.addScaledVector(lat, -2 * q.dot(lat)); return point ? q.add(mid) : q; };

@@ -90,6 +90,7 @@ export async function createCat(opts: CatOptions = {}): Promise<Cat> {
       if (m.morphTargetDictionary) morphMeshes.push(m);
       const mat = m.material as THREE.MeshStandardMaterial;
       if (mat && mat.alphaTest > 0) mat.alphaToCoverage = true; // 수염 가장자리 부드럽게
+      if (mat && mat.side === THREE.DoubleSide) mat.side = THREE.FrontSide; // Meshy 기본값이 양면인데 몸은 닫힌 모양이라 앞면만: 수염 지운 자리의 깃 안쪽 뒷면이 볼 위 푸른 조각으로 보이던 것 없앰(뒷면 그리기도 아낌)
     }
     if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone);
   });
