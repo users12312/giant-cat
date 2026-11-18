@@ -10,7 +10,7 @@ export const HUB_RULES = {
   npc: 6, // 돌아다니는 AI 수(꾸미기 아무거나)
   matchEvery: [45, 80] as readonly [number, number], // '판이 열렸어요' 알림 간격(TODO server: 지금은 흉내, 혼자 판은 언제든 들어감)
   petCd: 1.4, // 쓰다듬기 다시 하기까지
-  reach: { gate: 4, dock: 1.6, closet: 3.6, board: 3.4, pet: 4.5 }, // 행동 단추가 뜨는 거리
+  reach: { gate: 4, climb: 5.6, dock: 1.6, closet: 3.6, board: 3.4, pet: 4.5 }, // 행동 단추가 뜨는 거리(climb = 지나가며 들어가는 사람이 놓치지 않게 넓게)
   // 폰: 가까이 단계(뼈 있는 몸 + 꾸미기) 인원을 지난 프레임 삼각형으로 조절(넘으면 줄이고 남으면 늘림, nearMax 까지). PC 는 nearMax 고정
   lod: { nearMax: 4, pcNearMax: 8, hi: 46000, lo: 40000, step: 0.3 },
 } as const;

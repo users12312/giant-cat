@@ -11,6 +11,7 @@ const CSS = `
 .ht-card:after{content:'';position:absolute;left:var(--tx,50%);bottom:-13px;margin-left:-11px;border:11px solid transparent;border-bottom:0;border-top:13px solid #ffb3c8}
 .ht.up .ht-card:after{bottom:auto;top:-13px;border-top:0;border-bottom:13px solid #ffb3c8}
 .ht.flat .ht-card:after{display:none}
+.ht.left .ht-card:after{left:-13px;bottom:auto;top:var(--ty,50%);margin:-11px 0 0;border:11px solid transparent;border-left:0;border-right:13px solid #ffb3c8}
 .ht-t{font-size:18px;line-height:1.3;word-break:keep-all}
 .ht-s{font-size:14px;color:var(--gc-ink-sub);margin-top:3px;word-break:keep-all}
 .ht-row{display:flex;justify-content:space-between;align-items:center;margin-top:9px}
@@ -23,7 +24,7 @@ body.pc .ht{zoom:var(--gc-zoom,1)}
 @media (prefers-reduced-motion:reduce){.ht-card{animation:none}}
 `;
 /** at = 가리킬 화면 점(안 보이면 null) · lift = 그 점에서 위로 띄울 css px(이름표 위를 가리킬 때) */
-export interface Tip { title: string; sub: string; at(): { x: number; y: number } | null; lift?: number }
+export interface Tip { title: string; sub: string; at(): { x: number; y: number } | null; lift?: number; side?: boolean /* PC: 대상 옆(오른쪽)에 띄워 대상을 안 가림 */ }
 
 /** 처음이면 보여 줌. 닫히면 onDone. 돌려준 update 를 매 프레임 부름(꼬리 자리 따라감) */
 export function startHubTips(tips: Tip[], force = false, onDone?: () => void) {
@@ -59,6 +60,7 @@ export function startHubTips(tips: Tip[], force = false, onDone?: () => void) {
         x = Math.max(half + 10, Math.min(W - half - 10, px)); tx = Math.max(12, Math.min(88, 50 + ((px - x) / 280) * 100));
         if (py - 160 > 200) { y = py - 160; cls = ''; } else { y = py + 22; cls = 'up'; } // 위 띠 아래 자리가 있으면 점 위에(꼬리가 아래로)
         y = Math.min(y, Hh - 250);
+        if (tips[i].side && isPc() && px + 140 + 40 + 280 < W) { x = px + 140 + 60 + half; y = Math.max(210, py - 80); cls = 'left'; box.style.setProperty('--ty', '70px'); } // 대상 오른쪽 옆, 꼬리는 왼쪽(대상) 쪽
       }
       box.className = 'ht ' + cls; box.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px)`;
       box.style.setProperty('--tx', `${tx.toFixed(0)}%`);

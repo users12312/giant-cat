@@ -86,7 +86,7 @@ export function createHubHud(hud: HTMLElement, ui: HTMLElement) {
     bn.innerHTML = `크기 <b>${v.size.toFixed(1)}</b>배`;
     bar.style.width = `${Math.max(3, Math.min(100, v.frac * 100)).toFixed(1)}%`;
     bem.textContent = v.nextName ? `${fmt(v.have - (v.pts - pts))} / ${fmt(v.need)}` : '꼭대기!';
-    bnext.textContent = v.nextName ? `${v.layer + 1}층 ${v.nextName}까지 ${fmt(Math.max(0, v.need - v.have))} 남음` : '우주에 닿았어요';
+    bnext.textContent = v.nextName ? `${v.layer + 1}층 ${v.nextName}까지 ${fmt(Math.max(0, v.need - (v.have - (v.pts - pts))))} 남음` : '우주에 닿았어요';
   }
   // 이름표
   const tags = new Map<string, HTMLElement>();
@@ -134,7 +134,8 @@ export function createHubHud(hud: HTMLElement, ui: HTMLElement) {
       if (t.dataset.k !== text + cls) { t.dataset.k = text + cls; t.className = 'hb-tag ' + cls; t.innerHTML = text; }
       if (!p || a <= 0.02) { t.style.opacity = '0'; return; }
       t.style.opacity = a.toFixed(2);
-      const z = uiZoom(); t.style.left = `${(p.x / z).toFixed(0)}px`; t.style.top = `${(Math.max(172 * z, p.y) / z).toFixed(0)}px`; // 위 띠 아래로
+      const z = uiZoom(), hw = (t.offsetWidth || 120) / 2 + 8, px = Math.max(hw, Math.min(innerWidth / z - hw, p.x / z)); t.style.left = `${px.toFixed(0)}px`; // 화면 가장자리에서 잘리지 않게 안쪽으로 붙잡음
+      t.style.top = `${(Math.max(172 * z, p.y) / z).toFixed(0)}px`; // 위 띠 아래로
     },
     /** 머리 위로 떠오르는 글자(+1 털실) */
     float(text: string, p: Pt, big = false) {

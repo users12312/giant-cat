@@ -131,7 +131,7 @@ const spots: Spot[] = [
     act: () => toast(`전국 고양이가 ${g.layer}층 ${H.layerNames[g.layer - 1]} 높이까지 자라면 열려요`) })),
   { key: 'closet', x: CLOSET.front.x, z: CLOSET.front.z, r: R.closet, view: () => ({ label: '옷장', sub: '꾸미기' }), act: () => { sfx.unlock(); void openCloset(); } },
   { key: 'board', x: BOARD.front.x, z: BOARD.front.z, r: R.board, view: () => ({ label: '기록판', sub: '보기' }), act: () => { void openHubBoard(nationView()); } },
-  { key: 'climb', x: CLIMB_DOOR.x + Math.sin(CLIMB_DOOR.yaw) * 0.4, z: CLIMB_DOOR.z + Math.cos(CLIMB_DOOR.yaw) * 0.4, r: R.gate - 1.2, view: () => ({ label: '오르기', sub: '거대 고양이', hot: true }),
+  { key: 'climb', x: CLIMB_DOOR.x + Math.sin(CLIMB_DOOR.yaw) * 0.4, z: CLIMB_DOOR.z + Math.cos(CLIMB_DOOR.yaw) * 0.4, r: R.climb, view: () => ({ label: '오르기', sub: '거대 고양이', hot: true }),
     act() { if (going) return; going = true; sfx.unlock(); sfx.uiTap(0.8); markClimbLeave(); goScene(`/game.html?game=climb&from=hub${q.get('hour') ? `&hour=${encodeURIComponent(q.get('hour')!)}` : ''}`, '오르기', '고양이 발끝으로 가는 중…'); } },
   ...[-1, 1].map((sd): Spot => ({ key: 'pet' + sd, x: CAT_C.x + Math.sin(sd * 0.62) * (CAT_R + 0.9), z: CAT_C.z + Math.cos(sd * 0.62) * (CAT_R + 0.9), r: R.pet, // 앞발 양옆(앞 가운데는 오르기 문)
     view: () => ({ label: '쓰다듬기', off: petCd > 0 }),
@@ -166,7 +166,7 @@ let tips: ReturnType<typeof startHubTips> = null;
 if (!back && !climbBack && q.get('tips') !== '0' && (!vw || q.get('tips') === '1')) setTimeout(() => {
   const pt = (x: number, y: number, z: number) => { const s = screen(new THREE.Vector3(x, y, z)); return s && s.x > 0 && s.x < innerWidth && s.y > 0 && s.y < innerHeight ? s : null; };
   tips = startHubTips([
-    { title: '고양이 발밑 분홍 문으로 가면 거대 고양이를 올라갈 수 있어요', sub: '빛나는 발자국을 따라가요', at: () => pt(CLIMB_DOOR.x, 0.1, CLIMB_DOOR.z + 0.3), lift: 74 }, // '오르기' 팻말 위를 가리킴
+    { title: '고양이 발밑 분홍 문으로 가면 거대 고양이를 올라갈 수 있어요', sub: '빛나는 발자국을 따라가요', at: () => pt(CLIMB_DOOR.x, 0.1, CLIMB_DOOR.z + 0.3), lift: 74, side: true }, // '오르기' 팻말 위를 가리킴
     { title: '옷장 가게에서 꾸미기를 골라 입어요', sub: '털실로 사요 · 광장 오른쪽', at: () => pt(CLOSET.at.x, 4.2, CLOSET.at.z) },
     { title: '호수 나루에서 낚시를 하면 털실이 조금 생겨요', sub: '처음 선 곳 뒤쪽(남쪽) 호수', at: () => pt(FISH_AT[0].x, 1.5, FISH_AT[0].z) },
   ], q.get('tips') === '1');
@@ -241,7 +241,7 @@ renderer.setAnimationLoop(() => {
   hud.placeBand(catOn ? bp : null);
   const tagAt = (x: number, y: number, z: number) => screen(tmp.set(x, y, z));
   const fade = (x: number, z: number, a = 9, b = 30) => THREE.MathUtils.clamp(1 - (Math.hypot(pos.x - x, pos.z - z) - a) / (b - a), 0, 1);
-  hud.tag('climb', '오르기<small>거대 고양이를 올라가요</small>', 'main', grow.playing ? null : tagAt(CLIMB_DOOR.x, 0.1, CLIMB_DOOR.z + 0.3), THREE.MathUtils.clamp((dc - 3) / 2.5, 0, 1)); // 문 앞에 서면 큰 단추가 대신 // 문 밑에 선 팻말처럼(고양이 얼굴을 안 가림)
+  hud.tag('climb', '오르기<small>거대 고양이를 올라가요</small>', 'main', grow.playing ? null : tagAt(CLIMB_DOOR.x, 0.1, CLIMB_DOOR.z + 0.3), THREE.MathUtils.clamp((dc - (R.climb - 1)) / 2, 0, 1)); // 문 앞에 서면 큰 단추가 대신 // 문 밑에 선 팻말처럼(고양이 얼굴을 안 가림)
   hud.tag('gate', '꼬리 뺏기', 'side' + (pingT > 0 ? ' ping' : ''), tagAt(G0.x, 6.6 * G0.s + 1.2, G0.z), Math.max(0.6, fade(G0.x, G0.z, 10, 40)));
   for (const g of GATES.slice(1)) hud.tag('g' + g.layer, `${g.layer}층 ${H.layerNames[g.layer - 1]}<small>잠김</small>`, 'lock', tagAt(g.x, g.lift + 7.1, g.z), fade(g.x, g.z, 6, 18));
   hud.tag('closet', '옷장', '', tagAt(CLOSET.at.x, 6.4, CLOSET.at.z), fade(CLOSET.at.x, CLOSET.at.z, 8, 24));
