@@ -89,8 +89,9 @@ export const HOUSE_HUMAN = {
   giveUp: { lift: 0.42, at: { x: 0.58, z: 1.8 }, yaw: Math.PI / 2, up: { x: 0.9, z: 1.25 } },
   // 소파: 앉을 칸(x, 비어 있는 칸부터) · 칸 반폭 · 다가가는 z · 앉기 전 z · 앞 끝 z · 자리 물건을 치워 둘 팔걸이 위
   sofa: { seats: [0.8, 0.25, -0.3] as readonly number[], half: 0.3, approach: 1.12, final: 1.32, edge: 1.43, arm: [1.45, 0.64, 1.95] as readonly [number, number, number] },
-  // 안전장치(하루 max 번): 깨지는 물건 near(m) 안에 고양이가 linger(초) 넘게 있는 걸 보거나, 이미 하나가 떨어졌으면 → 남은 것 하나를 spot(높은 곳)으로
-  safety: { near: 0.6, linger: 3, max: 1, spot: [2.3, 1.8, -2.2] as readonly [number, number, number] },
+  // 안전장치(하루 max 번): 깨지는 물건 near(m) 안에 고양이가 linger(초) 넘게 있는 걸 보거나, 이미 하나가 떨어졌으면 → 남은 것 하나를
+  // 집어 spot(벽 쪽 바닥, 떨어질 곳이 없는 자리)에 허리 숙여 내려놓음. world.safeSpot() 이 있으면 그 자리
+  safety: { near: 0.6, linger: 3, max: 1, spot: [2.45, 0, -0.9] as readonly [number, number, number] },
   evening: { lap: [0, 0.55, -0.02] as readonly [number, number, number] }, // 저녁: 무릎 위 고양이 자리(뿌리 기준)
   start: { calm: 8 }, // 시작하고 이만큼(초)은 일과에 몰두(보고 들어도 반응 안 함)
   peek: { secs: 3.2, near: 1.6 }, // 숨은 곳 들여다보기 시간 · 마지막 본 자리에서 이 안에 숨었으면 들여다보러

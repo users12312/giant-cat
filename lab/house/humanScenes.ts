@@ -1,5 +1,6 @@
 // 집사(아빠)의 긴 장면들: 안아서 방석에 · 안전장치(깨지는 물건을 높은 곳으로) · 소파 앉기(빈 자리 고르기·자리 물건 치우기)
 //  · 항복 giveUp(머리 감싸기 → 비틀비틀 → 털썩 → 팔 늘어뜨림, 밖에서만 부름) · 저녁 마무리 eveningCuddle(고양이 안고 TV).
+// (안전장치 = 깨지는 물건을 벽 쪽 바닥에 내려놓기, 사장님 11-20)
 // 머리(humanBrain)가 ctx 를 넘겨 부르고, 돌려받은 걸음 줄(Step[])을 setPlan 으로 돌린다.
 import * as THREE from 'three';
 import { HOUSE_HUMAN as H } from '../../shared/rules/house';
@@ -83,7 +84,7 @@ export function makeScenes(c: Ctx) {
       return false;
     };
   }
-  /** 안전장치: 남은 깨지는 물건 하나를 집어(아기 안전장치처럼) 손 안 닿는 높은 곳으로 → 고양이 보며 고개 젓기 */
+  /** 안전장치: 남은 깨지는 물건 하나를 집어(아기 안전장치처럼) 벽 쪽 바닥에 조심스레 내려놓음(떨어질 곳이 없게) → 고양이 보며 고개 젓기 */
   function secure(item: { id: string; pos: THREE.Vector3 }, after: () => void): Step[] {
     c.icon('see', 1.4);
     const pos = item.pos.clone();
@@ -100,9 +101,19 @@ export function makeScenes(c: Ctx) {
       S.turn(() => yawTo(m.pos, v2(pos))),
       S.anim('PickUp_Table', { rate: 1.0, fade: 0.2, each: reachTo(pos, 0.8), at: [{ t: H.clip.tableT, fn: () => { if (carry) world.carryProp!(item.id, body.held); } }] }),
       unreach(),
-      S.go(standBy(safe, 0.42), { speed: carry ? 'carry' : 'walk', stop: 0.03 }),
+      S.go(standBy(safe, H.clip.harvestReach), { speed: carry ? 'carry' : 'walk', stop: 0.03 }),
       S.turn(() => yawTo(m.pos, v2(safe))),
-      S.anim('PickUp_Table', { rate: 0.9, fade: 0.2, each: reachTo(safe, 1), at: [{ t: H.clip.tableT, fn: () => { if (carry) world.carryProp!(item.id, null); world.moveProp?.(item.id, safe); } }] }),
+      // 허리 숙여 벽 쪽 바닥에 조심스레 내려놓음(천천히, 손이 바닥까지)
+      S.anim('Farm_Harvest', {
+        rate: 0.85, fade: 0.3,
+        each: (ct) => {
+          const w = THREE.MathUtils.clamp(1 - Math.abs(ct - H.clip.harvestT) / 0.5, 0, 1);
+          body.reach('L', safe.clone().addScaledVector(left(), 0.06).setY(safe.y + 0.06), m.pos.clone().setY(0.9), w * 0.85);
+          body.reach('R', safe.clone().addScaledVector(left(), -0.06).setY(safe.y + 0.06), m.pos.clone().setY(0.9), w * 0.85);
+          body.lookAt(safe, 0.9);
+        },
+        at: [{ t: H.clip.harvestT, fn: () => { if (carry) world.carryProp!(item.id, null); world.moveProp?.(item.id, safe); } }],
+      }),
       unreach(),
       S.anim('Idle_No_Loop', { secs: 1.3, fade: 0.3, each: () => { body.lookAt(c.cat, 0.8); } }),
       S.call(after),

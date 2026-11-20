@@ -4,7 +4,7 @@
 // 웃긴 몸짓(humanReact): 흠칫 · 허둥지둥 쫓기 · 헛손질 뒤 허탈 · 물건에 걸려 휘청 · 엉망 보고 머리 감싸기 · 치우며 한숨 ·
 // 가끔 쓰다듬기(onPet 있을 때) · 바닥에 물건이 많으면 지친 한숨. 항복(소파에 드러눕기)은 밖에서 giveUp() 으로만.
 // 사장님(11-20): "아기와 아빠처럼" — 집사는 적이 아니라 사고뭉치를 돌보는 다정하지만 지친 아빠. 잡으면 혼내지 않고 안아 올려
-// 쓰다듬고 방석에 내려놓음(holdCat 있을 때) · 안전장치: 깨지는 물건 곁에 고양이가 오래 있거나 하나가 깨지면 남은 것을 높은 곳으로.
+// 쓰다듬고 방석에 내려놓음(holdCat 있을 때) · 안전장치: 깨지는 물건 곁에 고양이가 오래 있거나 하나가 깨지면 남은 것을 벽 쪽 바닥으로.
 // 긴 장면은 humanScenes(안기·안전장치·소파 앉기·항복·저녁). 2인용 준비: 이 머리 대신 humanPilot(입력)이 같은 몸을 움직일 수 있음.
 import * as THREE from 'three';
 import { HOUSE_HUMAN as H } from '../../shared/rules/house';
@@ -35,9 +35,9 @@ export interface HumanWorld {
   bed?(): THREE.Vector3;
   /** (있으면) 모든 물건(서 있는 것 포함). fragile = 깨지는 것, down = 떨어짐. 안전장치·소파 빈자리 고르기에 씀 */
   props?(): { id: string; pos: THREE.Vector3; fragile?: boolean; down?: boolean }[];
-  /** (있으면) 물건을 이 자리(세계 좌표, 바닥 면 기준)로 옮겨 놓음: 안전장치(높은 곳) · 소파 자리 물건을 팔걸이로 */
+  /** (있으면) 물건을 이 자리(세계 좌표, 바닥 면 기준)로 옮겨 놓음: 안전장치(벽 쪽 바닥) · 소파 자리 물건을 팔걸이로 */
   moveProp?(id: string, pos: THREE.Vector3): void;
-  /** (있으면) 안전장치로 물건을 올려 둘 높은 곳. 없으면 에어컨 위(HOUSE_HUMAN.safety.spot) */
+  /** (있으면) 안전장치로 물건을 내려놓을 바닥 자리(벽 쪽). 없으면 HOUSE_HUMAN.safety.spot */
   safeSpot?(): THREE.Vector3;
 }
 
