@@ -26,7 +26,8 @@ body.clean .hm-list{display:none}
 `;
 
 /** seat = 집사가 앉는 소파 자리(x,z), seen = 지금 집사가 고양이를 보고 있나(집사 모듈이 붙으면) */
-export function createMissions(player: CatPlayer, physics: HousePhysics, seat: { x: number; z: number }, restart: () => void, seen: () => boolean = () => false) {
+export function createMissions(player: CatPlayer, physics: HousePhysics, seat: { x: number; z: number }, restart: () => void, seenFn: () => boolean = () => false) {
+  let seen = seenFn;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const box = document.createElement('ul'); box.className = 'hm-list';
   box.innerHTML = '<b>오늘의 말썽</b>' + MR.list.map((m) => `<li data-id="${m.id}"><i></i>${m.text}</li>`).join('');
@@ -60,6 +61,8 @@ export function createMissions(player: CatPlayer, physics: HousePhysics, seat: {
 
   return {
     done: () => [...done],
+    /** 집사가 붙으면: 지금 고양이를 보고 있나 */
+    setSeen(fn: () => boolean) { seen = fn; },
     /** 매 화면: 판정 */
     update(dt: number) {
       if (!finished) t += dt;

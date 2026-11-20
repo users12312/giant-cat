@@ -88,10 +88,16 @@ export async function createCatHouse(o: CatHouseOpts) {
   fade.style.cssText = 'position:fixed;inset:0;background:#1d1712;opacity:0;pointer-events:none;transition:opacity .35s;z-index:30';
   document.body.appendChild(fade);
   let caughtBusy = false;
+  let humanBox: { box: { x0: number; x1: number; z0: number; z1: number }; root: THREE.Object3D } | null = null;
   const human: HumanWorld = {
     catPos: () => p.catPos(),
     // 커튼 뒤(창가, 걷힌 칸 밖)에 바짝 붙어 있으면 숨은 것
-    catHidden: () => { const s = p.state; return s.x < -2.48 && s.ground < 0.05 && ((s.z > -1.95 && s.z < -0.55) || (s.z > 1.2 && s.z < 2.0)); },
+    // 숨음: 창가 커튼 뒤에 바짝 붙음 · 또는 고양이 방석 위(안전한 내 자리 — 잡혀 와서 바로 또 잡히지 않게)
+    catHidden: () => {
+      const s = p.state;
+      if (Math.hypot(s.x - CAT_BED.x, s.z - CAT_BED.z) < CAT_BED.r && s.ground > 0.03) return true;
+      return s.x < -2.48 && s.ground < 0.05 && ((s.z > -1.95 && s.z < -0.55) || (s.z > 1.2 && s.z < 2.0));
+    },
     propsDown: () => physics.propsDown(),
     restoreProp: (id) => physics.restoreProp(id),
     carryProp: (id, hand) => physics.carryProp(id, hand),
@@ -110,6 +116,13 @@ export async function createCatHouse(o: CatHouseOpts) {
 
   return {
     player: p, physics, human, world, missions,
+    /** 움직이는 집사를 붙임: 몸 자리를 막힘 상자로(매 화면 옮김) · '몰래' 판정 */
+    attachHuman(h: { root: THREE.Object3D; mood(): string }) {
+      const box = { name: 'human', x0: 0, x1: 0, z0: 0, z1: 0, y0: 0, y1: 2.34 }; // 천장 바로 밑까지: 사람 위로는 못 뜀
+      world.solids.push(box);
+      humanBox = { box, root: h.root };
+      missions.setSeen(() => ['spot', 'chase', 'grab'].includes(h.mood()));
+    },
     /** 시험 도구가 걸음을 직접 돌릴 때 true(화면은 그리기만) */
     manual: false,
     /** 사진용: 이 자리를 가까이서 봄(카메라를 잠깐 넘겨받음). null 이면 고양이 카메라 */
@@ -117,6 +130,10 @@ export async function createCatHouse(o: CatHouseOpts) {
     update(dt: number) {
       if (this.manual) p.camUpdate(dt); else p.update(dt);
       missions.update(dt);
+      if (humanBox) { // 집사 몸(다리·몸통) 둘레를 막음: 고양이가 사람을 뚫고 지나가지 않게
+        const r = 0.17, hp = humanBox.root.position, b = humanBox.box;
+        b.x0 = hp.x - r; b.x1 = hp.x + r; b.z0 = hp.z - r; b.z1 = hp.z + r;
+      }
       if (this.peek) {
         const k = this.peek, cp = Math.cos(k.pitch);
         o.camera.position.set(k.x - Math.sin(k.yaw) * cp * k.d, k.y + Math.sin(k.pitch) * k.d, k.z - Math.cos(k.yaw) * cp * k.d);
