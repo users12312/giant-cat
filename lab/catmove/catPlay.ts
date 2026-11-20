@@ -4,7 +4,7 @@
 // 주소 값: ?stats=1(점검 숫자) · ?at=x,z,각도 · ?cam=거리 · ?ui=0 · ?device=touch
 // 시험 도구(tools/catplay-test.mjs)는 window.__play 로 고정 걸음을 돌린다.
 import * as THREE from 'three';
-import { RULES } from '../../shared/rules';
+import { HR } from '../../shared/houseScale';
 import { planJump } from '../../shared/houseJump';
 import type { MoveInput } from '../../shared/houseMove';
 import { playWorld, buildPlayRoom, PLAY_PROPS } from './catPlayRoom';
@@ -42,7 +42,7 @@ const at = (q.get('at') ?? '0,0.9,180').split(',').map(Number);
 const touchUi = matchMedia('(pointer: coarse)').matches || q.get('device') === 'touch';
 const p = await createCatPlayer({ scene, camera, canvas, world, props, start: { x: at[0], z: at[1], yawDeg: at[2] ?? 180 }, model: q.get('model') ?? undefined, touchUi });
 player = p;
-if (q.has('cam')) p.cam.zoom(Number(q.get('cam')) / RULES.house.cam.dist);
+if (q.has('cam')) p.cam.zoom(Number(q.get('cam')) / HR.cam.dist);
 p.onNoise((pos, loud, what) => { if (q.has('stats')) lastNoise = `${what} ${loud.toFixed(2)} @${pos.x.toFixed(1)},${pos.z.toFixed(1)}`; });
 let lastNoise = '';
 
@@ -52,7 +52,8 @@ function resize() {
   const r = top.getBoundingClientRect();
   renderer.setSize(r.width, r.height, false);
   camera.aspect = r.width / r.height;
-  camera.fov = camera.aspect < 1 ? 64 : 50;
+  camera.fov = camera.aspect < 1 ? HR.cam.fovTall : HR.cam.fov;
+  camera.near = HR.cam.near;
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(top); resize();

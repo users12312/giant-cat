@@ -4,7 +4,7 @@
 // 밖으로 내보내는 것: state(자리·방향·상태) · catPos() · onNoise(소리 났음: 자리·크기 0~1, 집사가 들음) · onEvent.
 import * as THREE from 'three';
 import { createCat, Cat } from '../../src/cat/cat';
-import { RULES } from '../../shared/rules';
+import { HR, catScale } from '../../shared/houseScale';
 import { createCatState, stepCat, CatState, MoveInput, PawTarget } from '../../shared/houseMove';
 import { airAt } from '../../shared/houseJump';
 import { HouseWorld, surfaceAt, inside } from '../../shared/houseWorld';
@@ -17,7 +17,7 @@ import { createCatSfx } from './catSfx';
 import { createMeter } from './catMeter';
 import { createFootLock } from './catFootLock';
 
-const R = RULES.house, U = R.unit, PW = R.paw, C = R.clip, MV = R.move;
+const R = HR, U = R.unit, PW = R.paw, C = R.clip, MV = R.move;
 export const STEP = 1 / 60;
 
 /** 칠 물건을 가진 쪽(간단 계산 catProps.ts, 나중에 물리 엔진). 물건이 부딪히면 noise 를 불러 줌 */
@@ -71,8 +71,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     left.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)); fwd.set(Math.sin(s.yaw), 0, Math.cos(s.yaw));
     if (!s.swipe.hit) {
       design.set(s.x, s.ground, s.z).addScaledVector(left, C.cup[0] * U).addScaledVector(fwd, C.cup[1] * U);
-      const contactH = THREE.MathUtils.clamp(t.h * 0.45, 0.012, 0.04);
-      delta.set(t.pos.x - design.x, t.pos.y - s.ground + contactH - 0.033, t.pos.z - design.z).addScaledVector(left, CUP_R - t.r);
+      const ks = catScale(), contactH = THREE.MathUtils.clamp(t.h * 0.45, 0.012 * ks, 0.04 * ks);
+      delta.set(t.pos.x - design.x, t.pos.y - s.ground + contactH - 0.033 * ks, t.pos.z - design.z).addScaledVector(left, CUP_R - t.r);
       if (delta.length() > PW.maxIk) delta.setLength(PW.maxIk);
     } else delta.copy(frozen);
     const w = THREE.MathUtils.smoothstep(f, PW.from, PW.from + 6) * (1 - THREE.MathUtils.smoothstep(f, 86, 94));

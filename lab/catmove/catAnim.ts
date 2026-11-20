@@ -3,11 +3,11 @@
 // 상태가 바뀌면 바로 앞 섞인 자세를 얼려 두고 새 자세로 fade 초 동안 넘어간다.
 import * as THREE from 'three';
 import type { Cat, CatAction } from '../../src/cat/cat';
-import { RULES } from '../../shared/rules';
+import { HR, quick } from '../../shared/houseScale';
 import type { CatState, Mode } from '../../shared/houseMove';
 import { airAt } from '../../shared/houseJump';
 
-const R = RULES.house, C = R.clip, MV = R.move, J = R.jump, PW = R.paw;
+const R = HR, C = R.clip, MV = R.move, J = R.jump, PW = R.paw;
 interface Pose { a: CatAction; t: number; w: number }
 
 const USED: CatAction[] = ['idle', 'walk', 'run', 'walk_stop_a', 'walk_stop_b', 'turn_l', 'turn_r', 'jump_takeoff', 'jump_air',
@@ -44,9 +44,9 @@ export function createCatAnim(cat: Cat) {
       }
       case 'stop': return [{ a: s.stop!.side === 'a' ? 'walk_stop_a' : 'walk_stop_b', t: f(Math.min(s.t * C.fps * s.stop!.rate, C.stopLen)), w: 1 }];
       case 'turn': return [{ a: s.turn!.dir > 0 ? 'turn_l' : 'turn_r', t: f(Math.min(s.t * C.fps * MV.turnRate, C.turnLen)), w: 1 }];
-      case 'takeoff': return [{ a: 'jump_takeoff', t: f(Math.min(J.from + s.t * C.fps, C.takeoffLen)), w: 1 }];
+      case 'takeoff': return [{ a: 'jump_takeoff', t: f(Math.min(J.from + s.t * C.fps * J.rate, C.takeoffLen)), w: 1 }];
       case 'air': return [{ a: 'jump_air', t: f(airAt(s.jump!, s.t).u * C.airLen), w: 1 }];
-      case 'land': return [{ a: 'jump_land', t: f(Math.min(s.t * C.fps, C.landLen)), w: 1 }];
+      case 'land': return [{ a: 'jump_land', t: f(Math.min(s.t * C.fps * J.rate, C.landLen)), w: 1 }];
       case 'swipe': return [{ a: 'paw_swipe', t: f(Math.min(PW.from + s.t * C.fps * PW.rate, PW.to)), w: 1 }];
       case 'sitDown': return [{ a: 'stand_to_sit', t: f(Math.min(s.t * C.fps, C.sitDown)), w: 1 }];
       case 'sit': return [{ a: 'idle_sit', t: s.restClock % dur('idle_sit'), w: 1 }];
@@ -66,7 +66,9 @@ export function createCatAnim(cat: Cat) {
       if (s.mode !== mode) {
         // 바로 앞 섞인 자세를 얼려 둠(반복 동작도 그 순간 시간으로)
         prev = last.map((p) => ({ ...p }));
-        fade = mode === null ? 0 : FADE[s.mode];
+        // 빨리 재생되는 동작(작은 몸·멈추기)은 섞는 시간도 그만큼 짧게(얼린 앞 자세가 오래 남으면 발이 끌림)
+        const rate = s.mode === 'stop' ? s.stop!.rate : s.mode === 'move' || s.mode === 'sit' || s.mode === 'loaf' ? 1 : quick();
+        fade = mode === null ? 0 : FADE[s.mode] / Math.max(1, rate);
         // 착지 뒤·멈추기 끝·돌기 끝 → 서기는 발이 이미 서기 자리라 짧게
         if (s.mode === 'move' && (mode === 'stop' || mode === 'turn')) fade = 0.12;
         blend = fade > 0 ? 0 : 1;

@@ -2,10 +2,10 @@
 // 기본 = 고양이 뒤 낮은 곳(높이 약 0.5 m)에서 살짝 올려다봄 → 가구가 크게 보임. 높은 곳에 오르면 바라보는 점이 그 높이를 부드럽게 따라감.
 // 벽·가구에 막히면 거리만 줄인다(회전은 안 함).
 import * as THREE from 'three';
-import { RULES } from '../../shared/rules';
+import { HR } from '../../shared/houseScale';
 import { HouseWorld, segHit } from '../../shared/houseWorld';
 
-const CM = RULES.house.cam, D2R = Math.PI / 180;
+const CM = HR.cam, D2R = Math.PI / 180;
 
 export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld) {
   let yaw = 0, pitch: number = CM.pitch * D2R, dist: number = CM.dist, eff: number = CM.dist;

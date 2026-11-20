@@ -9,6 +9,7 @@ import { captureProbe, applyEnv, makeSun, contactShadow } from './houseLight';
 import { loadCat, loadButler, catUrl } from './houseActors';
 import { createViews, ViewName } from './houseView';
 import { createCatHouse, CatHouse } from './catHouse';
+import { HR } from '../../shared/houseScale';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -138,7 +139,7 @@ function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  if (play) camera.fov = camera.aspect < 1 ? 64 : 50;
+  if (play) { camera.fov = camera.aspect < 1 ? HR.cam.fovTall : HR.cam.fov; camera.near = HR.cam.near; }
   camera.updateProjectionMatrix();
 }
 

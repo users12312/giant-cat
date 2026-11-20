@@ -3,10 +3,11 @@
 //   멈추기 = walk_stop_a·b(걷기 위상 0·0.5 에서 들어감, 뿌리 거리 stopDist), 돌기 = turn_l·r(뿌리 각도 turnAngle) — tools/blender/clips_house_gen.py 와 같은 식.
 // 좌표: x·z 바닥, y 위, 방향 yaw(0 = +z 를 봄, + = 왼쪽(+x)으로 돎). 길이 m · 시간 초. dt 는 1/30 이하로 나눠 부른다.
 import { RULES } from './rules';
+import { HR } from './houseScale';
 import { HouseWorld, surfaceAt, standsOn, pushCapsule, blockers } from './houseWorld';
 import { JumpPlan, planJump, airAt, wrap } from './houseJump';
 
-const R = RULES.house, C = R.clip, MV = R.move, J = R.jump, PW = R.paw, D2R = Math.PI / 180;
+const R = HR, C = R.clip, MV = R.move, J = R.jump, PW = R.paw, D2R = Math.PI / 180;
 
 export type Mode = 'move' | 'stop' | 'turn' | 'takeoff' | 'air' | 'land' | 'swipe' | 'sitDown' | 'sit' | 'lieDown' | 'loaf' | 'standUp';
 export interface MoveInput { mx: number; mz: number; run: boolean; jump: boolean; paw: boolean }
@@ -161,12 +162,14 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       const ph0 = s.walkPhase;
       const moved = moveTo(s, w, s.x + fx * s.speed * dt, s.z + fz * s.speed * dt);
       s.speed = Math.max(0, Math.min(s.speed, moved / dt + 1e-6)); // 막히면 그만큼만 = 발이 제자리에서 안 굴러감
-      s.walkPhase = (s.walkPhase + s.speed * dt / (C.walkStride * R.unit)) % 1;
-      s.runPhase = (s.runPhase + s.speed * dt / (C.runStride * R.unit)) % 1;
+      // 동작 위상 = 간 거리(발이 안 미끄러짐). 아주 작은 몸이 빨리 달리면 재생 빠르기 상한(maxRate)에서 멈춤
+      const cap = RULES.houseSize.maxRate * C.fps;
+      s.walkPhase = (s.walkPhase + Math.min(s.speed / (C.walkStride * R.unit), cap / C.walkFrames) * dt) % 1;
+      s.runPhase = (s.runPhase + Math.min(s.speed / (C.runStride * R.unit), cap / C.runFrames) * dt) % 1;
       if (stopping) {
         const side = crossed(ph0, s.walkPhase);
         if (side) {
-          s.stop = { side, rate: Math.max(0.35, s.speed / wv), x: s.x, z: s.z };
+          s.stop = { side, rate: Math.min(RULES.houseSize.maxRate, Math.max(0.35, s.speed / wv)), x: s.x, z: s.z };
           s.walkPhase = side === 'a' ? 0 : 0.5;
           setMode(s, 'stop');
         }
@@ -205,7 +208,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       s.x = jp.px + (jp.x0 - jp.px) * k; s.z = jp.pz + (jp.z0 - jp.pz) * k;
       s.yaw = wrap(jp.pyaw + wrap(jp.yaw0 - jp.pyaw) * k);
       s.speed = 0;
-      if (s.t * C.fps >= C.takeoffLen - J.from) { s.x = jp.x0; s.z = jp.z0; setMode(s, 'air'); }
+      if (s.t * C.fps * J.rate >= C.takeoffLen - J.from) { s.x = jp.x0; s.z = jp.z0; setMode(s, 'air'); }
       break;
     }
     case 'air': {
@@ -222,7 +225,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       break;
     }
     case 'land': {
-      const f = s.t * C.fps;
+      const f = s.t * C.fps * J.rate;
       if (f >= J.landGo && busy) { setMode(s, 'move'); s.idleT = 0; break; } // 점프·앞발은 기억해 둔 것으로 다음 걸음에
       if (f >= C.landLen) { s.idleT = 0; setMode(s, 'move'); }
       break;

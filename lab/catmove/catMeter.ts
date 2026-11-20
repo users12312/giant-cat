@@ -1,10 +1,10 @@
 // 집고양이 놀이 자동 점검: 상태(move·stop·turn…)마다 ① 디딘 발 미끄러짐(cm/s, 최대·95%) ② 뼈 점이 가구·바닥을 뚫은 깊이
 // ③ 착지 순간 앞발 높이 오차(앞발끝이 윗면에서 얼마나 떠/박혀 있나). 뼈 점만 보므로(살 두께 제외) 사진으로 한 번 더 본다.
 import * as THREE from 'three';
-import { RULES } from '../../shared/rules';
+import { HR } from '../../shared/houseScale';
 import { HouseWorld, surfaceAt, inside } from '../../shared/houseWorld';
 
-const U = RULES.house.unit;
+const U = HR.unit;
 const TIPS = ['toe_L', 'toe_R', 'ftoe_L', 'ftoe_R'];
 const BODY = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head', 'shin_L', 'shin_R', 'foot_L', 'foot_R', 'forearm_L', 'forearm_R',
   'paw_L', 'paw_R', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', ...TIPS];

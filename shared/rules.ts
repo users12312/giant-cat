@@ -4,6 +4,7 @@ import { HUB_RULES } from './rules/hub';
 import { CLIMB_RULES } from './rules/climb';
 import { NATION_RULES } from './rules/nation';
 import { HOUSE_RULES } from './rules/house';
+import { HOUSE_SIZE_RULES } from './rules/houseSize';
 const EMOTE_COOLDOWN_SEC = 1.5; // 감정 표현 사이 최소 간격. 폰 단추 막기(emote)와 서버 검사(net.emoteSec)가 같은 값을 쓴다
 
 export const RULES = {
@@ -441,6 +442,7 @@ export const RULES = {
   climb: CLIMB_RULES, // 거대 고양이 오르기 → shared/rules/climb.ts
   nation: NATION_RULES, // 전국 고양이·내 진행을 서버에 둘 때 상한 → shared/rules/nation.ts
   house: HOUSE_RULES, // 집고양이 말썽 고양이 조작 → shared/rules/house.ts
+  houseSize: HOUSE_SIZE_RULES, // 작은 고양이 배율·속도·카메라 → shared/rules/houseSize.ts (적용 shared/houseScale.ts)
 } as const;
 
 const clampLv = (level: number) => Math.min(RULES.pickaxe.maxLevel, Math.max(1, Math.floor(level) || 1));

@@ -3,6 +3,7 @@
 // 잡히면 잠깐 어두워졌다가 고양이 방석(창가 햇볕 자리)에서 다시 시작.
 import * as THREE from 'three';
 import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
+import { catScale } from '../../shared/houseScale';
 import { houseWorld, CAT_BED } from './catHouseWorld';
 import { createHousePhysics } from './catPhysics';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
@@ -72,7 +73,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   const p = player;
   applyEnv(p.cat.root, pMid.env, 0.85);
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
-  const blob = contactShadow(0.36, 0.24, 0.5);
+  const blob = contactShadow(0.36 * catScale(), 0.24 * catScale(), 0.5);
   o.scene.add(blob);
   let envNow = pMid.env;
 

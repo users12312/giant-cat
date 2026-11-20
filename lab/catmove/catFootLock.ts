@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 import { HouseWorld, surfaceAt, inside } from '../../shared/houseWorld';
 import { createLegIk, PawIk, rotateWorld } from './catIk';
+import { catScale } from '../../shared/houseScale';
 
 const LEGS = ['FL', 'FR', 'HL', 'HR'] as const;
-const MAX_OFF = 0.065, FADE = 0.08;
+const MAX_OFF = 0.065 * catScale(), FADE = 0.08;
 
 export function createFootLock(bones: Map<string, THREE.Bone>, world: HouseWorld, unit: number) {
   const legs = LEGS.map((k) => ({
@@ -17,7 +18,7 @@ export function createFootLock(bones: Map<string, THREE.Bone>, world: HouseWorld
   const q = new THREE.Quaternion();
   const tail = [1, 2, 3, 4, 5].map((i) => bones.get('tail' + i)).filter((b): b is THREE.Bone => !!b);
   const tailEnd = tail.length ? tail[tail.length - 1].children.find((c) => (c as THREE.Bone).isBone) as THREE.Bone | undefined : undefined;
-  const TAIL_UP = 0.012;
+  const TAIL_UP = 0.012 * catScale();
   return {
     /** 꼬리가 바닥·가구 윗면 밑이나 옆면 속으로 들어가면 그 마디를 밖으로 살짝 돌림(뿌리 쪽부터 차례로) */
     tailClamp() {

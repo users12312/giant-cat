@@ -1,10 +1,10 @@
 // 집고양이 '도와주는 점프' 계획(순수 계산): 바라보는 쪽 가까운 윗면을 찾아 착지 자리·방향·포물선을 정한다.
 // 오르기: 가장자리까지 reach 안, 높이 minUp~maxUp → 가장자리 안쪽 inset 에 착지(몸이 안 들어가면 판의 긴 쪽으로 돌려 앉힘)
 // 내리기: 높은 곳에서 가장자리가 downEdge 안 → 가장자리 밖 downOut 에 착지. 둘 다 없으면 제자리 콩.
-import { RULES } from './rules';
+import { HR } from './houseScale';
 import { HouseWorld, Solid, surfaceAt, ceilingAt, standsOn, inside, pushCapsule, blockers } from './houseWorld';
 
-const J = RULES.house.jump, MV = RULES.house.move, G = 9.81, D2R = Math.PI / 180;
+const J = HR.jump, MV = HR.move, G = 9.81, D2R = Math.PI / 180;
 
 export interface JumpPlan {
   kind: 'up' | 'down' | 'hop';
@@ -69,11 +69,11 @@ export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: nu
     for (let d = 0.04; d <= Math.max(J.reach, J.downEdge) + 0.02; d += 0.02) {
       const h = surfaceAt(w, x + fx * d, z + fz * d, y + J.maxUp);
       if (h < 0) break;
-      if (Math.abs(h - y) > 0.04) { e = d; h1 = h; break; }
+      if (Math.abs(h - y) > MV.stepUp) { e = d; h1 = h; break; }
     }
     if (e < 0) continue;
     if (h1 >= y + J.minUp) { // 오르기
-      if (e > J.reach || e < 0.12 || roof - y < h1 - y + MV.height) continue;
+      if (e > J.reach || e < MV.half * 0.75 || roof - y < h1 - y + MV.height) continue;
       if (roof < h1 + 0.3) continue;
       // 바라보는 방향 그대로 들어가는 자리를 먼저(가장자리에서 가까운 것부터), 없으면 판의 긴 쪽으로 돌려 앉힘
       let land: { x: number; z: number; yaw: number } | null = null;
@@ -89,11 +89,11 @@ export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: nu
       const hl = Math.max(h1, surfaceAt(w, land.x, land.z, h1 + MV.stepUp)); // 낮은 턱(사운드바 등) 위면 그 높이에 착지
       const b = ballistic(y, hl, Math.hypot(land.x - x, land.z - z), e, J.clear + (Math.abs(wrap(land.yaw - yy)) > 0.3 ? 0.05 : 0));
       return { kind: 'up', x0: x, y0: y, z0: z, x1: land.x, y1: hl, z1: land.z, yaw0: yy, yaw1: land.yaw, vy: b.vy, T: b.T, edge: e };
-    } else if (h1 < y - 0.1) { // 내리기
+    } else if (h1 < y - MV.stepUp) { // 내리기
       if (e > J.downEdge) continue;
       for (let dl = e + J.downOut; dl < e + J.downOut + 0.35; dl += 0.05) {
         const lx = x + fx * dl, lz = z + fz * dl;
-        const h = surfaceAt(w, lx, lz, y - 0.1);
+        const h = surfaceAt(w, lx, lz, y - MV.stepUp);
         if (h < 0) break;
         if (!fits(w, lx, lz, yy, h)) continue;
         const b = ballistic(y, h, dl, null, J.downClear); // 먼저 살짝 떠올라 뒷발이 가장자리에 안 걸리게

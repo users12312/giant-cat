@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RULES } from '../../shared/rules';
+import { HR, catScale } from '../../shared/houseScale';
 import type { HouseWorld } from '../../shared/houseWorld';
 import type { PawTarget } from '../../shared/houseMove';
 import type { PushTarget } from '../catmove/catProps';
@@ -65,9 +66,10 @@ export function createHousePhysics(o: PhysicsOpts) {
   const catMat = new CANNON.Material('cat');
   for (const k of Object.keys(MAT) as ItemMat[]) w.addContactMaterial(new CANNON.ContactMaterial(mats[k], catMat, { friction: 0, restitution: 0.1 })); // 몸에 걸려 붙잡히지 않게
   const cat = new CANNON.Body({ type: CANNON.Body.KINEMATIC, mass: 0, material: catMat, collisionFilterGroup: G_CAT, collisionFilterMask: G_ITEM | G_SHARD });
-  const MV = RULES.house.move;
+  const MV = HR.move;
   for (const k of [-1, 0, 1]) cat.addShape(new CANNON.Sphere(MV.radius), new CANNON.Vec3(0, 0, k * MV.half));
-  cat.addShape(new CANNON.Sphere(0.055), new CANNON.Vec3(0, 0.1, MV.half + 0.08));
+  const ks = catScale();
+  cat.addShape(new CANNON.Sphere(0.055 * ks), new CANNON.Vec3(0, 0.1 * ks, MV.half + 0.08 * ks));
   w.addBody(cat);
 
   const items: Item[] = [];
@@ -198,7 +200,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     /** 고양이 몸을 키네마틱으로 옮김(속도까지 줘야 물건이 자연스럽게 밀림) */
     setCat(x: number, y: number, z: number, yaw: number, dt: number, solid = true) {
       cat.collisionFilterMask = solid ? G_ITEM | G_SHARD : 0;
-      const ny = y + MV.radius + 0.04;
+      const ny = y + MV.radius + 0.04 * catScale();
       if (!catInit) { cat.position.set(x, ny, z); catInit = true; }
       lastCat.copy(cat.position);
       cat.position.set(x, ny, z);
