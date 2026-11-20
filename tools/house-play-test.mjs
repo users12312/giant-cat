@@ -62,6 +62,10 @@ if (process.env.VIDEO) {
   const j2 = await sim(1, { jump: true }); await sim(110);
   log('소파 점프', { plan: j2.jump, end: await sim(1) }); await snap('on-sofa');
   await sim(1, { paw: true }); await sim(200); await sim(30, deg(90)); await sim(1, { paw: true }); await sim(200);
+  // 2b. 소파 앉는 면 → 등받이(오늘의 말썽: 등받이에 올라가기)
+  await reset(0.1, 1.6, 0, 0.42);
+  const jb = await sim(1, { jump: true }); await sim(110);
+  log('등받이 점프', { plan: jb.jump, end: await sim(1) }); await snap('on-back');
   // 3. 협탁 위로(머그·리모컨이 있는 곳) — 올라서며 밀어 떨어뜨림
   await reset(-1.2, 1.15, 0);
   const j3 = await sim(1, { jump: true }); await sim(30); await snap('side-air'); await sim(150);
@@ -80,6 +84,7 @@ if (process.env.VIDEO) {
   log('잡힌 뒤 고양이', await sim(1));
   await snap('caught-bed');
   log('소리 신호', await H('let n = 0; h.human.onNoise(() => n++); h.player.reset(0.1, -1.3, 180, 0); h.player.sim(1, { jump: true }); h.player.sim(100); return n + "번(점프 착지)";'));
+  log('오늘의 말썽', await H('return h.missions.done()'));
   log('meter', await H('return h.player.meter.report()'));
 }
 for (const l of out) console.log(l);

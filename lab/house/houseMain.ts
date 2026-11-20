@@ -28,7 +28,7 @@ let tm: keyof typeof TM = q.get('tm') === 'agx' ? 'agx' : 'neutral'; // Neutral 
 renderer.toneMapping = TM[tm];
 
 const play = q.has('play');
-if (play) document.body.classList.add('play');
+if (play) { document.body.classList.add('play'); info.style.left = 'auto'; info.style.right = '10px'; } // 왼쪽 위는 오늘의 말썽 목록
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.03, 300);
 

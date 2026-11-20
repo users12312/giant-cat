@@ -42,6 +42,10 @@ export function createCatSfx() {
     },
     /** 톡: 앞발이 물건에 닿음 */
     tap() { const j = jitter(); tone('triangle', 1250 * j, 900 * j, 0.06, 0.18); noise(0.02, 4200, 2, 0.05); },
+    /** 말썽 하나 해냄: 맑은 띵-띵(위로) */
+    check() { tone('sine', 1320, 1320, 0.16, 0.16); tone('sine', 1760, 1760, 0.22, 0.14, 0.09); tone('triangle', 2640, 2640, 0.12, 0.04, 0.09); },
+    /** 오늘의 말썽 끝: 짧은 오르는 가락 */
+    done() { [784, 988, 1175, 1568].forEach((f, i) => { tone('sine', f, f, 0.22, 0.13, i * 0.1); tone('triangle', f * 2, f * 2, 0.1, 0.03, i * 0.1); }); },
     /** 휙: 앞발을 허공에 */
     swish() { noise(0.12, 2400, 0.7, 0.05); },
     /** 물건이 부딪힘(세기 = 속도 m/s). 종류: cup·ceramic 땡그랑 · ball·yarn 통통 · fruit 퐁 · remote·plastic 탁 · paper 퍽 · soft 폭 · wood 톡 · shatter 와장창(작게) */

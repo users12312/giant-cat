@@ -9,7 +9,7 @@ import type { HouseWorld } from '../../shared/houseWorld';
 import type { PawTarget } from '../../shared/houseMove';
 import type { PushTarget } from '../catmove/catProps';
 import type { PropHost } from '../catmove/catPlayer';
-import { ITEMS, ItemSpec, ItemMat, itemMesh, shardMeshes } from './catItems';
+import { ITEMS, ItemSpec, ItemMat, ItemModel, itemMesh, shardMeshes } from './catItems';
 
 const MAT: Record<ItemMat, { f: number; e: number }> = {
   ceramic: { f: 0.4, e: 0.22 }, plastic: { f: 0.45, e: 0.28 }, paper: { f: 0.6, e: 0.08 }, soft: { f: 0.9, e: 0.02 },
@@ -21,12 +21,12 @@ const G_ITEM = 1, G_STATIC = 2, G_CAT = 4, G_SHARD = 8;
 interface Item extends PushTarget {
   r: number; h: number;
   spec: ItemSpec; body: CANNON.Body; mesh: THREE.Object3D; home: CANNON.Vec3; homeQ: CANNON.Quaternion;
-  broken: boolean; shards: { body: CANNON.Body; mesh: THREE.Mesh }[]; lastSound: number; mat: THREE.Material | null;
+  broken: boolean; shards: { body: CANNON.Body; mesh: THREE.Mesh }[]; lastSound: number; mat: THREE.Material | null; model: ItemModel;
 }
 
 export interface PhysicsOpts {
   scene: THREE.Scene; world: HouseWorld;
-  reuse: Partial<Record<string, THREE.Mesh>>; // 방 GLB 의 물건(머그·리모컨)을 그대로 씀
+  models: Record<string, ItemModel>; // house-props.glb 물건·조각(catItems.loadItemModels)
   envAt(x: number, z: number): THREE.Texture | null;
   rugAt(x: number, z: number): boolean;
   onImpact(mat: ItemMat | 'shatter', v: number, at: THREE.Vector3): void;
@@ -90,15 +90,15 @@ export function createHousePhysics(o: PhysicsOpts) {
     body.position.set(spec.at[0], ground + half + 0.0005, spec.at[1]);
     body.quaternion.setFromEuler(0, ((spec.at[2] ?? 0) * Math.PI) / 180, 0);
     w.addBody(body); body.sleep();
-    const reuse = o.reuse[spec.id];
-    if (reuse) reuse.visible = false;
-    const mesh = itemMesh(spec, reuse);
+    const model = o.models[spec.id];
+    if (!model) { console.warn('[house] 물건 모델 없음', spec.id); continue; }
+    const mesh = itemMesh(model);
     o.scene.add(mesh);
     let mat: THREE.Material | null = null;
     mesh.traverse((m) => { const mm = (m as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mm?.isMeshStandardMaterial) { mat ??= mm; const e = o.envAt(spec.at[0], spec.at[1]); if (e) { mm.envMap = e; mm.envMapIntensity = 1; mm.needsUpdate = true; } } });
     const pos = new THREE.Vector3();
     const it: Item = {
-      id: spec.id, kind: spec.mat, spec, body, mesh, home: body.position.clone(), homeQ: body.quaternion.clone(), broken: false, shards: [], lastSound: -1, mat,
+      id: spec.id, kind: spec.mat, spec, body, mesh, home: body.position.clone(), homeQ: body.quaternion.clone(), broken: false, shards: [], lastSound: -1, mat, model,
       pos, r: 0.05, h: 0.05,
       get resting() { return !it.broken && (body.sleepState !== CANNON.Body.AWAKE || body.velocity.length() < 0.08); },
       push(dv: THREE.Vector3) {
@@ -139,13 +139,16 @@ export function createHousePhysics(o: PhysicsOpts) {
   }
 
   function shatter(it: Item) {
-    if (it.broken || !it.mat) return;
+    if (it.broken || !it.model.shards.length) return;
     it.broken = true;
     it.mesh.visible = false;
     w.removeBody(it.body);
     const p = it.body.position, v = it.body.velocity;
     const q = new THREE.Quaternion(it.body.quaternion.x, it.body.quaternion.y, it.body.quaternion.z, it.body.quaternion.w);
-    for (const m of shardMeshes(it.spec, it.mat)) {
+    const env = o.envAt(p.x, p.z);
+    for (const m of shardMeshes(it.model)) {
+      const sm = m.material as THREE.MeshStandardMaterial;
+      if (env && sm.isMeshStandardMaterial) sm.envMap = env;
       const off = m.position.clone().applyQuaternion(q);
       m.position.set(0, 0, 0);
       const b = new CANNON.Body({ mass: 0.03, material: mats.ceramic, collisionFilterGroup: G_SHARD, collisionFilterMask: G_STATIC | G_ITEM | G_CAT,
@@ -163,7 +166,7 @@ export function createHousePhysics(o: PhysicsOpts) {
   }
 
   function restore(it: Item) {
-    for (const s of it.shards) { w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); }
+    for (const s of it.shards) { w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); (s.mesh.material as THREE.Material).dispose(); }
     it.shards = [];
     if (it.broken) { w.addBody(it.body); it.broken = false; it.mesh.visible = true; }
     it.body.position.copy(it.home); it.body.quaternion.copy(it.homeQ);

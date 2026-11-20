@@ -6,6 +6,8 @@ import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
 import { catScale } from '../../shared/houseScale';
 import { houseWorld, CAT_BED } from './catHouseWorld';
 import { createHousePhysics } from './catPhysics';
+import { loadItemModels } from './catItems';
+import { createMissions } from './catMission';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
 import type { HouseMeta, Room } from './houseRoom';
 
@@ -48,15 +50,12 @@ export async function createCatHouse(o: CatHouseOpts) {
   bedShadow.position.set(CAT_BED.x, 0.003, CAT_BED.z);
   o.scene.add(bedShadow);
 
-  // 물건: 방 GLB 의 머그·리모컨은 그대로 가져와 물리 몸을 줌
-  const reuse: Record<string, THREE.Mesh> = {};
-  for (const id of ['mug', 'remote']) {
-    const n = o.room.group.getObjectByName(id);
-    n?.traverse((m) => { if ((m as THREE.Mesh).isMesh && !reuse[id]) reuse[id] = m as THREE.Mesh; });
-  }
+  // 물건: Blender 로 만든 house-props.glb. 방 GLB 에 구워 둔 머그·리모컨은 숨기고 물리 물건으로 바꿈
+  for (const id of ['mug', 'remote']) { const n = o.room.group.getObjectByName(id); if (n) n.visible = false; }
+  const models = await loadItemModels();
   let player: CatPlayer | null = null;
   const physics = createHousePhysics({
-    scene: o.scene, world, reuse, envAt,
+    scene: o.scene, world, models, envAt,
     rugAt: (x, z) => x > -0.95 && x < 1.45 && z > 0.15 && z < 1.75,
     onImpact: (mat, v, at) => {
       if (!player) return;
@@ -73,6 +72,9 @@ export async function createCatHouse(o: CatHouseOpts) {
   const p = player;
   applyEnv(p.cat.root, pMid.env, 0.85);
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
+  const start = { x: o.meta.cat.pos[0], z: o.meta.cat.pos[2], yaw: yaw0 };
+  const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] },
+    () => { physics.restoreAll(); p.reset(start.x, start.z, start.yaw, 0); });
   const blob = contactShadow(0.36 * catScale(), 0.24 * catScale(), 0.5);
   o.scene.add(blob);
   let envNow = pMid.env;
@@ -104,11 +106,19 @@ export async function createCatHouse(o: CatHouseOpts) {
   };
 
   return {
-    player: p, physics, human, world,
+    player: p, physics, human, world, missions,
     /** 시험 도구가 걸음을 직접 돌릴 때 true(화면은 그리기만) */
     manual: false,
+    /** 사진용: 이 자리를 가까이서 봄(카메라를 잠깐 넘겨받음). null 이면 고양이 카메라 */
+    peek: null as null | { x: number; y: number; z: number; d: number; yaw: number; pitch: number },
     update(dt: number) {
       if (this.manual) p.camUpdate(dt); else p.update(dt);
+      missions.update(dt);
+      if (this.peek) {
+        const k = this.peek, cp = Math.cos(k.pitch);
+        o.camera.position.set(k.x - Math.sin(k.yaw) * cp * k.d, k.y + Math.sin(k.pitch) * k.d, k.z - Math.cos(k.yaw) * cp * k.d);
+        o.camera.lookAt(k.x, k.y, k.z);
+      }
       const s = p.state;
       blob.position.set(s.x, s.ground + 0.003, s.z);
       blob.rotation.z = s.yaw + Math.PI / 2;
