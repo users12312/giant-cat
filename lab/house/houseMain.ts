@@ -9,6 +9,7 @@ import { captureProbe, applyEnv, makeSun, contactShadow } from './houseLight';
 import { loadCat, loadButler, catUrl } from './houseActors';
 import { createViews, ViewName } from './houseView';
 import { createCatHouse, CatHouse } from './catHouse';
+import { createHuman, Human } from './human';
 import { HR } from '../../shared/houseScale';
 
 const q = new URLSearchParams(location.search);
@@ -39,7 +40,7 @@ async function main() {
   const [room, cat, butler] = await Promise.all([
     loadRoom(meta),
     q.get('cat') === '0' || play ? null : loadCat(meta, catUrl(q)),
-    q.get('butler') === '0' ? null : loadButler(meta),
+    q.get('butler') === '0' || play ? null : loadButler(meta), // 놀이에서는 움직이는 집사(human.ts)
   ]);
   scene.add(room.group);
 
@@ -78,12 +79,18 @@ async function main() {
 
   // 놀이: 고양이 조작·물리 물건(카메라는 고양이 조작이 맡음)
   let house: CatHouse | null = null;
+  let human: Human | null = null;
   if (play) {
     house = await createCatHouse({
       renderer, scene, camera, canvas, meta, room, catUrl: catUrl(q), withButler: !!butler,
       touchUi: matchMedia('(pointer: coarse)').matches || q.get('device') === 'touch',
     });
     (window as unknown as { __house: unknown }).__house = house;
+    if (q.get('butler') !== '0') { // 움직이는 집사: 일과 → 소리 듣고 옴 → 보면 쫓음 → 잡으면 방석으로 → 물건 치움
+      human = await createHuman(scene, room, house.human, { env: pBut.env });
+      house.attachHuman(human);
+      (window as unknown as { __human: unknown }).__human = human;
+    }
     resize();
   }
   const views = play ? null : createViews(meta, camera, canvas);
@@ -119,6 +126,7 @@ async function main() {
     const dt = Math.min(clock.getDelta(), 0.05);
     views?.update(dt);
     house?.update(dt);
+    human?.update(dt);
     const outsideOn = views?.current() !== 'room';
     for (const o of room.outside) if (o.name !== 'sky') o.visible = outsideOn; // 방 전체: 바깥 아파트만 숨김(하늘은 둠)
     // 방 전체(위에서 내려다봄): 천장 높이 근처를 잘라 천장 매입등·커튼 박스가 허공에 떠 보이지 않게
