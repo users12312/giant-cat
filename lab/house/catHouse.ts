@@ -15,8 +15,10 @@ import type { HouseMeta, Room } from './houseRoom';
 export interface HumanWorld {
   catPos(): THREE.Vector3;
   catHidden(): boolean;
-  propsDown(): { id: string; pos: THREE.Vector3 }[];
+  propsDown(): { id: string; pos: THREE.Vector3; home?: THREE.Vector3 }[];
   restoreProp(id: string): void;
+  /** 집사가 들고 가는 동안 손에 붙임 / null = 제자리에 내려놓음 */
+  carryProp?(id: string, hand: THREE.Object3D | null): void;
   onNoise(cb: (pos: THREE.Vector3, loud: number) => void): void;
   onCaught(): void;
 }
@@ -92,6 +94,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     catHidden: () => { const s = p.state; return s.x < -2.48 && s.ground < 0.05 && ((s.z > -1.95 && s.z < -0.55) || (s.z > 1.2 && s.z < 2.0)); },
     propsDown: () => physics.propsDown(),
     restoreProp: (id) => physics.restoreProp(id),
+    carryProp: (id, hand) => physics.carryProp(id, hand),
     onNoise: (cb) => { noiseCbs.push(cb); },
     onCaught: () => {
       if (caughtBusy) return;

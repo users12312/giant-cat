@@ -21,7 +21,7 @@ const G_ITEM = 1, G_STATIC = 2, G_CAT = 4, G_SHARD = 8;
 interface Item extends PushTarget {
   r: number; h: number;
   spec: ItemSpec; body: CANNON.Body; mesh: THREE.Object3D; home: CANNON.Vec3; homeQ: CANNON.Quaternion;
-  broken: boolean; shards: { body: CANNON.Body; mesh: THREE.Mesh }[]; lastSound: number; mat: THREE.Material | null; model: ItemModel;
+  broken: boolean; shards: { body: CANNON.Body; mesh: THREE.Mesh }[]; lastSound: number; mat: THREE.Material | null; model: ItemModel; hand: THREE.Object3D | null;
 }
 
 export interface PhysicsOpts {
@@ -98,7 +98,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     mesh.traverse((m) => { const mm = (m as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mm?.isMeshStandardMaterial) { mat ??= mm; const e = o.envAt(spec.at[0], spec.at[1]); if (e) { mm.envMap = e; mm.envMapIntensity = 1; mm.needsUpdate = true; } } });
     const pos = new THREE.Vector3();
     const it: Item = {
-      id: spec.id, kind: spec.mat, spec, body, mesh, home: body.position.clone(), homeQ: body.quaternion.clone(), broken: false, shards: [], lastSound: -1, mat, model,
+      id: spec.id, kind: spec.mat, spec, body, mesh, home: body.position.clone(), homeQ: body.quaternion.clone(), broken: false, shards: [], lastSound: -1, mat, model, hand: null,
       pos, r: 0.05, h: 0.05,
       get resting() { return !it.broken && (body.sleepState !== CANNON.Body.AWAKE || body.velocity.length() < 0.08); },
       push(dv: THREE.Vector3) {
@@ -166,6 +166,7 @@ export function createHousePhysics(o: PhysicsOpts) {
   }
 
   function restore(it: Item) {
+    it.hand = null;
     for (const s of it.shards) { w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); (s.mesh.material as THREE.Material).dispose(); }
     it.shards = [];
     if (it.broken) { w.addBody(it.body); it.broken = false; it.mesh.visible = true; }
@@ -193,6 +194,7 @@ export function createHousePhysics(o: PhysicsOpts) {
         for (const b of awake.slice(0, awake.length - RULES.house.props.maxActive)) b.sleep();
       }
       for (const it of items) {
+        if (it.hand) { it.hand.getWorldPosition(it.mesh.position); continue; } // 집사가 들고 감
         if (!it.broken) sync(it);
         for (const s of it.shards) {
           s.mesh.position.set(s.body.position.x, s.body.position.y, s.body.position.z);
@@ -212,8 +214,19 @@ export function createHousePhysics(o: PhysicsOpts) {
     },
     /** 제자리에서 벗어난 물건(떨어짐·밀림·깨짐) */
     propsDown() {
-      return items.filter((i) => i.broken || i.body.position.distanceTo(i.home) > 0.08)
-        .map((i) => ({ id: i.id, pos: new THREE.Vector3(i.body.position.x, i.body.position.y, i.body.position.z) }));
+      return items.filter((i) => !i.hand && (i.broken || i.body.position.distanceTo(i.home) > 0.08))
+        .map((i) => ({ id: i.id, pos: new THREE.Vector3(i.body.position.x, i.body.position.y, i.body.position.z), home: new THREE.Vector3(i.home.x, i.home.y, i.home.z) }));
+    },
+    /** 집사가 주워 들고 감(hand = 손 뼈) / null 이면 제자리에 내려놓음. 깨진 것은 조각을 치우고 온전한 것을 들고 감(새 것으로 바꿔 놓는 셈) */
+    carryProp(id: string, hand: THREE.Object3D | null) {
+      const it = items.find((i) => i.id === id); if (!it) return;
+      if (hand) {
+        for (const s of it.shards) { w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); }
+        it.shards = [];
+        if (!it.broken) w.removeBody(it.body);
+        it.broken = true; // 물리에서 빠진 상태(목록·칠 대상에서 빠짐)
+        it.mesh.visible = true; it.hand = hand;
+      } else { it.hand = null; restore(it); }
     },
     restoreProp(id: string) { const it = items.find((i) => i.id === id); if (it) restore(it); },
     restoreAll() { for (const it of items) restore(it); },
