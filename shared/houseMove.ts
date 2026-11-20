@@ -5,11 +5,11 @@
 import { RULES } from './rules';
 import { HR } from './houseScale';
 import { HouseWorld, surfaceAt, standsOn, pushCapsule, blockers } from './houseWorld';
-import { JumpPlan, planJump, airAt, wrap } from './houseJump';
+import { JumpPlan, planJump, planLeap, airAt, wrap } from './houseJump';
 
 const R = HR, C = R.clip, MV = R.move, J = R.jump, PW = R.paw, D2R = Math.PI / 180;
 
-export type Mode = 'move' | 'stop' | 'turn' | 'takeoff' | 'air' | 'land' | 'swipe' | 'sitDown' | 'sit' | 'lieDown' | 'loaf' | 'standUp';
+export type Mode = 'move' | 'stop' | 'turn' | 'takeoff' | 'air' | 'land' | 'swipe' | 'sitDown' | 'sit' | 'lieDown' | 'loaf' | 'standUp' | 'climb';
 export interface MoveInput { mx: number; mz: number; run: boolean; jump: boolean; paw: boolean }
 /** 앞발로 칠 수 있는 물건(바닥 가운데 x,z, 밑면 높이 y, 반지름 r, 높이 h) */
 export interface PawTarget { id: string; x: number; y: number; z: number; r: number; h: number }
@@ -25,6 +25,7 @@ export interface CatState {
   jump: (JumpPlan & { px: number; pz: number; pyaw: number }) | null;
   swipe: { target: PawTarget | null; yaw0: number; yaw1: number; hit: boolean } | null;
   stand: 'sit' | 'loaf'; toLie: boolean; // 앉았다 일어나 식빵으로 가는 길인가
+  climb: { i: number; v: number; phase: number } | null; // 커튼: 몇 번째 면 · 오르는 속도(+ 위) · 동작 위상
   queued: 'paw' | null;
   jumpBuf: number; pawBuf: number; // 누른 점프·앞발을 잠깐 기억(다른 동작 중에 눌러도 끝나면 바로)
   events: string[]; // 이번 걸음에 생긴 일: takeoff · land:<높이차> · stop · turn · swipe · sit · loaf · stand
@@ -47,7 +48,7 @@ export function turnAngle(f: number) {
 export function createCatState(x: number, z: number, yaw: number, ground = 0): CatState {
   return {
     x, y: ground, z, yaw, ground, speed: 0, mode: 'move', t: 0, walkPhase: 0, runPhase: 0, idleT: 0, restClock: 0,
-    stop: null, turn: null, jump: null, swipe: null, stand: 'sit', toLie: false, queued: null, jumpBuf: 0, pawBuf: 0, events: [],
+    stop: null, turn: null, jump: null, swipe: null, stand: 'sit', toLie: false, queued: null, jumpBuf: 0, pawBuf: 0, climb: null, events: [],
   };
 }
 
@@ -107,6 +108,22 @@ function startTurn(s: CatState, diff: number) {
   setMode(s, 'turn');
 }
 
+/** 커튼 앞에서 점프: 커튼을 보고 가까우면 매달림(바닥에서만) */
+function startClimb(s: CatState, w: HouseWorld) {
+  if (!w.climbs || s.ground > 0.05) return false;
+  const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), CL = RULES.houseSize.climb;
+  for (let i = 0; i < w.climbs.length; i++) {
+    const c = w.climbs[i];
+    const front = s.x + fx * MV.half - c.x; // 몸 앞끝에서 커튼까지
+    if (fx > -0.5 || front > CL.grab || s.z < c.z0 + MV.radius || s.z > c.z1 - MV.radius) continue;
+    s.climb = { i, v: 0, phase: 0 };
+    s.x = c.x; s.y = 0.06; s.yaw = -Math.PI / 2; s.speed = 0;
+    setMode(s, 'climb');
+    return true;
+  }
+  return false;
+}
+
 function startJump(s: CatState, w: HouseWorld) {
   // 걷던 중이면 웅크리는 동안 조금 더 미끄러지며 멈춤(그만큼 앞에서 뜀)
   const lead = s.speed * 0.06;
@@ -135,7 +152,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
 
   switch (s.mode) {
     case 'move': {
-      if (jumpNow) { s.jumpBuf = 0; startJump(s, w); break; }
+      if (jumpNow) { s.jumpBuf = 0; if (!startClimb(s, w)) startJump(s, w); break; }
       if (pawNow || s.queued === 'paw') {
         s.pawBuf = 0;
         const t = pickPawTarget(s, targets);
@@ -230,6 +247,27 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       if (f >= C.landLen) { s.idleT = 0; setMode(s, 'move'); }
       break;
     }
+    case 'climb': { // 커튼에 매달림: 커튼 쪽으로 밀면 오르고 반대로 밀면 내려옴, 옆으로 조금, 점프 = 뛰어내리기·건너기
+      const c = w.climbs![s.climb!.i], CL = RULES.houseSize.climb;
+      const up = -(inp.mx), side = inp.mz; // 커튼은 -x 쪽 벽: 카메라 기준 입력을 세상 방향으로 받았으므로 -x 쪽이 '위'
+      const want = Math.abs(up) > 0.15 ? Math.sign(up) * CL.up * Math.min(1, Math.abs(up)) : 0;
+      s.climb!.v += (want - s.climb!.v) * Math.min(1, dt * 10);
+      s.y = Math.min(c.top - CL.topGap, s.y + s.climb!.v * dt);
+      s.z = Math.min(c.z1 - MV.radius, Math.max(c.z0 + MV.radius, s.z + (Math.abs(side) > 0.3 ? side * CL.side * dt : 0)));
+      s.climb!.phase = (s.climb!.phase + Math.abs(s.climb!.v) * dt / (C.walkStride * R.unit)) % 1;
+      s.speed = Math.abs(s.climb!.v);
+      if (jumpNow) { // 뛰어내리기: 방(+x) 쪽, 입력이 있으면 그쪽으로 기울여
+        s.jumpBuf = 0;
+        const dir = Math.abs(inp.mz) > 0.3 ? Math.atan2(0.8, inp.mz) : Math.PI / 2;
+        const jp = planLeap(w, s.x + 0.08, s.y, s.z, dir, CL.leap);
+        s.climb = null; s.yaw = jp.yaw0;
+        s.jump = { ...jp, px: s.x, pz: s.z, pyaw: jp.yaw0 };
+        setMode(s, 'air');
+        break;
+      }
+      if (s.y <= 0.02 && want < 0) { s.y = 0; s.ground = 0; s.climb = null; s.yaw = Math.PI / 2; s.x += 0.12; setMode(s, 'move'); }
+      break;
+    }
     case 'swipe': {
       const sw = s.swipe!;
       s.yaw = wrap(sw.yaw0 + wrap(sw.yaw1 - sw.yaw0) * smooth(s.t / 0.22));
@@ -267,6 +305,6 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
     const h = surfaceAt(w, s.x, s.z, s.ground + MV.stepUp);
     if (h >= 0 && (Math.abs(h - s.ground) <= MV.stepUp || h < s.ground)) s.ground = h;
   }
-  if (s.mode !== 'air') s.y += (s.ground - s.y) * Math.min(1, dt * 14); // 턱을 오르내릴 때 툭 튀지 않게
+  if (s.mode !== 'air' && s.mode !== 'climb') s.y += (s.ground - s.y) * Math.min(1, dt * 14); // 턱을 오르내릴 때 툭 튀지 않게
   return s;
 }

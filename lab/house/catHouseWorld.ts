@@ -44,5 +44,7 @@ export function houseWorld(withButler: boolean): HouseWorld {
   ];
   // 견본의 앉은 집사(소파 오른쪽): 사람 몸 자리는 못 올라감. 집사 담당이 움직이는 집사로 바꾸면 이 줄은 뺀다
   if (withButler) solids.push(B('butler', 0.52, 1.04, 1.45, 2.1, 0.42, 1.35));
-  return { solids, x0: -2.7, x1: 2.7, z0: -2.4, z1: 2.4, ceil: 2.35 };
+  // 커튼 두 폭(창가, 걷힌 가운데 칸 빼고): 발톱으로 오름. house_room.py curtains 와 같은 자리(주름 앞면)
+  const climbs = [{ x: -2.56, z0: -1.93, z1: -0.55, top: 2.3 }, { x: -2.56, z0: 1.2, z1: 1.98, top: 2.3 }];
+  return { solids, x0: -2.7, x1: 2.7, z0: -2.4, z1: 2.4, ceil: 2.35, climbs };
 }

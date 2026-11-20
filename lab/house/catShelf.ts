@@ -39,6 +39,7 @@ export function buildShelves(scene: THREE.Scene, props: THREE.Object3D, models: 
   const items: ItemSpec[] = [];
   const books: { proxy: THREE.Object3D; size: THREE.Vector3 }[] = [];
   const views: THREE.Object3D[] = [];
+  const smalls: { kind: Kind; proxy: THREE.Object3D }[] = [];
   let seed = 3;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   SHELVES.forEach((s, si) => {
@@ -61,12 +62,8 @@ export function buildShelves(scene: THREE.Scene, props: THREE.Object3D, models: 
             : { id, label: '꽃병', shape: { kind: 'cyl', r: 0.035, h: 0.15 }, mass: 0.28, mat: 'ceramic', breakable: true, at: [x, SHELF_Z[0] + 0.1, 0], y: s.top };
           const model = kind === 'vase' ? models.budvase : undefined;
           let v: THREE.Object3D;
-          if (model) v = itemMesh(model);
-          else {
-            const src = props.getObjectByName(kind === 'frame' ? 'p_frame' : kind === 'candle' ? 'p_candle' : 'p_bird');
-            v = src ? src.clone(true) : new THREE.Object3D();
-          }
-          withEnv(v); scene.add(v); views.push(v);
+          if (model) { v = itemMesh(model); withEnv(v); scene.add(v); views.push(v); }
+          else { v = new THREE.Object3D(); smalls.push({ kind, proxy: v }); } // 액자·초·나무 새는 종류마다 인스턴싱(그리기 호출 줄임)
           spec.view = v;
           if (model) models[id] = model; // 깨질 조각도 같은 모델
           items.push(spec);
@@ -87,7 +84,30 @@ export function buildShelves(scene: THREE.Scene, props: THREE.Object3D, models: 
     return im;
   }
   const covers = instanced(coverSrc, true), pages = instanced(pageSrc, false);
-  const m4 = new THREE.Matrix4(), zero = new THREE.Vector3(0, 0, 0);
+  // 액자·초·나무 새: 모델 안 물체(재질)마다 인스턴싱 하나. 모양은 모델 원점 기준으로 구워 둠
+  const smallSets = (['frame', 'candle', 'bird'] as Kind[]).map((kind) => {
+    const list = smalls.filter((x) => x.kind === kind);
+    const root = props.getObjectByName(kind === 'frame' ? 'p_frame' : kind === 'candle' ? 'p_candle' : 'p_bird');
+    const parts: THREE.InstancedMesh[] = [];
+    if (root && list.length) {
+      root.updateWorldMatrix(true, true);
+      const inv = root.matrixWorld.clone().invert();
+      root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const geo = bakedGeometry(m).applyMatrix4(inv);
+        for (const mt of Array.isArray(m.material) ? m.material : [m.material]) {
+          const mat = (mt as THREE.MeshStandardMaterial).clone();
+          if (env) mat.envMap = env;
+          const im = new THREE.InstancedMesh(geo, mat, list.length);
+          im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+          scene.add(im); parts.push(im);
+        }
+      });
+    }
+    return { list, parts };
+  });
+  const m4 = new THREE.Matrix4(), zero = new THREE.Vector3(0, 0, 0), one = new THREE.Vector3(1, 1, 1);
   function flush() {
     books.forEach((b, i) => {
       m4.compose(b.proxy.position, b.proxy.quaternion, b.proxy.visible ? b.size : zero);
@@ -95,6 +115,13 @@ export function buildShelves(scene: THREE.Scene, props: THREE.Object3D, models: 
     });
     if (covers) covers.instanceMatrix.needsUpdate = true;
     if (pages) pages.instanceMatrix.needsUpdate = true;
+    for (const set of smallSets) {
+      set.list.forEach((x, i) => {
+        m4.compose(x.proxy.position, x.proxy.quaternion, x.proxy.visible ? one : zero);
+        for (const p of set.parts) p.setMatrixAt(i, m4);
+      });
+      for (const p of set.parts) p.instanceMatrix.needsUpdate = true;
+    }
   }
   return { items, flush, count: items.length };
 }

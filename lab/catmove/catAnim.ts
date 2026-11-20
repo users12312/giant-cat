@@ -14,7 +14,7 @@ const USED: CatAction[] = ['idle', 'walk', 'run', 'walk_stop_a', 'walk_stop_b', 
   'jump_land', 'paw_swipe', 'stand_to_sit', 'idle_sit', 'stand_to_lie', 'loaf', 'sit_to_stand', 'lie_to_stand'];
 /** 이 상태로 들어갈 때 섞는 시간(초) */
 const FADE: Record<Mode, number> = {
-  move: 0.22, stop: 0.06, turn: 0.12, takeoff: 0.14, air: 0, land: 0, swipe: 0.18, sitDown: 0.25, sit: 0.05, lieDown: 0.2, loaf: 0.1, standUp: 0.15,
+  move: 0.22, stop: 0.06, turn: 0.12, takeoff: 0.14, air: 0, land: 0, swipe: 0.18, sitDown: 0.25, sit: 0.05, lieDown: 0.2, loaf: 0.1, standUp: 0.15, climb: 0.15,
 };
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
@@ -28,6 +28,9 @@ export function createCatAnim(cat: Cat) {
   }
   // 걷기 동작 그대로의 속도(m/s, 모델 단위 × 크기) → 재생 빠르기 = 실제 속도 / 이것
   const dur = (a: CatAction) => acts.get(a)?.getClip().duration ?? 1;
+  // 커튼 동작이 모델에 있으면 씀(이름 climb_curtain·climb_hang). 없으면 대역
+  const extra = (n: string) => { const a = cat.actionOf?.(n as CatAction); if (a) { a.stopFading(); a.play(); a.paused = true; a.setEffectiveWeight(0); acts.set(n as CatAction, a); return n as CatAction; } return null; };
+  const climbUp = extra('climb_curtain'), climbHang = extra('climb_hang');
   let prev: Pose[] = [];
   let mode: Mode | null = null, blend = 1, fade = 0;
 
@@ -52,6 +55,12 @@ export function createCatAnim(cat: Cat) {
       case 'sit': return [{ a: 'idle_sit', t: s.restClock % dur('idle_sit'), w: 1 }];
       case 'lieDown': return [{ a: 'stand_to_lie', t: f(Math.min(s.t * C.fps, C.lieDown)), w: 1 }];
       case 'loaf': return [{ a: 'loaf', t: s.restClock % dur('loaf'), w: 1 }];
+      case 'climb': { // 커튼: 오르는 동작 climb_curtain·매달림 climb_hang(집사 담당이 만드는 중) — 없으면 걷기 동작을 세워서 대역
+        const c = s.climb!;
+        const up = climbUp ?? 'walk', hang = climbHang ?? 'idle';
+        const go = Math.min(1, Math.abs(c.v) / 0.15);
+        return [{ a: up, t: (c.v >= 0 ? c.phase : 1 - c.phase) * dur(up), w: go }, { a: hang, t: s.restClock % dur(hang), w: 1 - go }];
+      }
       case 'standUp': return s.stand === 'loaf'
         ? [{ a: 'lie_to_stand', t: f(Math.min(s.t * C.fps, C.lieUp)), w: 1 }]
         : [{ a: 'sit_to_stand', t: f(Math.min(s.t * C.fps, C.sitUp)), w: 1 }];

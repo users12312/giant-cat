@@ -3,7 +3,9 @@
 
 /** round = 둥근 기둥(상자에 꼭 맞는 원기둥: 협탁·화분) */
 export interface Solid { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; name?: string; round?: boolean }
-export interface HouseWorld { solids: Solid[]; x0: number; x1: number; z0: number; z1: number; ceil: number }
+/** 발톱으로 오를 수 있는 세운 면(커튼): 면 x(방 쪽 = +x), 너비 z0~z1, 꼭대기 높이 top */
+export interface Climbable { x: number; z0: number; z1: number; top: number }
+export interface HouseWorld { solids: Solid[]; x0: number; x1: number; z0: number; z1: number; ceil: number; climbs?: Climbable[] }
 
 const EPS = 0.004;
 

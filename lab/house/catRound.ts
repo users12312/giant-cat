@@ -121,6 +121,8 @@ export function createRound(h: RoundHooks) {
       show();
     },
     stats: () => ({ mess, t, chain, best, broken, sighs, over }),
+    /** 시험용: 하루 시계를 이 초로 */
+    skipTo(sec: number) { t = sec; },
   };
 }
 export type Round = ReturnType<typeof createRound>;

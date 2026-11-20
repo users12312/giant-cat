@@ -118,18 +118,20 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     const t = s.mode === 'swipe' && s.swipe?.target ? props.byId(s.swipe.target.id) : undefined;
     if (t) cat.setLookTarget(look.set(t.pos.x, t.pos.y + 0.03, t.pos.z), true);
     else if ((s.mode === 'takeoff' || s.mode === 'air') && s.jump) cat.setLookTarget(look.set(s.jump.x1, s.jump.y1 + 0.05, s.jump.z1), true);
+    else if (s.mode === 'climb') cat.setLookTarget(look.set(s.x + 0.3, s.y + 0.6, s.z), true);
     else if (s.mode === 'move' && s.speed > 0.05) cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * 1.2, s.ground + 0.18, s.z + Math.cos(s.yaw) * 1.2), true);
     else cat.setLookTarget(null);
   }
 
   function applyPose(dt: number) {
     cat.root.position.set(s.x, s.y, s.z);
-    cat.root.rotation.y = s.yaw;
+    if (s.mode === 'climb') cat.root.rotation.set(-Math.PI / 2 * 0.94, s.yaw, 0, 'YXZ'); // 커튼에 배를 대고 머리를 위로
+    else cat.root.rotation.set(0, s.yaw, 0, 'YXZ');
     lookStep();
     anim.apply(s, dt);
     cat.root.updateMatrixWorld(true);
-    feet.apply(dt, s.mode === 'air', s.mode === 'swipe' ? 'FL' : undefined);
-    feet.tailClamp();
+    feet.apply(dt, s.mode === 'air' || s.mode === 'climb', s.mode === 'swipe' ? 'FL' : undefined);
+    if (s.mode !== 'climb') feet.tailClamp();
     swipeStep();
   }
 
@@ -220,7 +222,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       this.camUpdate(dt);
     },
     camUpdate(dt: number) {
-      const camY = s.mode === 'air' && s.jump ? s.jump.y0 + (s.jump.y1 - s.jump.y0) * THREE.MathUtils.smoothstep(airAt(s.jump, s.t).u, 0, 1) : s.ground;
+      const camY = s.mode === 'climb' ? s.y - 0.12 : s.mode === 'air' && s.jump ? s.jump.y0 + (s.jump.y1 - s.jump.y0) * THREE.MathUtils.smoothstep(airAt(s.jump, s.t).u, 0, 1) : s.ground;
       cam.update(dt, s.x, camY, s.z);
     },
     /** 시험용: 같은 입력으로 n 걸음 */

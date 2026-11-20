@@ -113,7 +113,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     catHidden: () => {
       const s = p.state;
       if (Math.hypot(s.x - CAT_BED.x, s.z - CAT_BED.z) < CAT_BED.r && s.ground > 0.03) return true;
-      return s.x < -2.48 && s.ground < 0.05 && ((s.z > -1.95 && s.z < -0.55) || (s.z > 1.2 && s.z < 2.0));
+      return s.mode !== 'climb' && s.x < -2.48 && s.ground < 0.05 && ((s.z > -1.95 && s.z < -0.55) || (s.z > 1.2 && s.z < 2.0));
     },
     propsDown: () => physics.propsDown(),
     restoreProp: (id) => { physics.restoreProp(id); round?.cleaned(); },

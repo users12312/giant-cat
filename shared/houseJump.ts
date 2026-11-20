@@ -117,6 +117,27 @@ export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: nu
   return { kind: 'hop', x0: x, y0: y, z0: z, x1: lx, y1: y, z1: lz, yaw0: yaw, yaw1: yaw, vy, T: 2 * vy / G, edge: 0 };
 }
 
+/** 커튼에 매달린 자리(x,y,z)에서 뛰어내리기·건너기: 방향 yaw 둘레 ±60° 안, 지금보다 조금 높은 곳까지 윗면을 찾아 가장 높은(선반) 곳, 없으면 아래 바닥 */
+export function planLeap(w: HouseWorld, x: number, y: number, z: number, yaw: number, reach: number): JumpPlan {
+  let best: { x: number; z: number; h: number; yaw: number; score: number } | null = null;
+  for (const a of [0, 20, -20, 40, -40, 60, -60]) {
+    const yy = yaw + a * D2R, fx = Math.sin(yy), fz = Math.cos(yy);
+    for (let d = 0.25; d <= reach; d += 0.05) {
+      const lx = x + fx * d, lz = z + fz * d;
+      const h = surfaceAt(w, lx, lz, y + 0.25);
+      if (h < 0) break;
+      if (h < 0.05 && d > 0.6) continue; // 바닥은 가까이만
+      let ly = yy;
+      if (!fits(w, lx, lz, ly, h)) { const al = alongBox(w, lx, lz, yy, h); if (!al) continue; ly = al.yaw; }
+      const score = h * 3 - d - Math.abs(a) * 0.01;
+      if (!best || score > best.score) best = { x: lx, z: lz, h, yaw: ly, score };
+    }
+  }
+  const t = best ?? { x: x + Math.sin(yaw) * 0.35, z: z + Math.cos(yaw) * 0.35, h: Math.max(0, surfaceAt(w, x + Math.sin(yaw) * 0.35, z + Math.cos(yaw) * 0.35, y)), yaw };
+  const b = ballistic(y, t.h, Math.hypot(t.x - x, t.z - z), null, 0.08);
+  return { kind: t.h < y - 0.1 ? 'down' : 'up', x0: x, y0: y, z0: z, x1: t.x, y1: t.h, z1: t.z, yaw0: yaw, yaw1: t.yaw, vy: b.vy, T: b.T, edge: 0 };
+}
+
 /** 체공 t 초의 뿌리 높이·수평 비율 */
 export function airAt(p: JumpPlan, t: number) {
   const u = Math.min(1, Math.max(0, t / p.T));
