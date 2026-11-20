@@ -66,17 +66,16 @@ export async function createCatHouse(o: CatHouseOpts) {
     },
   });
 
-  const yaw0 = Math.atan2(o.meta.cat.face[0], o.meta.cat.face[1]) * 180 / Math.PI;
   player = await createCatPlayer({
     scene: o.scene, camera: o.camera, canvas: o.canvas, world, props: physics, model: o.catUrl, touchUi: o.touchUi,
-    start: { x: o.meta.cat.pos[0], z: o.meta.cat.pos[2], yawDeg: yaw0 },
+    start: { x: CAT_BED.x, z: CAT_BED.z, yawDeg: 60, ground: CAT_BED.h }, // 처음엔 내 방석(집사 눈에 안 띄는 안전한 자리)에서
   });
   const p = player;
   applyEnv(p.cat.root, pMid.env, 0.85);
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
-  const start = { x: o.meta.cat.pos[0], z: o.meta.cat.pos[2], yaw: yaw0 };
+  const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: 60 };
   const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] },
-    () => { physics.restoreAll(); p.reset(start.x, start.z, start.yaw, 0); });
+    () => { physics.restoreAll(); p.reset(start.x, start.z, start.yaw, CAT_BED.h); });
   const blob = contactShadow(0.36 * catScale(), 0.24 * catScale(), 0.5);
   o.scene.add(blob);
   let envNow = pMid.env;
