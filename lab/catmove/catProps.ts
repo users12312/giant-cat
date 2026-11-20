@@ -8,7 +8,7 @@ import type { PawTarget } from '../../shared/houseMove';
 /** 고양이가 칠 수 있는 물건의 약속(물리 엔진과 잇는 곳) */
 export interface PushTarget {
   readonly id: string;
-  readonly kind: PropKind;
+  readonly kind: string; // 재질·종류(소리 고르기): cup·remote·ball / ceramic·plastic·paper·soft·fruit·wood·yarn
   /** 바닥 가운데 위치(밑면 높이 = y) */
   readonly pos: THREE.Vector3;
   /** 가로 반지름·높이(m) */
@@ -61,6 +61,7 @@ function makeMesh(kind: PropKind) {
 }
 
 interface Prop extends PushTarget {
+  kind: PropKind;
   pos: THREE.Vector3; vel: THREE.Vector3; spin: THREE.Vector3; quat: THREE.Quaternion;
   state: 'rest' | 'slide' | 'fly'; lying: boolean; tumble: boolean; mesh: THREE.Group; home: { p: THREE.Vector3; yaw: number };
 }

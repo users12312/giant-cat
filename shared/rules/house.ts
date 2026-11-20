@@ -20,7 +20,7 @@ export const HOUSE_RULES = {
     reverse: 125, // 걷는 중 이만큼 넘게 뒤돌면 먼저 멈춘 뒤 제자리 돌기
     turnRate: 2.0, turnScale: [0.75, 1.15] as readonly [number, number], // 돌기 동작 재생 빠르기 · 90도 동작을 늘이고 줄이는 범위
     radius: 0.085, half: 0.16, // 몸 막힘 캡슐(반지름, 가운데에서 앞뒤 끝까지)
-    height: 0.30, stepUp: 0.05, // 머리 위 공간(이보다 낮은 판 밑은 못 들어감) · 그냥 넘는 턱 높이
+    height: 0.30, stepUp: 0.075, // 머리 위 공간(이보다 낮은 판 밑은 못 들어감) · 그냥 넘는 턱 높이(방석·사운드바)
     edge: 0.03, // 높은 곳에서 가장자리에 몸이 이만큼 안쪽까지만
   },
   jump: {
@@ -36,9 +36,9 @@ export const HOUSE_RULES = {
   },
   paw: {
     from: 56, hit: [63, 84] as readonly [number, number], to: 96, rate: 1.25, // 앞발 동작 구간(겨눔→닿음→밀기→봄)·빠르기
-    reach: [0.10, 0.46] as readonly [number, number], height: 0.10, // 칠 수 있는 거리·높이 차
+    reach: [0.10, 0.38] as readonly [number, number], height: 0.10, // 칠 수 있는 거리(+물건 반지름)·높이 차
     maxIk: 0.16, // 팔 끝 맞추기로 옮길 수 있는 거리
-    push: 1.3, up: 0.25, // 맞는 순간 물건에 주는 속도(m/s, 가벼운 물건 기준)·위로 살짝
+    push: 1.9, up: 0.3, // 맞는 순간 물건에 주는 속도(m/s, 가벼운 물건 기준)·위로 살짝
     turn: 55, // 이보다 크게 돌아야 하면 먼저 제자리 돌기
     buffer: 0.6, // 다른 동작 중에 누른 앞발을 이만큼(초) 기억
   },
@@ -56,3 +56,4 @@ export const HOUSE_RULES = {
     sleepV: 0.03, // 이보다 느리면 멈춤
   },
 } as const;
+

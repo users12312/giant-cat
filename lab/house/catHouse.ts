@@ -1,0 +1,121 @@
+// 거실 놀이(lab/house.html?play=1): 견본 거실에 내가 조작하는 고양이(lab/catmove/catPlayer.ts) + 물리 물건(catPhysics.ts)을 붙인다.
+// 집사 담당과 맞출 연결: HumanWorld(아래). houseMain 이 createCatHouse 를 부르고, 집사 모듈이 생기면 createHuman(house.human, …) 한 줄로 붙인다.
+// 잡히면 잠깐 어두워졌다가 고양이 방석(창가 햇볕 자리)에서 다시 시작.
+import * as THREE from 'three';
+import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
+import { houseWorld, CAT_BED } from './catHouseWorld';
+import { createHousePhysics } from './catPhysics';
+import { captureProbe, applyEnv, contactShadow } from './houseLight';
+import type { HouseMeta, Room } from './houseRoom';
+
+/** 집사 모듈(lab/house/human*.ts)이 받는 세상: 고양이 자리·숨었나·떨어진 물건·치우기·소리 듣기·잡았음 */
+export interface HumanWorld {
+  catPos(): THREE.Vector3;
+  catHidden(): boolean;
+  propsDown(): { id: string; pos: THREE.Vector3 }[];
+  restoreProp(id: string): void;
+  onNoise(cb: (pos: THREE.Vector3, loud: number) => void): void;
+  onCaught(): void;
+}
+
+export interface CatHouseOpts {
+  renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement;
+  meta: HouseMeta; room: Room; catUrl: string; withButler: boolean; touchUi: boolean;
+}
+
+export async function createCatHouse(o: CatHouseOpts) {
+  const world = houseWorld(o.withButler);
+  // 빛 탐침 둘(거실장 쪽·소파 쪽): 움직이는 물건·고양이가 그 자리의 구운 빛을 입음
+  const pStand = captureProbe(o.renderer, o.scene, new THREE.Vector3(0.2, 0.55, -1.6));
+  const pSofa = captureProbe(o.renderer, o.scene, new THREE.Vector3(-0.3, 0.6, 1.2));
+  const pMid = captureProbe(o.renderer, o.scene, new THREE.Vector3(-0.4, 0.25, 0.4));
+  const envAt = (_x: number, z: number) => (z < -1.2 ? pStand.env : z > 1.2 ? pSofa.env : pMid.env);
+
+  // 고양이 방석(만든 것, 창가 해 자리): 낮은 둥근 쿠션
+  const bed = new THREE.Group();
+  const bedMat = new THREE.MeshStandardMaterial({ color: 0xd9c3a3, roughness: 0.95 });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(CAT_BED.r - 0.05, 0.05, 10, 36), bedMat);
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.05; rim.scale.z = 0.8;
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(CAT_BED.r - 0.04, CAT_BED.r - 0.02, 0.05, 36), new THREE.MeshStandardMaterial({ color: 0xeee2cf, roughness: 1 }));
+  pad.position.y = 0.025;
+  bed.add(rim, pad);
+  bed.position.set(CAT_BED.x, 0, CAT_BED.z);
+  bed.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  applyEnv(bed, pMid.env);
+  o.scene.add(bed);
+  const bedShadow = contactShadow(0.62, 0.62, 0.45);
+  bedShadow.position.set(CAT_BED.x, 0.003, CAT_BED.z);
+  o.scene.add(bedShadow);
+
+  // 물건: 방 GLB 의 머그·리모컨은 그대로 가져와 물리 몸을 줌
+  const reuse: Record<string, THREE.Mesh> = {};
+  for (const id of ['mug', 'remote']) {
+    const n = o.room.group.getObjectByName(id);
+    n?.traverse((m) => { if ((m as THREE.Mesh).isMesh && !reuse[id]) reuse[id] = m as THREE.Mesh; });
+  }
+  let player: CatPlayer | null = null;
+  const physics = createHousePhysics({
+    scene: o.scene, world, reuse, envAt,
+    rugAt: (x, z) => x > -0.95 && x < 1.45 && z > 0.15 && z < 1.75,
+    onImpact: (mat, v, at) => {
+      if (!player) return;
+      if (mat === 'shatter') { player.sfx.impact('shatter', v); player.emitNoise(at, 0.9, 'shatter'); }
+      else player.noiseProp(mat, v, at);
+    },
+  });
+
+  const yaw0 = Math.atan2(o.meta.cat.face[0], o.meta.cat.face[1]) * 180 / Math.PI;
+  player = await createCatPlayer({
+    scene: o.scene, camera: o.camera, canvas: o.canvas, world, props: physics, model: o.catUrl, touchUi: o.touchUi,
+    start: { x: o.meta.cat.pos[0], z: o.meta.cat.pos[2], yawDeg: yaw0 },
+  });
+  const p = player;
+  applyEnv(p.cat.root, pMid.env, 0.85);
+  p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
+  const blob = contactShadow(0.36, 0.24, 0.5);
+  o.scene.add(blob);
+  let envNow = pMid.env;
+
+  // ---- 집사 연결 ----
+  const noiseCbs: ((pos: THREE.Vector3, loud: number) => void)[] = [];
+  p.onNoise((pos, loud) => { for (const f of noiseCbs) f(pos, loud); });
+  const fade = document.createElement('div');
+  fade.style.cssText = 'position:fixed;inset:0;background:#1d1712;opacity:0;pointer-events:none;transition:opacity .35s;z-index:30';
+  document.body.appendChild(fade);
+  let caughtBusy = false;
+  const human: HumanWorld = {
+    catPos: () => p.catPos(),
+    // 커튼 뒤(창가, 걷힌 칸 밖)에 바짝 붙어 있으면 숨은 것
+    catHidden: () => { const s = p.state; return s.x < -2.48 && s.ground < 0.05 && ((s.z > -1.95 && s.z < -0.55) || (s.z > 1.2 && s.z < 2.0)); },
+    propsDown: () => physics.propsDown(),
+    restoreProp: (id) => physics.restoreProp(id),
+    onNoise: (cb) => { noiseCbs.push(cb); },
+    onCaught: () => {
+      if (caughtBusy) return;
+      caughtBusy = true;
+      fade.style.opacity = '1';
+      setTimeout(() => {
+        p.reset(CAT_BED.x, CAT_BED.z, 60, CAT_BED.h);
+        fade.style.opacity = '0';
+        caughtBusy = false;
+      }, 420);
+    },
+  };
+
+  return {
+    player: p, physics, human, world,
+    /** 시험 도구가 걸음을 직접 돌릴 때 true(화면은 그리기만) */
+    manual: false,
+    update(dt: number) {
+      if (this.manual) p.camUpdate(dt); else p.update(dt);
+      const s = p.state;
+      blob.position.set(s.x, s.ground + 0.003, s.z);
+      blob.rotation.z = s.yaw + Math.PI / 2;
+      const k = s.mode === 'air' ? Math.max(0.25, 1 - (s.y - s.ground) * 2) : 1;
+      blob.scale.setScalar(k);
+      const e = envAt(s.x, s.z);
+      if (e !== envNow) { envNow = e; applyEnv(p.cat.root, e, 0.85); }
+    },
+  };
+}
+export type CatHouse = Awaited<ReturnType<typeof createCatHouse>>;

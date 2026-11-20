@@ -259,11 +259,11 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       break;
     }
   }
-  if (s.mode !== 'air') s.y = s.ground;
-  // 높은 곳에서 발밑이 꺼졌으면(물건 위에서 등) 그 높이로
-  if (s.mode === 'move' && s.ground > 0) {
-    const h = surfaceAt(w, s.x, s.z, s.ground + 0.01);
-    if (h >= 0 && h < s.ground - 0.05) { s.ground = h; s.y = h; }
+  // 발밑 높이 따라가기: 낮은 턱(사운드바·방석·러그)은 그냥 올라서고 내려섬(stepUp 안), 더 꺼지면 그 높이로
+  if (s.mode === 'move' || s.mode === 'stop' || s.mode === 'turn') {
+    const h = surfaceAt(w, s.x, s.z, s.ground + MV.stepUp);
+    if (h >= 0 && (Math.abs(h - s.ground) <= MV.stepUp || h < s.ground)) s.ground = h;
   }
+  if (s.mode !== 'air') s.y += (s.ground - s.y) * Math.min(1, dt * 14); // 턱을 오르내릴 때 툭 튀지 않게
   return s;
 }

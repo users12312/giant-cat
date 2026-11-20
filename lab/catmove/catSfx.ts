@@ -1,6 +1,5 @@
 // 집고양이 놀이 소리(모두 코드 합성, 녹음 없음 → 출처 표기 불필요). 사람 목소리 같은 소리 금지 · 낮고 굵은 '아저씨' 소리 금지:
 // 뽁(점프 뜸) · 통(착지, 높을수록 조금 크게) · 톡(앞발 닿음) · 물건마다 떨어지는 소리(컵 땡그랑 · 공 통통 · 리모컨 탁).
-import type { PropKind } from './catProps';
 
 export function createCatSfx() {
   let ctx: AudioContext | null = null, out: GainNode | null = null;
@@ -45,12 +44,23 @@ export function createCatSfx() {
     tap() { const j = jitter(); tone('triangle', 1250 * j, 900 * j, 0.06, 0.18); noise(0.02, 4200, 2, 0.05); },
     /** 휙: 앞발을 허공에 */
     swish() { noise(0.12, 2400, 0.7, 0.05); },
-    /** 물건이 부딪힘(세기 = 속도 m/s) */
-    impact(kind: PropKind, v: number) {
+    /** 물건이 부딪힘(세기 = 속도 m/s). 종류: cup·ceramic 땡그랑 · ball·yarn 통통 · fruit 퐁 · remote·plastic 탁 · paper 퍽 · soft 폭 · wood 톡 · shatter 와장창(작게) */
+    impact(kind: string, v: number) {
       const k = Math.min(1, v / 3), j = jitter(0.08);
-      if (kind === 'cup') { tone('sine', 2150 * j, 2050 * j, 0.32, 0.12 * k + 0.02); tone('sine', 3380 * j, 3300 * j, 0.22, 0.06 * k + 0.01); noise(0.03, 5000, 2, 0.06 * k); }
-      else if (kind === 'ball') { tone('sine', 420 * j, 680 * j, 0.14, 0.16 * k + 0.03); }
-      else { noise(0.045, 1900 * j, 1.6, 0.16 * k + 0.03); tone('square', 700 * j, 520 * j, 0.03, 0.03 * k); }
+      switch (kind) {
+        case 'cup': case 'ceramic':
+          tone('sine', 2150 * j, 2050 * j, 0.32, 0.12 * k + 0.02); tone('sine', 3380 * j, 3300 * j, 0.22, 0.06 * k + 0.01); noise(0.03, 5000, 2, 0.06 * k); break;
+        case 'ball': tone('sine', 420 * j, 680 * j, 0.14, 0.16 * k + 0.03); break;
+        case 'yarn': tone('sine', 300 * j, 420 * j, 0.1, 0.08 * k + 0.02); noise(0.04, 700, 0.8, 0.05 * k); break;
+        case 'fruit': tone('sine', 520 * j, 300 * j, 0.09, 0.14 * k + 0.03); noise(0.03, 1200, 1, 0.04 * k); break;
+        case 'paper': noise(0.07, 650 * j, 0.7, 0.16 * k + 0.03); tone('sine', 240 * j, 180 * j, 0.06, 0.05 * k); break;
+        case 'soft': noise(0.1, 420 * j, 0.6, 0.08 * k + 0.02); break;
+        case 'wood': tone('triangle', 900 * j, 760 * j, 0.05, 0.1 * k + 0.02); noise(0.025, 2600, 1.5, 0.05 * k); break;
+        case 'shatter':
+          for (let i = 0; i < 7; i++) { const f = 2400 + Math.random() * 2600; tone('sine', f, f * 0.97, 0.18 + Math.random() * 0.15, 0.05 + Math.random() * 0.04, i * 0.018 + Math.random() * 0.02); }
+          noise(0.12, 5200, 1.2, 0.09); break;
+        default: noise(0.045, 1900 * j, 1.6, 0.16 * k + 0.03); tone('square', 700 * j, 520 * j, 0.03, 0.03 * k);
+      }
     },
   };
 }

@@ -85,8 +85,10 @@ export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: nu
       const ex = x + fx * (e + J.inset), ez = z + fz * (e + J.inset);
       if (!land && Math.abs(surfaceAt(w, ex, ez, h1) - h1) < 0.004) land = alongBox(w, ex, ez, yy, h1);
       if (!land) continue;
-      const b = ballistic(y, h1, Math.hypot(land.x - x, land.z - z), e, J.clear);
-      return { kind: 'up', x0: x, y0: y, z0: z, x1: land.x, y1: h1, z1: land.z, yaw0: yy, yaw1: land.yaw, vy: b.vy, T: b.T, edge: e };
+      // 공중에서 몸을 돌려 앉히면 앞발이 가장자리를 비스듬히 지나므로 조금 더 높이
+      const hl = Math.max(h1, surfaceAt(w, land.x, land.z, h1 + MV.stepUp)); // 낮은 턱(사운드바 등) 위면 그 높이에 착지
+      const b = ballistic(y, hl, Math.hypot(land.x - x, land.z - z), e, J.clear + (Math.abs(wrap(land.yaw - yy)) > 0.3 ? 0.05 : 0));
+      return { kind: 'up', x0: x, y0: y, z0: z, x1: land.x, y1: hl, z1: land.z, yaw0: yy, yaw1: land.yaw, vy: b.vy, T: b.T, edge: e };
     } else if (h1 < y - 0.1) { // 내리기
       if (e > J.downEdge) continue;
       for (let dl = e + J.downOut; dl < e + J.downOut + 0.35; dl += 0.05) {

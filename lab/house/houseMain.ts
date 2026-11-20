@@ -1,12 +1,14 @@
 // 거실 품질 견본(lab/house.html): 한국 아파트 거실 한 구석을 실제 게임 화면으로 — 앞으로 나올 집고양이 말썽 게임의 품질 기준.
 // 주소 값: ?view=eye|back|room(처음 시점) · ?tm=agx|neutral(톤 매핑) · ?ui=0(단추 숨김, 사진용) · ?stats=1(삼각형·그리기·받은 양)
 //          ?cat=0 · ?butler=0(빼고 보기) · ?probe=0(빛 탐침 끄기, 비교용)
+//          ?play=1 = 놀이: 내가 조작하는 고양이(lab/catmove/catPlayer) + 물리 물건 13개(catPhysics) — catHouse.ts. 집사 연결 house.human(HumanWorld)
 // 조립: houseRoom(구운 방) → houseActors(고양이·집사) → houseLight(빛 탐침·해·그림자) → houseView(시점·회전)
 import * as THREE from 'three';
 import { loadRoom, HouseMeta } from './houseRoom';
 import { captureProbe, applyEnv, makeSun, contactShadow } from './houseLight';
 import { loadCat, loadButler, catUrl } from './houseActors';
 import { createViews, ViewName } from './houseView';
+import { createCatHouse, CatHouse } from './catHouse';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -24,6 +26,8 @@ const TM = { agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping } as c
 let tm: keyof typeof TM = q.get('tm') === 'agx' ? 'agx' : 'neutral'; // Neutral 이 기본: AgX 는 고양이 털·마루가 희멀겋게 빠짐(shots/house/tonemap-agx-vs-neutral.png)
 renderer.toneMapping = TM[tm];
 
+const play = q.has('play');
+if (play) document.body.classList.add('play');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.03, 300);
 
@@ -33,7 +37,7 @@ async function main() {
   renderer.toneMappingExposure = Math.pow(2, meta.exposure);
   const [room, cat, butler] = await Promise.all([
     loadRoom(meta),
-    q.get('cat') === '0' ? null : loadCat(meta, catUrl(q)),
+    q.get('cat') === '0' || play ? null : loadCat(meta, catUrl(q)),
     q.get('butler') === '0' ? null : loadButler(meta),
   ]);
   scene.add(room.group);
@@ -71,10 +75,20 @@ async function main() {
     }
   }
 
-  const views = createViews(meta, camera, canvas);
+  // 놀이: 고양이 조작·물리 물건(카메라는 고양이 조작이 맡음)
+  let house: CatHouse | null = null;
+  if (play) {
+    house = await createCatHouse({
+      renderer, scene, camera, canvas, meta, room, catUrl: catUrl(q), withButler: !!butler,
+      touchUi: matchMedia('(pointer: coarse)').matches || q.get('device') === 'touch',
+    });
+    (window as unknown as { __house: unknown }).__house = house;
+    resize();
+  }
+  const views = play ? null : createViews(meta, camera, canvas);
   const first = (q.get('view') as ViewName) || 'back';
   resize();
-  views.go(first in meta.views ? first : 'back', true);
+  views?.go(first in meta.views ? first : 'back', true);
 
   // 단추: 시점 3개 + 톤 매핑
   const names: [ViewName, string][] = [['eye', '고양이 눈높이'], ['back', '고양이 뒤'], ['room', '방 전체']];
@@ -82,7 +96,7 @@ async function main() {
   for (const [n, label] of names) {
     const b = document.createElement('button');
     b.textContent = label;
-    b.onclick = () => { views.go(n); mark(); };
+    b.onclick = () => { views?.go(n); mark(); };
     bar.appendChild(b); btns.push(b);
   }
   const tmBtn = document.createElement('button');
@@ -90,7 +104,7 @@ async function main() {
   tmBtn.onclick = () => { tm = tm === 'agx' ? 'neutral' : 'agx'; renderer.toneMapping = TM[tm]; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material; if (m) m.needsUpdate = true; }); mark(); };
   bar.appendChild(tmBtn);
   function mark() {
-    names.forEach(([n], i) => btns[i].classList.toggle('on', views.current() === n));
+    names.forEach(([n], i) => btns[i].classList.toggle('on', views?.current() === n));
     tmBtn.textContent = tm === 'agx' ? '색: AgX' : '색: Neutral';
   }
   mark();
@@ -102,23 +116,29 @@ async function main() {
   renderer.setAnimationLoop(() => {
     clock.update();
     const dt = Math.min(clock.getDelta(), 0.05);
-    views.update(dt);
-    const outsideOn = views.current() !== 'room';
+    views?.update(dt);
+    house?.update(dt);
+    const outsideOn = views?.current() !== 'room';
     for (const o of room.outside) if (o.name !== 'sky') o.visible = outsideOn; // 방 전체: 바깥 아파트만 숨김(하늘은 둠)
     // 방 전체(위에서 내려다봄): 천장 높이 근처를 잘라 천장 매입등·커튼 박스가 허공에 떠 보이지 않게
     ceilingCut[0].constant = outsideOn ? 1e6 : meta.room.h - 0.02;
     cat?.update(dt);
     butler?.update(dt);
     renderer.render(scene, camera);
-    if (++frames === 30) report(t0, { 방: room.group, 고양이: cat?.root, 집사: butler?.root });
+    if (++frames === 30) report(t0, { 방: room.group, 고양이: cat?.root ?? house?.player.cat.root, 집사: butler?.root });
+    if (play && q.get('stats') === '1' && house && frames % 15 === 0) {
+      const r = renderer.info.render, s = house.player.state;
+      info.textContent = `${s.mode} · ${s.speed.toFixed(2)}m/s · 삼각형 ${r.triangles} · 그리기 ${r.calls} · 깨어 있는 물건 ${house.physics.awakeCount()}`;
+    }
   });
-  window.addEventListener('resize', () => { resize(); views.resize(); });
+  window.addEventListener('resize', () => { resize(); views?.resize(); });
 }
 
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  if (play) camera.fov = camera.aspect < 1 ? 64 : 50;
   camera.updateProjectionMatrix();
 }
 

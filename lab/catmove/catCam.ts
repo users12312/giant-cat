@@ -15,7 +15,7 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
   function blockedAt(f: THREE.Vector3, p: THREE.Vector3) {
     let t = 1;
     for (const s of world.solids) {
-      const h = segHit(s, f.x, f.y, f.z, p.x, p.y, p.z, CM.pad);
+      const h = segHit(s, f.x, f.y, f.z, p.x, p.y, p.z, CM.pad, 0.02); // 위로는 조금만 띄움(낮은 소파 위로 카메라가 지나가게)
       if (h !== null && h < t) t = h;
     }
     // 방 벽·천장·바닥

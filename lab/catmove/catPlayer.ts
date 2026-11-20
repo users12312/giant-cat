@@ -7,8 +7,8 @@ import { createCat, Cat } from '../../src/cat/cat';
 import { RULES } from '../../shared/rules';
 import { createCatState, stepCat, CatState, MoveInput, PawTarget } from '../../shared/houseMove';
 import { airAt } from '../../shared/houseJump';
-import type { HouseWorld } from '../../shared/houseWorld';
-import type { PushTarget, PropKind } from './catProps';
+import { HouseWorld, surfaceAt, inside } from '../../shared/houseWorld';
+import type { PushTarget } from './catProps';
 import { createCatAnim } from './catAnim';
 import { createPawIk } from './catIk';
 import { createCatCam } from './catCam';
@@ -25,7 +25,9 @@ export interface PropHost {
   targets(): PawTarget[];
   byId(id: string): PushTarget | undefined;
   step?(dt: number): void;
-  /** 고양이 몸(캡슐)이 물건을 밀 때 */
+  /** 고양이 몸 자리(물리 엔진이 미는 몸으로 씀) — 매 걸음 */
+  setCat?(x: number, y: number, z: number, yaw: number, dt: number, solid: boolean): void;
+  /** 고양이 몸(캡슐)이 물건을 밀 때(간단 계산용) */
   bump?(x: number, y: number, z: number, fx: number, fz: number, half: number, radius: number, speed: number): void;
 }
 
@@ -80,13 +82,35 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       const d = Math.hypot(ball.x - t.pos.x, ball.z - t.pos.z);
       if (d <= t.r + 0.024 && ball.y <= t.pos.y + t.h + 0.02) {
         s.swipe.hit = true; frozen.copy(delta);
-        const dir = left.clone().addScaledVector(fwd, 0.25).normalize();
+        const dir = pushDir(t);
         t.push(dir.multiplyScalar(PW.push).add(new THREE.Vector3(0, PW.up, 0)));
         sfx.tap();
         noise(t.pos, 0.15, 'paw');
         s.events.push('hit');
       }
     }
+  }
+
+  /** 맞은 물건을 어느 쪽으로 밀까: 동작대로(왼쪽 앞)가 기본, 그쪽이 벽·가구로 막혔으면 가장자리(떨어지는 쪽)로 가는 방향을 고름 */
+  const UP = new THREE.Vector3(0, 1, 0);
+  function pushDir(t: PushTarget) {
+    const base = left.clone().addScaledVector(fwd, 0.25).normalize();
+    const rx = t.pos.x - s.x, rz = t.pos.z - s.z, rl = Math.hypot(rx, rz) || 1;
+    let best = base, bestScore = -1e9;
+    for (const a of [0, -35, 35, -70, 70, -105, -140]) {
+      const d = base.clone().applyAxisAngle(UP, a * Math.PI / 180);
+      if ((d.x * rx + d.z * rz) / rl < -0.35) continue; // 고양이 쪽으로는 안 밂
+      let score = -Math.abs(a) * 0.02;
+      for (let k = 0.04; k <= 0.42; k += 0.02) {
+        const px = t.pos.x + d.x * k, pz = t.pos.z + d.z * k;
+        const h = surfaceAt(world, px, pz, t.pos.y + 0.02);
+        const wall = h < 0 || world.solids.some((b) => b.y0 < t.pos.y + 0.03 && b.y1 > t.pos.y + 0.015 && inside(b, px, pz, -t.r * 0.8)); // 물건 크기만큼 넓혀 봄
+        if (wall) { score -= 4; break; }
+        if (h < t.pos.y - 0.05) { score += 6 - k * 8; break; } // 가장자리: 떨어짐(가까울수록 좋음)
+      }
+      if (score > bestScore) { bestScore = score; best = d; }
+    }
+    return best;
   }
 
   const look = new THREE.Vector3();
@@ -114,6 +138,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     const was = s.mode;
     stepCat(s, inp, world, STEP, props.targets());
     if (s.mode === 'swipe' && was !== 'swipe') swish = false;
+    props.setCat?.(s.x, s.y, s.z, s.yaw, STEP, s.mode !== 'swipe'); // 앞발 치는 동안은 몸이 물건을 붙잡지 않게
     props.step?.(STEP);
     if (s.mode === 'move' || s.mode === 'stop') props.bump?.(s.x, s.ground, s.z, Math.sin(s.yaw), Math.cos(s.yaw), MV.half, MV.radius, s.speed);
     applyPose(STEP);
@@ -143,7 +168,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
 
   function reset(x = o.start.x, z = o.start.z, yawDeg = o.start.yawDeg, ground = o.start.ground ?? 0) {
     s = createCatState(x, z, yawDeg * Math.PI / 180, ground);
-    meter.reset(); feet.reset(); anim.reset();
+    feet.reset(); anim.reset(); // 점검 표(meter)는 부르는 쪽이 지움
     cam.reset(x, ground, z, s.yaw);
     applyPose(0);
   }
@@ -158,7 +183,10 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     catPos: (out = new THREE.Vector3()) => out.set(s.x, s.y, s.z),
     /** 소리 났음(자리·크기 0~1·무엇: land·paw·prop:<종류>). 물건 소리는 물건 주인이 noiseProp 으로 알려 줌 */
     onNoise(fn: (p: THREE.Vector3, loud: number, what: string) => void) { noiseFns.push(fn); },
-    noiseProp(kind: PropKind, v: number, at: THREE.Vector3) { sfx.impact(kind, v); noise(at, Math.min(1, v / 3), 'prop:' + kind); },
+    noiseProp(kind: string, v: number, at: THREE.Vector3) { sfx.impact(kind, v); noise(at, Math.min(1, v / 3), 'prop:' + kind); },
+    /** 다른 곳에서 난 소리도 같은 신호로(깨짐 등) */
+    emitNoise: (at: THREE.Vector3, loud: number, what: string) => noise(at, loud, what),
+    /** 잡혔을 때 등: 그 자리로 옮겨 다시 시작(카메라는 그대로 방향만 뒤로) */
     onEvent(fn: (e: string, s: CatState) => void) { eventFns.push(fn); },
     reset,
     /** 화면마다: 실제 시간 dt 를 1/60 걸음으로 나눠 계산 + 카메라 */

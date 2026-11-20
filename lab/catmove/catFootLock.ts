@@ -2,7 +2,7 @@
 // 걸으며 돌 때·동작을 섞는 동안 몸이 돌거나 밀려도 발이 바닥에서 미끄러지지 않게. 6.5cm 넘게 멀어지면 끌려감.
 // 들어 올리는 순간부터 고친 만큼을 짧게(fade 초) 풀어 준다 → 발이 툭 튀지 않음.
 import * as THREE from 'three';
-import { HouseWorld, surfaceAt } from '../../shared/houseWorld';
+import { HouseWorld, surfaceAt, inside } from '../../shared/houseWorld';
 import { createLegIk, PawIk, rotateWorld } from './catIk';
 
 const LEGS = ['FL', 'FR', 'HL', 'HR'] as const;
@@ -19,11 +19,22 @@ export function createFootLock(bones: Map<string, THREE.Bone>, world: HouseWorld
   const tailEnd = tail.length ? tail[tail.length - 1].children.find((c) => (c as THREE.Bone).isBone) as THREE.Bone | undefined : undefined;
   const TAIL_UP = 0.012;
   return {
-    /** 꼬리가 바닥·가구 윗면 밑으로 들어가면 그 마디를 위로 살짝 들어 올림(뿌리 쪽부터 차례로) */
+    /** 꼬리가 바닥·가구 윗면 밑이나 옆면 속으로 들어가면 그 마디를 밖으로 살짝 돌림(뿌리 쪽부터 차례로) */
     tailClamp() {
       const chain = tailEnd ? [...tail, tailEnd] : tail;
       for (let i = 0; i < chain.length - 1; i++) {
         chain[i].getWorldPosition(a); chain[i + 1].getWorldPosition(p);
+        // 옆에서 가구 속으로(TV 등): 가장 가까운 옆면 밖으로 그 마디를 돌림
+        for (const sb of world.solids) {
+          if (!inside(sb, p.x, p.z) || p.y >= sb.y1 - 0.004 || p.y <= sb.y0 || a.y >= sb.y1) continue;
+          const o = [p.x - sb.x0, sb.x1 - p.x, p.z - sb.z0, sb.z1 - p.z], k = o.indexOf(Math.min(...o)), push = o[k] + TAIL_UP;
+          v2.copy(p).add(d.set(k === 0 ? -push : k === 1 ? push : 0, 0, k === 2 ? -push : k === 3 ? push : 0)).sub(a);
+          v.subVectors(p, a);
+          if (v.lengthSq() < 1e-10) continue;
+          q.setFromUnitVectors(v.normalize(), v2.normalize());
+          rotateWorld(chain[i], q);
+          chain[i + 1].getWorldPosition(p);
+        }
         const g = surfaceAt(world, p.x, p.z, Math.max(a.y, p.y) + 0.02);
         if (g < 0 || p.y >= g + TAIL_UP) continue;
         v.subVectors(p, a);

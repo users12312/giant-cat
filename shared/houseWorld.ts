@@ -1,12 +1,14 @@
 // 집고양이 방 모양(순수 계산): 가구 = 축에 나란한 상자(Solid). 윗면은 올라설 수 있는 면, 옆면은 막힘.
 // 고양이 조작(houseMove.ts)·물건(lab/catmove/catProps.ts)·카메라가 같이 쓴다. 좌표: x·z 바닥, y 위. 길이 m.
 
-export interface Solid { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; name?: string }
+/** round = 둥근 기둥(상자에 꼭 맞는 원기둥: 협탁·화분) */
+export interface Solid { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; name?: string; round?: boolean }
 export interface HouseWorld { solids: Solid[]; x0: number; x1: number; z0: number; z1: number; ceil: number }
 
 const EPS = 0.004;
 
 export function inside(s: Solid, x: number, z: number, m = 0) {
+  if (s.round) return Math.hypot(x - (s.x0 + s.x1) / 2, z - (s.z0 + s.z1) / 2) < (s.x1 - s.x0) / 2 - m;
   return x > s.x0 + m && x < s.x1 - m && z > s.z0 + m && z < s.z1 - m;
 }
 
@@ -27,6 +29,11 @@ export function ceilingAt(w: HouseWorld, x: number, z: number, y: number): numbe
 
 /** 점에서 상자(바닥 평면 위 사각형)까지 거리 + 가장 가까운 점 방향(밀어내기) */
 function rectPush(s: Solid, x: number, z: number) {
+  if (s.round) {
+    const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, r = (s.x1 - s.x0) / 2;
+    const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1e-6;
+    return { d: l - r, nx: dx / l, nz: dz / l };
+  }
   const cx = Math.max(s.x0, Math.min(x, s.x1)), cz = Math.max(s.z0, Math.min(z, s.z1));
   let dx = x - cx, dz = z - cz;
   let d = Math.hypot(dx, dz);
@@ -74,10 +81,10 @@ export function standsOn(w: HouseWorld, x: number, z: number, fx: number, fz: nu
 }
 
 /** 선분과 상자의 첫 만남(0~1), 없으면 null. 카메라 가림 검사용 */
-export function segHit(s: Solid, ax: number, ay: number, az: number, bx: number, by: number, bz: number, pad = 0): number | null {
+export function segHit(s: Solid, ax: number, ay: number, az: number, bx: number, by: number, bz: number, pad = 0, padY = pad): number | null {
   let t0 = 0, t1 = 1;
   const d = [bx - ax, by - ay, bz - az], a = [ax, ay, az];
-  const lo = [s.x0 - pad, s.y0 - pad, s.z0 - pad], hi = [s.x1 + pad, s.y1 + pad, s.z1 + pad];
+  const lo = [s.x0 - pad, s.y0 - padY, s.z0 - pad], hi = [s.x1 + pad, s.y1 + padY, s.z1 + pad];
   for (let i = 0; i < 3; i++) {
     if (Math.abs(d[i]) < 1e-9) { if (a[i] < lo[i] || a[i] > hi[i]) return null; continue; }
     let u = (lo[i] - a[i]) / d[i], v = (hi[i] - a[i]) / d[i];
