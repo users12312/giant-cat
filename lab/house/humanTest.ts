@@ -1,7 +1,8 @@
 // 집사 시험장(lab/human.html): 같은 거실(houseRoom·houseLight 읽기만) + 집사 + 가짜 고양이·물건으로 모든 상태 시험.
 // 조작: WASD/화살표 고양이(Shift 뛰기) · H 숨기 · U 높은 곳 · P 물건 쏟기 · N 고양이 자리에서 소리 · 바닥 클릭 = 그 자리 소리(Shift+클릭 = 큰 소리)
+//       G 항복 · E 저녁 마무리 · T 아빠를 내가 조작(IJKL 이동 · ; 빠르게 · M 잡기 · , 줍기)
 //       C 시점(따라가기·방 전체) · V 시야 부채꼴 · 1~5 일과 바로 하기 · 0 시간 멈춤
-// 주소 값: ?scene=sit|window|water|tv|walk|hear|chase|grab|cleanup|peek|mess|trip|guard (그 장면으로 빨리 감기) · &t=초 · &cam=follow|room|side|front · &ui=0 · &bot=flee
+// 주소 값: ?scene=sit|window|water|tv|walk|hear|chase|grab|cleanup|peek|mess|trip|safety|giveup|evening|seat (그 장면으로 빨리 감기) · &t=초 · &cam=follow|room|side|front · &ui=0 · &bot=flee
 import * as THREE from 'three';
 import { loadRoom, type HouseMeta } from './houseRoom';
 import { captureProbe, applyEnv, makeSun } from './houseLight';
@@ -71,9 +72,28 @@ async function main() {
     if (e.code === 'KeyC') cam = cam === 'follow' ? 'room' : 'follow';
     if (e.code === 'KeyV') fanG.visible = !fanG.visible;
     if (e.code === 'Digit0') paused = !paused;
+    if (e.code === 'KeyG') human.giveUp();
+    if (e.code === 'KeyE') human.eveningCuddle(tw.cat.position.clone());
+    if (e.code === 'KeyT') human.setDriver(human.driver() === 'ai' ? 'player' : 'ai');
+    if (e.code === 'KeyM') human.input.grab = true;
+    if (e.code === 'Comma') human.input.pick = true;
     const n = Number(e.key);
     if (n >= 1 && n <= 5) human.brain.forceRoutine([0, 1, 2, 4, 3][n - 1]);
   });
+  // 아빠 조작(2인용 준비 시험): IJKL = 카메라 기준 앞·왼·뒤·오른, ; = 빠르게
+  const dadKeys = new Set<string>();
+  addEventListener('keydown', (e) => dadKeys.add(e.code));
+  addEventListener('keyup', (e) => dadKeys.delete(e.code));
+  const dadInput = () => {
+    const f = new THREE.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize();
+    const r = new THREE.Vector3(-f.z, 0, f.x), v = new THREE.Vector3();
+    if (dadKeys.has('KeyI')) v.add(f);
+    if (dadKeys.has('KeyK')) v.sub(f);
+    if (dadKeys.has('KeyL')) v.add(r);
+    if (dadKeys.has('KeyJ')) v.sub(r);
+    if (v.lengthSq() > 0) v.normalize();
+    human.input.x = v.x; human.input.z = v.z; human.input.run = dadKeys.has('Semicolon');
+  };
   // 폰 단추
   const bar = document.getElementById('bar')!;
   const btn = (label: string, fn: () => void) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; bar.appendChild(b); };
@@ -92,6 +112,7 @@ async function main() {
     put(2.3, 2.1); tw.setHidden(true); // 기본: 고양이는 안 보이는 구석에
     const R: Record<string, number> = { sit: 0, window: 1, water: 2, tv: 4 };
     if (scene0 in R) { human.brain.forceRoutine(R[scene0]); step(fwd || 9); }
+    if (scene0 !== 'safety') human.brain.skipCalm();
     if (scene0 === 'walk') { human.brain.forceRoutine(1); step(fwd || 1.5); }
     if (scene0 === 'hear') { human.brain.forceRoutine(1); step(4); tw.noise(new THREE.Vector3(1.6, 0, -0.9), 0.9); step(fwd || 0.4); }
     if (scene0 === 'chase' || scene0 === 'grab' || scene0 === 'peek') {
@@ -102,7 +123,10 @@ async function main() {
       step(fwd || 1.0);
     }
     if (scene0 === 'mess') { human.brain.forceRoutine(1); step(3); tw.spill2(); tw.noise(new THREE.Vector3(-1.1, 0, 1.3), 1.0); step(fwd || 8); }
-    if (scene0 === 'guard') { human.brain.forceRoutine(1); step(1.0); put(0.3, -2.15); tw.setHigh(true); tw.setHidden(false); step(fwd || 2); }
+    if (scene0 === 'safety') { human.brain.skipCalm(); human.brain.forceRoutine(1); step(1.0); put(-0.45, -2.15); tw.setHigh(true); tw.setHidden(false); step(fwd || 6); }
+    if (scene0 === 'giveup') { human.brain.forceRoutine(4); step(2); human.giveUp(); step(fwd || 8); }
+    if (scene0 === 'evening') { put(-0.5, 0.3); tw.setHidden(false); human.brain.forceRoutine(4); step(1); human.eveningCuddle(tw.cat.position.clone()); step(fwd || 12); }
+    if (scene0 === 'seat') { human.brain.forceRoutine(0); step(fwd || 9); }
     if (scene0 === 'trip') { human.brain.forceRoutine(4); step(0.5); tw.dropAt('ball', 0.55, -0.4); step(fwd || 3); }
     if (scene0 === 'cleanup') { human.brain.forceRoutine(1); step(3); tw.spill(); tw.noise(new THREE.Vector3(-1.1, 0, 1.3), 1.0); step(fwd || 6); }
   }
@@ -119,6 +143,7 @@ async function main() {
     timer.update();
     const dt = paused ? 0 : Math.min(timer.getDelta(), 0.05);
     tw.update(dt, camera, bot);
+    dadInput();
     human.update(dt);
     // 시야 부채꼴: 머리 방향 · 각 · 거리, 보고 있으면 노랗게
     const hd = human.body.headDir(new THREE.Vector3());

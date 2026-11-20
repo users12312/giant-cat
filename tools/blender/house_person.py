@@ -187,7 +187,7 @@ for v in me.vertices:
     if w > 0:
         keep.add([v.index], w, 'REPLACE')
 dec = body.modifiers.new('dec', 'DECIMATE'); dec.ratio = DECIMATE
-dec.vertex_group = 'keep'; dec.vertex_group_factor = 40.0
+dec.vertex_group = 'keep'; dec.invert_vertex_group = True; dec.vertex_group_factor = 10.0  # 무게가 클수록 더 줄어서(블렌더 규칙) 뒤집어 씀
 while body.modifiers[0] != dec:
     bpy.ops.object.modifier_move_up(modifier='dec')
 bpy.ops.object.modifier_apply(modifier='dec')

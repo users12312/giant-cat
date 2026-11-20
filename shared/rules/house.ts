@@ -68,7 +68,7 @@ export const HOUSE_HUMAN = {
     harvestT: 1.1, harvestReach: 0.3, // 허리 숙여 줍기: 손이 가장 낮은 때(초) · 그때 손이 몸 앞으로 나간 거리
     tableT: 0.233, tableReach: 0.4, // 탁자 높이 잡기·놓기: 손이 가장 앞으로 간 때 · 거리
   },
-  speed: { walk: 0.8, hurry: 1.0, chase: 1.2, carry: 0.55 }, // 쫓기 1.2 (큰 걸음, 걷기 동작 1.4배속) ≪ 고양이 뛰기 약 3
+  speed: { walk: 0.8, hurry: 1.0, chase: 1.2, carry: 0.55, weary: 0.5 }, // 쫓기 1.2 (큰 걸음, 걷기 동작 1.3배속) ≪ 고양이 뛰기 약 3 · weary = 항복할 때 비틀비틀
   move: { accel: 1.8, decel: 2.4, turn: 260, turnSlow: 70, minRate: 0.45 }, // 가속·감속(m/s²) · 도는 빠르기(도/초) · 이보다 크게 돌 땐 느려짐 · 걷기 동작 최저 배속
   nav: { cell: 0.1, radius: 0.24, repath: 0.3 }, // 바닥 칸 · 몸 반지름(가구에서 띄움) · 쫓을 때 길 다시 찾기(초)
   hear: { half: 2.6, min: 0.18, phoneMul: 0.75, hurry: 0.6, react: 0.55 }, // 들린 크기 = 크기/(1+(거리/half)²) · 이 이상이면 살피러 · 폰 볼 땐 덜 들림 · 이 이상이면 서둘러 · 고개 돌리고 움직이기까지
@@ -83,8 +83,16 @@ export const HOUSE_HUMAN = {
   step: { vol: 0.55, far: 7 }, // 쿵쿵 발소리 크기 · 이 거리(m)에서 안 들림
   // 웃긴 반응(몸짓): 떨어진 물건 이 거리 안을 걸으면 휘청 · 잡았을 때 쓰다듬을 확률(혼내지 않음)
   react: { trip: 0.24, petChance: 0.35 },
-  // 엉망이 심하면 포기: 바닥에 물건이 이만큼 넘으면 소파에 털썩 드러누움(고양이의 승리 장면) · 누워 있는 시간 · 누운 자리
-  giveUp: { props: 4, rest: 8, lift: 0.42, at: { x: 0.58, z: 1.8 }, yaw: Math.PI / 2, up: { x: 0.9, z: 1.25 } }, // up = 일어나 내려서는 자리
+  // 바닥에 물건이 이만큼 넘으면 치우기 전에 지친 한숨(팔짱·고개 젓기) · 다시 하기까지(초). 드러눕는 항복은 밖에서 giveUp() 으로만
+  tired: { props: 4, every: 25 },
+  // 항복(엉망 게이지 가득 → 고양이 담당이 giveUp() 부름): 누운 몸 높이 · 누운 자리 · 방향 · (일어날 때) 내려서는 자리
+  giveUp: { lift: 0.42, at: { x: 0.58, z: 1.8 }, yaw: Math.PI / 2, up: { x: 0.9, z: 1.25 } },
+  // 소파: 앉을 칸(x, 비어 있는 칸부터) · 칸 반폭 · 다가가는 z · 앉기 전 z · 앞 끝 z · 자리 물건을 치워 둘 팔걸이 위
+  sofa: { seats: [0.8, 0.25, -0.3] as readonly number[], half: 0.3, approach: 1.12, final: 1.32, edge: 1.43, arm: [1.45, 0.64, 1.95] as readonly [number, number, number] },
+  // 안전장치(하루 max 번): 깨지는 물건 near(m) 안에 고양이가 linger(초) 넘게 있는 걸 보거나, 이미 하나가 떨어졌으면 → 남은 것 하나를 spot(높은 곳)으로
+  safety: { near: 0.6, linger: 3, max: 1, spot: [2.3, 1.8, -2.2] as readonly [number, number, number] },
+  evening: { lap: [0, 0.55, -0.02] as readonly [number, number, number] }, // 저녁: 무릎 위 고양이 자리(뿌리 기준)
+  start: { calm: 8 }, // 시작하고 이만큼(초)은 일과에 몰두(보고 들어도 반응 안 함)
   peek: { secs: 3.2, near: 1.6 }, // 숨은 곳 들여다보기 시간 · 마지막 본 자리에서 이 안에 숨었으면 들여다보러
   look: { around: 2.6 }, // 살피러 가서 두리번거리는 시간
   routine: { sit: [14, 22] as readonly [number, number], window: [5, 8] as readonly [number, number] }, // 소파에서 폰 · 창가에 서 있기(초, 범위)

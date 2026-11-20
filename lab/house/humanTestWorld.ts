@@ -40,7 +40,7 @@ export function createTestWorld(scene: THREE.Scene) {
   function setHidden(v: boolean) { hidden = v; furM.opacity = v ? 0.3 : 1; ring.visible = !v; }
 
   // ---- 가짜 물건 ----
-  type Prop = { id: string; mesh: THREE.Mesh; home: THREE.Vector3; down: boolean; carried: boolean; safe?: boolean };
+  type Prop = { id: string; mesh: THREE.Mesh; home: THREE.Vector3; down: boolean; carried: boolean };
   const mk = (id: string, g: THREE.BufferGeometry, col: string, home: [number, number, number]): Prop => {
     const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }));
     const h = new THREE.Vector3(...home);
@@ -54,6 +54,8 @@ export function createTestWorld(scene: THREE.Scene) {
     mk('tissue', new THREE.BoxGeometry(0.22, 0.09, 0.12).translate(0, 0.045, 0), '#f2efe8', [0.75, 0.40, -2.2]),
     mk('toy', new THREE.TorusGeometry(0.05, 0.018, 8, 18).rotateX(Math.PI / 2).translate(0, 0.018, 0), '#7fb0c9', [-0.85, 0.40, -2.15]),
     mk('pen', new THREE.CylinderGeometry(0.008, 0.008, 0.14, 8).rotateZ(Math.PI / 2).translate(0, 0.008, 0), '#2f4f7f', [-1.1, 0.505, 2.05]),
+    // 소파 앉는 면 위 사과(집사가 그 칸을 피해 앉는지 시험)
+    mk('apple', new THREE.SphereGeometry(0.04, 16, 12).translate(0, 0.04, 0), '#c8443a', [0.8, 0.42, 1.75]),
   ];
   function drop(p: Prop) {
     p.down = true;
@@ -61,9 +63,9 @@ export function createTestWorld(scene: THREE.Scene) {
     p.mesh.position.set(p.home.x + (Math.random() - 0.5) * 0.5, 0, p.home.z + dir * (0.45 + Math.random() * 0.35));
     p.mesh.rotation.set(Math.PI / 2 * (p.id === 'cup' ? 1 : 0), Math.random() * 6, 0);
   }
-  /** P: 서 있는 것 중 3개를 쏟음 · O: 전부(엉망 → 집사 포기 시험) */
+  /** P: 서 있는 것 중 3개를 쏟음 · O: 전부(엉망 → 지친 한숨 시험) */
   function spill(n = 3) {
-    const up = props.filter((p) => !p.down && !p.carried).sort(() => Math.random() - 0.5);
+    const up = props.filter((p) => !p.down && !p.carried && p.id !== 'apple').sort(() => Math.random() - 0.5);
     for (const p of up.slice(0, n)) drop(p);
   }
   function dropAt(id: string, x: number, z: number) {
@@ -99,15 +101,12 @@ export function createTestWorld(scene: THREE.Scene) {
       else { scene.attach(cat); cat.position.copy(BED); cat.rotation.set(0, 0, 0); }
     },
     bed: () => BED,
-    danger() {
-      // 쥐만 한 고양이가 높은 곳(U)에서 아직 안 떨어진 물건 0.5 m 안에 가면 '위험'
-      for (const p of props) if (!p.down && !p.carried && !p.safe && cat.position.y > 0.3 && Math.hypot(cat.position.x - p.home.x, cat.position.z - p.home.z) < 0.5) return { id: p.id, pos: p.home };
-      return null;
-    },
-    secureProp(id) {
+    // 모든 물건: 컵·고리 장난감은 깨지는 것(안전장치 대상)
+    props: () => props.map((p) => ({ id: p.id, pos: p.mesh.getWorldPosition(new THREE.Vector3()), fragile: p.id === 'cup' || p.id === 'toy', down: p.down })),
+    moveProp(id, pos) {
       const p = props.find((q) => q.id === id)!;
-      // 아기 안전장치처럼 손 안 닿는 높은 곳(에어컨 위)으로
-      p.safe = true; p.home.set(2.2 + (safeN++ % 3) * 0.1, 1.79, -2.2); p.mesh.position.copy(p.home);
+      p.down = false; p.carried = false; scene.attach(p.mesh);
+      p.home.copy(pos).add(new THREE.Vector3((safeN++ % 3) * 0.08, 0, 0)); p.mesh.position.copy(p.home); p.mesh.rotation.set(0, 0, 0);
     },
     onGiveUp() { gaveUp++; },
     onCaught() {

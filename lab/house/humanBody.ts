@@ -74,6 +74,7 @@ export async function loadHumanBody(url = '/models/house-person.glb') {
   const held = new THREE.Object3D(); // 나르는 물건이 붙는 자리(두 손 가운데)
   root.add(held);
   let prop: PropKind = 'none';
+  let heldFix: THREE.Vector3 | null = null; // 손 자리를 뿌리 기준 한 점에 고정(무릎 위 고양이 등)
 
   // ---- 얹는 것 상태(부드럽게 따라감) ----
   const look = { target: null as THREE.Vector3 | null, w: 0, want: 0, dir: new THREE.Vector3(0, 0, 1) };
@@ -199,7 +200,8 @@ export async function loadHumanBody(url = '/models/house-person.glb') {
     const hl = B.palmL.getWorldPosition(V()), hr = B.palmR.getWorldPosition(V());
     root.updateMatrixWorld();
     tmpM.copy(root.matrixWorld).invert();
-    held.position.copy(hl).add(hr).multiplyScalar(0.5).applyMatrix4(tmpM);
+    if (heldFix) held.position.copy(heldFix);
+    else held.position.copy(hl).add(hr).multiplyScalar(0.5).applyMatrix4(tmpM);
     if (prop === 'phone') {
       phone.position.copy(held.position);
       const hp = B.head.getWorldPosition(V()).applyMatrix4(tmpM);
@@ -233,6 +235,8 @@ export async function loadHumanBody(url = '/models/house-person.glb') {
     lean(deg: number) { leanWant = deg; },
     sigh() { sigh = 1.6; },
     lift(y: number) { liftWant = y; },
+    /** 드는 자리(held)를 뿌리 기준 점에 고정 / null = 두 손 가운데 */
+    holdAt(local: THREE.Vector3 | null) { heldFix = local ? local.clone() : null; },
     setProp(k: PropKind) { prop = k; phone.visible = k === 'phone' || k === 'phoneEar'; can.visible = k === 'can'; },
     headPos: (out = V()) => B.head.getWorldPosition(out),
     /** 몸이 보는 방향(머리 앞, 세계) */

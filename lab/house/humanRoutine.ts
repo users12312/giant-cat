@@ -39,11 +39,11 @@ function phoneSit(S: Steps, body: HumanBody, setPhone: (v: boolean) => void): St
 }
 
 /** n 번째 일과 한 묶음 */
-export function routineTask(n: number, S: Steps, body: HumanBody, o: { setPhone: (v: boolean) => void }): Step[] {
+export function routineTask(n: number, S: Steps, body: HumanBody, o: { setPhone: (v: boolean) => void; sitOnSofa: () => Step[] }): Step[] {
   const kind = ['sofa', 'window', 'plant', 'sofa', 'tv'][n % 5];
   if (kind === 'sofa') {
-    const s = SPOTS.sofa;
-    return [S.go(s.approach, { final: s.final, face: s.yaw }), S.sitDown(), phoneSit(S, body, o.setPhone), S.standUp()];
+    // 빈 칸을 골라 앉음(앉는 면 위 물건은 피하거나 팔걸이로 치움, humanScenes.sitOnSofa)
+    return [...o.sitOnSofa(), phoneSit(S, body, o.setPhone), S.standUp()];
   }
   if (kind === 'window') {
     const s = SPOTS.window;

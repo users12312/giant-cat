@@ -58,7 +58,7 @@ export function makeSteps(body: HumanBody, nav: Nav, m: Mover) {
           let left = Math.hypot(tg.x - m.pos.x, tg.z - m.pos.z);
           for (let k = i; k < pts.length - 1; k++) left += Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].z - pts[k].z);
           const stop = o.stop ?? 0.04;
-          if (left <= stop + 0.01) done = true;
+          if (left <= stop + 0.015) done = true;
           else {
             const want = yawTo(m.pos, tg), dy = Math.abs(wrap(want - m.yaw));
             turnStep(want, dt, H.move.turn * (m.v < 0.2 ? 0.8 : 1));
@@ -66,8 +66,11 @@ export function makeSteps(body: HumanBody, nav: Nav, m: Mover) {
             cap = Math.min(cap, Math.sqrt(2 * H.move.decel * Math.max(0, left - stop)));
             m.v = m.v < cap ? Math.min(cap, m.v + H.move.accel * dt) : Math.max(cap, m.v - H.move.decel * dt);
             const s = Math.min(m.v * dt, Math.max(0, left - stop));
-            // 막힌 칸 직전이면 곧장 목표 쪽으로(마지막 final 만 막힌 칸 허용)
-            m.pos.x += Math.sin(m.yaw) * s; m.pos.z += Math.cos(m.yaw) * s;
+            if (left < 0.25 && i === pts.length - 1) {
+              // 끝 가까이: 바라보는 쪽이 아니라 목표로 곧장(빙글빙글 맴돌지 않게)
+              const d = Math.hypot(tg.x - m.pos.x, tg.z - m.pos.z) || 1;
+              m.pos.x += (tg.x - m.pos.x) / d * s; m.pos.z += (tg.z - m.pos.z) / d * s;
+            } else { m.pos.x += Math.sin(m.yaw) * s; m.pos.z += Math.cos(m.yaw) * s; }
             gait(kind, dy);
             return false;
           }

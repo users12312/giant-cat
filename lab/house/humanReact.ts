@@ -101,23 +101,36 @@ export function makeReact(body: HumanBody, S: Steps, m: Mover) {
   }
 
   /** 소파에 털썩 드러눕기(엉망이 심해 포기): 앉듯이 → 소파 길이 방향으로 누움(LayToIdle 첫 자세) → 쉬었다가 일어남(LayToIdle 그대로) */
-  function flop(rest: number, onLie?: () => void): Step[] {
+  function flop(rest: number, o: { onLie?: () => void; dangle?: boolean } = {}): Step[] {
     const L = H.giveUp;
     const st = new THREE.Vector3();
-    let t = 0, y0 = 0;
+    let t = 0, y0 = 0, told = false;
     return [
       S.anim('Sitting_Enter', { rate: 1.7, fade: 0.15, at: [{ t: 0, fn: () => { m.pose = 'sit'; body.lift(H.clip.seatDrop); } }] }),
       S.anim('LayToIdle', {
         secs: rest, rate: 0.0001, fade: 0.55,
-        at: [{ t: 0, fn: () => { st.copy(m.pos); y0 = m.yaw; body.lift(L.lift); onLie?.(); } }],
+        at: [{ t: 0, fn: () => { st.copy(m.pos); y0 = m.yaw; body.lift(L.lift); } }],
         each: (_c, dt) => {
           t += dt;
+          if (!told && t > 0.7) { told = true; o.onLie?.(); } // 털썩 닿은 뒤
+          if (o.dangle) {
+            // 소파 앞쪽 팔은 바닥으로 축 늘어뜨리고, 다른 손은 이마 위에(지쳤다)
+            const w = seg(t, 0.5, 1.1);
+            const hp = body.headPos(new THREE.Vector3());
+            const sh = body.bones.upR.getWorldPosition(new THREE.Vector3()), shL = body.bones.upL.getWorldPosition(new THREE.Vector3());
+            const front = sh.z < shL.z ? 'R' : 'L', back = front === 'R' ? 'L' : 'R';
+            const fs = front === 'R' ? sh : shL;
+            body.reach(front, new THREE.Vector3(fs.x + 0.05, 0.12 + Math.sin(t * 0.8) * 0.02, H.sofa.edge - 0.06), new THREE.Vector3(fs.x, 0.6, fs.z - 0.3), w);
+            const toHead = new THREE.Vector3(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)); // 누운 몸에서 머리 쪽
+            body.reach(back, hp.clone().addScaledVector(toHead, 0.1).add(new THREE.Vector3(0, 0.1, 0)), hp.clone().addScaledVector(toHead, -0.25).add(new THREE.Vector3(0, 0.3, 0.25)), w * 0.9);
+          }
           const k = seg(t, 0, 0.5);
           m.pos.set(THREE.MathUtils.lerp(st.x, L.at.x, k), 0, THREE.MathUtils.lerp(st.z, L.at.z, k));
           m.yaw = y0 + (THREE.MathUtils.euclideanModulo(L.yaw - y0 + Math.PI, Math.PI * 2) - Math.PI) * k;
           // 숨 쉬듯 가슴만 조금
           body.lean(-3 + Math.sin(t * 1.6) * 2);
         },
+        end: () => { body.reach('L', null); body.reach('R', null); },
       }),
       S.anim('LayToIdle', {
         fade: 0.25, at: [{ t: 0, fn: () => { st.copy(m.pos); y0 = m.yaw; } }, { t: 0.35, fn: () => body.lift(0) }],
