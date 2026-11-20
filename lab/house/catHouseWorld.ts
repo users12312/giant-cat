@@ -5,6 +5,11 @@ import type { HouseWorld, Solid } from '../../shared/houseWorld';
 const B = (name: string, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, round = false): Solid => ({ name, x0, x1, z0, z1, y0, y1, round });
 const R = (name: string, cx: number, cz: number, r: number, y0: number, y1: number) => B(name, cx - r, cx + r, cz - r, cz + r, y0, y1, true);
 
+/** 긴 벽 선반 2단(소파 뒤 벽, 깊이 0.2 m, 두께 3 cm): 아래 단은 소파 등받이에서 뛰어오르고, 위 단은 아래 단 오른쪽 끝에서·커튼에서 건너감.
+ *  모델 tools/blender/house_props.py SHELVES 와 같게 */
+export const SHELVES = [{ x0: -0.4, x1: 2.2, top: 1.2 }, { x0: -1.8, x1: 0.9, top: 1.55 }];
+export const SHELF_Z = [2.2, 2.4];
+
 /** 고양이 방석(잡히면 여기서 다시 시작) */
 export const CAT_BED = { x: -1.9, z: 0.15, r: 0.26, h: 0.07 };
 
@@ -35,6 +40,7 @@ export function houseWorld(withButler: boolean): HouseWorld {
     // 러그(1.2 cm 턱) · 고양이 방석
     B('rug', -0.95, 1.45, 0.15, 1.75, 0, 0.012),
     R('catBed', CAT_BED.x, CAT_BED.z, CAT_BED.r, 0, CAT_BED.h),
+    ...SHELVES.map((s) => B('shelf', s.x0, s.x1, SHELF_Z[0], SHELF_Z[1], s.top - 0.03, s.top)),
   ];
   // 견본의 앉은 집사(소파 오른쪽): 사람 몸 자리는 못 올라감. 집사 담당이 움직이는 집사로 바꾸면 이 줄은 뺀다
   if (withButler) solids.push(B('butler', 0.52, 1.04, 1.45, 2.1, 0.42, 1.35));

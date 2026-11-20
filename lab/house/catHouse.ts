@@ -8,20 +8,15 @@ import { houseWorld, CAT_BED } from './catHouseWorld';
 import { createHousePhysics } from './catPhysics';
 import { loadItemModels } from './catItems';
 import { createMissions } from './catMission';
+import { createRound, Round } from './catRound';
+import { buildShelves } from './catShelf';
+import { RULES } from '../../shared/rules';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
 import type { HouseMeta, Room } from './houseRoom';
 
-/** 집사 모듈(lab/house/human*.ts)이 받는 세상: 고양이 자리·숨었나·떨어진 물건·치우기·소리 듣기·잡았음 */
-export interface HumanWorld {
-  catPos(): THREE.Vector3;
-  catHidden(): boolean;
-  propsDown(): { id: string; pos: THREE.Vector3; home?: THREE.Vector3 }[];
-  restoreProp(id: string): void;
-  /** 집사가 들고 가는 동안 손에 붙임 / null = 제자리에 내려놓음 */
-  carryProp?(id: string, hand: THREE.Object3D | null): void;
-  onNoise(cb: (pos: THREE.Vector3, loud: number) => void): void;
-  onCaught(): void;
-}
+/** 집사 모듈(lab/house/human*.ts)이 받는 세상 — 모양은 humanBrain.ts 의 HumanWorld 하나만(여기서 구현) */
+import type { HumanWorld } from './humanBrain';
+export type { HumanWorld };
 
 export interface CatHouseOpts {
   renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement;
@@ -54,17 +49,24 @@ export async function createCatHouse(o: CatHouseOpts) {
 
   // 물건: Blender 로 만든 house-props.glb. 방 GLB 에 구워 둔 머그·리모컨은 숨기고 물리 물건으로 바꿈
   for (const id of ['mug', 'remote']) { const n = o.room.group.getObjectByName(id); if (n) n.visible = false; }
-  const models = await loadItemModels();
+  const { models, scene: propsScene } = await loadItemModels();
+  const shelf = buildShelves(o.scene, propsScene, models, envAt);
   let player: CatPlayer | null = null;
+  let round: Round | null = null;
+  let sndT = 0;
   const physics = createHousePhysics({
-    scene: o.scene, world, models, envAt,
+    scene: o.scene, world, models, envAt, extra: shelf.items, afterSync: shelf.flush,
     rugAt: (x, z) => x > -0.95 && x < 1.45 && z > 0.15 && z < 1.75,
     onImpact: (mat, v, at) => {
       if (!player) return;
+      const now = performance.now(); // 와르르 때 소리가 한꺼번에 쏟아지지 않게(초당 약 14번까지)
+      sndT = Math.max(sndT, now - 1000); if (sndT > now) return; sndT += 70;
       if (mat === 'shatter') { player.sfx.impact('shatter', v); player.emitNoise(at, 0.9, 'shatter'); }
       else player.noiseProp(mat, v, at);
     },
+    onEvent: (kind, _id, at, worth) => round?.add(kind, at, worth),
   });
+  shelf.flush();
 
   player = await createCatPlayer({
     scene: o.scene, camera: o.camera, canvas: o.canvas, world, props: physics, model: o.catUrl, touchUi: o.touchUi,
@@ -74,8 +76,24 @@ export async function createCatHouse(o: CatHouseOpts) {
   applyEnv(p.cat.root, pMid.env, 0.85);
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
   const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: 60 };
-  const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] },
-    () => { physics.restoreAll(); p.reset(start.x, start.z, start.yaw, CAT_BED.h); });
+  const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] }, () => round?.add('mission'));
+  type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void } };
+  let humanRef: HumanRef | null = null;
+  round = createRound({
+    player: p,
+    mood: () => humanRef?.mood() ?? null,
+    giveUp: () => { const g = humanRef?.brain?.giveUp; if (g) { g(); return true; } return false; },
+    cuddle: () => { const c = humanRef?.brain?.eveningCuddle; if (c) { c(p.catPos()); return true; } return false; }, // 아빠가 고양이를 안고 소파에서 TV
+    restart: () => {
+      physics.restoreAll(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
+      noiseCbs.length = 0; // 옛 집사의 귀를 떼고 새 집사를 만듦
+      onRestart?.();
+    },
+  });
+  // 안전장치(아빠가 깨지는 물건을 높은 곳으로): 에어컨 위
+  const SAFE = [[2.22, -2.28], [2.38, -2.12], [2.22, -2.12], [2.38, -2.28]].map(([x, z]) => new THREE.Vector3(x, 1.79, z));
+  let safeN = 0, wasHeld = false;
+  let onRestart: (() => void) | null = null;
   const blob = contactShadow(0.36 * catScale(), 0.24 * catScale(), 0.5);
   o.scene.add(blob);
   let envNow = pMid.env;
@@ -98,10 +116,19 @@ export async function createCatHouse(o: CatHouseOpts) {
       return s.x < -2.48 && s.ground < 0.05 && ((s.z > -1.95 && s.z < -0.55) || (s.z > 1.2 && s.z < 2.0));
     },
     propsDown: () => physics.propsDown(),
-    restoreProp: (id) => physics.restoreProp(id),
+    restoreProp: (id) => { physics.restoreProp(id); round?.cleaned(); },
     carryProp: (id, hand) => physics.carryProp(id, hand),
+    // 아빠가 안아 나름: 고양이를 두 손 가운데에 붙임 → 방석에 내려놓음
+    holdCat: (hand) => { if (hand) { wasHeld = true; p.hold(hand); } else p.hold(null); },
+    bed: () => new THREE.Vector3(CAT_BED.x, CAT_BED.h, CAT_BED.z),
+    // 안전장치: 아빠가 깨지는 물건을 높은 곳(에어컨 위)으로 / 소파 자리 물건을 옮겨 놓음
+    props: () => physics.allProps(),
+    moveProp: (id, pos) => physics.secureProp(id, pos),
+    safeSpot: () => SAFE[safeN++ % SAFE.length].clone(),
+    onGiveUp: () => round?.forceWin(), // 집사 쪽 '스스로 드러눕기'가 빠질 때까지: 드러누우면 가득 찬 것으로
     onNoise: (cb) => { noiseCbs.push(cb); },
     onCaught: () => {
+      if (wasHeld) { wasHeld = false; p.reset(CAT_BED.x, CAT_BED.z, 60, CAT_BED.h); return; } // 안겨 와서 방석에 내려짐
       if (caughtBusy) return;
       caughtBusy = true;
       fade.style.opacity = '1';
@@ -114,14 +141,17 @@ export async function createCatHouse(o: CatHouseOpts) {
   };
 
   return {
-    player: p, physics, human, world, missions,
+    player: p, physics, human, world, missions, round: round!,
     /** 움직이는 집사를 붙임: 몸 자리를 막힘 상자로(매 화면 옮김) · '몰래' 판정 */
-    attachHuman(h: { root: THREE.Object3D; mood(): string }) {
-      const box = { name: 'human', x0: 0, x1: 0, z0: 0, z1: 0, y0: 0, y1: 2.34 }; // 천장 바로 밑까지: 사람 위로는 못 뜀
-      world.solids.push(box);
+    attachHuman(h: HumanRef) {
+      humanRef = h;
+      const box = humanBox?.box ?? { name: 'human', x0: 0, x1: 0, z0: 0, z1: 0, y0: 0, y1: 2.34 }; // 천장 바로 밑까지: 사람 위로는 못 뜀
+      if (!humanBox) world.solids.push(box as never);
       humanBox = { box, root: h.root };
       missions.setSeen(() => ['spot', 'chase', 'grab'].includes(h.mood()));
     },
+    /** [한 판 더] 때 집사를 새로 만들 곳(houseMain 이 넣음: 항복·저녁 장면 뒤에는 집사를 다시 만들어야 함) */
+    setOnRestart(fn: () => void) { onRestart = fn; },
     /** 시험 도구가 걸음을 직접 돌릴 때 true(화면은 그리기만) */
     manual: false,
     /** 사진용: 이 자리를 가까이서 봄(카메라를 잠깐 넘겨받음). null 이면 고양이 카메라 */
@@ -129,6 +159,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     update(dt: number) {
       if (this.manual) p.camUpdate(dt); else p.update(dt);
       missions.update(dt);
+      round!.update(dt);
       if (humanBox) { // 집사 몸(다리·몸통) 둘레를 막음: 고양이가 사람을 뚫고 지나가지 않게
         const r = 0.17, hp = humanBox.root.position, b = humanBox.box;
         b.x0 = hp.x - r; b.x1 = hp.x + r; b.z0 = hp.z - r; b.z1 = hp.z + r;

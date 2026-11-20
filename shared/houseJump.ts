@@ -60,6 +60,13 @@ function alongBox(w: HouseWorld, x: number, z: number, yaw: number, h: number) {
 
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** (x,z) 에서 높이 y 의 고양이가 볼 '다음 면': 위로 겹친 판(선반 두 단)이 있으면 가장 가까운 위 판, 없으면 지금 높이 근처나 아래 면 */
+function firstSurface(w: HouseWorld, x: number, z: number, y: number) {
+  let up = Infinity;
+  for (const s of w.solids) if (s.y1 > y + MV.stepUp && s.y1 <= y + J.maxUp + 0.004 && inside(s, x, z)) up = Math.min(up, s.y1);
+  return up < Infinity ? up : surfaceAt(w, x, z, y + MV.stepUp);
+}
+
 /** 지금 자리(x,y,z)·방향 yaw 에서 갈 곳 찾기. speed = 걷던 속도(콩 점프 앞으로 거리) */
 export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: number, speed: number): JumpPlan {
   const roof = ceilingAt(w, x, z, y);
@@ -67,7 +74,7 @@ export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: nu
     const yy = yaw + a * D2R, fx = Math.sin(yy), fz = Math.cos(yy);
     let e = -1, h1 = y;
     for (let d = 0.04; d <= Math.max(J.reach, J.downEdge) + 0.02; d += 0.02) {
-      const h = surfaceAt(w, x + fx * d, z + fz * d, y + J.maxUp);
+      const h = firstSurface(w, x + fx * d, z + fz * d, y);
       if (h < 0) break;
       if (Math.abs(h - y) > MV.stepUp) { e = d; h1 = h; break; }
     }

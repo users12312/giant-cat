@@ -9,6 +9,9 @@ export interface ItemSpec {
   shape: { kind: 'cyl'; r: number; h: number } | { kind: 'box'; x: number; y: number; z: number } | { kind: 'ball'; r: number };
   mass: number; mat: ItemMat; breakable?: boolean;
   at: [number, number, number?]; // x, z, 방향(도)
+  worth?: number; // 엉망 게이지에 주는 몫(1 = 보통, 선반 책은 작게)
+  y?: number; // 받침 높이(없으면 그 자리 가구 윗면) — 벽 선반처럼 높은 곳
+  view?: THREE.Object3D; // 그리는 것을 따로 줄 때(벽 선반 소품: 인스턴싱 대리 물체, 장면에 안 넣음)
 }
 
 /** 물건 목록(자리는 three 좌표, 바닥 가운데 x·z). 방의 가구 자리는 catHouseWorld.ts */
@@ -32,7 +35,7 @@ export const ITEMS: ItemSpec[] = [
 export interface ItemModel { obj: THREE.Object3D; shards: THREE.Mesh[] }
 
 /** house-props.glb 를 받아 물건 이름별로 나눔 */
-export async function loadItemModels(url = '/models/house-props.glb'): Promise<Record<string, ItemModel>> {
+export async function loadItemModels(url = '/models/house-props.glb'): Promise<{ models: Record<string, ItemModel>; scene: THREE.Object3D }> {
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
   const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
@@ -51,7 +54,23 @@ export async function loadItemModels(url = '/models/house-props.glb'): Promise<R
     }
     out[base] = { obj: n, shards };
   }
-  return out;
+  return { models: out, scene: gltf.scene };
+}
+
+/** gltfpack 이 줄인(양자화) 꼭짓점을 실수로 풀고 마디 변환(크기·자리)을 굽는다 — 마디 없이 모양만 쓸 때(조각·인스턴싱) */
+export function bakedGeometry(src: THREE.Mesh) {
+  src.updateWorldMatrix(true, false);
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv', 'color'] as const) {
+    const a = src.geometry.getAttribute(name) as THREE.BufferAttribute | undefined;
+    if (!a) continue;
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  if (src.geometry.index) g.setIndex(src.geometry.index.clone());
+  g.applyMatrix4(src.matrixWorld);
+  return g;
 }
 
 /** 물건 하나 그리기(모델 복제, 위치·회전은 물리가 정함) */
@@ -65,7 +84,7 @@ export function itemMesh(model: ItemModel): THREE.Object3D {
 /** 미리 쪼갠 조각들: 조각마다 모양 가운데로 옮기고 그 자리(물건 좌표)를 position 에 */
 export function shardMeshes(model: ItemModel): THREE.Mesh[] {
   return model.shards.map((src) => {
-    const geo = src.geometry.clone();
+    const geo = bakedGeometry(src); // 조각은 물건 원점 기준 자리 그대로
     geo.computeBoundingBox();
     const c = geo.boundingBox!.getCenter(new THREE.Vector3());
     geo.translate(-c.x, -c.y, -c.z);

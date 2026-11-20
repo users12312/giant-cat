@@ -89,6 +89,11 @@ async function main() {
     if (q.get('butler') !== '0') { // 움직이는 집사: 일과 → 소리 듣고 옴 → 보면 쫓음 → 잡으면 방석으로 → 물건 치움
       human = await createHuman(scene, room, house.human, { env: pBut.env });
       house.attachHuman(human);
+      const h0 = house;
+      h0.setOnRestart(() => { // 항복·저녁 장면 뒤에는 집사를 새로 만듦
+        human?.dispose(); human = null;
+        void createHuman(scene, room, h0.human, { env: pBut.env }).then((nh) => { human = nh; h0.attachHuman(nh); (window as unknown as { __human: unknown }).__human = nh; });
+      });
       (window as unknown as { __human: unknown }).__human = human;
     }
     resize();

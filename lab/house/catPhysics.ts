@@ -21,7 +21,7 @@ const G_ITEM = 1, G_STATIC = 2, G_CAT = 4, G_SHARD = 8;
 interface Item extends PushTarget {
   r: number; h: number;
   spec: ItemSpec; body: CANNON.Body; mesh: THREE.Object3D; home: CANNON.Vec3; homeQ: CANNON.Quaternion;
-  broken: boolean; shards: { body: CANNON.Body; mesh: THREE.Mesh }[]; lastSound: number; mat: THREE.Material | null; model: ItemModel; hand: THREE.Object3D | null;
+  broken: boolean; shards: { body: CANNON.Body; mesh: THREE.Mesh }[]; lastSound: number; mat: THREE.Material | null; model: ItemModel | undefined; hand: THREE.Object3D | null; fell: boolean; toppled: boolean;
 }
 
 export interface PhysicsOpts {
@@ -30,6 +30,11 @@ export interface PhysicsOpts {
   envAt(x: number, z: number): THREE.Texture | null;
   rugAt(x: number, z: number): boolean;
   onImpact(mat: ItemMat | 'shatter', v: number, at: THREE.Vector3): void;
+  /** 엉망 게이지용: 처음 바닥으로 떨어짐(fall) · 선 채로 있던 것이 쓰러짐(topple) · 깨짐(break) */
+  onEvent?(kind: 'fall' | 'topple' | 'break', id: string, at: THREE.Vector3, worth: number): void;
+  /** 더 올릴 물건(벽 선반 소품 등: spec.view·spec.y 를 씀) · 걸음마다 그린 뒤 부름(인스턴싱 행렬 쓰기) */
+  extra?: ItemSpec[];
+  afterSync?(): void;
 }
 
 export function createHousePhysics(o: PhysicsOpts) {
@@ -77,11 +82,11 @@ export function createHousePhysics(o: PhysicsOpts) {
   const breakQueue: Item[] = [];
   let clock = 0;
 
-  for (const spec of ITEMS) {
+  for (const spec of [...ITEMS, ...(o.extra ?? [])]) {
     const s = spec.shape;
     const shape = s.kind === 'cyl' ? new CANNON.Cylinder(s.r, s.r, s.h, 12) : s.kind === 'box' ? new CANNON.Box(new CANNON.Vec3(s.x / 2, s.y / 2, s.z / 2)) : new CANNON.Sphere(s.r);
     const half = s.kind === 'cyl' ? s.h / 2 : s.kind === 'box' ? s.y / 2 : s.r;
-    const ground = surfaceUnder(spec.at[0], spec.at[1]);
+    const ground = spec.y ?? surfaceUnder(spec.at[0], spec.at[1]);
     const body = new CANNON.Body({
       mass: spec.mass, material: mats[spec.mat], collisionFilterGroup: G_ITEM, collisionFilterMask: G_ITEM | G_STATIC | G_CAT | G_SHARD,
       linearDamping: 0.05, angularDamping: spec.shape.kind === 'ball' ? 0.45 : 0.25, allowSleep: true, sleepSpeedLimit: 0.06, sleepTimeLimit: 0.5,
@@ -91,21 +96,25 @@ export function createHousePhysics(o: PhysicsOpts) {
     body.quaternion.setFromEuler(0, ((spec.at[2] ?? 0) * Math.PI) / 180, 0);
     w.addBody(body); body.sleep();
     const model = o.models[spec.id];
-    if (!model) { console.warn('[house] 물건 모델 없음', spec.id); continue; }
-    const mesh = itemMesh(model);
-    o.scene.add(mesh);
+    if (!model && !spec.view) { console.warn('[house] 물건 모델 없음', spec.id); continue; }
+    const mesh = spec.view ?? itemMesh(model);
+    if (!spec.view) o.scene.add(mesh);
     let mat: THREE.Material | null = null;
     mesh.traverse((m) => { const mm = (m as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mm?.isMeshStandardMaterial) { mat ??= mm; const e = o.envAt(spec.at[0], spec.at[1]); if (e) { mm.envMap = e; mm.envMapIntensity = 1; mm.needsUpdate = true; } } });
     const pos = new THREE.Vector3();
     const it: Item = {
-      id: spec.id, kind: spec.mat, spec, body, mesh, home: body.position.clone(), homeQ: body.quaternion.clone(), broken: false, shards: [], lastSound: -1, mat, model, hand: null,
+      id: spec.id, kind: spec.mat, spec, body, mesh, home: body.position.clone(), homeQ: body.quaternion.clone(), broken: false, shards: [], lastSound: -1, mat, model, hand: null, fell: false, toppled: false,
       pos, r: 0.05, h: 0.05,
       get resting() { return !it.broken && (body.sleepState !== CANNON.Body.AWAKE || body.velocity.length() < 0.08); },
       push(dv: THREE.Vector3) {
         const k = THREE.MathUtils.clamp(0.3 / spec.mass, 0.45, 1.4);
         body.wakeUp();
         body.velocity.x += dv.x * k; body.velocity.y += dv.y * k; body.velocity.z += dv.z * k;
-        body.angularVelocity.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6);
+        const hz = Math.hypot(dv.x, dv.z);
+        if (it.h > it.r * 1.6 && hz > 0.01) { // 키 큰 것(세운 책·액자·꽃병): 윗부분을 밀어 넘어지게 = 도미노
+          body.velocity.x -= dv.x * k * 0.6; body.velocity.z -= dv.z * k * 0.6; // 미끄러짐은 줄이고
+          body.applyImpulse(new CANNON.Vec3(dv.x * k * spec.mass * 0.6, 0, dv.z * k * spec.mass * 0.6), new CANNON.Vec3(0, it.h * 0.42, 0));
+        } else body.angularVelocity.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6);
       },
     };
     body.addEventListener('collide', (e: { body: CANNON.Body; contact: CANNON.ContactEquation }) => {
@@ -117,6 +126,29 @@ export function createHousePhysics(o: PhysicsOpts) {
     });
     items.push(it);
     sync(it);
+  }
+
+  /** 도미노 돕기: 기울며 넘어지는 키 큰 물건(책)이 옆의 선 물건에 닿으면 그 윗부분을 같은 쪽으로 살짝 밀어 줌(물리만으로는 촘촘한 책이 잘 안 넘어짐).
+   *  앞(방 쪽, -z)으로 조금 섞어 줄줄이 선반 밖으로 떨어지게 */
+  const pushed = new Set<string>();
+  function domino() {
+    for (const a of items) {
+      if (a.broken || a.hand || a.body.sleepState !== CANNON.Body.AWAKE || a.h < a.r * 1.4) continue;
+      const q = a.body.quaternion;
+      const ux = 2 * (q.x * q.y - q.w * q.z), uy = 1 - 2 * (q.x * q.x + q.z * q.z), uz = 2 * (q.y * q.z + q.w * q.x);
+      if (uy > 0.975) continue; // 아직 거의 섰음
+      const l = Math.hypot(ux, uz) || 1, dx = ux / l, dz = uz / l;
+      for (const b of items) {
+        if (b === a || b.broken || b.hand || pushed.has(a.id + '>' + b.id) || b.h < b.r * 1.4) continue;
+        const ox = b.body.position.x - a.body.position.x, oz = b.body.position.z - a.body.position.z;
+        const along = ox * dx + oz * dz, side = Math.abs(ox * -dz + oz * dx);
+        if (along <= 0 || along > 0.075 || side > 0.06 || Math.abs(b.body.position.y - a.body.position.y) > 0.1) continue;
+        pushed.add(a.id + '>' + b.id);
+        b.body.wakeUp();
+        const J = b.spec.mass * 0.55, fz = -0.08 - Math.random() * 0.35; // 방 쪽으로 조금(어떤 것은 선반에서 넘어지고 어떤 것은 떨어짐)
+        b.body.applyImpulse(new CANNON.Vec3(dx * J, 0, (dz + fz) * J), new CANNON.Vec3(0, b.h * 0.4, 0));
+      }
+    }
   }
 
   function surfaceUnder(x: number, z: number) {
@@ -139,14 +171,14 @@ export function createHousePhysics(o: PhysicsOpts) {
   }
 
   function shatter(it: Item) {
-    if (it.broken || !it.model.shards.length) return;
+    if (it.broken || !it.model?.shards.length) return;
     it.broken = true;
     it.mesh.visible = false;
     w.removeBody(it.body);
     const p = it.body.position, v = it.body.velocity;
     const q = new THREE.Quaternion(it.body.quaternion.x, it.body.quaternion.y, it.body.quaternion.z, it.body.quaternion.w);
     const env = o.envAt(p.x, p.z);
-    for (const m of shardMeshes(it.model)) {
+    for (const m of shardMeshes(it.model!)) {
       const sm = m.material as THREE.MeshStandardMaterial;
       if (env && sm.isMeshStandardMaterial) sm.envMap = env;
       const off = m.position.clone().applyQuaternion(q);
@@ -163,10 +195,12 @@ export function createHousePhysics(o: PhysicsOpts) {
       it.shards.push({ body: b, mesh: m });
     }
     o.onImpact('shatter', 3, tmpV.set(p.x, p.y, p.z));
+    o.onEvent?.('break', it.id, tmpV, it.spec.worth ?? 1);
   }
 
   function restore(it: Item) {
-    it.hand = null;
+    for (const k of [...pushed]) if (k.startsWith(it.id + '>') || k.endsWith('>' + it.id)) pushed.delete(k);
+    it.hand = null; it.fell = false; it.toppled = false;
     for (const s of it.shards) { w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); (s.mesh.material as THREE.Material).dispose(); }
     it.shards = [];
     if (it.broken) { w.addBody(it.body); it.broken = false; it.mesh.visible = true; }
@@ -187,20 +221,30 @@ export function createHousePhysics(o: PhysicsOpts) {
       clock += dt;
       w.step(dt);
       while (breakQueue.length) shatter(breakQueue.shift()!);
+      domino();
       // 깨어 있는 것이 너무 많으면 느린 것부터 재움
       const awake = w.bodies.filter((b) => b.type === CANNON.Body.DYNAMIC && b.sleepState === CANNON.Body.AWAKE);
-      if (awake.length > RULES.house.props.maxActive) {
-        awake.sort((a, b) => a.velocity.lengthSquared() - b.velocity.lengthSquared());
-        for (const b of awake.slice(0, awake.length - RULES.house.props.maxActive)) b.sleep();
+      const cap = RULES.houseMission.maxAwake;
+      if (awake.length > cap) { // 거의 멈춘 것부터(빠르게 움직이거나 도는 것은 그대로 = 도미노가 중간에 얼지 않음)
+        const slow = awake.filter((b) => b.velocity.lengthSquared() + b.angularVelocity.lengthSquared() * 0.01 < 0.04)
+          .sort((a, b) => a.velocity.lengthSquared() - b.velocity.lengthSquared());
+        for (const b of slow.slice(0, awake.length - cap)) b.sleep();
       }
       for (const it of items) {
         if (it.hand) { it.hand.getWorldPosition(it.mesh.position); continue; } // 집사가 들고 감
         if (!it.broken) sync(it);
+        if (!it.broken && it.body.sleepState === CANNON.Body.AWAKE) {
+          const bp = it.body.position;
+          if (!it.fell && bp.y < it.home.y - 0.12) { it.fell = true; o.onEvent?.('fall', it.id, tmpV.set(bp.x, bp.y, bp.z), it.spec.worth ?? 1); }
+          const q = it.body.quaternion, upY = 1 - 2 * (q.x * q.x + q.z * q.z); // 몸의 위쪽이 아직 위를 보나
+          if (!it.toppled && upY < 0.5) { it.toppled = true; o.onEvent?.('topple', it.id, tmpV.set(bp.x, bp.y, bp.z), it.spec.worth ?? 1); }
+        }
         for (const s of it.shards) {
           s.mesh.position.set(s.body.position.x, s.body.position.y, s.body.position.z);
           s.mesh.quaternion.set(s.body.quaternion.x, s.body.quaternion.y, s.body.quaternion.z, s.body.quaternion.w);
         }
       }
+      o.afterSync?.();
     },
     /** 고양이 몸을 키네마틱으로 옮김(속도까지 줘야 물건이 자연스럽게 밀림) */
     setCat(x: number, y: number, z: number, yaw: number, dt: number, solid = true) {
@@ -229,9 +273,26 @@ export function createHousePhysics(o: PhysicsOpts) {
       } else { it.hand = null; restore(it); }
     },
     restoreProp(id: string) { const it = items.find((i) => i.id === id); if (it) restore(it); },
+    /** 안전장치: 아빠가 물건을 높은 곳(at)으로 옮김 → 그 자리가 새 제자리 */
+    secureProp(id: string, at: THREE.Vector3) {
+      const it = items.find((i) => i.id === id); if (!it) return;
+      it.home.set(at.x, at.y + (it.home.y - surfaceUnder(it.home.x, it.home.z)), at.z);
+      restore(it);
+    },
+    /** 고양이 가까이 깨지는 물건(제자리에 그대로 있는 것) */
+    nearBreakable(x: number, y: number, z: number, r: number) {
+      for (const it of items) {
+        if (!it.spec.breakable || it.broken || it.hand || it.body.position.distanceTo(it.home) > 0.05) continue;
+        if (Math.abs(it.pos.y - y) < 0.15 && Math.hypot(it.pos.x - x, it.pos.z - z) < r) return { id: it.id, pos: new THREE.Vector3(it.pos.x, it.pos.y, it.pos.z) };
+      }
+      return null;
+    },
+    /** 모든 물건(안전장치·빈자리 고르기용): 깨지는 것 · 떨어진 것 */
+    allProps: () => items.filter((i) => !i.hand).map((i) => ({ id: i.id, pos: new THREE.Vector3(i.pos.x, i.pos.y, i.pos.z), fragile: !!i.spec.breakable, down: i.broken || i.body.position.distanceTo(i.home) > 0.08 })),
+    brokenCount: () => items.filter((i) => i.broken && !i.hand).length,
     restoreAll() { for (const it of items) restore(it); },
     awakeCount: () => w.bodies.filter((b) => b.type === CANNON.Body.DYNAMIC && b.sleepState === CANNON.Body.AWAKE).length,
-    items: () => items.map((i) => ({ id: i.id, label: i.spec.label, broken: i.broken, x: i.body.position.x, y: i.body.position.y, z: i.body.position.z, awake: i.body.sleepState === CANNON.Body.AWAKE, v: +i.body.velocity.length().toFixed(2) })),
+    items: () => items.map((i) => ({ id: i.id, label: i.spec.label, broken: i.broken && !i.hand, x: i.body.position.x, y: i.body.position.y, z: i.body.position.z, awake: i.body.sleepState === CANNON.Body.AWAKE, v: +i.body.velocity.length().toFixed(2), up: +(1 - 2 * (i.body.quaternion.x ** 2 + i.body.quaternion.z ** 2)).toFixed(2), w: +i.body.angularVelocity.length().toFixed(1) })),
   };
   const asHost: PropHost = host;
   void asHost;

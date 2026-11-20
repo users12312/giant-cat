@@ -66,6 +66,15 @@ if (process.env.VIDEO) {
   await reset(0.1, 1.6, 0, 0.42);
   const jb = await sim(1, { jump: true }); await sim(110);
   log('등받이 점프', { plan: jb.jump, end: await sim(1) }); await snap('on-back');
+  // 2c. 등받이 → 긴 선반 아래 단 → 오른쪽 끝에서 위 단(와르르)
+  await reset(0.3, 2.1, 0, 0.83);
+  const js1 = await sim(1, { jump: true }); await sim(100);
+  log('선반 1단 점프', { plan: js1.jump, end: await sim(1) }); await snap('on-shelf1');
+  await sim(90, deg(90)); await sim(20);
+  await reset(1.9, 2.3, -90, 1.2);
+  const js2 = await sim(1, { jump: true }); await sim(100);
+  log('선반 2단 점프', { plan: js2.jump, end: await sim(1) }); await snap('on-shelf2');
+  log('선반 뒤 한 판', await H('return h.round.stats()'));
   // 3. 협탁 위로(머그·리모컨이 있는 곳) — 올라서며 밀어 떨어뜨림
   await reset(-1.2, 1.15, 0);
   const j3 = await sim(1, { jump: true }); await sim(30); await snap('side-air'); await sim(150);
@@ -85,6 +94,7 @@ if (process.env.VIDEO) {
   await snap('caught-bed');
   log('소리 신호', await H('let n = 0; h.human.onNoise(() => n++); h.player.reset(0.1, -1.3, 180, 0); h.player.sim(1, { jump: true }); h.player.sim(100); return n + "번(점프 착지)";'));
   log('오늘의 말썽', await H('return h.missions.done()'));
+  log('한 판', await H('return h.round.stats()'));
   log('meter', await H('return h.player.meter.report()'));
 }
 for (const l of out) console.log(l);

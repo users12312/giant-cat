@@ -175,6 +175,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   reset();
 
   let acc = 0;
+  let held: THREE.Object3D | null = null;
   const script: (Partial<MoveInput> & { n: number; started?: boolean })[] = [];
   return {
     cat, cam, sfx, meter,
@@ -190,7 +191,19 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     onEvent(fn: (e: string, s: CatState) => void) { eventFns.push(fn); },
     reset,
     /** 화면마다: 실제 시간 dt 를 1/60 걸음으로 나눠 계산 + 카메라 */
+    /** 아빠 품에 안김: 고양이를 이 물체(두 손 가운데) 자리에 붙이고 조작을 멈춤 / null 이면 놓음(부르는 쪽이 reset) */
+    hold(obj: THREE.Object3D | null) { held = obj; acc = 0; if (obj) { s.mode = 'loaf'; s.t = 0; s.speed = 0; } },
+    get held() { return !!held; },
     update(dt: number) {
+      if (held) { // 안겨 가는 동안: 손 자리를 따라감(몸은 식빵 자세로 웅크림)
+        held.getWorldPosition(tmp);
+        s.x = tmp.x; s.z = tmp.z; s.y = s.ground = tmp.y - 0.04;
+        s.t += dt; s.restClock += dt;
+        input.read();
+        applyPose(dt);
+        this.camUpdate(dt);
+        return;
+      }
       acc += dt;
       let inp = moveInput();
       let n = 0;

@@ -128,6 +128,11 @@ def M():
         mustard=mat('p_mustard', '#d6a45c', rough=0.95, sheen=0.5),  # 쿠션 천
         stem=mat('p_stem', '#6f7f4f', rough=0.7),
         brown=mat('p_brown', '#5b3f28', rough=0.8),
+        oak=mat('oak', tex='oak.jpg', rough=0.5),            # 방의 거실장·협탁과 같은 오크
+        white=mat('p_white', '#eeebe5', rough=0.55),
+        white2=mat('p_cover', '#ffffff', rough=0.7),         # 책 표지(three 에서 권마다 색)
+        wax=mat('p_wax', '#f1e7d3', rough=0.7),
+        oak2=mat('p_oak2', '#c49a6c', rough=0.6),
     )
 
 
@@ -300,18 +305,96 @@ def yarn(m):
     return finish(obs, 'p_yarn')
 
 
+# ======================= 긴 벽 선반(소파 뒤 벽) + 선반 소품(책·액자·초·나무 새) =======================
+# 선반 자리·길이는 lab/house/catHouseWorld.ts SHELVES 와 같게(three: x 같음, 높이 = 블렌더 z, 깊이 = 블렌더 -y)
+SHELVES = [(-0.4, 2.2, 1.2), (-1.8, 0.9, 1.55)]   # (x0, x1, 윗면 높이), 깊이 0.2 m, 두께 3 cm
+
+
+def shelf(m, i):
+    x0, x1, top = SHELVES[i]
+    L = x1 - x0
+    board = rbox(f'sh_b{i}', (L, 0.2, 0.03), (0, 0, -0.015), 0.004, 2, m['oak'])
+    H.box_uv(board, 0.6)
+    obs = [board]
+    n = max(2, int(L / 0.8) + 1)
+    for k in range(n):  # 흰 받침쇠(ㄱ자)
+        x = -L / 2 + 0.12 + k * (L - 0.24) / (n - 1)
+        obs.append(rbox('sh_br', (0.02, 0.012, 0.12), (x, -0.094, -0.09), 0.003, 1, m['white']))  # 벽 쪽(블렌더 -y = three +z)
+        obs.append(rbox('sh_br2', (0.02, 0.16, 0.012), (x, -0.02, -0.036), 0.003, 1, m['white']))
+    ob = finish(obs, f'p_shelf{i + 1}')
+    return ob
+
+
+def sbook(m):
+    """선반 책 한 권(크기 1 × 1 × 1, three 에서 권마다 늘임·색): 표지(흰 → 인스턴스 색) / 책장(크림)"""
+    cover = rbox('p_sbook_cover', (1.0, 1.0, 1.0), (0, 0, 0), 0.04, 2, m['white2'])
+    pages = rbox('p_sbook_pages', (0.9, 0.96, 0.9), (0.0, 0.03, 0.0), 0.02, 1, m['pages'])
+    a = finish(cover, 'p_sbook_cover'); b = finish(pages, 'p_sbook_pages')
+    b.data.transform(Matrix.Translation((0, -0.03, 0.06)))   # 책장은 표지 안쪽 위로 살짝(위에서 크림색이 보임), 등 반대쪽으로
+    return [a, b]
+
+
+def frame(m):
+    """세워 둔 액자 13 × 18 cm(오크 틀 + 파스텔 풍경 그림: 꼭짓점 색, 글자·사람 없음) + 뒤 받침"""
+    fr = rbox('fr_f', (0.13, 0.014, 0.18), (0, 0, 0.09), 0.003, 1, m['oak'])
+    H.box_uv(fr, 0.3)
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=12, y_segments=16, size=0.5)
+    pic = H.mesh_from_bm('fr_p', bm)
+    pic.scale = (0.106, 0.156, 1); pic.rotation_euler = (math.pi / 2, 0, 0); pic.location = (0, -0.0075, 0.09)
+    bpy.context.view_layer.objects.active = pic
+    bpy.ops.object.select_all(action='DESELECT'); pic.select_set(True)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    pm = mat_vc('p_pic', 0.6)
+    setmat(pic, pm)
+    def col(co, n):
+        u, v = (co.x + 0.053) / 0.106, (co.z - 0.012) / 0.156
+        hill = 0.38 + 0.12 * math.sin(u * 5.5)
+        if v < hill - 0.12: return mix('#8fae8a', '#7a9b77', u)
+        if v < hill: return mix('#b9cfa6', '#a6c198', u)
+        if (u - 0.7) ** 2 + (v - 0.72) ** 2 < 0.012: return '#f6c77d'
+        return mix('#f3dcc8', '#bfd6e3', v)
+    paint(pic, col)
+    leg = rbox('fr_l', (0.03, 0.08, 0.006), (0, 0.035, 0.05), 0.002, 1, m['oak'])
+    leg.rotation_euler = (math.radians(-55), 0, 0)
+    return finish([fr, pic, leg], 'p_frame')
+
+
+def candle(m):
+    """기둥 초 지름 6 cm·높이 8 cm(크림) + 심지"""
+    c = lathe('cd', [(0, 0), (0.03, 0), (0.03, 0.078), (0.027, 0.08), (0.0, 0.077)], (0, 0, 0), 24, m['wax'])
+    w = tube('cd_w', [(0, 0, 0.076), (0.001, 0, 0.088), (0.003, 0, 0.094)], 0.0012, m['brown'], 4, 1)
+    return finish([c, w], 'p_candle')
+
+
+def bird(m):
+    """나무 새 장식(통통한 몸 + 부리 + 받침), 높이 7 cm"""
+    body = sphere('bd_b', 0.03, 18, 12, (0, 0, 0.042))
+    for v in body.data.vertices:
+        v.co.y *= 1.35; v.co.z *= 0.9
+        if v.co.y > 0.015: v.co.z += (v.co.y - 0.015) * 0.6   # 꼬리 쪽 들림
+    setmat(body, m['oak2'])
+    head = sphere('bd_h', 0.017, 14, 10, (0, -0.032, 0.066)); setmat(head, m['oak2'])
+    beak = lathe('bd_k', [(0.006, 0), (0.0, 0.014)], (0, 0, 0), 10, m['brown'])
+    beak.rotation_euler = (math.pi / 2, 0, 0); beak.location = (0, -0.047, 0.066)
+    base = lathe('bd_s', [(0, 0), (0.026, 0), (0.026, 0.012), (0, 0.012)], (0, 0, 0), 20, m['white'])
+    return finish([body, base, head, beak], 'p_bird')
+
+
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     m = M()
     props = [mug(m, m['glaze'], 'p_mug'), mug(m, m['coral'], 'p_mug2'), remote(m), coaster(m), tissue(m), succulent(m), budvase(m),
              tangerine(m), apple(m), book(m), cushion(m), phone(m), yarn(m)]
+    extra = [shelf(m, 0), shelf(m, 1), *sbook(m), frame(m), candle(m), bird(m)]
     shards = []
     for ob, n, seed in ((props[0], 7, 1), (props[1], 7, 2), (props[5], 6, 3), (props[6], 6, 4)):
         shards += shatter(ob, n, seed)
     total = sum(tris(o) for o in props)
     print('TRIS props', total, 'shards', sum(tris(o) for o in shards))
     bpy.ops.object.select_all(action='DESELECT')
-    for o in props + shards: o.select_set(True)
+    print('TRIS shelf', sum(tris(o) for o in extra))
+    for o in props + shards + extra: o.select_set(True)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_apply=True, export_texcoords=True,
                               export_normals=True, export_materials='EXPORT', export_image_format='WEBP', export_yup=True,
