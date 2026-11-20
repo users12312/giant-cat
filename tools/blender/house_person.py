@@ -1,19 +1,37 @@
-# 거실 품질 견본: 얼굴 없는 집사 만들기 → public/models/house-person.glb(gltfpack 전은 _원본모델/house/house-person.glb)
-# 몸: Quaternius Universal Base Characters(Standard, CC0) 의 Superhero_Female 몸 + Hair_Buns 머리(둘 다 CC0)
-# 동작: Quaternius Universal Animation Library(Standard, CC0) 의 Sitting_Idle_Loop · Idle_Loop (같은 뼈 이름이라 그대로 씀)
-# 손질: 눈·눈썹 지움 → 얼굴 앞쪽 점을 여러 번 고르게 펴서 이목구비를 지움(매끈한 점토 인형 얼굴) → 뼈 무게로 면마다 옷 색(재질 4개: 피부·니트·바지·양말)
+# 얼굴 없는 집사 만들기 → _원본모델/house/house-person.glb(+ person-measure.json) → gltfpack → public/models/house-person.glb
+# 몸: Quaternius Universal Base Characters(Standard, CC0) 의 Superhero_Female 몸 + Hair_Buns 머리
+# 동작: Universal Animation Library 1·2(Standard, CC0) 에서 고른 14개(house_person_clips.py KEEP1·KEEP2). 같은 뼈 이름이라 그대로 씀
+# 손질
+#  - 얼굴: 눈·눈썹 지움 → 얼굴 앞쪽 점을 고르게 펴서 이목구비 없앰(매끈한 점토 인형 얼굴)
+#  - 옷(따로 만들지 않고 몸을 고쳐서): 근육·가슴 굴곡을 펴고, 니트는 엉덩이까지 내려오게 넉넉히, 아래로 갈수록 헐렁하게,
+#    바지는 종아리 근육을 펴고 발목으로 갈수록 넓게(일자 바지). 단·소매 끝 두 줄은 조금 어둡게(고무단 느낌)
+#  - 팔꿈치·무릎: 굽힐 때 접히는 곳이 꺾여 보이지 않게 뼈 무게를 고르게 폄(+ 그 둘레는 덜 줄임)
+#  - 색: 재질 하나 + 꼭짓점 색(피부·니트·바지·양말) → 그리기 1번. 머리카락 1번. 쓰지 않는 UV·색 층은 지움
+# 뿌리(root) = 서 있을 때 발바닥(바닥 0). 앉을 때 높이는 게임이 맞춤(측정값 person-measure.json → shared/rules/house.ts HOUSE_HUMAN)
 # 사용: blender -b --python tools/blender/house_person.py
 import bpy, bmesh, sys, os, math
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(__file__))
 import house_lib as H
+import house_person_clips as C
+import house_person_paint as P
+import time
+T0 = time.time()
 
-Q = os.path.join(H.WORK, 'dl', 'q')
+
+def stage(n):
+    print('STAGE %-12s %.1fs' % (n, time.time() - T0), flush=True)
+
+
+
+DL = os.path.join(H.WORK, 'dl')
+Q = os.path.join(DL, 'q')
 OUT = os.path.join(H.WORK, 'house-person.glb')
-SEAT = 0.42       # 소파 앉는 면 높이(house_room 쿠션 윗면 0.42 m)
 SCALE = 0.93      # 키 약 1.65 m
+DECIMATE = 0.52   # 몸 삼각형 줄이기(1.27만 → 약 7.1천, 옷 경계 자르기로 조금 늘어남)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.context.scene.render.fps = 30  # 동작 시간 = 프레임/30 초(24 로 두면 0.8배 느려짐)
 
 
 def imp(f):
@@ -30,53 +48,13 @@ for o in body_objs:
         bpy.data.objects.remove(o, do_unlink=True)
 hair_objs = imp('Hair_Buns.gltf')
 hair = next(o for o in hair_objs if o.type == 'MESH')
-anim_objs = imp('UAL1_Standard.glb')
 
-# ---- 얼굴 지우기: 머리 뼈에 붙은 점 중 얼굴 앞쪽(-y)을 반복해서 고르게 편다 ----
 me = body.data
 vg = {g.index: g.name for g in body.vertex_groups}
-head_i = next(i for i, n in vg.items() if n == 'Head')
-bm = bmesh.new(); bm.from_mesh(me)
-bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)  # UV 이음매로 갈라진 점을 붙임(줄일 때 구멍 안 나게)
-dl = bm.verts.layers.deform.active
-hv = [v for v in bm.verts if v[dl].get(head_i, 0) > 0.5]
-cz = sum(v.co.z for v in hv) / len(hv)
-cy = sum(v.co.y for v in hv) / len(hv)
-zs = [v.co.z for v in hv]
-z_lo, z_hi = min(zs), max(zs)
-face = [v for v in hv if v.co.y < cy - 0.005 and z_lo + 0.03 < v.co.z < z_hi - 0.025]
-print('FACE verts', len(face), 'head', len(hv))
-for it in range(160):
-    bmesh.ops.smooth_vert(bm, verts=face, factor=0.8, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-# 너무 납작해진 얼굴을 살짝 앞으로 부풀려 둥근 머리 모양으로
-c = Vector((sum(v.co.x for v in hv) / len(hv), cy, cz))
-for v in face:
-    d = v.co - c
-    v.co += d.normalized() * 0.006
-# ---- 옷 느낌: 몸통(니트)은 근육·가슴 굴곡을 펴고 조금 부풀림, 바지는 살짝만 → 몸에 붙은 맨몸 대신 헐렁한 옷
-def grp(names):
-    ids = [i for i, n in vg.items() if n.lower().startswith(names)]
-    return [v for v in bm.verts if max(((v[dl].get(i, 0)) for i in ids), default=0) > 0.45]
-torso = grp(('spine', 'clavicle', 'upperarm', 'lowerarm'))
-legs = grp(('pelvis', 'thigh', 'calf'))
-for it in range(25):
-    bmesh.ops.smooth_vert(bm, verts=torso, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-for it in range(8):
-    bmesh.ops.smooth_vert(bm, verts=legs, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-bm.normal_update()
-for v in torso:
-    v.co += v.normal * 0.014
-for v in legs:
-    v.co += v.normal * 0.006
-bm.to_mesh(me); bm.free()
 
-# ---- 옷 색: 면마다 가장 무거운 뼈로 고름 ----
-mats = dict(skin=H.mat('p_skin', '#e9c9ae', rough=0.75), top=H.mat('p_top', '#93a68f', rough=0.95, sheen=0.4),
-            pants=H.mat('p_pants', '#4b5160', rough=0.9), socks=H.mat('p_socks', '#ece6dc', rough=0.95),
-            hair=H.mat('p_hair', '#3a2a22', rough=0.55))
-me.materials.clear()
-for k in ('skin', 'top', 'pants', 'socks'):
-    me.materials.append(mats[k])
+
+def bone_z(name):
+    return (arm.matrix_world @ arm.data.bones[name].head_local).z
 
 
 def part(bone):
@@ -90,26 +68,148 @@ def part(bone):
     return 2  # pelvis·thigh·calf
 
 
-vpart = []
-for v in me.vertices:
-    best = max(v.groups, key=lambda g: g.weight, default=None)
-    vpart.append(part(vg[best.group]) if best else 1)
-for p in me.polygons:
-    votes = [vpart[i] for i in p.vertices]
-    p.material_index = max(set(votes), key=votes.count)
+stage('import')
+# ---- 얼굴 지우기 + 옷 모양 (bmesh) ----
+bm = bmesh.new(); bm.from_mesh(me)
+bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)  # UV 이음매로 갈라진 점을 붙임(줄일 때 구멍 안 나게)
+dl = bm.verts.layers.deform.active
+
+
+def top_bone(v):
+    d = v[dl]
+    return vg[max(d.keys(), key=lambda i: d[i])] if len(d) else 'spine_02'
+
+
+head_i = next(i for i, n in vg.items() if n == 'Head')
+hv = [v for v in bm.verts if v[dl].get(head_i, 0) > 0.5]
+cz = sum(v.co.z for v in hv) / len(hv)
+cy = sum(v.co.y for v in hv) / len(hv)
+zs = [v.co.z for v in hv]
+z_lo, z_hi = min(zs), max(zs)
+face = [v for v in hv if v.co.y < cy - 0.005 and z_lo + 0.03 < v.co.z < z_hi - 0.025]
+print('FACE verts', len(face), 'head', len(hv))
+for it in range(160):
+    bmesh.ops.smooth_vert(bm, verts=face, factor=0.8, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+c = Vector((sum(v.co.x for v in hv) / len(hv), cy, cz))
+for v in face:
+    v.co += (v.co - c).normalized() * 0.006  # 너무 납작해진 얼굴을 살짝 앞으로(둥근 머리)
+
+# 점마다 부분(가장 무거운 뼈). 니트는 엉덩이 위까지 덮음(골반 뼈 머리 아래 7 cm 까지)
+HEM = bone_z('pelvis') + 0.02
+vpart = {}
+for v in bm.verts:
+    b = top_bone(v)
+    p = part(b)
+    if p == 2 and b.lower() in ('pelvis', 'spine_01') and v.co.z > HEM:
+        p = 1
+    if p == 2 and b.lower().startswith('thigh') and v.co.z > HEM + 0.02:
+        p = 1
+    vpart[v] = p
+arms = {v for v in bm.verts if top_bone(v).lower().startswith(('upperarm', 'lowerarm'))}
+torso = [v for v in bm.verts if vpart[v] == 1 and v not in arms]
+legs = [v for v in bm.verts if vpart[v] == 2]
+for it in range(22):
+    bmesh.ops.smooth_vert(bm, verts=torso, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+for it in range(5):
+    bmesh.ops.smooth_vert(bm, verts=list(arms), factor=0.35, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+for it in range(20):
+    bmesh.ops.smooth_vert(bm, verts=legs, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+bm.normal_update()
+chest = bone_z('spine_03')
+knee = bone_z('calf_l')
+ankle = bone_z('foot_l')
+for v in torso:  # 가슴은 조금, 배·단으로 갈수록 헐렁
+    k = min(1.0, max(0.0, (chest - v.co.z) / max(chest - HEM, 1e-3)))
+    v.co += v.normal * (0.018 + 0.016 * k)
+for v in arms:
+    b = top_bone(v).lower()
+    v.co += v.normal * (0.012 if b.startswith('upperarm') else 0.010)
+for v in legs:  # 허벅지는 살짝, 무릎 아래는 발목으로 갈수록 넓게
+    n = Vector((v.normal.x, v.normal.y, 0)).normalized() if abs(v.normal.z) < 0.9 else v.normal
+    if v.co.z > knee:
+        k = min(1.0, max(0.0, (v.co.z - knee) / 0.35))
+        v.co += n * (0.016 - 0.004 * k)
+    else:
+        k = min(1.0, max(0.0, (knee - v.co.z) / max(knee - ankle, 1e-3)))
+        v.co += n * (0.016 + 0.020 * k)
+stage('shape')
+# ---- 팔꿈치·무릎 뼈 무게 고르게(이웃 평균을 몇 번) → 점마다 4개까지·합 1 ----
+SOFT = [i for i, n in vg.items() if n in ('upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r')]
+nbr = {v: [e.other_vert(v) for e in v.link_edges] for v in bm.verts}
+for gi in SOFT:
+    for it in range(4):
+        w = {v: v[dl].get(gi, 0.0) for v in bm.verts}
+        for v in bm.verts:
+            ns = nbr[v]
+            if not ns or (w[v] == 0.0 and all(w[o] == 0.0 for o in ns)):
+                continue
+            avg = sum(w[o] for o in ns) / len(ns)
+            nw = w[v] * 0.5 + avg * 0.5
+            if nw > 1e-4:
+                v[dl][gi] = nw
+            elif gi in v[dl]:
+                del v[dl][gi]
+for v in bm.verts:
+    d = v[dl]
+    items = sorted(d.items(), key=lambda kv: -kv[1])
+    for k, _ in items[4:]:
+        del d[k]
+    t = sum(x for _, x in items[:4]) or 1.0
+    for k, x in items[:4]:
+        d[k] = x / t
+
+stage('weights')
+bm.to_mesh(me); bm.free()
+
+# 쓰지 않는 UV·색 층 지움(받는 양 줄이기)
+while me.uv_layers:
+    me.uv_layers.remove(me.uv_layers[0])
+for a in list(me.color_attributes):
+    me.color_attributes.remove(a)
+
+stage('clean')
+# ---- 매끈하게: 불러올 때 딸려 온 법선 지우고 → 줄이기 ----
+bpy.ops.object.select_all(action='DESELECT')
+body.select_set(True); bpy.context.view_layer.objects.active = body
+if me.has_custom_normals:
+    bpy.ops.mesh.customdata_custom_splitnormals_clear()
 H.smooth(body, 180)
-# 폰 예산: 몸 삼각형 줄이기(뼈 무게·재질은 그대로 남음)
-bpy.context.view_layer.objects.active = body
-dec = body.modifiers.new('dec', 'DECIMATE'); dec.ratio = 0.5
+# 손가락·손은 거의 안 줄임(줄이면 손가락이 뭉개짐), 팔꿈치·무릎 둘레도 덜 줄임
+keep = body.vertex_groups.new(name='keep')
+for v in me.vertices:
+    w = 0.0
+    for g in v.groups:
+        n = vg[g.group].lower()
+        if n.startswith(('hand', 'index', 'middle', 'ring', 'pinky', 'thumb')):
+            w = max(w, g.weight)
+        elif n.startswith(('lowerarm', 'calf')):
+            w = max(w, 0.35 * min(1.0, 2 * min(g.weight, 1 - g.weight) + 0.2))
+    if w > 0:
+        keep.add([v.index], w, 'REPLACE')
+dec = body.modifiers.new('dec', 'DECIMATE'); dec.ratio = DECIMATE
+dec.vertex_group = 'keep'; dec.vertex_group_factor = 40.0
 while body.modifiers[0] != dec:
     bpy.ops.object.modifier_move_up(modifier='dec')
 bpy.ops.object.modifier_apply(modifier='dec')
+body.vertex_groups.remove(body.vertex_groups['keep'])
+me = body.data
+P.paint(body, arm, vg)
+H.smooth(body, 180)
+mbody = bpy.data.materials.new('p_body')
+if hasattr(mbody, 'use_nodes') and not mbody.node_tree:
+    mbody.use_nodes = True
+nt = mbody.node_tree; bsdf = nt.nodes.get('Principled BSDF')
+ca = nt.nodes.new('ShaderNodeVertexColor'); ca.layer_name = 'Col'
+nt.links.new(ca.outputs['Color'], bsdf.inputs['Base Color'])
+bsdf.inputs['Roughness'].default_value = 0.88
+me.materials.clear(); me.materials.append(mbody)
 
+stage('decimate')
 # ---- 머리카락: 단색, 머리 뼈에 붙임 ----
 for o in hair_objs:
     if o is not hair:
         bpy.data.objects.remove(o, do_unlink=True)
-H.setmat(hair, mats['hair'])
+H.setmat(hair, H.mat('p_hair', '#3a2a22', rough=0.55))
 mw = hair.matrix_world.copy()
 hair.parent = arm; hair.parent_type = 'BONE'; hair.parent_bone = 'Head'
 hair.matrix_world = mw
@@ -117,47 +217,26 @@ for md in list(hair.modifiers):
     hair.modifiers.remove(md)
 md = hair.modifiers.new('dec', 'DECIMATE'); md.ratio = 0.5
 H.apply_mods(hair)
+while hair.data.uv_layers:
+    hair.data.uv_layers.remove(hair.data.uv_layers[0])
 
-# ---- 동작: 앉기(+서기) 만 남김 ----
-keep = {'Sitting_Idle_Loop', 'Idle_Loop'}
-for a in list(bpy.data.actions):
-    if a.name not in keep:
-        bpy.data.actions.remove(a)
-for o in anim_objs:
-    bpy.data.objects.remove(o, do_unlink=True)
-ad = arm.animation_data or arm.animation_data_create()
-for t in list(ad.nla_tracks):
-    ad.nla_tracks.remove(t)
-for a in bpy.data.actions:  # 내보낼 때 각 동작이 이 뼈대에 붙도록 NLA 줄로 둠
-    tr = ad.nla_tracks.new(); tr.name = a.name
-    st = tr.strips.new(a.name, 1, a)
-    if hasattr(st, 'action_slot') and a.slots:
-        st.action_slot = a.slots[0]
-    tr.mute = True
-sit = bpy.data.actions['Sitting_Idle_Loop']
-ad.action = sit
-if hasattr(ad, 'action_slot') and sit.slots:
-    ad.action_slot = sit.slots[0]
-
-# ---- 크기·앉는 높이: 앉은 자세에서 엉덩이 아래(허벅지 뒤 가장 낮은 점)를 소파 면에 ----
+# ---- 동작 ----
 arm.scale = (SCALE,) * 3
-bpy.context.scene.frame_set(10)
 bpy.context.view_layer.update()
-dg = bpy.context.evaluated_depsgraph_get()
-ev = body.evaluated_get(dg); em = ev.to_mesh()
-thigh = {i for i, n in vg.items() if n.startswith('thigh') or n == 'pelvis'}
-low = min((body.matrix_world @ em.vertices[v.index].co).z for v in me.vertices
-          if v.groups and max(v.groups, key=lambda g: g.weight).group in thigh)
-feet = min((body.matrix_world @ v.co).z for v in em.vertices)
-ev.to_mesh_clear()
-arm.location.z += SEAT - low
-print('SEAT low', round(low, 3), 'feet', round(feet, 3), '→ shift', round(SEAT - low, 3), 'feet after', round(feet + SEAT - low, 3))
-print('TRIS person', H.tris(body) + H.tris(hair))
+stage('hair')
+keep = C.import_clips(DL)
+stage('clips')
+C.measure(arm, body, keep, os.path.join(H.WORK, 'person-measure.json'))
+stage('measure')
+C.to_nla(arm, keep)
+bpy.context.scene.frame_set(1)
+print('TRIS person', H.tris(body) + H.tris(hair), 'body', H.tris(body), 'hair', H.tris(hair))
 
 bpy.ops.object.select_all(action='DESELECT')
 for o in (arm, body, hair):
     o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_apply=False,
                           export_animations=True, export_animation_mode='NLA_TRACKS', export_skins=True,
-                          export_morph=False, export_materials='EXPORT', export_yup=True, export_cameras=False, export_lights=False)
+                          export_morph=False, export_materials='EXPORT', export_yup=True, export_cameras=False,
+                          export_lights=False, export_texcoords=False)
 print('EXPORTED', OUT, os.path.getsize(OUT))

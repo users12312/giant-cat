@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { createCat, Cat, CatAction } from '../../src/cat/cat';
 import type { HouseMeta } from './houseRoom';
+import { HOUSE_HUMAN } from '../../shared/rules/house';
 
 export interface Butler { root: THREE.Object3D; update(dt: number): void }
 
@@ -29,7 +30,8 @@ export async function loadCat(meta: HouseMeta, url: string, pose: CatAction = 'l
 export async function loadButler(meta: HouseMeta, clipName = 'Sitting_Idle_Loop'): Promise<Butler> {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/models/house-person.glb');
   const root = gltf.scene;
-  root.position.set(meta.butler.pos[0], meta.butler.pos[1], meta.butler.pos[2]);
+  // 집사 모델 뿌리 = 서 있을 때 발바닥(11-20 바뀜). 앉은 자세는 몸을 소파 면까지 내리고 앉는 자리(집사 일과와 같은 1.52)로
+  root.position.set(meta.butler.pos[0], meta.butler.pos[1] + HOUSE_HUMAN.clip.seatDrop, meta.butler.pos[2] - 0.18);
   root.rotation.y = yawOf(meta.butler.face);
   root.traverse((o) => {
     const m = o as THREE.Mesh;

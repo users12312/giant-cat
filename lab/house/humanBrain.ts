@@ -1,0 +1,456 @@
+// 집사 머리(상태): 일과 → 소리 들음(?) → 살피러 감 → 고양이 봄(!) → (반응 0.4초) → 쫓기 → 팔 뻗어 잡기 → onCaught → '어휴'(💢)
+//  → 떨어진 물건 하나씩 허리 숙여 주워 제자리에(restoreProp) → 일과. 고양이가 숨으면(catHidden) 쭈그려 들여다보다 포기(…).
+// 공정하게: 쫓는 빠르기 < 고양이 뛰기 · 보고 바로 안 뛰고 반응 시간 · 잡기 판정 넉넉 · 잡은 뒤 잠깐 못 봄. 숫자 = HOUSE_HUMAN.
+// 웃긴 몸짓(humanReact): 흠칫 · 허둥지둥 쫓기 · 헛손질 뒤 허탈 · 물건에 걸려 휘청 · 엉망 보고 머리 감싸기 · 치우며 한숨 ·
+// 가끔 쓰다듬기(onPet 있을 때) · 바닥에 물건이 많으면 포기하고 소파에 털썩 드러눕기(onGiveUp).
+// 사장님(11-20): "아기와 아빠처럼" — 집사는 적이 아니라 사고뭉치를 돌보는 다정하지만 지친 아빠. 잡으면 혼내지 않고 안아 올려
+// 쓰다듬고 방석에 내려놓음(holdCat 있을 때) · 위험한 물건 옆에 가면 '안 돼' 손짓하며 서둘러 와서 높은 곳으로 치움(danger·secureProp).
+import * as THREE from 'three';
+import { HOUSE_HUMAN as H } from '../../shared/rules/house';
+import type { HumanBody } from './humanBody';
+import { blocked, type Nav, type V2 } from './humanNav';
+import { makeSteps, wrap, yawTo, type Mover, type Step } from './humanSteps';
+import type { IconKind } from './humanIcons';
+import { routineTask, SPOTS } from './humanRoutine';
+import { makeReact } from './humanReact';
+
+export interface HumanWorld {
+  catPos(): THREE.Vector3;
+  catHidden(): boolean;
+  propsDown(): { id: string; pos: THREE.Vector3; home?: THREE.Vector3 }[];
+  restoreProp(id: string): void;
+  onNoise(cb: (pos: THREE.Vector3, loud: number) => void): void;
+  onCaught(): void;
+  /** (있으면) 나르는 동안 물건을 손 자리에 붙임 / null 이면 뗌. 없으면 줍는 순간 제자리로 */
+  carryProp?(id: string, hand: THREE.Object3D | null): void;
+  /** (있으면) 잡았을 때 가끔 혼내지 않고 쓰다듬음: 이때 부름(고양이를 잠깐 그 자리에 붙잡아 둠). 끝나면 onCaught */
+  onPet?(): void;
+  /** (있으면) 엉망이 심해 집사가 포기하고 소파에 드러누운 순간(고양이 승리) */
+  onGiveUp?(): void;
+  /** (있으면) 잡은 고양이를 안아 듦: 고양이를 이 손 자리(두 손 가운데)에 붙임 / null 이면 내려놓음. 내려놓은 뒤 onCaught */
+  holdCat?(hand: THREE.Object3D | null): void;
+  /** (있으면) 고양이 방석 자리: 안아서 여기로 데려가 내려놓음 */
+  bed?(): THREE.Vector3;
+  /** (있으면) 고양이가 위험·비싼 물건 옆에 있으면 그 물건(없으면 null) → 집사가 서둘러 와서 secureProp 으로 높은 곳에 치움 */
+  danger?(): { id: string; pos: THREE.Vector3 } | null;
+  secureProp?(id: string): void;
+}
+
+export type Mood = 'routine' | 'hear' | 'investigate' | 'spot' | 'chase' | 'grab' | 'sigh' | 'cleanup' | 'search' | 'peek' | 'giveup' | 'pet' | 'flop' | 'guard';
+
+export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: (k: IconKind, secs?: number) => void) {
+  const m: Mover = { pos: body.root.position, yaw: body.root.rotation.y, v: 0, pose: 'stand' };
+  const S = makeSteps(body, nav, m);
+  const Rx = makeReact(body, S, m);
+  const tripped = new Set<string>();
+  let targetId = '', flopT = -99;
+  const guarded = new Map<string, number>();
+  let mood: Mood = 'routine', plan: Step[] = [], step: Step | null = null, now = 0;
+  let seeMeter = 0, seen = false, lastSeen = new THREE.Vector3(), lastSeenT = -99, caughtT = -99, missT = -99;
+  let onPhone = false, routineIdx = 0;
+  const noises: { pos: THREE.Vector3; loud: number }[] = [];
+  world.onNoise((pos, loud) => noises.push({ pos: pos.clone(), loud }));
+  const cat = new THREE.Vector3(), eye = new THREE.Vector3(), tmp = new THREE.Vector3();
+
+  function setPlan(next: Mood, steps: Step[]) {
+    step?.end?.(); step = null;
+    body.lookAt(null); body.reach('L', null); body.reach('R', null); body.lean(0); body.setProp('none');
+    onPhone = false;
+    const pre: Step[] = [];
+    if (m.pose === 'sit') pre.push(S.standUp());
+    if (m.pose === 'crouch') pre.push(S.rise());
+    mood = next; plan = [...pre, ...steps];
+  }
+  const v2 = (p: THREE.Vector3): V2 => ({ x: p.x, z: p.z });
+  const lookStep = (p: () => THREE.Vector3, w = 1): Step => S.call(() => body.lookAt(p(), w));
+
+  // ---------- 일과 ----------
+  function startRoutine() {
+    const t = routineTask(routineIdx++, S, body, { setPhone: (v) => { onPhone = v; } });
+    setPlan('routine', t);
+  }
+
+  // ---------- 소리 ----------
+  function hear(pos: THREE.Vector3, felt: number) {
+    icon('hear', 1.8);
+    const hurry = felt >= H.hear.hurry;
+    const target = pos.clone();
+    setPlan('hear', [
+      lookStep(() => target, 1),
+      S.wait(H.hear.react),
+      S.turn(() => yawTo(m.pos, v2(target))),
+      S.call(() => { mood = 'investigate'; }),
+      S.go(v2(target), { speed: hurry ? 'hurry' : 'walk', stop: 0.75 }),
+      ...lookAround(H.look.around),
+      S.call(afterLook),
+    ]);
+  }
+  /** 두리번: 왼쪽·오른쪽·아래를 차례로 봄 */
+  function lookAround(secs: number): Step[] {
+    let t = 0;
+    return [S.anim('Idle_Loop', {
+      secs, each: (_ct, dt) => {
+        t += dt;
+        const a = m.yaw + Math.sin(t * (Math.PI * 2 / secs) * 1.2) * 1.15;
+        tmp.set(m.pos.x + Math.sin(a) * 2, 0.35 + 0.3 * Math.cos(t * 2.1), m.pos.z + Math.cos(a) * 2);
+        body.lookAt(tmp, 1);
+      },
+      end: () => body.lookAt(null),
+    })];
+  }
+  function afterLook() {
+    const down = world.propsDown();
+    if (down.length) {
+      // 엉망을 봄: 깜짝 → 머리 감싸기 → 치우기(또는 포기)
+      // 엉망을 봄: 깜짝 → 한숨 → 머리 감싸기 → 그래도 치움(지친 아빠)
+      icon('shock', 1.8);
+      setPlan('cleanup', [
+        S.anim('Idle_Loop', { secs: 0.9, fade: 0.3, at: [{ t: 0.15, fn: () => body.sigh() }], each: () => { body.lookAt(down[0].pos, 1); } }),
+        Rx.headHold(down[0].pos.clone()), S.call(() => startCleanup(false)),
+      ]);
+      return;
+    }
+    icon('giveup', 1.4);
+    startRoutine();
+  }
+
+  // ---------- 봄 → 쫓기 → 잡기 ----------
+  function spot() {
+    icon('see', 1.5);
+    m.v = 0;
+    setPlan('spot', [
+      lookStep(() => cat, 1),
+      Rx.flinch(cat, H.sight.react + 0.15, (dt) => { S.turnStep(yawTo(m.pos, v2(cat)), dt, H.move.turn * 1.4); }),
+      S.call(chase),
+    ]);
+  }
+  function chase() {
+    mood = 'chase';
+    plan = [S.go(() => v2(cat), {
+      speed: 'chase', stop: H.grab.start * 0.8,
+      onTick: () => {
+        body.lookAt(cat, 1);
+        body.lean(9); // 허둥지둥: 상체를 앞으로 쏠린 채
+        const d = Math.hypot(cat.x - m.pos.x, cat.z - m.pos.z);
+        if (world.catHidden()) { peek(); return true; }
+        const ahead = Math.abs(wrap(Math.atan2(cat.x - m.pos.x, cat.z - m.pos.z) - m.yaw)) < H.grab.cone * Math.PI / 180;
+        if (d < H.grab.start && ahead && seen && now - missT > H.grab.cooldown) { grab(); return true; }
+        if (now - lastSeenT > H.sight.lose) { search(); return true; }
+        return false;
+      },
+    })];
+    step?.end?.(); step = null;
+  }
+  function grab() {
+    mood = 'grab';
+    const high = cat.y > H.grab.high;
+    const clip = high ? 'PickUp_Table' : 'Farm_Harvest';
+    const hitT = high ? H.clip.tableT : H.clip.harvestT, rate = high ? 1.5 : 1.9;
+    const from = high ? 0 : Math.max(0, hitT - 0.75);
+    let done = false;
+    const side = new THREE.Vector3();
+    const reachHands = (w: number) => {
+      side.set(Math.cos(m.yaw), 0, -Math.sin(m.yaw)); // 몸 왼쪽
+      const tL = cat.clone().addScaledVector(side, 0.07).setY(cat.y + 0.07), tR = cat.clone().addScaledVector(side, -0.07).setY(cat.y + 0.07);
+      const up = m.pos.clone().setY(1.0);
+      body.reach('L', tL, up.clone().addScaledVector(side, 0.6).setY(0.6), w);
+      body.reach('R', tR, up.clone().addScaledVector(side, -0.6).setY(0.6), w);
+    };
+    plan = [S.anim(clip, {
+      rate, from, fade: 0.15,
+      each: (ct, dt) => {
+        S.turnStep(yawTo(m.pos, v2(cat)), dt, H.move.turn * 1.2);
+        // 넘어지듯 앞으로 조금(손이 닿는 순간까지)
+        if (ct < hitT) { const s = Math.min(1.2 * dt, Math.max(0, Math.hypot(cat.x - m.pos.x, cat.z - m.pos.z) - H.clip.harvestReach)); m.pos.x += Math.sin(m.yaw) * s; m.pos.z += Math.cos(m.yaw) * s; }
+        const w = THREE.MathUtils.clamp(1 - Math.abs(ct - hitT) / 0.45, 0, 1);
+        reachHands(w);
+        body.lookAt(cat, 1);
+        if (!done && ct >= hitT) {
+          done = true;
+          const hands = body.bones.handL.getWorldPosition(new THREE.Vector3()).add(body.bones.handR.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+          const near = Math.hypot(hands.x - cat.x, hands.z - cat.z) < H.grab.radius && Math.abs(hands.y - cat.y) < 0.6;
+          if (near && !world.catHidden()) { caught(); return true; }
+          missT = now;
+        }
+        return false;
+      },
+      end: () => { body.reach('L', null); body.reach('R', null); },
+    }), S.call(() => {
+      if (mood !== 'grab') return;
+      icon('angry', 1.3); // 헛손질: 숙인 채 굳었다가 허탈하게 고개 젓기 → 다시 쫓기
+      plan = [...Rx.whiff(), S.call(chase)];
+    })];
+    step?.end?.(); step = null;
+  }
+  function caught() {
+    caughtT = now;
+    seeMeter = 0;
+    if (world.holdCat) { carryCat(); return; }
+    if (world.onPet && Math.random() < H.react.petChance) {
+      // 가끔은 혼내지 않고 쓰다듬기(관계감)
+      world.onPet();
+      icon('heart', 2.4);
+      const at = cat.clone();
+      setPlan('pet', [...Rx.pet(() => at), S.call(() => { world.onCaught(); afterCatch(); })]);
+      return;
+    }
+    world.onCaught();
+    icon('angry', 2.6);
+    setPlan('sigh', [
+      S.anim('Idle_FoldArms_Loop', { secs: 1.9, fade: 0.35, at: [{ t: 0.2, fn: () => body.sigh() }] }),
+      S.anim('Idle_No_Loop', { secs: 1.5, fade: 0.3 }),
+      S.call(afterCatch),
+    ]);
+  }
+  /** 안아 들기: 숙인 채 고양이를 받쳐 들고 일어남 → 품에 안고 살랑(♥) → 방석으로 데려가 내려놓음 → 작은 한숨 */
+  function carryCat() {
+    icon('heart', 3.2);
+    const hold = world.holdCat!;
+    let t = 0;
+    // 가슴께로 안기: 두 손을 가슴 앞(높이 1.12 m)으로, 팔꿈치는 옆 아래로
+    const hug = (w: number) => {
+      const f = new THREE.Vector3(Math.sin(m.yaw), 0, Math.cos(m.yaw)), sd = new THREE.Vector3(Math.cos(m.yaw), 0, -Math.sin(m.yaw));
+      const c = m.pos.clone().addScaledVector(f, 0.22).setY(1.1 + Math.sin(t * 3) * 0.015);
+      body.reach('L', c.clone().addScaledVector(sd, 0.06), m.pos.clone().addScaledVector(sd, 0.45).setY(0.85), w);
+      body.reach('R', c.clone().addScaledVector(sd, -0.06), m.pos.clone().addScaledVector(sd, -0.45).setY(0.85), w);
+    };
+    const steps: Step[] = [
+      S.anim('Farm_Harvest', { from: H.clip.harvestT, rate: 0.9, fade: 0.15, at: [{ t: H.clip.harvestT + 0.02, fn: () => hold(body.held) }], each: (ct) => ct > 2.1 }),
+      S.anim('Walk_Carry_Loop', {
+        secs: 2.0, rate: 0.0001, fade: 0.45,
+        each: (_c, dt) => { t += dt; hug(Math.min(1, t / 0.5)); body.lean(-4 + Math.sin(t * 3) * 3); body.lookAt(body.held.getWorldPosition(tmp), 0.9); },
+        end: () => body.lean(0),
+      }),
+    ];
+    const bed = world.bed?.();
+    if (bed) {
+      const d = yawTo(v2(bed), v2(m.pos));
+      let st = { x: bed.x + Math.sin(d) * H.clip.harvestReach, z: bed.z + Math.cos(d) * H.clip.harvestReach };
+      if (!nav.free(st)) st = nearFree(bed);
+      steps.push(S.go(st, { speed: 'carry', stop: 0.03, onTick: (dt) => { t += dt; hug(1); body.lookAt(body.held.getWorldPosition(tmp), 0.6); return false; } }),
+        S.turn(() => yawTo(m.pos, v2(bed))), S.call(() => { body.reach('L', null); body.reach('R', null); }));
+    }
+    steps.push(
+      S.anim('Farm_Harvest', { rate: 1.1, fade: 0.3, at: [{ t: H.clip.harvestT, fn: () => { hold(null); world.onCaught(); } }] }),
+      S.anim('Idle_Loop', { secs: 1.1, fade: 0.4, at: [{ t: 0.1, fn: () => body.sigh() }] }),
+      S.call(afterCatch),
+    );
+    setPlan('pet', steps);
+  }
+  /** '안 돼': 고양이 쪽으로 손바닥을 내밀어 흔들며 서둘러 와서 물건을 높은 곳으로 치움 → 고개 젓기 */
+  function guard(d: { id: string; pos: THREE.Vector3 }) {
+    guarded.set(d.id, now);
+    icon('see', 1.4);
+    const pos = d.pos.clone();
+    const dir = yawTo(v2(pos), v2(m.pos));
+    let st = { x: pos.x + Math.sin(dir) * H.clip.tableReach, z: pos.z + Math.cos(dir) * H.clip.tableReach };
+    if (!nav.free(st)) st = nearFree(pos);
+    let t = 0;
+    const noNo = (dt: number) => {
+      t += dt;
+      const sh = body.bones.upR.getWorldPosition(new THREE.Vector3());
+      const to = tmp.copy(cat).sub(sh).setY(0).normalize();
+      const sd = new THREE.Vector3(-to.z, 0, to.x);
+      body.reach('R', sh.clone().addScaledVector(to, 0.5).addScaledVector(sd, Math.sin(t * 14) * 0.07).setY(sh.y + 0.05), sh.clone().addScaledVector(sd, 0.3).setY(sh.y - 0.4), 0.85);
+      body.lookAt(cat, 1);
+      return false;
+    };
+    setPlan('guard', [
+      S.go(st, { speed: 'hurry', stop: 0.03, onTick: noNo }),
+      S.call(() => body.reach('R', null)),
+      S.turn(() => yawTo(m.pos, v2(pos))),
+      S.anim('PickUp_Table', { rate: 1.15, fade: 0.2, at: [{ t: H.clip.tableT, fn: () => world.secureProp?.(d.id) }] }),
+      S.anim('Idle_No_Loop', { secs: 1.4, fade: 0.3, each: () => { body.lookAt(cat, 0.8); } }),
+      S.call(startRoutine),
+    ]);
+  }
+  function afterCatch() { if (world.propsDown().length) startCleanup(false); else startRoutine(); }
+
+  // ---------- 잃음 → 찾기 → 들여다보기 ----------
+  function search() {
+    const at = lastSeen.clone();
+    setPlan('search', [
+      S.go(v2(at), { speed: 'walk', stop: 0.5 }),
+      ...lookAround(2.0),
+      S.call(() => {
+        if (world.catHidden() && world.catPos().distanceTo(at) < H.peek.near) peek();
+        else afterLook();
+      }),
+    ]);
+  }
+  function peek() {
+    const hide = world.catPos().clone();
+    // 숨은 곳 앞 빈 자리(집사 몸 반지름 밖)
+    let spot = v2(hide);
+    for (let r = 0.5; r < 1.4 && !nav.free(spot); r += 0.1) {
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+        const p = { x: hide.x + Math.sin(yawTo(v2(hide), v2(m.pos)) + a) * r, z: hide.z + Math.cos(yawTo(v2(hide), v2(m.pos)) + a) * r };
+        if (nav.free(p)) { spot = p; break; }
+      }
+    }
+    icon('hear', 1.6);
+    setPlan('peek', [
+      S.go(spot, { speed: 'walk', stop: 0.05 }),
+      S.turn(() => yawTo(m.pos, v2(hide))),
+      S.call(() => { m.pose = 'crouch'; body.lean(18); body.lookAt(hide, 1); }),
+      S.anim('Crouch_Idle_Loop', { secs: H.peek.secs, fade: 0.45, each: () => { if (!world.catHidden()) { body.lean(0); m.pose = 'stand'; spotQuick(); return true; } } }),
+      S.rise(),
+      S.call(() => { icon('giveup', 1.8); }),
+      S.anim('Idle_No_Loop', { secs: 1.4, fade: 0.4 }),
+      S.call(() => (world.propsDown().length ? startCleanup(false) : startRoutine())),
+    ]);
+  }
+  /** 들여다보는데 튀어나옴: 반응 짧게 */
+  function spotQuick() { lastSeenT = now; lastSeen.copy(world.catPos()); seeMeter = 1; spot(); }
+
+  // ---------- 치우기 ----------
+  function startCleanup(fromNoise: boolean) {
+    const list = world.propsDown().slice().sort((a, b) => a.pos.distanceTo(m.pos) - b.pos.distanceTo(m.pos));
+    if (!list.length) { targetId = ''; startRoutine(); return; }
+    if (list.length >= H.giveUp.props && now - flopT > 60) { giveUp(); return; }
+    const steps: Step[] = [];
+    if (fromNoise) { icon('angry', 1.6); steps.push(S.call(() => body.sigh())); }
+    const p = list[0];
+    targetId = p.id;
+    const pos = p.pos.clone();
+    const reach = H.clip.harvestReach;
+    const dir = yawTo(v2(pos), v2(m.pos));
+    let stand = { x: pos.x + Math.sin(dir) * reach, z: pos.z + Math.cos(dir) * reach };
+    if (!nav.free(stand)) stand = v2(pos);
+    let picked = false;
+    const carry = !!(world.carryProp && p.home);
+    steps.push(
+      S.go(stand, { speed: 'walk', stop: 0.03 }),
+      S.turn(() => yawTo(m.pos, v2(pos))),
+      S.anim('Farm_Harvest', {
+        rate: 1.25, fade: 0.3,
+        at: [{ t: H.clip.harvestT, fn: () => { picked = true; if (carry) world.carryProp!(p.id, body.held); else world.restoreProp(p.id); } },
+          { t: H.clip.harvestT + 0.5, fn: () => body.sigh() }], // 주워 일어나며 한숨(어깨 들썩)
+        each: (ct) => {
+          const w = picked ? Math.max(0, 1 - (ct - H.clip.harvestT) / 0.4) : THREE.MathUtils.clamp(1 - (H.clip.harvestT - ct) / 0.5, 0, 1);
+          body.reach('L', pos.clone().add(new THREE.Vector3(Math.cos(m.yaw) * 0.07, 0.05, -Math.sin(m.yaw) * 0.07)), m.pos.clone().setY(0.9), w * 0.8);
+          body.reach('R', pos.clone().add(new THREE.Vector3(-Math.cos(m.yaw) * 0.07, 0.05, Math.sin(m.yaw) * 0.07)), m.pos.clone().setY(0.9), w * 0.8);
+          body.lookAt(pos, 0.8);
+        },
+        end: () => { body.reach('L', null); body.reach('R', null); body.lookAt(null); },
+      }),
+    );
+    if (carry) {
+      const home = p.home!.clone();
+      const d2 = yawTo(v2(home), v2(m.pos));
+      let st = { x: home.x + Math.sin(d2) * 0.45, z: home.z + Math.cos(d2) * 0.45 };
+      if (!nav.free(st)) st = nearFree(home);
+      steps.push(
+        S.go(st, { speed: 'carry', stop: 0.03 }),
+        S.turn(() => yawTo(m.pos, v2(home))),
+        S.anim('PickUp_Table', { rate: 1.1, from: 0.0, at: [{ t: H.clip.tableT, fn: () => { world.carryProp!(p.id, null); world.restoreProp(p.id); } }] }),
+      );
+    }
+    steps.push(S.call(() => startCleanup(false)));
+    setPlan('cleanup', steps);
+  }
+  /** 포기: '…' → 소파로 → 털썩 드러누움(onGiveUp) → z → 일어나 다시 치우기 */
+  function giveUp() {
+    flopT = now;
+    const s = SPOTS.sofa;
+    icon('giveup', 2.2);
+    setPlan('flop', [
+      S.anim('Idle_No_Loop', { secs: 1.2, fade: 0.3, at: [{ t: 0.1, fn: () => body.sigh() }] }),
+      S.go(s.approach, { final: s.final, face: s.yaw, speed: 'walk' }),
+      ...Rx.flop(H.giveUp.rest, () => { world.onGiveUp?.(); icon('sleep', H.giveUp.rest - 0.5); }),
+      S.call(() => startCleanup(false)),
+    ]);
+  }
+  /** 떨어진 물건 가까이를 걸으면 한 번 휘청 */
+  function trip() {
+    if (m.v < 0.3 || step?.name !== 'go' || mood === 'flop') return;
+    for (const p of world.propsDown()) {
+      if (p.id === targetId || tripped.has(p.id)) continue;
+      if (Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) < H.react.trip) {
+        tripped.add(p.id);
+        const s = step;
+        s.end?.(); step = null;
+        plan.unshift(Rx.stumble(), s);
+        icon('shock', 1.0);
+        return;
+      }
+    }
+  }
+  function nearFree(p: THREE.Vector3): V2 {
+    for (let r = 0.3; r < 1.5; r += 0.1) for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+      const q = { x: p.x + Math.sin(a) * r, z: p.z + Math.cos(a) * r };
+      if (nav.free(q)) return q;
+    }
+    return v2(p);
+  }
+
+  // ---------- 감각 ----------
+  function sense(dt: number) {
+    cat.copy(world.catPos());
+    body.headPos(eye);
+    const dx = cat.x - eye.x, dz = cat.z - eye.z, d = Math.hypot(dx, dz);
+    const chasing = mood === 'chase' || mood === 'grab' || mood === 'spot';
+    const hd = body.headDir(tmp);
+    const facing = Math.atan2(hd.x, hd.z);
+    const half = ((onPhone ? H.sight.phoneFov : H.sight.fov) / 2) * Math.PI / 180;
+    const inCone = chasing ? d < H.sight.range * 1.2 : d < H.sight.range && Math.abs(wrap(Math.atan2(dx, dz) - facing)) < half;
+    const below = Math.atan2(eye.y - cat.y, Math.max(d, 1e-3)) * 180 / Math.PI; // 내려다보는 각
+    const underFeet = below > H.sight.blind && mood !== 'peek' && mood !== 'grab'; // 자기 발밑은 안 보임
+    seen = inCone && !underFeet && !world.catHidden() &&
+      (!blocked(eye.x, eye.y, eye.z, cat.x, cat.y + 0.12, cat.z) || !blocked(eye.x, eye.y, eye.z, cat.x, cat.y + 0.24, cat.z));
+    const grace = now - caughtT < H.grab.grace;
+    if (seen) {
+      lastSeen.copy(cat); lastSeenT = now;
+      if (!grace) seeMeter += dt / ((d < H.sight.nearDist ? H.sight.fillNear : H.sight.fillOpen) * (onPhone ? H.sight.phoneMul : 1));
+    } else seeMeter = Math.max(0, seeMeter - dt * H.sight.drain);
+    seeMeter = Math.min(seeMeter, 1.2);
+    for (const id of tripped) if (!world.propsDown().some((p) => p.id === id)) tripped.delete(id); // 치운 물건은 다음에 또 걸릴 수 있음
+    const calm = mood === 'routine' || mood === 'hear' || mood === 'investigate' || mood === 'search' || mood === 'cleanup' || mood === 'giveup';
+    if (calm && mood !== 'cleanup' && seen && world.danger) {
+      const dg = world.danger();
+      if (dg && now - (guarded.get(dg.id) ?? -99) > 6) { guard(dg); return; }
+    }
+    if (calm && seeMeter >= 1 && !grace) { spot(); return; }
+    // 소리
+    while (noises.length) {
+      const n = noises.shift()!;
+      const nd = Math.hypot(n.pos.x - m.pos.x, n.pos.z - m.pos.z);
+      const felt = n.loud / (1 + (nd / H.hear.half) ** 2) * (onPhone ? H.hear.phoneMul : 1);
+      const canHear = mood === 'routine' || mood === 'investigate' || mood === 'search' || mood === 'giveup' || (mood === 'cleanup' && felt >= H.hear.hurry);
+      if (felt >= H.hear.min && canHear && !grace) hear(n.pos, felt);
+    }
+  }
+
+  startRoutine();
+  return {
+    mover: m,
+    mood: () => mood,
+    stepName: () => step?.name ?? '-',
+    seeMeter: () => seeMeter,
+    seen: () => seen,
+    onPhone: () => onPhone,
+    /** 시험용: 지금 하던 일을 버리고 일과 n 번으로 */
+    forceRoutine(n: number) { routineIdx = n; startRoutine(); },
+    update(dt: number) {
+      now += dt;
+      sense(dt);
+      trip();
+      if (!step) { step = plan.shift() ?? null; step?.start?.(); }
+      const s = step;
+      if (s && s.tick(dt) && step === s) { // tick 안에서 새 줄로 바뀌었으면(step 이 바뀜) 이미 끝 처리됨
+        s.end?.(); step = null;
+        if (!plan.length) {
+          if (mood === 'chase' || mood === 'grab') {
+            // 길 끝까지 왔는데도 멀면(높은 곳·못 가는 곳) 쫓기 그만: 짜증 → 두리번
+            if (Math.hypot(cat.x - m.pos.x, cat.z - m.pos.z) > H.grab.start + 0.3) { icon('angry', 1.4); setPlan('search', [...lookAround(1.6), S.call(afterLook)]); }
+            else chase();
+          } else startRoutine();
+        }
+      }
+      body.root.position.copy(m.pos);
+      body.root.rotation.y = m.yaw;
+    },
+  };
+}
+export type Brain = ReturnType<typeof createBrain>;
+export { SPOTS };
