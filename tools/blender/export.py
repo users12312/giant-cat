@@ -17,6 +17,10 @@ for a in list(bpy.data.actions):
     bpy.data.actions.remove(a)
 
 rig = A.Rig(arm)
+# 동작은 초당 30프레임으로 설계했다(anim_core.FPS). 장면 기본값(24)으로 내보내면 GLB 안 시간이 1.25배 길어져
+# 0.8배 느리게 재생되고 걷기 발이 미끄러진다(11-19 바로잡음). 열쇠는 프레임 1부터 → slide_to_zero 로 0초부터.
+bpy.context.scene.render.fps = A.FPS
+bpy.context.scene.render.fps_base = 1.0
 names = only or list(clips.ALL)
 for nm in names:
     act, worst = A.bake(rig, clips.ALL[nm])
@@ -37,7 +41,7 @@ os.makedirs(os.path.dirname(out), exist_ok=True)
 bpy.ops.export_scene.gltf(
     filepath=out, export_format='GLB', use_selection=True,
     export_yup=True, export_apply=False,
-    export_animations=True, export_animation_mode='ACTIONS', export_frame_step=1,
+    export_animations=True, export_animation_mode='ACTIONS', export_frame_step=1, export_anim_slide_to_zero=True,
     export_force_sampling=True, export_optimize_animation_size=True, export_anim_single_armature=True,
     export_reset_pose_bones=True, export_def_bones=False,
     export_skins=True, export_all_influences=False, export_influence_nb=4,

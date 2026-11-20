@@ -1,0 +1,59 @@
+// 디딘 발 고정: 동작이 만든 자세에서 바닥에 닿은 발볼을 닿은 자리에 붙잡아 둔다(두 뼈 IK 로 조금만 당김).
+// 걸으며 돌 때·동작을 섞는 동안 몸이 돌거나 밀려도 발이 바닥에서 미끄러지지 않게. 6.5cm 넘게 멀어지면 끌려감.
+// 들어 올리는 순간부터 고친 만큼을 짧게(fade 초) 풀어 준다 → 발이 툭 튀지 않음.
+import * as THREE from 'three';
+import { HouseWorld, surfaceAt } from '../../shared/houseWorld';
+import { createLegIk, PawIk, rotateWorld } from './catIk';
+
+const LEGS = ['FL', 'FR', 'HL', 'HR'] as const;
+const MAX_OFF = 0.065, FADE = 0.08;
+
+export function createFootLock(bones: Map<string, THREE.Bone>, world: HouseWorld, unit: number) {
+  const legs = LEGS.map((k) => ({
+    k, ik: createLegIk(bones, k) as PawIk | null, on: false, at: new THREE.Vector3(), off: new THREE.Vector3(),
+    rest: (k[0] === 'F' ? 0.019 : 0.039) * unit + 0.006,
+  }));
+  const p = new THREE.Vector3(), d = new THREE.Vector3(), a = new THREE.Vector3(), v = new THREE.Vector3(), v2 = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const tail = [1, 2, 3, 4, 5].map((i) => bones.get('tail' + i)).filter((b): b is THREE.Bone => !!b);
+  const tailEnd = tail.length ? tail[tail.length - 1].children.find((c) => (c as THREE.Bone).isBone) as THREE.Bone | undefined : undefined;
+  const TAIL_UP = 0.012;
+  return {
+    /** 꼬리가 바닥·가구 윗면 밑으로 들어가면 그 마디를 위로 살짝 들어 올림(뿌리 쪽부터 차례로) */
+    tailClamp() {
+      const chain = tailEnd ? [...tail, tailEnd] : tail;
+      for (let i = 0; i < chain.length - 1; i++) {
+        chain[i].getWorldPosition(a); chain[i + 1].getWorldPosition(p);
+        const g = surfaceAt(world, p.x, p.z, Math.max(a.y, p.y) + 0.02);
+        if (g < 0 || p.y >= g + TAIL_UP) continue;
+        v.subVectors(p, a);
+        const len = v.length(), ny = g + TAIL_UP - a.y;
+        if (len < 1e-5 || Math.abs(ny) >= len) continue;
+        const h = Math.sqrt(len * len - ny * ny), hv = Math.hypot(v.x, v.z) || 1e-6;
+        v2.set(v.x / hv * h, ny, v.z / hv * h);
+        q.setFromUnitVectors(v.normalize(), v2.normalize());
+        rotateWorld(chain[i], q);
+      }
+    },
+    reset() { for (const l of legs) { l.on = false; l.off.set(0, 0, 0); } },
+    /** 자세가 정해진 뒤 매 걸음. skip = 이번에 고정하지 않을 다리(앞발 치는 중 FL), air = 공중(모두 풂) */
+    apply(dt: number, air: boolean, skip?: string) {
+      for (const l of legs) {
+        if (!l.ik) continue;
+        l.ik.ball(p);
+        const g = surfaceAt(world, p.x, p.z, p.y + 0.02);
+        const planted = !air && l.k !== skip && p.y - g < l.rest;
+        if (planted) {
+          if (!l.on) { l.on = true; l.at.set(p.x, 0, p.z).addScaledVector(l.off.setY(0), 1); }
+          d.set(l.at.x - p.x, 0, l.at.z - p.z);
+          if (d.length() > MAX_OFF) { d.setLength(MAX_OFF); l.at.set(p.x + d.x, 0, p.z + d.z); }
+          l.off.copy(d);
+        } else {
+          l.on = false;
+          l.off.multiplyScalar(Math.exp(-dt / FADE));
+        }
+        if (l.off.lengthSq() > 1e-8) l.ik.solve(l.off);
+      }
+    },
+  };
+}

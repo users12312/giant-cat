@@ -69,12 +69,10 @@ function range(): [number, number] {
   return [0, TL.total];
 }
 let seqT = 0;
-/** GLB 안 동작 시간은 Blender 기본 초당 24프레임으로 저장돼 있다(프레임 f → (f+1)/24 초, export.py).
- *  동작은 초당 30프레임으로 설계했으므로 설계 시간 t(초) → 프레임 t*30 → GLB 시간으로 바꿔 넣는다. 반복 동작은 프레임 수로 돌림 */
+/** GLB 안 동작 시간 = 프레임/30 초(11-19 export.py 를 30fps·0초 시작으로 바로잡음). 반복 동작은 길이로 돌림 */
 function glbTime(a: CatAction, t: number, dur: number) {
-  let f = t * 30;
-  if (a === 'walk' || a === 'idle') f %= Math.round(dur * 24) - 1;
-  return Math.min((f + 1) / 24, dur - 1e-4);
+  if (a === 'walk' || a === 'idle') t %= dur;
+  return Math.min(t, dur - 1e-4);
 }
 const paw = new THREE.Vector3(), pawBase = new THREE.Vector3();
 function applyFrame(t: number, dt: number) {

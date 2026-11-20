@@ -1,0 +1,197 @@
+// 집고양이 조작 한 묶음(방과 따로): 고양이 모델·동작 섞기·발 고정·앞발 치기·카메라·입력·소리.
+// 어느 방에든 붙인다: 방 모양(HouseWorld: 바닥·윗면·벽 상자 목록)과 물건 주인(PropHost)만 넘기면 된다.
+//   lab/catmove/catPlay.ts(시험 방) · 나중에 lab/house(거실 견본)에서 같은 것을 부른다.
+// 밖으로 내보내는 것: state(자리·방향·상태) · catPos() · onNoise(소리 났음: 자리·크기 0~1, 집사가 들음) · onEvent.
+import * as THREE from 'three';
+import { createCat, Cat } from '../../src/cat/cat';
+import { RULES } from '../../shared/rules';
+import { createCatState, stepCat, CatState, MoveInput, PawTarget } from '../../shared/houseMove';
+import { airAt } from '../../shared/houseJump';
+import type { HouseWorld } from '../../shared/houseWorld';
+import type { PushTarget, PropKind } from './catProps';
+import { createCatAnim } from './catAnim';
+import { createPawIk } from './catIk';
+import { createCatCam } from './catCam';
+import { createCatInput } from './catInput';
+import { createCatSfx } from './catSfx';
+import { createMeter } from './catMeter';
+import { createFootLock } from './catFootLock';
+
+const R = RULES.house, U = R.unit, PW = R.paw, C = R.clip, MV = R.move;
+export const STEP = 1 / 60;
+
+/** 칠 물건을 가진 쪽(간단 계산 catProps.ts, 나중에 물리 엔진). 물건이 부딪히면 noise 를 불러 줌 */
+export interface PropHost {
+  targets(): PawTarget[];
+  byId(id: string): PushTarget | undefined;
+  step?(dt: number): void;
+  /** 고양이 몸(캡슐)이 물건을 밀 때 */
+  bump?(x: number, y: number, z: number, fx: number, fz: number, half: number, radius: number, speed: number): void;
+}
+
+export interface CatPlayerOpts {
+  scene: THREE.Scene; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement; world: HouseWorld; props: PropHost;
+  start: { x: number; z: number; yawDeg: number; ground?: number };
+  model?: string; touchUi?: boolean;
+}
+
+export async function createCatPlayer(o: CatPlayerOpts) {
+  const { scene, camera, canvas, world, props } = o;
+  const cat: Cat = await createCat({ url: o.model ?? '/models/cat-adult.glb', length: 1 });
+  const kUnit = cat.speedOf('walk') / (0.60 / (22 / 30)); // length=1 일 때 모델 1 단위 길이
+  cat.setScale(U / kUnit);
+  cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = true; });
+  scene.add(cat.root);
+  const bones = new Map<string, THREE.Bone>();
+  cat.root.traverse((b) => { if ((b as THREE.Bone).isBone) bones.set(b.name, b as THREE.Bone); });
+  const anim = createCatAnim(cat);
+  const ik = createPawIk(bones);
+  const feet = createFootLock(bones, world, U);
+  const meter = createMeter(bones, world);
+  const cam = createCatCam(camera, world);
+  const sfx = createCatSfx();
+  const noiseFns: ((p: THREE.Vector3, loud: number, what: string) => void)[] = [];
+  const eventFns: ((e: string, s: CatState) => void)[] = [];
+  const noise = (p: THREE.Vector3, loud: number, what: string) => { for (const f of noiseFns) f(p.clone(), Math.min(1, loud), what); };
+
+  let s: CatState = createCatState(o.start.x, o.start.z, o.start.yawDeg * Math.PI / 180, o.start.ground ?? 0);
+
+  // ---- 앞발 치기: 팔 끝 맞추기 + 맞는 순간 힘 ----
+  const left = new THREE.Vector3(), fwd = new THREE.Vector3(), design = new THREE.Vector3(), delta = new THREE.Vector3();
+  const frozen = new THREE.Vector3(), ball = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const CUP_R = 0.117 * U; // 동작이 겨눈 컵 반지름
+  let swish = false;
+  function swipeStep() {
+    if (s.mode !== 'swipe' || !s.swipe) return;
+    const f = PW.from + s.t * C.fps * PW.rate;
+    const t = s.swipe.target ? props.byId(s.swipe.target.id) : undefined;
+    if (!t) { if (!swish && f > 64) { swish = true; sfx.swish(); } return; }
+    left.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)); fwd.set(Math.sin(s.yaw), 0, Math.cos(s.yaw));
+    if (!s.swipe.hit) {
+      design.set(s.x, s.ground, s.z).addScaledVector(left, C.cup[0] * U).addScaledVector(fwd, C.cup[1] * U);
+      const contactH = THREE.MathUtils.clamp(t.h * 0.45, 0.012, 0.04);
+      delta.set(t.pos.x - design.x, t.pos.y - s.ground + contactH - 0.033, t.pos.z - design.z).addScaledVector(left, CUP_R - t.r);
+      if (delta.length() > PW.maxIk) delta.setLength(PW.maxIk);
+    } else delta.copy(frozen);
+    const w = THREE.MathUtils.smoothstep(f, PW.from, PW.from + 6) * (1 - THREE.MathUtils.smoothstep(f, 86, 94));
+    ik?.solve(tmp.copy(delta).multiplyScalar(w));
+    if (!s.swipe.hit && f >= PW.hit[0] && f <= PW.hit[1] && ik) {
+      ik.ball(ball);
+      const d = Math.hypot(ball.x - t.pos.x, ball.z - t.pos.z);
+      if (d <= t.r + 0.024 && ball.y <= t.pos.y + t.h + 0.02) {
+        s.swipe.hit = true; frozen.copy(delta);
+        const dir = left.clone().addScaledVector(fwd, 0.25).normalize();
+        t.push(dir.multiplyScalar(PW.push).add(new THREE.Vector3(0, PW.up, 0)));
+        sfx.tap();
+        noise(t.pos, 0.15, 'paw');
+        s.events.push('hit');
+      }
+    }
+  }
+
+  const look = new THREE.Vector3();
+  function lookStep() {
+    const t = s.mode === 'swipe' && s.swipe?.target ? props.byId(s.swipe.target.id) : undefined;
+    if (t) cat.setLookTarget(look.set(t.pos.x, t.pos.y + 0.03, t.pos.z), true);
+    else if ((s.mode === 'takeoff' || s.mode === 'air') && s.jump) cat.setLookTarget(look.set(s.jump.x1, s.jump.y1 + 0.05, s.jump.z1), true);
+    else if (s.mode === 'move' && s.speed > 0.05) cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * 1.2, s.ground + 0.18, s.z + Math.cos(s.yaw) * 1.2), true);
+    else cat.setLookTarget(null);
+  }
+
+  function applyPose(dt: number) {
+    cat.root.position.set(s.x, s.y, s.z);
+    cat.root.rotation.y = s.yaw;
+    lookStep();
+    anim.apply(s, dt);
+    cat.root.updateMatrixWorld(true);
+    feet.apply(dt, s.mode === 'air', s.mode === 'swipe' ? 'FL' : undefined);
+    feet.tailClamp();
+    swipeStep();
+  }
+
+  /** 계산 한 걸음(1/60초): 조작 → 물건 → 자세 → 앞발 → 점검 */
+  function simStep(inp: MoveInput) {
+    const was = s.mode;
+    stepCat(s, inp, world, STEP, props.targets());
+    if (s.mode === 'swipe' && was !== 'swipe') swish = false;
+    props.step?.(STEP);
+    if (s.mode === 'move' || s.mode === 'stop') props.bump?.(s.x, s.ground, s.z, Math.sin(s.yaw), Math.cos(s.yaw), MV.half, MV.radius, s.speed);
+    applyPose(STEP);
+    for (const e of s.events) {
+      if (e === 'air') sfx.takeoff();
+      if (e.startsWith('land:')) {
+        const drop = Number(e.slice(5));
+        sfx.land(drop);
+        noise(tmp.set(s.x, s.y, s.z), 0.1 + Math.max(0, drop) * 0.35, 'land');
+        meter.land(drop, s.ground, Math.hypot(s.x - s.jump!.x1, s.z - s.jump!.z1));
+      }
+      for (const f of eventFns) f(e, s);
+    }
+    meter.check(s.mode, STEP, s.mode === 'swipe');
+  }
+
+  // ---- 입력(카메라 기준 방향) ----
+  const input = createCatInput(canvas, { rotate: (dx, dy) => cam.rotate(dx, dy), zoom: (k) => cam.zoom(k) }, !!o.touchUi);
+  let pendJump = false, pendPaw = false;
+  function moveInput(): MoveInput {
+    const p = input.read();
+    pendJump ||= p.jump; pendPaw ||= p.paw; // 이번 화면에 계산 걸음이 없어도 누른 것을 잃지 않게
+    const h = cam.heading();
+    const fx = Math.sin(h), fz = Math.cos(h), rx = -Math.cos(h), rz = Math.sin(h);
+    return { mx: fx * p.y + rx * p.x, mz: fz * p.y + rz * p.x, run: p.run, jump: false, paw: false };
+  }
+
+  function reset(x = o.start.x, z = o.start.z, yawDeg = o.start.yawDeg, ground = o.start.ground ?? 0) {
+    s = createCatState(x, z, yawDeg * Math.PI / 180, ground);
+    meter.reset(); feet.reset(); anim.reset();
+    cam.reset(x, ground, z, s.yaw);
+    applyPose(0);
+  }
+  reset();
+
+  let acc = 0;
+  const script: (Partial<MoveInput> & { n: number; started?: boolean })[] = [];
+  return {
+    cat, cam, sfx, meter,
+    get state() { return s; },
+    /** 고양이 발 자리(세상 좌표) */
+    catPos: (out = new THREE.Vector3()) => out.set(s.x, s.y, s.z),
+    /** 소리 났음(자리·크기 0~1·무엇: land·paw·prop:<종류>). 물건 소리는 물건 주인이 noiseProp 으로 알려 줌 */
+    onNoise(fn: (p: THREE.Vector3, loud: number, what: string) => void) { noiseFns.push(fn); },
+    noiseProp(kind: PropKind, v: number, at: THREE.Vector3) { sfx.impact(kind, v); noise(at, Math.min(1, v / 3), 'prop:' + kind); },
+    onEvent(fn: (e: string, s: CatState) => void) { eventFns.push(fn); },
+    reset,
+    /** 화면마다: 실제 시간 dt 를 1/60 걸음으로 나눠 계산 + 카메라 */
+    update(dt: number) {
+      acc += dt;
+      let inp = moveInput();
+      let n = 0;
+      while (acc >= STEP && n < 6) {
+        if (script.length) { // 시험 도구 대본(영상용)
+          const c = script[0];
+          inp = { mx: c.mx ?? 0, mz: c.mz ?? 0, run: !!c.run, jump: !c.started && !!c.jump, paw: !c.started && !!c.paw };
+          c.started = true;
+          if (--c.n <= 0) script.shift();
+        } else { inp.jump = pendJump; inp.paw = pendPaw; pendJump = pendPaw = false; }
+        simStep(inp); inp.jump = inp.paw = false; acc -= STEP; n++;
+      }
+      if (n === 6) acc = 0;
+      this.camUpdate(dt);
+    },
+    camUpdate(dt: number) {
+      const camY = s.mode === 'air' && s.jump ? s.jump.y0 + (s.jump.y1 - s.jump.y0) * THREE.MathUtils.smoothstep(airAt(s.jump, s.t).u, 0, 1) : s.ground;
+      cam.update(dt, s.x, camY, s.z);
+    },
+    /** 시험용: 같은 입력으로 n 걸음 */
+    sim(n: number, inp: Partial<MoveInput> = {}) {
+      for (let i = 0; i < n; i++) {
+        simStep({ mx: inp.mx ?? 0, mz: inp.mz ?? 0, run: !!inp.run, jump: i === 0 && !!inp.jump, paw: i === 0 && !!inp.paw });
+        this.camUpdate(STEP);
+      }
+    },
+    script(list: (Partial<MoveInput> & { n: number })[]) { acc = 0; script.push(...list.map((c) => ({ ...c }))); },
+    scriptLeft: () => script.reduce((a, c) => a + c.n, 0),
+    animNames: () => anim.names(),
+  };
+}
+export type CatPlayer = Awaited<ReturnType<typeof createCatPlayer>>;

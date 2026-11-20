@@ -34,6 +34,18 @@ if names == ['rest']:
         print('%-12s head (%6.3f %6.3f %6.3f)  tail (%6.3f %6.3f %6.3f)' % (b, *h, *t))
     sys.exit(0)
 
+def to_world(nm, f, v):
+    """뿌리가 움직이는 동작(멈추기·돌기)은 게임이 옮길 뿌리만큼 되돌려 '세상 좌표'로 미끄러짐을 잼"""
+    import clips_house_gen as G, math
+    if nm.startswith('walk_stop'):
+        return Vector((v.x, v.y - G.stop_dist(f), v.z))
+    if nm.startswith('turn_'):
+        a = G.turn_angle(f, math.radians(90 if nm == 'turn_l' else -90))
+        c, s = math.cos(a), math.sin(a)
+        return Vector((v.x * c - v.y * s, v.x * s + v.y * c, v.z))
+    return v
+
+
 for nm in names:
     clip = clips.ALL[nm]
     n = clip['frames']
@@ -41,7 +53,7 @@ for nm in names:
     print('== %s (%d frames)' % (nm, n))
     for f in range(0, n + (0 if clip.get('loop') else 1)):
         miss = A.pose_frame(rig, clip, f)
-        p = {k: tip(b) for k, b in TIPS.items()}
+        p = {k: to_world(nm, f, tip(b)) for k, b in TIPS.items()}
         slide = {k: ((p[k] - prev[k]).xy.length if k in prev and p[k].z < 0.03 and prev[k].z < 0.03 else 0) for k in p}
         hock = {k: rig.world(b).translation.z for k, b in (('hockL', 'foot_L'), ('hockR', 'foot_R'), ('elbL', 'forearm_L'), ('elbR', 'forearm_R'))}
         bad = [k for k in p if p[k].z < -0.01] + [k for k, z in hock.items() if z < 0.03] + ['slide:' + k for k in p if slide[k] > 0.004] + \

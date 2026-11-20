@@ -198,4 +198,15 @@ paw_swipe = dict(name='paw_swipe', frames=130, tail_lag=(4, 0.85), keys=[
     (130, STAND),
 ])
 
-CLIPS = [jump_takeoff, jump_air, jump_land, paw_swipe]
+
+# ======================= 걷다 멈추기 walk_stop_a·walk_stop_b · 제자리 돌기 turn_l·turn_r (11-19 보탬) =======================
+# 게임이 뿌리를 동작이 정한 만큼만 옮긴다(멈출 때 거리 stop_dist, 돌 때 각도 turn_angle) → 디딘 발이 바닥에 그대로 붙어 있다.
+# 같은 식이 shared/houseMove.ts 에 있다(숫자는 shared/rules/house.ts clip.*). 하나를 고치면 둘 다 고친다.
+from clips_house_gen import walk_stop, turn  # noqa: E402
+
+walk_stop_a = walk_stop('walk_stop_a', 0.0)   # 걷기 위상 0(왼뒷발이 막 디딤)에서 들어옴
+walk_stop_b = walk_stop('walk_stop_b', 0.5)   # 걷기 위상 0.5(오른뒷발이 막 디딤)
+turn_l = turn('turn_l', 90.0, BALL)            # 제자리에서 왼쪽으로 90도
+turn_r = turn('turn_r', -90.0, BALL)
+
+CLIPS = [jump_takeoff, jump_air, jump_land, paw_swipe, walk_stop_a, walk_stop_b, turn_l, turn_r]

@@ -49,6 +49,7 @@ const NAMES: Record<CatAction, string> = {
   walk: '걷기', run: '달리기', eat: '먹기', groom: '그루밍', groom_lie: '누워 핥기', kneading: '꾹꾹이', stretch: '기지개', yawn: '하품',
   paw_tap: '앞발 톡', roll: '뒹굴기', pounce: '덮치기', shake_off: '몸 털기', headbutt: '박치기',
   jump_takeoff: '도약', jump_air: '공중', jump_land: '착지', paw_swipe: '앞발 쳐내기',
+  walk_stop_a: '멈추기 A', walk_stop_b: '멈추기 B', turn_l: '왼쪽 돌기', turn_r: '오른쪽 돌기',
 };
 for (const a of cat.available) btns.set(a, mk(NAMES[a], () => setAct(a)));
 let look = true;

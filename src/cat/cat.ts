@@ -15,7 +15,8 @@ export type CatAction =
   | 'stand_to_sit' | 'sit_to_stand' | 'stand_to_lie' | 'lie_to_stand'
   | 'walk' | 'run' | 'eat' | 'groom' | 'groom_lie' | 'kneading' | 'stretch' | 'yawn' | 'paw_tap'
   | 'roll' | 'pounce' | 'shake_off' | 'headbutt'
-  | 'jump_takeoff' | 'jump_air' | 'jump_land' | 'paw_swipe';
+  | 'jump_takeoff' | 'jump_air' | 'jump_land' | 'paw_swipe'
+  | 'walk_stop_a' | 'walk_stop_b' | 'turn_l' | 'turn_r';
 
 /** 모델 동작 이름과 같으면 우선, 없으면 이 글자가 들어 있는 것 (앞에 있는 것 우선) */
 const ACTION_MAP: Record<CatAction, string[]> = {
@@ -46,6 +47,11 @@ const ACTION_MAP: Record<CatAction, string[]> = {
   jump_air: ['jump_air'],
   jump_land: ['jump_land'],
   paw_swipe: ['paw_swipe'],
+  // 걷다 멈추기(걷기 위상 0·0.5 에서 들어감) · 제자리 90도 돌기. 뿌리를 동작만큼 옮겨야 발이 안 미끄러짐(shared/houseMove.ts)
+  walk_stop_a: ['walk_stop_a'],
+  walk_stop_b: ['walk_stop_b'],
+  turn_l: ['turn_l'],
+  turn_r: ['turn_r'],
 };
 
 /** 한 번만 하는 동작: 끝나면 이어서 할 동작 (null = 앞서 하던 반복 동작으로 돌아감) */
@@ -53,6 +59,7 @@ const ONESHOT: Partial<Record<CatAction, CatAction | null>> = {
   stand_to_sit: 'idle_sit', sit_to_stand: 'idle', stand_to_lie: 'loaf', lie_to_stand: 'idle',
   stretch: 'idle', yawn: null, paw_tap: 'idle', roll: 'lie_side_belly', pounce: 'idle', shake_off: 'idle',
   jump_takeoff: 'jump_air', jump_land: 'idle', paw_swipe: 'idle',
+  walk_stop_a: 'idle', walk_stop_b: 'idle', turn_l: 'idle', turn_r: 'idle',
 };
 /** 한 번 하고 마지막 자세로 멈춰 있는 동작(공중: 체공 시간은 게임이 timeScale 로 맞추고 착지 때 jump_land 로 바꿈) */
 const HOLD: CatAction[] = ['jump_air'];

@@ -1,0 +1,116 @@
+// 집고양이 '도와주는 점프' 계획(순수 계산): 바라보는 쪽 가까운 윗면을 찾아 착지 자리·방향·포물선을 정한다.
+// 오르기: 가장자리까지 reach 안, 높이 minUp~maxUp → 가장자리 안쪽 inset 에 착지(몸이 안 들어가면 판의 긴 쪽으로 돌려 앉힘)
+// 내리기: 높은 곳에서 가장자리가 downEdge 안 → 가장자리 밖 downOut 에 착지. 둘 다 없으면 제자리 콩.
+import { RULES } from './rules';
+import { HouseWorld, Solid, surfaceAt, ceilingAt, standsOn, inside, pushCapsule, blockers } from './houseWorld';
+
+const J = RULES.house.jump, MV = RULES.house.move, G = 9.81, D2R = Math.PI / 180;
+
+export interface JumpPlan {
+  kind: 'up' | 'down' | 'hop';
+  x0: number; y0: number; z0: number; x1: number; y1: number; z1: number;
+  yaw0: number; yaw1: number; // 뛰는 방향 · 착지 뒤 바라볼 방향
+  vy: number; T: number; edge: number; // 처음 위로 속도 · 체공 시간 · 가장자리까지 거리(오르기)
+}
+
+/** 포물선: 높이 y0 → y1, 수평 L. 오를 때는 뿌리가 가장자리(edge - lead)를 지날 때 윗면보다 2cm 위에 있도록 꼭대기를 올림 */
+export function ballistic(y0: number, y1: number, L: number, edge: number | null, clear: number) {
+  for (let c = clear; c < 0.6; c += 0.01) {
+    const A = Math.max(y0, y1) + c;
+    const vy = Math.sqrt(2 * G * (A - y0));
+    const T = vy / G + Math.sqrt(2 * (A - y1) / G);
+    if (edge !== null && y1 > y0 && L > 1e-3) {
+      const te = Math.max(0, (edge - J.edgeLead) / (L / T));
+      if (y0 + vy * te - 0.5 * G * te * te < y1 + 0.02) continue;
+    }
+    return { vy, T };
+  }
+  const A = Math.max(y0, y1) + 0.6, vy = Math.sqrt(2 * G * (A - y0));
+  return { vy, T: vy / G + Math.sqrt(2 * (A - y1) / G) };
+}
+
+/** 착지 자리에 몸이 들어가나: 같은 면 위 · 머리 위 공간 · 그 높이의 가구(TV 등)에 안 박힘 */
+const fits = (w: HouseWorld, x: number, z: number, yaw: number, h: number) =>
+  surfaceAt(w, x, z, h) >= h - 0.004 && standsOn(w, x, z, Math.sin(yaw), Math.cos(yaw), MV.half, h, MV.stepUp, MV.height, MV.edge)
+  && !pushCapsule(blockers(w, h + MV.stepUp, h + MV.height), x, z, Math.sin(yaw), Math.cos(yaw), MV.half + 0.02, MV.radius + 0.01);
+
+/** 착지 자리 (x,z) 를 품은 윗면 상자 */
+function topBox(w: HouseWorld, x: number, z: number, h: number): Solid | undefined {
+  return w.solids.find((s) => Math.abs(s.y1 - h) < 0.005 && inside(s, x, z));
+}
+
+/** 몸이 바라보는 방향으로 안 들어가면: 판의 긴 쪽 방향(바라보던 쪽에 가까운 것)으로 돌리고, 짧은 쪽에서 들어가는 자리(가운데부터)에 놓음 */
+function alongBox(w: HouseWorld, x: number, z: number, yaw: number, h: number) {
+  const s = topBox(w, x, z, h);
+  if (!s) return null;
+  const alongX = s.x1 - s.x0 > s.z1 - s.z0;
+  const m = MV.half + MV.radius;
+  const cands = alongX ? [Math.PI / 2, -Math.PI / 2] : [0, Math.PI];
+  cands.sort((a, b) => Math.abs(wrap(a - yaw)) - Math.abs(wrap(b - yaw)));
+  const lo = alongX ? s.z0 : s.x0, hi = alongX ? s.z1 : s.x1, mid = (lo + hi) / 2;
+  for (let k = 0; k <= 12; k++) { // 가운데 → 양쪽으로 2cm 씩(TV 앞 좁은 자리 같은 곳)
+    const c = mid + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.02;
+    if (c < lo || c > hi) continue;
+    const nx = alongX ? Math.min(Math.max(x, s.x0 + m), s.x1 - m) : c;
+    const nz = alongX ? c : Math.min(Math.max(z, s.z0 + m), s.z1 - m);
+    for (const y of cands) if (fits(w, nx, nz, y, h)) return { x: nx, z: nz, yaw: y };
+  }
+  return null;
+}
+
+export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** 지금 자리(x,y,z)·방향 yaw 에서 갈 곳 찾기. speed = 걷던 속도(콩 점프 앞으로 거리) */
+export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: number, speed: number): JumpPlan {
+  const roof = ceilingAt(w, x, z, y);
+  for (const a of J.cone) {
+    const yy = yaw + a * D2R, fx = Math.sin(yy), fz = Math.cos(yy);
+    let e = -1, h1 = y;
+    for (let d = 0.04; d <= Math.max(J.reach, J.downEdge) + 0.02; d += 0.02) {
+      const h = surfaceAt(w, x + fx * d, z + fz * d, y + J.maxUp);
+      if (h < 0) break;
+      if (Math.abs(h - y) > 0.04) { e = d; h1 = h; break; }
+    }
+    if (e < 0) continue;
+    if (h1 >= y + J.minUp) { // 오르기
+      if (e > J.reach || e < 0.12 || roof - y < h1 - y + MV.height) continue;
+      if (roof < h1 + 0.3) continue;
+      // 바라보는 방향 그대로 들어가는 자리를 먼저(가장자리에서 가까운 것부터), 없으면 판의 긴 쪽으로 돌려 앉힘
+      let land: { x: number; z: number; yaw: number } | null = null;
+      for (let dl = e + J.inset; dl < e + J.inset + 0.3 && !land; dl += 0.03) {
+        const lx = x + fx * dl, lz = z + fz * dl;
+        if (Math.abs(surfaceAt(w, lx, lz, h1) - h1) > 0.004) break;
+        if (fits(w, lx, lz, yy, h1)) land = { x: lx, z: lz, yaw: yy };
+      }
+      const ex = x + fx * (e + J.inset), ez = z + fz * (e + J.inset);
+      if (!land && Math.abs(surfaceAt(w, ex, ez, h1) - h1) < 0.004) land = alongBox(w, ex, ez, yy, h1);
+      if (!land) continue;
+      const b = ballistic(y, h1, Math.hypot(land.x - x, land.z - z), e, J.clear);
+      return { kind: 'up', x0: x, y0: y, z0: z, x1: land.x, y1: h1, z1: land.z, yaw0: yy, yaw1: land.yaw, vy: b.vy, T: b.T, edge: e };
+    } else if (h1 < y - 0.1) { // 내리기
+      if (e > J.downEdge) continue;
+      for (let dl = e + J.downOut; dl < e + J.downOut + 0.35; dl += 0.05) {
+        const lx = x + fx * dl, lz = z + fz * dl;
+        const h = surfaceAt(w, lx, lz, y - 0.1);
+        if (h < 0) break;
+        if (!fits(w, lx, lz, yy, h)) continue;
+        const b = ballistic(y, h, dl, null, J.downClear); // 먼저 살짝 떠올라 뒷발이 가장자리에 안 걸리게
+        return { kind: 'down', x0: x, y0: y, z0: z, x1: lx, y1: h, z1: lz, yaw0: yy, yaw1: yy, vy: b.vy, T: b.T, edge: e };
+      }
+    }
+  }
+  // 갈 곳 없음: 제자리(걷던 만큼 앞으로) 콩
+  const fwd = Math.min(J.hopFwd, speed * 0.3);
+  let lx = x + Math.sin(yaw) * fwd, lz = z + Math.cos(yaw) * fwd;
+  if (!fits(w, lx, lz, yaw, y)) { lx = x; lz = z; }
+  const top = Math.min(J.hop, Math.max(0.02, roof - y - MV.height));
+  const vy = Math.sqrt(2 * G * top);
+  return { kind: 'hop', x0: x, y0: y, z0: z, x1: lx, y1: y, z1: lz, yaw0: yaw, yaw1: yaw, vy, T: 2 * vy / G, edge: 0 };
+}
+
+/** 체공 t 초의 뿌리 높이·수평 비율 */
+export function airAt(p: JumpPlan, t: number) {
+  const u = Math.min(1, Math.max(0, t / p.T));
+  const y = t >= p.T ? p.y1 : p.y0 + p.vy * t - 0.5 * G * t * t;
+  return { u, y };
+}

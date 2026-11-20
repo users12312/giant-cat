@@ -1,0 +1,57 @@
+// 집고양이 놀이 소리(모두 코드 합성, 녹음 없음 → 출처 표기 불필요). 사람 목소리 같은 소리 금지 · 낮고 굵은 '아저씨' 소리 금지:
+// 뽁(점프 뜸) · 통(착지, 높을수록 조금 크게) · 톡(앞발 닿음) · 물건마다 떨어지는 소리(컵 땡그랑 · 공 통통 · 리모컨 탁).
+import type { PropKind } from './catProps';
+
+export function createCatSfx() {
+  let ctx: AudioContext | null = null, out: GainNode | null = null;
+  const unlock = () => {
+    if (!ctx) {
+      ctx = new AudioContext();
+      out = ctx.createGain(); out.gain.value = 0.55;
+      const comp = ctx.createDynamicsCompressor(); out.connect(comp).connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') void ctx.resume();
+  };
+  addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
+
+  function tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0) {
+    if (!ctx || !out) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(dur: number, freq: number, q: number, vol: number, delay = 0) {
+    if (!ctx || !out) return;
+    const t = ctx.currentTime + delay;
+    const n = Math.ceil(ctx.sampleRate * dur), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
+    s.connect(f).connect(g).connect(out); s.start(t);
+  }
+  const jitter = (k = 0.06) => 1 + (Math.random() * 2 - 1) * k;
+
+  return {
+    /** 뽁: 높고 짧게 올라가는 방울 */
+    takeoff() { const j = jitter(); tone('sine', 520 * j, 1150 * j, 0.09, 0.22); noise(0.03, 3200, 1.5, 0.05); },
+    /** 통: 말랑한 발바닥 착지(높은 데서 내려오면 조금 크게, 그래도 가볍게) */
+    land(drop: number) {
+      const k = Math.min(1, 0.45 + Math.max(0, drop) * 0.7), j = jitter();
+      tone('sine', 330 * j, 190 * j, 0.11, 0.2 * k); noise(0.05, 900, 0.9, 0.08 * k);
+    },
+    /** 톡: 앞발이 물건에 닿음 */
+    tap() { const j = jitter(); tone('triangle', 1250 * j, 900 * j, 0.06, 0.18); noise(0.02, 4200, 2, 0.05); },
+    /** 휙: 앞발을 허공에 */
+    swish() { noise(0.12, 2400, 0.7, 0.05); },
+    /** 물건이 부딪힘(세기 = 속도 m/s) */
+    impact(kind: PropKind, v: number) {
+      const k = Math.min(1, v / 3), j = jitter(0.08);
+      if (kind === 'cup') { tone('sine', 2150 * j, 2050 * j, 0.32, 0.12 * k + 0.02); tone('sine', 3380 * j, 3300 * j, 0.22, 0.06 * k + 0.01); noise(0.03, 5000, 2, 0.06 * k); }
+      else if (kind === 'ball') { tone('sine', 420 * j, 680 * j, 0.14, 0.16 * k + 0.03); }
+      else { noise(0.045, 1900 * j, 1.6, 0.16 * k + 0.03); tone('square', 700 * j, 520 * j, 0.03, 0.03 * k); }
+    },
+  };
+}
+export type CatSfx = ReturnType<typeof createCatSfx>;
