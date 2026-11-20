@@ -1,0 +1,147 @@
+// 거실 품질 견본(lab/house.html): 한국 아파트 거실 한 구석을 실제 게임 화면으로 — 앞으로 나올 집고양이 말썽 게임의 품질 기준.
+// 주소 값: ?view=eye|back|room(처음 시점) · ?tm=agx|neutral(톤 매핑) · ?ui=0(단추 숨김, 사진용) · ?stats=1(삼각형·그리기·받은 양)
+//          ?cat=0 · ?butler=0(빼고 보기) · ?probe=0(빛 탐침 끄기, 비교용)
+// 조립: houseRoom(구운 방) → houseActors(고양이·집사) → houseLight(빛 탐침·해·그림자) → houseView(시점·회전)
+import * as THREE from 'three';
+import { loadRoom, HouseMeta } from './houseRoom';
+import { captureProbe, applyEnv, makeSun, contactShadow } from './houseLight';
+import { loadCat, loadButler, catUrl } from './houseActors';
+import { createViews, ViewName } from './houseView';
+
+const q = new URLSearchParams(location.search);
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+const info = document.getElementById('info')!;
+const bar = document.getElementById('bar')!;
+if (q.get('ui') === '0') document.body.classList.add('clean');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.localClippingEnabled = true; // 방 전체 시점의 천장 자르기(재질마다)
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const TM = { agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping } as const;
+let tm: keyof typeof TM = q.get('tm') === 'agx' ? 'agx' : 'neutral'; // Neutral 이 기본: AgX 는 고양이 털·마루가 희멀겋게 빠짐(shots/house/tonemap-agx-vs-neutral.png)
+renderer.toneMapping = TM[tm];
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, 1, 0.03, 300);
+
+async function main() {
+  const t0 = performance.now();
+  const meta: HouseMeta = await (await fetch('/models/house-meta.json')).json();
+  renderer.toneMappingExposure = Math.pow(2, meta.exposure);
+  const [room, cat, butler] = await Promise.all([
+    loadRoom(meta),
+    q.get('cat') === '0' ? null : loadCat(meta, catUrl(q)),
+    q.get('butler') === '0' ? null : loadButler(meta),
+  ]);
+  scene.add(room.group);
+
+  // 빛 탐침: 고양이 자리·집사 자리에서 방을 찍어 환경맵으로(고양이·집사는 아직 안 넣은 상태)
+  const catAt = new THREE.Vector3(meta.cat.pos[0], 0.22, meta.cat.pos[2]);
+  const butAt = new THREE.Vector3(meta.butler.pos[0], 0.85, meta.butler.pos[2]);
+  const mid = new THREE.Vector3(-0.2, 0.6, 0.2); // 반사용(방 가운데)
+  const pCat = captureProbe(renderer, scene, catAt);
+  const pBut = captureProbe(renderer, scene, butAt);
+  const pMid = captureProbe(renderer, scene, mid, 256);
+  room.setEnv(pMid.cube);
+  if (q.get('probe') !== '0') {
+    for (const m of room.dyn) applyEnv(m, pCat.env);
+  }
+  const sun = makeSun(meta, scene);
+  if (q.get('dbg') === 'nocatch') sun.catcher.visible = false;
+  if (q.get('dbg') === 'lm') room.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial; if (m?.lightMap) { m.map = null; m.color.set(0xffffff); m.needsUpdate = true; } });
+
+  if (cat) {
+    scene.add(cat.root);
+    if (q.get('probe') !== '0') applyEnv(cat.root, pCat.env, Number(q.get('catenv') ?? 0.85)); // Cycles 참고 렌더와 견줘 맞춘 값(더 세면 털이 희멀게짐)
+    const blob = contactShadow(0.42, 0.3, 0.5);
+    blob.position.set(meta.cat.pos[0], meta.cat.pos[1] + 0.002, meta.cat.pos[2]);
+    blob.rotation.z = Math.atan2(meta.cat.face[0], meta.cat.face[1]) + Math.PI / 2;
+    scene.add(blob);
+  }
+  if (butler) {
+    scene.add(butler.root);
+    if (q.get('probe') !== '0') applyEnv(butler.root, pBut.env);
+    for (const dx of [-0.12, 0.12]) {
+      const f = contactShadow(0.16, 0.26, 0.45);
+      f.position.set(meta.butler.pos[0] + dx, 0.002, meta.butler.pos[2] - 0.45);
+      scene.add(f);
+    }
+  }
+
+  const views = createViews(meta, camera, canvas);
+  const first = (q.get('view') as ViewName) || 'back';
+  resize();
+  views.go(first in meta.views ? first : 'back', true);
+
+  // 단추: 시점 3개 + 톤 매핑
+  const names: [ViewName, string][] = [['eye', '고양이 눈높이'], ['back', '고양이 뒤'], ['room', '방 전체']];
+  const btns: HTMLButtonElement[] = [];
+  for (const [n, label] of names) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => { views.go(n); mark(); };
+    bar.appendChild(b); btns.push(b);
+  }
+  const tmBtn = document.createElement('button');
+  tmBtn.className = 'tm';
+  tmBtn.onclick = () => { tm = tm === 'agx' ? 'neutral' : 'agx'; renderer.toneMapping = TM[tm]; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material; if (m) m.needsUpdate = true; }); mark(); };
+  bar.appendChild(tmBtn);
+  function mark() {
+    names.forEach(([n], i) => btns[i].classList.toggle('on', views.current() === n));
+    tmBtn.textContent = tm === 'agx' ? '색: AgX' : '색: Neutral';
+  }
+  mark();
+
+  const ceilingCut = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6)];
+  room.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && o.name !== 'sky') m.clippingPlanes = ceilingCut; });
+  const clock = new THREE.Timer();
+  let frames = 0;
+  renderer.setAnimationLoop(() => {
+    clock.update();
+    const dt = Math.min(clock.getDelta(), 0.05);
+    views.update(dt);
+    const outsideOn = views.current() !== 'room';
+    for (const o of room.outside) if (o.name !== 'sky') o.visible = outsideOn; // 방 전체: 바깥 아파트만 숨김(하늘은 둠)
+    // 방 전체(위에서 내려다봄): 천장 높이 근처를 잘라 천장 매입등·커튼 박스가 허공에 떠 보이지 않게
+    ceilingCut[0].constant = outsideOn ? 1e6 : meta.room.h - 0.02;
+    cat?.update(dt);
+    butler?.update(dt);
+    renderer.render(scene, camera);
+    if (++frames === 30) report(t0, { 방: room.group, 고양이: cat?.root, 집사: butler?.root });
+  });
+  window.addEventListener('resize', () => { resize(); views.resize(); });
+}
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+/** 숫자 재기: 화면 한 장의 삼각형·그리기 횟수, 처음 받은 양(모델·텍스처·json) */
+function report(t0: number, parts: Record<string, THREE.Object3D | undefined>) {
+  const r = renderer.info.render;
+  const each = Object.entries(parts).filter(([, o]) => o).map(([k, o]) => {
+    let tri = 0, n = 0;
+    o!.traverse((m) => {
+      const g = (m as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+      if (!(m as THREE.Mesh).isMesh || !g || !m.visible) return;
+      tri += (g.index ? g.index.count : g.getAttribute('position').count) / 3; n++;
+    });
+    return `${k} ${Math.round(tri)}삼각형/${n}개`;
+  }).join(' · ');
+  let bytes = 0;
+  const files: string[] = [];
+  for (const e of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
+    if (/\/models\//.test(e.name)) { const b = e.transferSize || e.encodedBodySize; bytes += b; files.push(`${e.name.split('/').pop()} ${(b / 1024).toFixed(0)}KB`); }
+  }
+  const msg = `삼각형 ${r.triangles} · 그리기 ${r.calls} · 받은 양 ${(bytes / 1048576).toFixed(2)}MB · 준비 ${((performance.now() - t0) / 1000).toFixed(1)}s`;
+  console.log('[house]', msg, '|', each, '|', files.join(', '));
+  if (q.get('stats') === '1') info.textContent = msg;
+}
+
+main().catch((e) => { info.textContent = '불러오기 실패: ' + e.message; console.error(e); });
