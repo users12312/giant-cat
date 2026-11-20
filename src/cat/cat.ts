@@ -16,7 +16,7 @@ export type CatAction =
   | 'walk' | 'run' | 'eat' | 'groom' | 'groom_lie' | 'kneading' | 'stretch' | 'yawn' | 'paw_tap'
   | 'roll' | 'pounce' | 'shake_off' | 'headbutt'
   | 'jump_takeoff' | 'jump_air' | 'jump_land' | 'paw_swipe'
-  | 'walk_stop_a' | 'walk_stop_b' | 'turn_l' | 'turn_r';
+  | 'walk_stop_a' | 'walk_stop_b' | 'turn_l' | 'turn_r' | 'climb_curtain' | 'climb_hang';
 
 /** 모델 동작 이름과 같으면 우선, 없으면 이 글자가 들어 있는 것 (앞에 있는 것 우선) */
 const ACTION_MAP: Record<CatAction, string[]> = {
@@ -52,6 +52,9 @@ const ACTION_MAP: Record<CatAction, string[]> = {
   walk_stop_b: ['walk_stop_b'],
   turn_l: ['turn_l'],
   turn_r: ['turn_r'],
+  // 커튼 오르기(몸은 제자리, 디딘 발이 아래로 미끄러짐 → 게임이 뿌리를 올림) · 매달려 쉼
+  climb_curtain: ['climb_curtain'],
+  climb_hang: ['climb_hang'],
 };
 
 /** 한 번만 하는 동작: 끝나면 이어서 할 동작 (null = 앞서 하던 반복 동작으로 돌아감) */

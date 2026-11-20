@@ -125,7 +125,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
 
   function applyPose(dt: number) {
     cat.root.position.set(s.x, s.y, s.z);
-    if (s.mode === 'climb') cat.root.rotation.set(-Math.PI / 2 * 0.94, s.yaw, 0, 'YXZ'); // 커튼에 배를 대고 머리를 위로
+    if (s.mode === 'climb' && !anim.hasClimb()) cat.root.rotation.set(-Math.PI / 2 * 0.94, s.yaw, 0, 'YXZ'); // 대역: 걷기 동작을 세움(진짜 동작은 몸이 이미 서 있음)
     else cat.root.rotation.set(0, s.yaw, 0, 'YXZ');
     lookStep();
     anim.apply(s, dt);
@@ -222,7 +222,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       this.camUpdate(dt);
     },
     camUpdate(dt: number) {
-      const camY = s.mode === 'climb' ? s.y - 0.12 : s.mode === 'air' && s.jump ? s.jump.y0 + (s.jump.y1 - s.jump.y0) * THREE.MathUtils.smoothstep(airAt(s.jump, s.t).u, 0, 1) : s.ground;
+      const camY = s.mode === 'climb' ? s.y + 0.08 : s.mode === 'air' && s.jump ? s.jump.y0 + (s.jump.y1 - s.jump.y0) * THREE.MathUtils.smoothstep(airAt(s.jump, s.t).u, 0, 1) : s.ground;
       cam.update(dt, s.x, camY, s.z);
     },
     /** 시험용: 같은 입력으로 n 걸음 */

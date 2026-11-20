@@ -9,7 +9,7 @@ type W<T> = T extends number ? number : T extends string ? string : T extends re
 type DeepMutable<T> = W<T>;
 const BASE = RULES.house, S = RULES.houseSize;
 
-export const HR = JSON.parse(JSON.stringify(BASE)) as DeepMutable<typeof BASE> & { cam: { fov: number; fovTall: number; near: number }; jump: { rate: number } };
+export const HR = JSON.parse(JSON.stringify(BASE)) as DeepMutable<typeof BASE> & { cam: { fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number }; jump: { rate: number } };
 let k = 1;
 export const catScale = () => k;
 /** 작은 몸 동작 빠르기 배수 */
@@ -31,9 +31,9 @@ export function setCatScale(v: number) {
   p.push = b.paw.push * Math.sqrt(k); p.up = b.paw.up * Math.sqrt(k); p.rate = b.paw.rate * q;
   if (small) {
     c.dist = S.cam.dist * r; c.min = S.cam.min * r; c.max = S.cam.max * r; c.height = S.cam.height * r; c.pitch = S.cam.pitch; c.pad = S.cam.pad * r;
-    c.fov = S.cam.fov; c.fovTall = S.cam.fovTall; c.near = S.cam.near;
+    c.fov = S.cam.fov; c.fovTall = S.cam.fovTall; c.near = S.cam.near; c.tallDist = S.cam.tallDist; c.tallHeight = S.cam.tallHeight;
   } else {
-    Object.assign(c, JSON.parse(JSON.stringify(b.cam)), { fov: 50, fovTall: 64, near: 0.03 });
+    Object.assign(c, JSON.parse(JSON.stringify(b.cam)), { fov: 50, fovTall: 64, near: 0.03, tallDist: 1, tallHeight: 1 });
   }
 }
 

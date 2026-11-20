@@ -59,7 +59,7 @@ export function createCatAnim(cat: Cat) {
         const c = s.climb!;
         const up = climbUp ?? 'walk', hang = climbHang ?? 'idle';
         const go = Math.min(1, Math.abs(c.v) / 0.15);
-        return [{ a: up, t: (c.v >= 0 ? c.phase : 1 - c.phase) * dur(up), w: go }, { a: hang, t: s.restClock % dur(hang), w: 1 - go }];
+        return [{ a: up, t: c.phase * dur(up), w: go }, { a: hang, t: s.restClock % dur(hang), w: 1 - go }];
       }
       case 'standUp': return s.stand === 'loaf'
         ? [{ a: 'lie_to_stand', t: f(Math.min(s.t * C.fps, C.lieUp)), w: 1 }]
@@ -106,5 +106,7 @@ export function createCatAnim(cat: Cat) {
     /** 지금 섞인 동작 이름(점검용) */
     names: () => last.map((p) => `${p.a}:${p.w.toFixed(2)}`).join(' '),
     blending: () => blend < 1,
+    /** 진짜 커튼 동작이 있나(없으면 걷기를 세워서 대역) */
+    hasClimb: () => !!climbUp,
   };
 }

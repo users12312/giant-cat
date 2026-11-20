@@ -117,7 +117,7 @@ function startClimb(s: CatState, w: HouseWorld) {
     const front = s.x + fx * MV.half - c.x; // 몸 앞끝에서 커튼까지
     if (fx > -0.5 || front > CL.grab || s.z < c.z0 + MV.radius || s.z > c.z1 - MV.radius) continue;
     s.climb = { i, v: 0, phase: 0 };
-    s.x = c.x; s.y = 0.06; s.yaw = -Math.PI / 2; s.speed = 0;
+    s.x = c.x + CL.face * R.unit + CL.gap; s.y = -CL.foot * R.unit; s.yaw = -Math.PI / 2; s.speed = 0; // 뒷발이 바닥에 닿은 채 커튼에 붙음
     setMode(s, 'climb');
     return true;
   }
@@ -252,20 +252,21 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       const up = -(inp.mx), side = inp.mz; // 커튼은 -x 쪽 벽: 카메라 기준 입력을 세상 방향으로 받았으므로 -x 쪽이 '위'
       const want = Math.abs(up) > 0.15 ? Math.sign(up) * CL.up * Math.min(1, Math.abs(up)) : 0;
       s.climb!.v += (want - s.climb!.v) * Math.min(1, dt * 10);
-      s.y = Math.min(c.top - CL.topGap, s.y + s.climb!.v * dt);
+      const U0 = R.unit;
+      s.y = Math.min(c.top - CL.reach * U0 - CL.topGap, s.y + s.climb!.v * dt); // 앞발 끝이 커튼 위 끝을 안 넘게
       s.z = Math.min(c.z1 - MV.radius, Math.max(c.z0 + MV.radius, s.z + (Math.abs(side) > 0.3 ? side * CL.side * dt : 0)));
-      s.climb!.phase = (s.climb!.phase + Math.abs(s.climb!.v) * dt / (C.walkStride * R.unit)) % 1;
+      s.climb!.phase = (((s.climb!.phase + s.climb!.v * dt / (CL.stride * U0)) % 1) + 1) % 1; // 오른 거리 = 동작 위상(내려가면 거꾸로)
       s.speed = Math.abs(s.climb!.v);
       if (jumpNow) { // 뛰어내리기: 방(+x) 쪽, 입력이 있으면 그쪽으로 기울여
         s.jumpBuf = 0;
         const dir = Math.abs(inp.mz) > 0.3 ? Math.atan2(0.8, inp.mz) : Math.PI / 2;
-        const jp = planLeap(w, s.x + 0.08, s.y, s.z, dir, CL.leap);
+        const jp = planLeap(w, s.x + 0.06, s.y + CL.foot * U0 + 0.05, s.z, dir, CL.leap); // 엉덩이 높이에서 뜀
         s.climb = null; s.yaw = jp.yaw0;
         s.jump = { ...jp, px: s.x, pz: s.z, pyaw: jp.yaw0 };
         setMode(s, 'air');
         break;
       }
-      if (s.y <= 0.02 && want < 0) { s.y = 0; s.ground = 0; s.climb = null; s.yaw = Math.PI / 2; s.x += 0.12; setMode(s, 'move'); }
+      if (s.y <= -CL.foot * U0 + 0.005 && want < 0) { s.y = 0; s.ground = 0; s.climb = null; s.yaw = Math.PI / 2; s.x += 0.1; setMode(s, 'move'); }
       break;
     }
     case 'swipe': {

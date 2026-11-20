@@ -11,6 +11,8 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
   let yaw = 0, pitch: number = CM.pitch * D2R, dist: number = CM.dist, eff: number = CM.dist;
   const tgt = new THREE.Vector3(), focus = new THREE.Vector3(), want = new THREE.Vector3();
   let init = false;
+  let lastTall = 1;
+  const tall = () => (camera.aspect < 1 ? CM.tallDist : 1); // 세로 화면은 더 멀리(좁은 가로 때문에 고양이가 크게 보임)
 
   function blockedAt(f: THREE.Vector3, p: THREE.Vector3) {
     let t = 1;
@@ -30,23 +32,25 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
   return {
     /** 고양이 뒤로 시점 맞추기(처음·다시 시작 때만. 놀이 중에는 사용자만 돌림) */
     reset(catX: number, catY: number, catZ: number, catYaw: number) {
-      yaw = catYaw; pitch = CM.pitch * D2R; dist = eff = CM.dist;
+      yaw = catYaw; pitch = CM.pitch * D2R; dist = eff = CM.dist * tall(); lastTall = tall();
       tgt.set(catX, catY, catZ); init = true;
     },
     rotate(dx: number, dy: number) {
       yaw -= dx * 0.0055;
       pitch = THREE.MathUtils.clamp(pitch + dy * 0.0045, CM.pitchMin * D2R, CM.pitchMax * D2R);
     },
-    zoom(k: number) { dist = THREE.MathUtils.clamp(dist * k, CM.min, CM.max); },
+    zoom(k: number) { dist = THREE.MathUtils.clamp(dist * k, CM.min, CM.max * tall()); },
     /** 카메라가 보는 수평 방향(이동 입력을 이 기준으로) */
     heading: () => yaw,
     /** catY = 따라갈 높이(점프 중에는 출발·착지 높이 사이를 곧게) */
     update(dt: number, catX: number, catY: number, catZ: number) {
       if (!init) { tgt.set(catX, catY, catZ); init = true; }
+      const tf = tall(); if (tf !== lastTall) { dist *= tf / lastTall; lastTall = tf; } // 화면이 세로↔가로로 바뀌면 거리도
       const kx = 1 - Math.exp(-dt / CM.follow), ky = 1 - Math.exp(-dt / CM.followY);
       tgt.x += (catX - tgt.x) * kx; tgt.z += (catZ - tgt.z) * kx; tgt.y += (catY - tgt.y) * ky;
       // 벽에 막혀 가까이 붙으면 바라보는 점도 낮춰 고양이가 화면 아래로 잘리지 않게
-      focus.set(tgt.x, tgt.y + 0.2 + (CM.height - 0.2) * Math.min(1, eff / CM.dist), tgt.z);
+      const H = CM.height * (camera.aspect < 1 ? CM.tallHeight : 1);
+      focus.set(tgt.x, tgt.y + H * 0.35 + H * 0.65 * Math.min(1, eff / (CM.dist * tall())), tgt.z);
       const cp = Math.cos(pitch);
       want.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp).multiplyScalar(dist).add(focus);
       const t = blockedAt(focus, want);

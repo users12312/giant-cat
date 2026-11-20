@@ -8,7 +8,9 @@ export const HOUSE_SIZE_RULES = {
   accel: 7, runAccel: 9, decel: 11, // 확 붙고 짧게 멈춤(m/s²)
   turn: 1.5, // 걸으며 도는 빠르기 배수(작은 몸은 빨리 돎)
   // 커튼 오르기(발톱 걸리는 면만): 오르내리는 빠르기 · 옆으로 · 붙는 거리 · 위 끝 여유 · 뛰어내리기·건너기 찾는 거리
-  climb: { up: 0.55, side: 0.3, grab: 0.22, topGap: 0.12, leap: 1.15 },
+  climb: { up: 0.55, side: 0.3, grab: 0.22, topGap: 0.05, leap: 1.15,
+    // 동작 climb_curtain 숫자(모델 단위): 커튼 면 = 뿌리 앞 0.06 · 뒷발 = 뿌리 위 0.37 · 앞발 끝 = 뿌리 위 2.0 · 한 바퀴(20프레임)에 0.42 오름. gap = 가슴이 파고들지 않게 더 띄움(m)
+    face: 0.06, foot: 0.37, reach: 2.0, stride: 0.42, gap: 0.015 },
   maxRate: 7.5, // 걷기·뛰기 동작 재생 빠르기 상한(이보다 빠르면 한 바퀴가 4프레임 아래라 다리가 깜빡여 보임 → 대신 보폭이 아주 조금 미끄러짐)
-  cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008 }, // 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄
+  cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008, tallDist: 1.7, tallHeight: 1.6 }, // 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄. 세로 폰은 거리 ×1.7·보는 점 ×1.6(고양이가 화면 아래에 작게, 방이 크게)
 } as const;

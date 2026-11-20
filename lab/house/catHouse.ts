@@ -86,12 +86,19 @@ export async function createCatHouse(o: CatHouseOpts) {
     cuddle: () => { const c = humanRef?.brain?.eveningCuddle; if (c) { c(p.catPos()); return true; } return false; }, // 아빠가 고양이를 안고 소파에서 TV
     restart: () => {
       physics.restoreAll(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
+      api.peek = null; // 끝 장면 시점 풀기
       noiseCbs.length = 0; // 옛 집사의 귀를 떼고 새 집사를 만듦
       onRestart?.();
     },
+    // 끝 장면: 0.5초 동안 어두워졌다 밝아지며 소파와 아빠를 넓게 잡은 고정 시점으로 끊어 넘김(돌거나 흔들리지 않음)
+    cinema: () => {
+      fade.style.opacity = '1';
+      setTimeout(() => { api.peek = { x: 0.45, y: 0.62, z: 1.75, d: 2.5, yaw: 0, pitch: 0.24 }; fade.style.opacity = '0'; }, 260);
+    },
   });
-  // 안전장치(아빠가 깨지는 물건을 높은 곳으로): 에어컨 위
-  const SAFE = [[2.22, -2.28], [2.38, -2.12], [2.22, -2.12], [2.38, -2.28]].map(([x, z]) => new THREE.Vector3(x, 1.79, z));
+  // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
+  // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히
+  const SAFE = [[2.55, 0.9], [2.55, 0.65], [2.55, 1.15], [2.55, 0.4], [2.55, 1.4], [2.55, 0.15]].map(([x, z]) => new THREE.Vector3(x, 0, z));
   let safeN = 0, wasHeld = false;
   let onRestart: (() => void) | null = null;
   const blob = contactShadow(0.36 * catScale(), 0.24 * catScale(), 0.5);
@@ -121,7 +128,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     // 아빠가 안아 나름: 고양이를 두 손 가운데에 붙임 → 방석에 내려놓음
     holdCat: (hand) => { if (hand) { wasHeld = true; p.hold(hand); } else p.hold(null); },
     bed: () => new THREE.Vector3(CAT_BED.x, CAT_BED.h, CAT_BED.z),
-    // 안전장치: 아빠가 깨지는 물건을 높은 곳(에어컨 위)으로 / 소파 자리 물건을 옮겨 놓음
+    // 안전장치: 아빠가 깨지는 물건을 벽 쪽 바닥에 내려놓음 / 소파 자리 물건을 옮겨 놓음
     props: () => physics.allProps(),
     moveProp: (id, pos) => physics.secureProp(id, pos),
     safeSpot: () => SAFE[safeN++ % SAFE.length].clone(),
@@ -140,7 +147,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     },
   };
 
-  return {
+  const api = {
     player: p, physics, human, world, missions, round: round!,
     /** 움직이는 집사를 붙임: 몸 자리를 막힘 상자로(매 화면 옮김) · '몰래' 판정 */
     attachHuman(h: HumanRef) {
@@ -178,5 +185,6 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (e !== envNow) { envNow = e; applyEnv(p.cat.root, e, 0.85); }
     },
   };
+  return api;
 }
 export type CatHouse = Awaited<ReturnType<typeof createCatHouse>>;

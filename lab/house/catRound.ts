@@ -43,6 +43,8 @@ export interface RoundHooks {
   /** 아빠가 고양이를 안고 TV 보는 마무리(없으면 대역 글) */
   cuddle(): boolean;
   restart(): void;
+  /** 끝 장면: 잠깐 어두워졌다가 소파 쪽 넓은 고정 시점으로(회전 없음) */
+  cinema?(kind: 'win' | 'lose'): void;
 }
 
 export function createRound(h: RoundHooks) {
@@ -76,13 +78,14 @@ export function createRound(h: RoundHooks) {
     (card.querySelector('h2') as HTMLElement).textContent = kind === 'win' ? '아빠가 항복했어요!' : '오늘 하루 끝';
     (card.querySelector('.sub') as HTMLElement).textContent = kind === 'win' ? '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.' : '저녁이에요. 아빠 품에서 TV를 봤어요.';
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+    h.cinema?.(kind);
     if (kind === 'win') {
       const real = h.giveUp();
-      setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, real ? 5500 : 1500);
+      setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, real ? 4500 : 1500); // 0.5초 넘어가기 + 드러눕는 모습 약 4초
     } else {
       const real = h.cuddle();
       if (!real) { fade.textContent = '저녁이 됐어요.\n아빠 품에 안겨 TV를 봐요.'; fade.style.whiteSpace = 'pre-line'; fade.classList.add('on'); }
-      setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, real ? 5000 : 2600);
+      setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, real ? 7000 : 2600); // 아빠가 고양이를 안고 소파에 앉기까지
     }
   }
   (card.querySelector('button') as HTMLButtonElement).onclick = () => {

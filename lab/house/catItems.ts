@@ -2,6 +2,7 @@
 // 모델은 Blender 로 실제 생김새·치수를 따라 만든 public/models/house-props.glb(tools/blender/house_props.py):
 //   'p_<id>' = 물건(원점 = 물리 모양 가운데), 'p_<id>_s<n>' = 미리 쪼갠 조각(물건 좌표 그대로).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type ItemMat = 'ceramic' | 'plastic' | 'paper' | 'soft' | 'fruit' | 'wood' | 'yarn';
 export interface ItemSpec {
@@ -77,8 +78,42 @@ export function bakedGeometry(src: THREE.Mesh) {
 export function itemMesh(model: ItemModel): THREE.Object3D {
   const g = model.obj.clone(true);
   g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.set(1, 1, 1);
+  const flat = flatten(g);
+  if (flat) return flat;
   g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
+}
+
+/** 재질이 여럿인 물건(리모컨 단추·화분 흙·꽃병 꽃…)을 한 몸으로: 재질 색을 꼭짓점 색에 굽고 재질 하나로 → 그리기 호출 줄임(폰 100번 아래).
+ *  거칠기는 가장 큰 부분의 값을 씀. 질감 그림을 쓰는 물건은 그대로 둠 */
+function flatten(root: THREE.Object3D): THREE.Mesh | null {
+  const parts: THREE.Mesh[] = [];
+  root.updateMatrixWorld(true);
+  root.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh); });
+  if (parts.length < 2 || parts.some((m) => Array.isArray(m.material) || (m.material as THREE.MeshStandardMaterial).map)) return null;
+  const inv = root.matrixWorld.clone().invert();
+  let main = parts[0], mainN = 0;
+  const geos = parts.map((m) => {
+    const geo = bakedGeometry(m).applyMatrix4(inv);
+    geo.deleteAttribute('uv');
+    const n = geo.getAttribute('position').count;
+    if (n > mainN) { mainN = n; main = m; }
+    const c = (m.material as THREE.MeshStandardMaterial).color;
+    const old = geo.getAttribute('color') as THREE.BufferAttribute | undefined;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = c.r * (old ? old.getX(i) : 1); col[i * 3 + 1] = c.g * (old ? old.getY(i) : 1); col[i * 3 + 2] = c.b * (old ? old.getZ(i) : 1);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return geo.index ? geo : geo;
+  });
+  const merged = mergeGeometries(geos.map((x) => (x.index ? x : x)), false);
+  if (!merged) return null;
+  const src = main.material as THREE.MeshStandardMaterial;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: src.roughness, metalness: src.metalness });
+  const mesh = new THREE.Mesh(merged, mat);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  return mesh;
 }
 
 /** 미리 쪼갠 조각들: 조각마다 모양 가운데로 옮기고 그 자리(물건 좌표)를 position 에 */
