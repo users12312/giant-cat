@@ -44,6 +44,8 @@ export async function createHuman(scene: THREE.Scene, room: Room | null, world: 
     giveUp: () => { setDriver('ai'); brain.giveUp(); },
     /** 저녁 마무리: 고양이(catPos)를 안아 소파에서 TV(holdCat 이 없으면 앉아서 고양이를 봄) */
     eveningCuddle: (catPos: THREE.Vector3) => { setDriver('ai'); brain.eveningCuddle(catPos); },
+    /** 엔딩(거대 고양이): 기겁해서 주방 구석으로 도망가 웅크림(끝나지 않음) */
+    flee: () => { setDriver('ai'); brain.flee(); },
     /** 2인용 준비: 'player' 면 AI 머리는 쉬고 input 으로 조작 */
     setDriver, driver: () => driver,
     input: pilot.input as HumanInput,

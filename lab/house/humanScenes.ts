@@ -12,6 +12,7 @@ import type { IconKind } from './humanIcons';
 import type { HumanWorld } from './humanBrain';
 
 export interface Ctx {
+  // (humanStage 도 이 Ctx 를 씀)
   body: HumanBody; nav: Nav; world: HumanWorld; S: Steps; Rx: React; m: Mover; cat: THREE.Vector3;
   icon(k: IconKind, secs?: number): void;
 }
@@ -50,17 +51,26 @@ export function makeScenes(c: Ctx) {
   const lift = (): Step => S.anim('Farm_Harvest', { from: H.clip.harvestT, rate: 0.9, fade: 0.15, at: [{ t: H.clip.harvestT + 0.02, fn: () => world.holdCat!(body.held) }], each: (ct) => ct > 2.1 });
 
   /** 잡은 뒤: 들어 올려 품에 안고 살랑(♥) → 방석으로 데려가 내려놓음(onCaught) → 작은 한숨 */
-  function carryCat(after: () => void): Step[] {
+  function carryCat(after: () => void, heavy = false): Step[] {
     c.icon('heart', 3.2);
     let t = 0;
+    // heavy(1단계 고양이): 들어 올리며 허리가 뒤로 확 젖혀지고 한 번 휘청 → 천천히 나름
     const steps: Step[] = [lift(), S.anim('Walk_Carry_Loop', {
-      secs: 2.0, rate: 0.0001, fade: 0.45,
-      each: (_c, dt) => { t += dt; hug(Math.min(1, t / 0.5), t); body.lean(-4 + Math.sin(t * 3) * 3); body.lookAt(body.held.getWorldPosition(tmp), 0.9); },
+      secs: heavy ? 2.4 : 2.0, rate: 0.0001, fade: 0.45,
+      each: (_c, dt) => {
+        t += dt; hug(Math.min(1, t / 0.5), t);
+        if (heavy) {
+          body.lean(H.stage.heavyLean * Math.min(1, t / 0.35) + Math.sin(t * 7) * 3 * Math.max(0, 1 - t / 1.6));
+          if (t > 0.35 && t < 0.9) { const s = Math.sin((t - 0.35) / 0.55 * Math.PI) * 0.35; m.pos.x += Math.cos(m.yaw) * s * dt; m.pos.z -= Math.sin(m.yaw) * s * dt; } // 옆으로 비틀
+          if (Math.abs(t - 0.4) < dt) { c.icon('shock', 1.0); body.sigh(); }
+        } else body.lean(-4 + Math.sin(t * 3) * 3);
+        body.lookAt(body.held.getWorldPosition(tmp), 0.9);
+      },
       end: () => body.lean(0),
     })];
     const bed = world.bed?.();
     if (bed) {
-      steps.push(S.go(standBy(bed, H.clip.harvestReach), { speed: 'carry', stop: 0.03, onTick: (dt) => { t += dt; hug(1, t); body.lookAt(body.held.getWorldPosition(tmp), 0.6); return false; } }),
+      steps.push(S.go(standBy(bed, H.clip.harvestReach), { speed: heavy ? 'heavy' : 'carry', kind: 'carry', stop: 0.03, onTick: (dt) => { t += dt; hug(1, t); if (heavy) body.lean(H.stage.heavyLean * 0.7); body.lookAt(body.held.getWorldPosition(tmp), 0.6); return false; } }),
         S.turn(() => yawTo(m.pos, v2(bed))), unreach());
     }
     steps.push(

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { blockers, pushCapsule } from '../../shared/houseWorld';
 import { SOLIDS, ROOM } from './humanNav';
+import { HOUSE_HUMAN } from '../../shared/rules/house';
 import type { HumanWorld } from './humanBrain';
 
 export function createTestWorld(scene: THREE.Scene) {
@@ -19,8 +20,12 @@ export function createTestWorld(scene: THREE.Scene) {
   const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.22, 4, 8), furM);
   tail.position.set(0, 0.24, -0.22); tail.rotation.x = -0.6;
   cat.add(bodyM, head, tail);
-  const CAT_SCALE = 0.4, CAT_RUN = 3.0, CAT_WALK = 0.9; // 쥐만 한 고양이(설계 11-20): 어깨 약 10 cm · 뛰기 약 3 m/s
-  const shape = new THREE.Group(); shape.add(...cat.children); shape.scale.setScalar(CAT_SCALE); cat.add(shape);
+  const CAT_RUN = 3.0, CAT_WALK = 0.9; // 뛰기 약 3 m/s
+  // 고양이 단계(?stage=0..3, [ ] 키): 0 아기 0.4배(어깨 약 10 cm) · 1 고양이 0.8 · 2 큰 고양이 1.6 · 3 거대 3.0
+  let stage = Math.max(0, Math.min(3, Number(new URLSearchParams(location.search).get('stage') ?? 0)));
+  const shape = new THREE.Group(); shape.add(...cat.children); cat.add(shape);
+  const setStage = (n: number) => { stage = Math.max(0, Math.min(3, n)); shape.scale.setScalar(HOUSE_HUMAN.stage.size[stage]); };
+  setStage(stage);
   cat.position.set(2.25, 0, 1.95); // 처음엔 숨은 채로 방석 자리(H 로 나옴)
   scene.add(cat);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.135, 32), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.6, depthWrite: false }));
@@ -33,6 +38,8 @@ export function createTestWorld(scene: THREE.Scene) {
     keys.add(e.code);
     if (e.code === 'KeyH') setHidden(!hidden);
     if (e.code === 'KeyU') high = !high;
+    if (e.code === 'BracketLeft') setStage(stage - 1);
+    if (e.code === 'BracketRight') setStage(stage + 1);
     if (e.code === 'KeyP') spill();
     if (e.code === 'KeyO') spill(99);
   });
@@ -87,6 +94,7 @@ export function createTestWorld(scene: THREE.Scene) {
   const BED = new THREE.Vector3(2.2, 0, 1.9);
   const world: HumanWorld = {
     catPos: () => cat.position,
+    catStage: () => stage,
     catHidden: () => hidden,
     propsDown: () => props.filter((p) => p.down && !p.carried).map((p) => ({ id: p.id, pos: p.mesh.getWorldPosition(new THREE.Vector3()), home: p.home })),
     restoreProp(id) {
@@ -158,5 +166,5 @@ export function createTestWorld(scene: THREE.Scene) {
       if (r.t > 0.7) { scene.remove(r.m); r.m.geometry.dispose(); rings.splice(i, 1); }
     }
   }
-  return { world, cat, update, noise, spill, setHidden, isHidden: () => hidden, setHigh: (v: boolean) => { high = v; }, spill2: () => spill(99), dropAt, caught: () => caught, gaveUp: () => gaveUp, props };
+  return { world, cat, update, noise, spill, setHidden, isHidden: () => hidden, setHigh: (v: boolean) => { high = v; }, spill2: () => spill(99), dropAt, setStage, stage: () => stage, caught: () => caught, gaveUp: () => gaveUp, props };
 }

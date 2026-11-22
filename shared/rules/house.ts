@@ -68,7 +68,7 @@ export const HOUSE_HUMAN = {
     harvestT: 1.1, harvestReach: 0.3, // 허리 숙여 줍기: 손이 가장 낮은 때(초) · 그때 손이 몸 앞으로 나간 거리
     tableT: 0.233, tableReach: 0.4, // 탁자 높이 잡기·놓기: 손이 가장 앞으로 간 때 · 거리
   },
-  speed: { walk: 0.8, hurry: 1.0, chase: 1.2, carry: 0.55, weary: 0.5 }, // 쫓기 1.2 (큰 걸음, 걷기 동작 1.3배속) ≪ 고양이 뛰기 약 3 · weary = 항복할 때 비틀비틀
+  speed: { walk: 0.8, hurry: 1.0, chase: 1.2, carry: 0.55, weary: 0.5, heavy: 0.38, back: 0.42, flee: 1.35 }, // 쫓기 1.2 (큰 걸음, 걷기 동작 1.3배속) ≪ 고양이 뛰기 약 3 · weary = 항복할 때 비틀비틀 · heavy = 무거운 고양이 안고 · back = 뒷걸음 · flee = 거대 고양이에게서 도망
   move: { accel: 1.8, decel: 2.4, turn: 260, turnSlow: 70, minRate: 0.45 }, // 가속·감속(m/s²) · 도는 빠르기(도/초) · 이보다 크게 돌 땐 느려짐 · 걷기 동작 최저 배속
   nav: { cell: 0.1, radius: 0.24, repath: 0.3 }, // 바닥 칸 · 몸 반지름(가구에서 띄움) · 쫓을 때 길 다시 찾기(초)
   hear: { half: 2.6, min: 0.18, phoneMul: 0.75, hurry: 0.6, react: 0.55 }, // 들린 크기 = 크기/(1+(거리/half)²) · 이 이상이면 살피러 · 폰 볼 땐 덜 들림 · 이 이상이면 서둘러 · 고개 돌리고 움직이기까지
@@ -96,5 +96,16 @@ export const HOUSE_HUMAN = {
   start: { calm: 8 }, // 시작하고 이만큼(초)은 일과에 몰두(보고 들어도 반응 안 함)
   peek: { secs: 3.2, near: 1.6 }, // 숨은 곳 들여다보기 시간 · 마지막 본 자리에서 이 안에 숨었으면 들여다보러
   look: { around: 2.6 }, // 살피러 가서 두리번거리는 시간
+  // 고양이 단계(0 아기 0.4배 · 1 고양이 0.8 · 2 큰 고양이 1.6 · 3 거대 3.0, world.catStage). 칸 = 단계
+  //  size 몸 배율(보이는 높이) · sight 보이는 거리 배수 · fill 알아채는 시간 배수(클수록 빨리 봄) · hear 소리 크기 배수 · grab 잡기 시작 거리(0 = 못 잡음)
+  //  chase 쫓기 걸음(빠르기 이름) · heavyLean 1단계 안아 들 때 뒤로 젖힘(도) · lift 2단계 '들어 보기' 시작 거리 · liftAgain 다시 들어 보기까지(초, 그 사이엔 막으며 뒷걸음만) · backoff 2단계 다가오면 뒷걸음 시작 거리
+  //  backStep 뒷걸음 거리 · hide 3단계 숨는 자리(주방 조리대 뒤 구석 · 냉장고 옆) · hideSecs 웅크려 있는 시간 · again 같은 반응 다시까지(초)
+  stage: {
+    size: [0.4, 0.8, 1.6, 3.0] as readonly number[], sight: [1, 1.2, 1.6, 2.2] as readonly number[], fill: [1, 0.8, 0.5, 0.3] as readonly number[],
+    hear: [1, 1.3, 1.8, 2.5] as readonly number[], grab: [0.95, 1.05, 0, 0] as readonly number[],
+    chase: ['chase', 'hurry', 'walk', 'walk'] as readonly ('chase' | 'hurry' | 'walk')[],
+    heavyLean: -14, lift: 1.15, liftAgain: 25, backoff: 1.4, backStep: 0.75,
+    hide: [[6.42, 1.5], [6.1, -0.2]] as readonly (readonly [number, number])[], hideSecs: 9, again: 5,
+  },
   routine: { sit: [14, 22] as readonly [number, number], window: [5, 8] as readonly [number, number] }, // 소파에서 폰 · 창가에 서 있기(초, 범위)
 } as const;

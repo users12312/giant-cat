@@ -14,9 +14,12 @@ import { makeSteps, wrap, yawTo, type Mover, type Step } from './humanSteps';
 import type { IconKind } from './humanIcons';
 import { routineTask, SPOTS } from './humanRoutine';
 import { makeScenes } from './humanScenes';
+import { makeStage } from './humanStage';
 import { makeReact } from './humanReact';
 
 export interface HumanWorld {
+  /** (있으면) 고양이 단계 0 아기 · 1 고양이 · 2 큰 고양이 · 3 거대 고양이. 없으면 0 */
+  catStage?(): number;
   catPos(): THREE.Vector3;
   catHidden(): boolean;
   propsDown(): { id: string; pos: THREE.Vector3; home?: THREE.Vector3 }[];
@@ -41,7 +44,7 @@ export interface HumanWorld {
   safeSpot?(): THREE.Vector3;
 }
 
-export type Mood = 'routine' | 'hear' | 'investigate' | 'spot' | 'chase' | 'grab' | 'sigh' | 'cleanup' | 'search' | 'peek' | 'giveup' | 'pet' | 'flop' | 'guard' | 'evening';
+export type Mood = 'routine' | 'hear' | 'investigate' | 'spot' | 'chase' | 'grab' | 'sigh' | 'cleanup' | 'search' | 'peek' | 'giveup' | 'pet' | 'flop' | 'guard' | 'evening' | 'surprise' | 'block' | 'backoff' | 'flee';
 
 export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: (k: IconKind, secs?: number) => void) {
   const m: Mover = { pos: body.root.position, yaw: body.root.rotation.y, v: 0, pose: 'stand' };
@@ -57,6 +60,9 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
   const cat = new THREE.Vector3(), eye = new THREE.Vector3(), tmp = new THREE.Vector3();
   const Sc = makeScenes({ body, nav, world, S, Rx, m, cat, icon });
   const nearFree = Sc.nearFree;
+  const St = makeStage({ body, nav, world, S, Rx, m, cat, icon }, nearFree);
+  const stage = () => Math.max(0, Math.min(3, Math.round(world.catStage?.() ?? 0)));
+  let prevStage = stage(), backT = -99, fleeT = -99, liftT = -99;
 
   function setPlan(next: Mood, steps: Step[]) {
     step?.end?.(); step = null;
@@ -78,6 +84,16 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
 
   // ---------- 소리 ----------
   function hear(pos: THREE.Vector3, felt: number) {
+    if (stage() >= 3 && felt >= H.hear.hurry) { flee(); return; } // 거대 고양이의 와르르: 기겁해서 숨음
+    if (stage() === 2 && felt >= H.hear.hurry) { // 큰 고양이: 머리부터 감싸고 보러 감
+      icon('shock', 1.6);
+      const at = pos.clone();
+      setPlan('hear', [Rx.headHold(at), S.call(() => hear2(at, felt))]);
+      return;
+    }
+    hear2(pos, felt);
+  }
+  function hear2(pos: THREE.Vector3, felt: number) {
     icon('hear', 1.8);
     const hurry = felt >= H.hear.hurry;
     const target = pos.clone();
@@ -122,6 +138,7 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
 
   // ---------- 봄 → 쫓기 → 잡기 ----------
   function spot() {
+    if (stage() >= 3) { flee(); return; }
     icon('see', 1.5);
     m.v = 0;
     setPlan('spot', [
@@ -133,14 +150,21 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
   function chase() {
     mood = 'chase';
     plan = [S.go(() => v2(cat), {
-      speed: 'chase', stop: H.grab.start * 0.85, // 방금(0.4초 안) 본 고양이면 발밑으로 사라져도 잡으러 숙임(아빠 키 1.75 m: 눈이 높아 발밑 사각이 넓음)
+      speed: H.stage.chase[stage()], stop: stage() >= 2 ? H.stage.lift * 0.8 : H.stage.grab[stage()] * 0.85, // 방금(0.4초 안) 본 고양이면 발밑으로 사라져도 잡으러 숙임(아빠 키 1.75 m: 눈이 높아 발밑 사각이 넓음)
       onTick: () => {
         body.lookAt(cat, 1);
         body.lean(9); // 허둥지둥: 상체를 앞으로 쏠린 채
         const d = Math.hypot(cat.x - m.pos.x, cat.z - m.pos.z);
         if (world.catHidden()) { peek(); return true; }
+        if (stage() >= 3) { flee(); return true; }
+        if (stage() === 2 && d < H.stage.lift) { // 큰 고양이: 들어 보려다 포기(한 번), 그 뒤로는 막으며 뒷걸음만
+          caughtT = now;
+          if (now - liftT > H.stage.liftAgain) { liftT = now; setPlan('block', [...St.tryLift(), S.call(() => { caughtT = now; startRoutine(); })]); }
+          else setPlan('backoff', [St.backoff(H.stage.backStep), S.call(() => { caughtT = now; startRoutine(); })]);
+          return true;
+        }
         const ahead = Math.abs(wrap(Math.atan2(cat.x - m.pos.x, cat.z - m.pos.z) - m.yaw)) < H.grab.cone * Math.PI / 180;
-        if (d < H.grab.start && ahead && now - lastSeenT < 0.4 && now - missT > H.grab.cooldown) { grab(); return true; }
+        if (d < H.stage.grab[stage()] && ahead && now - lastSeenT < 0.4 && now - missT > H.grab.cooldown) { grab(); return true; }
         if (now - lastSeenT > H.sight.lose) { search(); return true; }
         return false;
       },
@@ -191,7 +215,7 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
   function caught() {
     caughtT = now;
     seeMeter = 0;
-    if (world.holdCat) { setPlan('pet', Sc.carryCat(afterCatch)); return; }
+    if (world.holdCat) { setPlan('pet', Sc.carryCat(afterCatch, stage() === 1)); return; }
     if (world.onPet && Math.random() < H.react.petChance) {
       // 가끔은 혼내지 않고 쓰다듬기(관계감)
       world.onPet();
@@ -323,27 +347,41 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
     const hd = body.headDir(tmp);
     const facing = Math.atan2(hd.x, hd.z);
     const half = ((onPhone ? H.sight.phoneFov : H.sight.fov) / 2) * Math.PI / 180;
-    const inCone = chasing ? d < H.sight.range * 1.2 : d < H.sight.range && Math.abs(wrap(Math.atan2(dx, dz) - facing)) < half;
-    const below = Math.atan2(eye.y - cat.y, Math.max(d, 1e-3)) * 180 / Math.PI; // 내려다보는 각
+    const st = stage(), ks = H.stage.size[st] / H.stage.size[0]; // 큰 고양이는 멀리서도·발밑에서도 보임
+    const range = H.sight.range * H.stage.sight[st];
+    const inCone = chasing ? d < range * 1.2 : d < range && Math.abs(wrap(Math.atan2(dx, dz) - facing)) < half;
+    const below = Math.atan2(eye.y - (cat.y + 0.24 * ks), Math.max(d, 1e-3)) * 180 / Math.PI; // 고양이 등까지 내려다보는 각
     const underFeet = below > H.sight.blind && mood !== 'peek' && mood !== 'grab'; // 자기 발밑은 안 보임
     seen = inCone && !underFeet && !world.catHidden() &&
-      (!blocked(eye.x, eye.y, eye.z, cat.x, cat.y + 0.12, cat.z) || !blocked(eye.x, eye.y, eye.z, cat.x, cat.y + 0.24, cat.z));
+      (!blocked(eye.x, eye.y, eye.z, cat.x, cat.y + 0.12 * ks, cat.z) || !blocked(eye.x, eye.y, eye.z, cat.x, cat.y + 0.24 * ks, cat.z));
     const grace = now - caughtT < H.grab.grace;
     if (seen) {
       lastSeen.copy(cat); lastSeenT = now;
-      if (!grace) seeMeter += dt / ((d < H.sight.nearDist ? H.sight.fillNear : H.sight.fillOpen) * (onPhone ? H.sight.phoneMul : 1));
+      if (!grace) seeMeter += dt / ((d < H.sight.nearDist ? H.sight.fillNear : H.sight.fillOpen) * (onPhone ? H.sight.phoneMul : 1) * H.stage.fill[st]);
     } else seeMeter = Math.max(0, seeMeter - dt * H.sight.drain);
     seeMeter = Math.min(seeMeter, 1.2);
     for (const id of tripped) if (!world.propsDown().some((p) => p.id === id)) tripped.delete(id); // 치운 물건은 다음에 또 걸릴 수 있음
     if (now < H.start.calm) { seeMeter = 0; noises.length = 0; return; } // 시작 직후는 일과에 몰두
     const calm = mood === 'routine' || mood === 'hear' || mood === 'investigate' || mood === 'search' || mood === 'cleanup' || mood === 'giveup';
+    // 고양이가 커지는 순간을 보면 깜짝(거대해지면 바로 도망)
+    if (st > prevStage) {
+      prevStage = st;
+      if (seen && mood !== 'flee') { if (st >= 3) flee(); else { icon('shock', 1.4); setPlan('surprise', [St.startle(0.9, st >= 2), S.call(startRoutine)]); } return; }
+    }
+    prevStage = st;
+    if (st >= 3 && seen && mood !== 'flee' && now - fleeT > H.stage.again) { flee(); return; } // 거대 고양이를 보면 기겁
+    if (st === 2 && calm && seen && d < H.stage.backoff && now - backT > H.stage.again) { // 큰 고양이가 다가오면 뒷걸음
+      backT = now; icon('see', 1.2);
+      setPlan('backoff', [St.backoff(H.stage.backStep), S.call(startRoutine)]);
+      return;
+    }
     if ((calm || mood === 'spot' || mood === 'chase') && mood !== 'cleanup' && safetyCheck(dt)) return; // 아빠는 쫓다가도 깨지는 것부터 치움
     if (calm && seeMeter >= 1 && !grace) { spot(); return; }
     // 소리
     while (noises.length) {
       const n = noises.shift()!;
       const nd = Math.hypot(n.pos.x - m.pos.x, n.pos.z - m.pos.z);
-      const felt = n.loud / (1 + (nd / H.hear.half) ** 2) * (onPhone ? H.hear.phoneMul : 1);
+      const felt = n.loud * H.stage.hear[st] / (1 + (nd / H.hear.half) ** 2) * (onPhone ? H.hear.phoneMul : 1); // 큰 고양이는 소리도 큼
       const canHear = mood === 'routine' || mood === 'investigate' || mood === 'search' || mood === 'giveup' || (mood === 'cleanup' && felt >= H.hear.hurry);
       if (felt >= H.hear.min && canHear && !grace) hear(n.pos, felt);
     }
@@ -364,6 +402,12 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
     return true;
   }
 
+  /** 거대 고양이: 기겁하고 숨기(forever = 엔딩) */
+  function flee(forever = false) {
+    fleeT = now;
+    setPlan('flee', [...St.flee(forever), S.call(() => { if (!final) startRoutine(); })]);
+  }
+
   startRoutine();
   return {
     mover: m,
@@ -380,6 +424,8 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
     giveUp() { if (final) return; setPlan('flop', Sc.giveUp()); final = true; },
     /** 저녁 마무리(밖에서 부름): 고양이를 안고 소파에서 TV(끝나지 않음) */
     eveningCuddle(catPos: THREE.Vector3) { if (final) return; setPlan('evening', Sc.eveningCuddle(catPos)); final = true; },
+    /** 엔딩(거대 고양이): 기겁해서 구석으로 도망가 웅크림(끝나지 않음) */
+    flee() { if (final) return; flee(true); final = true; },
     /** 2인용 준비: true 면 이 머리는 쉬고(몸은 humanPilot 이 움직임) */
     paused: false,
     update(dt: number) {
