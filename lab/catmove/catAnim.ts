@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Cat, CatAction } from '../../src/cat/cat';
 import { HR, quick } from '../../shared/houseScale';
+import { runWeight } from '../../shared/houseMove';
 import type { CatState, Mode } from '../../shared/houseMove';
 import { airPhase } from '../../shared/houseAir';
 import { RULES } from '../../shared/rules';
@@ -40,7 +41,7 @@ export function createCatAnim(cat: Cat) {
     switch (s.mode) {
       case 'move': {
         const v = s.speed;
-        const run = smooth((v - MV.walk * 1.02) / (MV.run * 0.65 - MV.walk * 1.02));
+        const run = runWeight(v);
         const go = smooth(v / 0.07);
         const out: Pose[] = [{ a: 'idle', t: s.restClock % dur('idle'), w: 1 - go }];
         if (go > 0) out.push({ a: 'walk', t: s.walkPhase * dur('walk'), w: go * (1 - run) }, { a: 'run', t: s.runPhase * dur('run'), w: go * run });

@@ -36,6 +36,8 @@ export interface CatState {
 
 export const walkClipSpeed = () => C.walkStride * R.unit * C.fps / C.walkFrames; // 걷기 동작 그대로의 속도(m/s)
 export const runClipSpeed = () => C.runStride * R.unit * C.fps / C.runFrames;
+/** 걷기 ↔ 뛰기 섞는 비율(속도로). 동작 섞기(catAnim)와 발 위상(아래)이 같은 값을 씀 */
+export const runWeight = (v: number) => smooth((v - MV.walk * 1.02) / (MV.run * 0.65 - MV.walk * 1.02));
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 /** 멈추기 동작 f 프레임까지 뿌리가 간 거리(m) */
@@ -176,7 +178,9 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
         target *= Math.max(0.4, Math.cos(Math.min(Math.abs(diff), 1.2)));
       }
       // 멈출 때: 걷는 속도 이하가 되면 걷기 위상 0·0.5 에서 멈추기 동작으로(그때까지 속도 유지)
-      const stopping = target === 0 && s.speed > 0.04 && s.speed <= MV.walk * 1.1;
+      // (작은 몸은 걷기 동작을 7배로 돌리므로 멈추기 동작은 stopRate 배까지만: 그 속도까지 줄인 뒤 멈추기 → 1~2걸음에 사뿐히)
+      const stopV = Math.min(MV.walk * 1.1, wv * RULES.houseSize.stopRate);
+      const stopping = target === 0 && s.speed > 0.04 && s.speed <= stopV;
       if (!stopping) {
         const a = target > s.speed ? (target > MV.walk ? MV.runAccel : MV.accel) : MV.decel;
         s.speed += Math.max(-a * dt, Math.min(a * dt, target - s.speed));
@@ -204,13 +208,14 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
         break;
       }
       // 동작 위상 = 간 거리(발이 안 미끄러짐). 아주 작은 몸이 빨리 달리면 재생 빠르기 상한(maxRate)에서 멈춤
-      const cap = RULES.houseSize.maxRate * C.fps;
-      s.walkPhase = (s.walkPhase + Math.min(s.speed / (C.walkStride * R.unit), cap / C.walkFrames) * dt) % 1;
-      s.runPhase = (s.runPhase + Math.min(s.speed / (C.runStride * R.unit), cap / C.runFrames) * dt) % 1;
+      // 걷기·뛰기는 한 위상을 같이 씀(둘 다 0 = 왼뒷발 디딤) → 섞는 동안 발 박자가 안 어긋남. 한 바퀴 거리는 섞는 비율만큼 사이 값
+      const cap = RULES.houseSize.maxRate * C.fps, rw = runWeight(s.speed);
+      const stride = (C.walkStride * (1 - rw) + C.runStride * rw) * R.unit, frames = C.walkFrames * (1 - rw) + C.runFrames * rw;
+      s.walkPhase = s.runPhase = (s.walkPhase + Math.min(s.speed / stride, cap / frames) * dt) % 1;
       if (stopping) {
         const side = crossed(ph0, s.walkPhase);
         if (side) {
-          s.stop = { side, rate: Math.min(RULES.houseSize.maxRate, Math.max(0.35, s.speed / wv)), x: s.x, z: s.z };
+          s.stop = { side, rate: Math.min(RULES.houseSize.stopRate, Math.max(0.35, s.speed / wv)), x: s.x, z: s.z };
           s.walkPhase = side === 'a' ? 0 : 0.5;
           setMode(s, 'stop');
         }

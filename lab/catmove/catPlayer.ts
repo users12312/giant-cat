@@ -15,6 +15,8 @@ import { createCatInput } from './catInput';
 import { createCatSfx } from './catSfx';
 import { createMeter } from './catMeter';
 import { createFootLock } from './catFootLock';
+import { createLean } from './catLean';
+import { walkClipSpeed, runClipSpeed, runWeight } from '../../shared/houseMove';
 
 const R = HR, U = R.unit, PW = R.paw, C = R.clip, MV = R.move;
 export const STEP = 1 / 60;
@@ -48,6 +50,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const anim = createCatAnim(cat);
   const ik = createPawIk(bones);
   const feet = createFootLock(bones, world, U);
+  const lean = createLean(cat.root, bones);
   const meter = createMeter(bones, world);
   const cam = createCatCam(camera, world);
   const sfx = createCatSfx();
@@ -125,11 +128,13 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   function applyPose(dt: number) {
     cat.root.position.set(s.x, s.y, s.z);
     if (s.mode === 'climb' && !anim.hasClimb()) cat.root.rotation.set(-Math.PI / 2 * 0.94, s.yaw, 0, 'YXZ'); // 대역: 걷기 동작을 세움(진짜 동작은 몸이 이미 서 있음)
-    else cat.root.rotation.set(0, s.yaw, 0, 'YXZ');
+    else cat.root.rotation.set(lean.pitch, s.yaw, lean.roll, 'YXZ'); // 도는 쪽으로 기울고 가속 때 앞으로 쏠림(catLean)
     lookStep();
     anim.apply(s, dt);
     cat.root.updateMatrixWorld(true);
-    feet.apply(dt, s.mode === 'air' || s.mode === 'climb', s.mode === 'swipe' ? 'FL' : undefined);
+    const rw = runWeight(s.speed), rate = s.speed / (walkClipSpeed() * (1 - rw) + runClipSpeed() * rw);
+    lean.apply(s, dt, rate);
+    feet.apply(dt, s.mode === 'air' || s.mode === 'climb', s.mode === 'swipe' ? 'FL' : undefined, s.mode === 'turn' ? 2.2 : 1 + lean.calm);
     if (s.mode !== 'climb') feet.tailClamp();
     swipeStep();
   }
@@ -169,7 +174,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
 
   function reset(x = o.start.x, z = o.start.z, yawDeg = o.start.yawDeg, ground = o.start.ground ?? 0) {
     s = createCatState(x, z, yawDeg * Math.PI / 180, ground);
-    feet.reset(); anim.reset(); // 점검 표(meter)는 부르는 쪽이 지움
+    feet.reset(); anim.reset(); lean.reset(); meter.forget(); // 점검 표(meter)는 부르는 쪽이 지움
     cam.reset(x, ground, z, s.yaw);
     applyPose(0);
   }

@@ -49,7 +49,7 @@ export function createFootLock(bones: Map<string, THREE.Bone>, world: HouseWorld
     },
     reset() { for (const l of legs) { l.on = false; l.off.set(0, 0, 0); } },
     /** 자세가 정해진 뒤 매 걸음. skip = 이번에 고정하지 않을 다리(앞발 치는 중 FL), air = 공중(모두 풂) */
-    apply(dt: number, air: boolean, skip?: string) {
+    apply(dt: number, air: boolean, skip?: string, loose = 1) {
       for (const l of legs) {
         if (!l.ik) continue;
         l.ik.ball(p);
@@ -58,7 +58,7 @@ export function createFootLock(bones: Map<string, THREE.Bone>, world: HouseWorld
         if (planted) {
           if (!l.on) { l.on = true; l.at.set(p.x, 0, p.z).addScaledVector(l.off.setY(0), 1); }
           d.set(l.at.x - p.x, 0, l.at.z - p.z);
-          if (d.length() > MAX_OFF) { d.setLength(MAX_OFF); l.at.set(p.x + d.x, 0, p.z + d.z); }
+          if (d.length() > MAX_OFF * loose) { d.setLength(MAX_OFF * loose); l.at.set(p.x + d.x, 0, p.z + d.z); }
           l.off.copy(d);
         } else {
           l.on = false;

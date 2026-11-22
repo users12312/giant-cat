@@ -23,6 +23,10 @@ export const HOUSE_SIZE_RULES = {
     hard: 0.32, // 이보다 높이서 떨어지면 착지 때 살짝 웅크림(그래도 lock 초 뒤엔 움직임)
     lock: 0.15,
   },
+  // 살아 있는 몸(lab/catmove/catLean.ts): 도는 쪽으로 기울기(옆 힘 1 m/s² 당 라디안, 최대 도) · 몸 휨(도는 빠르기 1 rad/s 당, 최대 도) ·
+  // 가속 때 앞으로 쏠림(1 m/s² 당, 최대 도) · 따라가는 늦음(초) · 빠른 걸음 몸통·머리 잔떨림 거르기(재생 빠르기 1 당 초, 최대)
+  lean: { roll: 0.02, rollMax: 10, bend: 0.07, bendMax: 16, pitch: 0.012, pitchMax: 6, tau: 0.08, calm: 0.008, calmMax: 0.06, calmFrom: 3 },
+  stopRate: 3.5, // 멈추기 동작 재생 빠르기 상한(빠르면 발 놀림이 한 프레임에 몰려 미끄러져 보임): 그 아래로 줄인 뒤 멈춤
   maxRate: 7.5, // 걷기·뛰기 동작 재생 빠르기 상한(이보다 빠르면 한 바퀴가 4프레임 아래라 다리가 깜빡여 보임 → 대신 보폭이 아주 조금 미끄러짐)
   cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008, tallDist: 1.7, tallHeight: 1.6 }, // 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄. 세로 폰은 거리 ×1.7·보는 점 ×1.6(고양이가 화면 아래에 작게, 방이 크게)
 } as const;

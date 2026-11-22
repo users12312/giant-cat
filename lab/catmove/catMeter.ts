@@ -8,19 +8,53 @@ const U = HR.unit;
 const TIPS = ['toe_L', 'toe_R', 'ftoe_L', 'ftoe_R'];
 const BODY = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head', 'shin_L', 'shin_R', 'foot_L', 'foot_R', 'forearm_L', 'forearm_R',
   'paw_L', 'paw_R', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', ...TIPS];
-interface Row { n: number; slides: number[]; pen: number; penAt: string }
+interface Row { n: number; slides: number[]; pen: number; penAt: string; jerks: number; jerkAt: string }
+// 튐: 몸통·머리·꼬리 뿌리 뼈의 회전 빠르기가 한 프레임에만 확 바뀜 = 동작이 툭 바뀌는 이음매.
+//   회전 빠르기 변화(2차 차분)가 JERK 라디안을 넘고 앞뒤 프레임보다 SPIKE 배 넘게 클 때만 셈(빠른 걸음의 규칙적인 흔들림은 안 셈)
+const SMOOTH = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head', 'tail1'];
+const JERK = 0.06, SPIKE = 2.5;
 
 export function createMeter(bones: Map<string, THREE.Bone>, world: HouseWorld) {
   const rows = new Map<string, Row>();
   const prev = new Map<string, THREE.Vector3>();
   const lands: { drop: number; front: number[]; err: number }[] = [];
   const p = new THREE.Vector3();
-  const row = (k: string) => { let r = rows.get(k); if (!r) rows.set(k, r = { n: 0, slides: [], pen: 0, penAt: '' }); return r; };
+  const row = (k: string) => { let r = rows.get(k); if (!r) rows.set(k, r = { n: 0, slides: [], pen: 0, penAt: '', jerks: 0, jerkAt: '' }); return r; };
+  const qPrev = new Map<string, THREE.Quaternion>(), wPrev = new Map<string, THREE.Vector3>(), jHist = new Map<string, [number, number, string]>();
+  const qd = new THREE.Quaternion(), wv = new THREE.Vector3();
+  let modeNow = '';
+  const byBone: Record<string, number> = {};
+  /** 뼈 회전 빠르기(프레임당 회전 벡터)의 급변 */
+  function jerk(r: Row) {
+    for (const n of SMOOTH) {
+      const b = bones.get(n); if (!b) continue;
+      const q0 = qPrev.get(n);
+      if (q0) {
+        qd.copy(q0).invert().multiply(b.quaternion);
+        if (qd.w < 0) { qd.x = -qd.x; qd.y = -qd.y; qd.z = -qd.z; qd.w = -qd.w; }
+        const ang = 2 * Math.acos(Math.min(1, qd.w)), s = Math.sqrt(Math.max(1e-12, 1 - qd.w * qd.w));
+        wv.set(qd.x / s * ang, qd.y / s * ang, qd.z / s * ang);
+        const w0 = wPrev.get(n);
+        if (w0) {
+          const j = w0.distanceTo(wv), hst = jHist.get(n);
+          // 한 프레임 늦게 판정: 바로 앞 프레임의 변화가 그 앞·지금보다 확 컸나
+          if (hst && hst[1] > JERK && hst[1] > SPIKE * Math.max(hst[0], j)) { const rr = rows.get(hst[2]); if (rr) { rr.jerks++; rr.jerkAt = n; byBone[n] = (byBone[n] ?? 0) + 1; } }
+          jHist.set(n, [hst ? hst[1] : j, j, r === rows.get(modeNow) ? modeNow : modeNow]);
+        }
+        wPrev.set(n, (w0 ?? new THREE.Vector3()).copy(wv));
+      }
+      qPrev.set(n, (q0 ?? new THREE.Quaternion()).copy(b.quaternion));
+    }
+  }
   return {
-    reset() { rows.clear(); prev.clear(); lands.length = 0; },
+    reset() { rows.clear(); prev.clear(); lands.length = 0; qPrev.clear(); wPrev.clear(); jHist.clear(); for (const k in byBone) delete byBone[k]; },
+    /** 순간이동(다시 놓기) 뒤: 직전 값을 버림(튐·미끄러짐으로 안 셈) */
+    forget() { prev.clear(); qPrev.clear(); wPrev.clear(); jHist.clear(); },
     /** 매 계산 걸음 뒤(자세가 다 정해진 다음) */
     check(mode: string, dt: number, skipPaw = false) {
       const r = row(mode); r.n++;
+      modeNow = mode;
+      jerk(r);
       for (const n of BODY) {
         const b = bones.get(n); if (!b) continue;
         b.getWorldPosition(p);
@@ -59,12 +93,12 @@ export function createMeter(bones: Map<string, THREE.Bone>, world: HouseWorld) {
       return out;
     },
     raw() {
-      const out: Record<string, { max: number; p95: number; pen: number; penAt: string }> = {};
+      const out: Record<string, { max: number; p95: number; pen: number; penAt: string; jerks: number; jerkAt: string }> = {};
       for (const [k, r] of rows) {
         const s = [...r.slides].sort((a, b) => a - b);
-        out[k] = { max: s.length ? s[s.length - 1] : 0, p95: s.length ? s[Math.floor(s.length * 0.95)] : 0, pen: r.pen, penAt: r.penAt };
+        out[k] = { max: s.length ? s[s.length - 1] : 0, p95: s.length ? s[Math.floor(s.length * 0.95)] : 0, pen: r.pen, penAt: r.penAt, jerks: r.jerks, jerkAt: r.jerkAt };
       }
-      return { modes: out, lands };
+      return { modes: out, lands, byBone };
     },
   };
 }
