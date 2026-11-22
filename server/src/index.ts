@@ -8,7 +8,7 @@
 // 페이지·모델 파일은 여기서 주지 않는다(Cloudflare 정적 파일로 따로, 무료).
 import type { Env } from './env';
 import { catStub, roomStub } from './env';
-import { issueToken, verifyToken } from './auth';
+import { issueToken, verifyToken, ipGroup } from './auth';
 import { recentDays } from './db';
 import { PROTOCOL_VERSION } from '../../shared/protocol';
 import { RULES } from '../../shared/rules';
@@ -67,7 +67,7 @@ async function connect(req: Request, url: URL, env: Env, cors: Record<string, st
   if (req.headers.get('Upgrade') !== 'websocket') return new Response('웹소켓으로 접속하세요', { status: 426, headers: cors });
 
   // 신분증 하나 = 방 하나 · 주소(IP) 하나의 동시 접속 수 제한은 고양이 서버가 센다(cat.ts assign)
-  const got = await catStub(env).assign(url.searchParams.get('room'), pid, req.headers.get('CF-Connecting-IP') ?? '');
+  const got = await catStub(env).assign(url.searchParams.get('room'), pid, ipGroup(req.headers.get('CF-Connecting-IP') ?? ''));
   if (got.busy) return json({ busy: true }, 429, cors); // 이 주소의 접속이 너무 많음 → 폰은 조금 뒤 다시 시도
   const room = got.room;
   if (!room) return json({ watch: true }, 503, cors); // 방 개수 상한 → 구경 모드
@@ -87,7 +87,7 @@ async function connect(req: Request, url: URL, env: Env, cors: Record<string, st
 const LIMITS: Record<string, number> = { '/id': 40, '/ws': 60, '/me': RULES.nation.rate.ipPerMin };
 const seen = new Map<string, { n: number; at: number }>();
 async function underLimit(req: Request, path: string, env: Env): Promise<boolean> {
-  const ip = req.headers.get('CF-Connecting-IP') ?? 'none';
+  const ip = ipGroup(req.headers.get('CF-Connecting-IP') ?? 'none'); // IPv6 는 /64 묶음(끝자리를 바꿔 피하지 못하게)
   const p = path.startsWith('/me/') ? '/me' : path;
   const kind = p in LIMITS ? p : '*', key = kind + ip, now = Date.now();
   if (seen.size > 5000) for (const [k, v] of seen) if (now - v.at > 60_000) seen.delete(k);

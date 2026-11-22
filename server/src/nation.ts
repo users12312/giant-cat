@@ -39,6 +39,20 @@ export function addPts(s: NationState, pts: number, now: number, th: number[]): 
   return rec;
 }
 
+/** 주소별 오늘 보탠 몫(고양이 서버 저장소 'nip'). 열쇠 = 주소 꼬리표(auth.ts ipTag — 주소 그대로는 두지 않음) */
+export interface IpDay { day: string; m: Map<string, number> }
+export const freshIpDay = (): IpDay => ({ day: '', m: new Map() });
+
+/** 이 주소가 오늘 더 보탤 수 있는 만큼만(RULES.nation.day.ipNationPts). 실제로 보탤 양. day = dayKey(오늘) */
+export function ipTake(d: IpDay, tag: string, want: number, day: string): number {
+  if (d.day !== day) { d.day = day; d.m = new Map(); }
+  const had = d.m.get(tag);
+  if (had === undefined && d.m.size >= N.ipTrack) return 0; // 하루에 이렇게 많은 주소는 비정상 → 새 주소는 그날 안 받음
+  const n = Math.max(0, Math.min(Math.floor(want), N.day.ipNationPts - (had ?? 0)));
+  if (n > 0) d.m.set(tag, (had ?? 0) + n);
+  return n;
+}
+
 /** 오르기 층 꼭대기: 이번 시즌 이 층의 먼저 N명 안이면 true(같은 사람은 다시 물어도 true) */
 export function pioneer(s: NationState, pid: string, nick: Nick, layer: number): boolean {
   if (!Number.isInteger(layer) || layer < 1 || layer > 5) return false;

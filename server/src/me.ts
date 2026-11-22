@@ -2,7 +2,7 @@
 // 한 요청 = D1 progress 한 줄 읽기 → 계산(progress.ts) → rev 가 같을 때만 쓰기(동시에 온 요청이 서로 덮지 않게, 어긋나면 다시) → 고양이 서버에 전국 몫 더하기.
 import type { Env } from './env';
 import { catStub } from './env';
-import { verifyToken } from './auth';
+import { verifyToken, ipTag } from './auth';
 import { RULES } from '../../shared/rules';
 import type { Nick } from '../../shared/protocol';
 import type { MeReply } from '../../shared/nationApi';
@@ -44,7 +44,10 @@ export async function handleMe(req: Request, path: string, env: Env): Promise<[n
       }
     }
     if (changed && !(await save(env, pid, rev, p, now))) continue; // 다른 요청이 먼저 씀 → 다시 읽고 다시 계산
-    if (out.nation && out.nation > 0) await catStub(env).nationAdd(out.nation).catch((e) => console.error('전국 몫 더하기 실패', e));
+    if (out.nation && out.nation > 0) { // 주소 하루 상한은 고양이 서버가(가짜 신분증 여럿으로 시즌을 억지로 넘기지 못하게). 답에는 실제로 보탠 양
+      const tag = await ipTag(req.headers.get('CF-Connecting-IP') ?? '', env.ID_SECRET);
+      out.nation = await catStub(env).nationAdd(out.nation, tag).catch((e) => { console.error('전국 몫 더하기 실패', e); return 0; });
+    }
     const { topped: _t, ...rest } = out;
     return [out.ok ? 200 : 409, { ...rest, me: view(p) }];
   }

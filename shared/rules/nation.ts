@@ -21,7 +21,11 @@ export const NATION_RULES = {
   day: {
     matchYarn: 800, // 판 털실(한 판 최대 rules.reward.yarn.max 80 → 약 10판 이상은 털실 없음, 기록은 셈)
     nationPts: 3000, // 전국 고양이에 보태는 몫(판 + 오르기 합)
+    // 한 주소(IP. IPv6 는 /64 묶음) 하루 전국 몫 상한(= 사람 3명 몫). 신분증은 공짜라 가짜 신분증 여럿으로 시즌을 억지로 넘기는 것을 막는다.
+    // 교실·같은 와이파이는 함께 묶인다(신분증 발급에 Turnstile 을 붙이면 늘려도 됨). 고양이 서버(server/src/cat.ts nationAdd)가 셈
+    ipNationPts: 9000,
   },
+  ipTrack: 20000, // 하루에 따로 세는 주소 수 상한(넘는 새 주소의 전국 몫은 그날 안 받음 — 메모리·저장 크기 보호)
 
   // ── 낚시(털실 하루 상한은 rules.reward.fish.dayCap). 한 마리 최소 간격 = rules.fish.waitSec[0] + castGapSec(계산), 몰아 보내기 통
   fishBurst: 4,

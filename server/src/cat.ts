@@ -14,8 +14,9 @@ import { RULES } from '../../shared/rules';
 import type { CatView, Nick, TopEntry } from '../../shared/protocol';
 import type { Env } from './env';
 import { writeDay, writeSeason, type DayRecord } from './db';
-import { freshNation, addPts, pioneer, infoOf, thOf, type NationState } from './nation';
+import { freshNation, addPts, pioneer, infoOf, thOf, freshIpDay, ipTake, type NationState, type IpDay } from './nation';
 import type { NationInfo } from '../../shared/nationApi';
+import { dayKey } from '../../shared/reward';
 
 /** 방이 보내는 보고 */
 export interface RoomReport {
@@ -83,6 +84,7 @@ export class CatDO extends DurableObject<Env> {
   private savedAt = 0;
   private topCache: { at: number; list: TopEntry[] } = { at: 0, list: [] };
   private nation: NationState = freshNation(1, Date.now(), thOf(this.env));
+  private nip: IpDay = freshIpDay(); // 주소별 오늘 보탠 전국 몫(저장소 'nip')
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -95,6 +97,8 @@ export class CatDO extends DurableObject<Env> {
       }
       const nat = await ctx.storage.get<NationState>('nation');
       if (nat) this.nation = nat;
+      const nip = await ctx.storage.get<IpDay>('nip');
+      if (nip && nip.m instanceof Map) this.nip = nip;
       if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(nextResetMs(Date.now()) + 1000);
     });
   }
@@ -209,13 +213,18 @@ export class CatDO extends DurableObject<Env> {
     return infoOf(this.nation, Date.now());
   }
 
-  /** 몫 더하기(입구가 하루 상한을 이미 자름). 우주에 닿으면 시즌을 넘기고 지난 시즌을 D1 에 */
-  async nationAdd(pts: number): Promise<NationInfo> {
+  /**
+   * 몫 더하기(입구가 한 사람 하루 상한을 이미 자름). tag = 주소 꼬리표 → 주소 하루 상한(ipNationPts)까지만.
+   * 우주에 닿으면 시즌을 넘기고 지난 시즌을 D1 에. 실제로 더한 양을 돌려줌
+   */
+  async nationAdd(pts: number, tag = ''): Promise<number> {
     const now = Date.now();
-    const rolled = addPts(this.nation, pts, now, thOf(this.env));
-    await this.ctx.storage.put('nation', this.nation);
+    const add = ipTake(this.nip, tag || 'none', pts, dayKey(new Date(now)));
+    if (add <= 0) return 0;
+    const rolled = addPts(this.nation, add, now, thOf(this.env));
+    await this.ctx.storage.put({ nation: this.nation, nip: this.nip });
     if (rolled) await this.flushSeasons();
-    return infoOf(this.nation, now);
+    return add;
   }
 
   /** 오르기 층 꼭대기: 이번 시즌 이 층의 먼저 N명 안인가 */
