@@ -38,6 +38,9 @@ export const HOUSE_SPOTS = {
   basket: { x: 4.425, z: 2.17, fill: 0.15 }, // 빨래 바구니(속 = 갠 빨래 윗면)
   fridgeTop: { x: 6.84, y: 1.85, z: 1.025 }, towerTop: { x: 1.92, y: 1.40, z: 1.97 }, bookcaseTop: { x: 2.5, y: 1.85, z: 2.25 },
   coffee: { x: 6.12, y: 0.90, z: -2.2 }, kettle: { x: 6.45, y: 0.90, z: -2.16 },
+  // 현관(11-24, tools/blender/house_entry.py): 3배 고양이가 여기(방묘문 앞, 반지름 reach 안)에 닿으면 끝 장면(houseOutro.playOutro) — 성장 담당 onReachDoor
+  //  방묘문(pet_gate)·현관문(front_door) = house-room.glb 마디 이름(원점 = 경첩, rotation.y 를 음수로 돌리면 열림). 현관 바닥은 한 단(12 cm) 낮음
+  door: { x: 3.625, z: -1.75, yaw: Math.PI, reach: 0.7, gate: 'pet_gate', node: 'front_door', door: { x0: 3.15, x1: 4.10, z: -4.0 } },
 } as const;
 
 /** 식탁·주방(house_kitchen.py RUN_A·RUN_B·SINK·FRIDGE·PANTRY·TABLE·CHAIRS 등) */

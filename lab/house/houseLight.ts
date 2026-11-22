@@ -37,7 +37,7 @@ export function makeSun(meta: HouseMeta, scene: THREE.Scene, opacity = 0.55) {
   const d = new THREE.Vector3(...meta.sun.dir).normalize();
   const light = new THREE.DirectionalLight(new THREE.Color(...meta.sun.color), meta.sun.power);
   // 그림자 상자가 방 전체를 덮어야 함(상자 밖은 '그림자 없음 = 해 받음' → 주방에서 고양이·아빠가 햇빛을 받아 버림). 11-23 LDK 10 m
-  const rm = meta.room;
+  const rm = { ...meta.room, z0: Math.min(meta.room.z0, meta.entry?.z0 ?? meta.room.z0) }; // 현관(뒤로 튀어나옴)까지
   const c = new THREE.Vector3((rm.x0 + rm.x1) / 2, rm.h / 2, (rm.z0 + rm.z1) / 2);
   light.position.copy(c).addScaledVector(d, -12);
   light.target.position.copy(c);
@@ -57,7 +57,7 @@ export function makeSun(meta: HouseMeta, scene: THREE.Scene, opacity = 0.55) {
   scene.add(light, light.target);
 
   // 창 둘레 벽(색·깊이 안 씀, 그림자만): 창 구멍 바깥을 막는 네 판
-  const w = meta.window, r = meta.room;
+  const w = meta.window, r = rm; // 천장 그림자 판도 현관까지
   const hide = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const x = w.x0 - w.wall / 2;
   const slab = (z0: number, z1: number, y0: number, y1: number) => {

@@ -191,7 +191,7 @@ def bake(ob, size):
     return img
 
 
-def oidn(img):
+def oidn(img, name='house-lm'):
     """굽기 잡티 지우기: Cycles 의 잡티 제거기(OpenImageDenoise)를 합성 노드로 구운 그림에 한 번 돌림"""
     sc = bpy.context.scene
     W = img.size[0]
@@ -208,7 +208,7 @@ def oidn(img):
     sc.render.resolution_percentage = 100
     sc.render.image_settings.file_format = 'OPEN_EXR'
     sc.render.image_settings.color_management = 'FOLLOW_SCENE'
-    path = os.path.join(H.WORK, 'house-lm-denoised.exr')
+    path = os.path.join(H.WORK, name + '-denoised.exr')
     sc.render.filepath = path
     t0 = time.time()
     bpy.ops.render.render(write_still=True)
@@ -219,9 +219,10 @@ def oidn(img):
     return px.reshape(W, W, 4)[..., :3].copy()
 
 
-def save_lightmap(img):
+def save_lightmap(img, name='house-lm'):
+    """name: 'house-lm'(집) · 'alley-lm'(골목, alley_bake.py)"""
     W = img.size[0]
-    a = oidn(img)
+    a = oidn(img, name)
     a = np.maximum(a, 0)
     mx = a.max(axis=2)
     rng = float(np.percentile(mx[mx > 1e-5], 99.8)) * 1.15
@@ -239,7 +240,7 @@ def save_lightmap(img):
         sc.render.image_settings.color_mode = 'RGB'
         sc.render.image_settings.color_management = 'OVERRIDE'
         sc.render.image_settings.view_settings.view_transform = 'Standard'
-        path = os.path.join(PUB if fmt == 'WEBP' else H.WORK, f'house-lm.{ext}')
+        path = os.path.join(PUB if fmt == 'WEBP' else H.WORK, f'{name}.{ext}')
         out.save_render(path, scene=sc)
         print('SAVED', path, os.path.getsize(path))
     sc.render.image_settings.color_management = 'FOLLOW_SCENE'
@@ -310,6 +311,15 @@ def main():
     write_meta(rng)
 
 
+def entry_meta():
+    """현관(three 좌표): 바닥 사각형·높이 · 현관문(경첩 축·폭·높이, 바깥 = -z 로 열림) · 방묘문 경첩"""
+    import house_entry as E
+    e, d, g = E.ENTRY, E.DOOR, E.GATE
+    return dict(x0=e['x0'], x1=e['x1'], z0=-(d['y'] + R.WALL), z1=-e['y0'], floor=e['z'],
+                door=dict(hinge=[d['x1'], e['z'], -(d['y'] + d['t'])], x0=d['x0'], x1=d['x1'], h=d['h'], z=-d['y']),
+                gate=dict(hinge=[g['x1'], 0, -g['y']], x0=g['x0']))
+
+
 def write_meta(rng):
     w = R.WIN
     sd = sun_dir()
@@ -320,6 +330,7 @@ def write_meta(rng):
         sky=dict(color=list(SKY_COL), power=SKY_POW, seen=[0.86 * SKY_SEEN, 0.92 * SKY_SEEN, SKY_SEEN]), apt=APT_POW,
         window=dict(x=w['x'], x0=R.X0, wall=R.WALL, zmin=-w['y1'], zmax=-w['y0'], ymin=w['z0'], ymax=w['z1']),
         window2=dict(x=R.WIN2['x'], zmin=-R.WIN2['y1'], zmax=-R.WIN2['y0'], ymin=R.WIN2['z0'], ymax=R.WIN2['z1']),
+        entry=entry_meta(),
         room=dict(x0=R.X0, x1=R.X1, z0=-R.Y1, z1=-R.Y0, h=R.HT),
         patch=sun_patch(),
         cat=dict(pos=T(CAT['pos']), face=[CAT['face'][0], -CAT['face'][1]], length=CAT['length']),

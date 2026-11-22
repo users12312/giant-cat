@@ -241,16 +241,17 @@ def laptop(m, mvc):
 
 
 def wall_things(m):
-    """식탁 쪽 벽: 둥근 벽시계(뒤 벽) + 방문(앞 벽, 닫힘)"""
+    """식탁 쪽 벽: 둥근 벽시계 + 방문(앞 벽, 닫힘)"""
     out = []
     c = lathe('clock', [(0.0, 0), (0.15, 0), (0.152, 0.01), (0.15, 0.03), (0.0, 0.03)], (0, 0, 0), 40, m['clockface'])
-    c.rotation_euler = (math.radians(90), 0, 0); c.location = (3.35, R.Y1, 1.85)
+    CX, CY = 4.75, R.Y0  # 11-24: 뒤 벽 자리가 현관이 되어 앞 벽(빨래 바구니 위)으로 옮김
+    c.rotation_euler = (math.radians(-90), 0, 0); c.location = (CX, CY, 1.85)
     out.append(c)
     out.append(lathe('clock_rim', [(0.146, 0.0), (0.155, 0.0), (0.155, 0.034), (0.146, 0.034)], (0, 0, 0), 40, m['gap']))
-    out[-1].rotation_euler = (math.radians(90), 0, 0); out[-1].location = (3.35, R.Y1, 1.85)
+    out[-1].rotation_euler = (math.radians(-90), 0, 0); out[-1].location = (CX, CY, 1.85)
     for (ln, ang) in ((0.09, 60), (0.12, -40)):
         a = math.radians(ang)
-        out.append(rbox('clock_hand', (0.006, 0.004, ln), (3.35 + math.sin(a) * ln / 2, R.Y1 - 0.034, 1.85 + math.cos(a) * ln / 2), 0.0, 1, m['gap'], rot=(0, a, 0)))
+        out.append(rbox('clock_hand', (0.006, 0.004, ln), (CX + math.sin(a) * ln / 2, CY + 0.034, 1.85 + math.cos(a) * ln / 2), 0.0, 1, m['gap'], rot=(0, a, 0)))
     # 방문: 0.9 × 2.1 m, 흰 문틀(문선) + 문짝 + 레버 손잡이
     dx0, dx1, dh = 3.05, 3.95, 2.1
     y = R.Y0

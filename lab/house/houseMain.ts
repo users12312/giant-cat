@@ -29,6 +29,7 @@ let tm: keyof typeof TM = q.get('tm') === 'agx' ? 'agx' : 'neutral'; // Neutral 
 renderer.toneMapping = TM[tm];
 
 const play = q.has('play') || location.pathname.startsWith('/play'); // 사이트 입구 /play/ = 이 페이지(vercel.json rewrite)
+if (play && q.has('outro') && !q.has('scale')) location.replace(location.href + '&scale=3'); // 끝 장면 시험(?outro=1): 다 큰 3배 고양이로 다시 엶
 if (play) { document.body.classList.add('play'); Object.assign(info.style, { top: 'auto', bottom: '4px', left: '50%', transform: 'translateX(-50%)', fontSize: '10px' }); } // 왼쪽 위는 오늘의 말썽 목록
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.03, 300);
@@ -98,6 +99,7 @@ async function main() {
       (window as unknown as { __human: unknown }).__human = human;
     }
     resize();
+    if (q.has('outro')) void import('./houseOutro').then((o) => { (window as unknown as { __outro: unknown }).__outro = o.playOutro({ renderer, scene, camera, room, meta, house: house!, onDone: () => console.log('[outro] done') }); }); // 끝 장면 바로 보기(늦게 불러옴)
   }
   const views = play ? null : createViews(meta, camera, canvas);
   const first = (q.get('view') as ViewName) || 'back';

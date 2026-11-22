@@ -327,3 +327,12 @@ def ellipsoid(name, radii, at_bottom, m=None, seg=24, rings=12):
         setmat(ob, m)
     smooth(ob, 180)
     return ob
+
+
+def vc_join_at(parts, name, mvc, origin):
+    """vc_join 과 같되 원점을 주어진 점(경첩 축 등)으로 — three 에서 그 축으로 돌리면 문이 열림"""
+    ob = vc_join(parts, name, mvc)
+    o = Vector(origin)
+    ob.data.transform(Matrix.Translation(ob.location - o))
+    ob.location = o
+    return ob

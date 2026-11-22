@@ -16,6 +16,8 @@ export interface HouseMeta {
   apt: number;
   window: { x: number; x0: number; wall: number; zmin: number; zmax: number; ymin: number; ymax: number };
   window2?: { x: number; zmin: number; zmax: number; ymin: number; ymax: number };
+  /** 현관(11-24): 바닥 사각형(three)·높이 · 현관문(경첩·폭·높이·문 면 z) · 방묘문 경첩 — 끝 장면 houseOutro.ts */
+  entry?: { x0: number; x1: number; z0: number; z1: number; floor: number; door: { hinge: number[]; x0: number; x1: number; h: number; z: number }; gate: { hinge: number[]; x0: number } };
   room: { x0: number; x1: number; z0: number; z1: number; h: number };
   patch: number[][];
   cat: { pos: number[]; face: number[]; length: number };

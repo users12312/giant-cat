@@ -1,0 +1,19 @@
+{
+ "lm": {
+  "file": "/models/alley-lm.webp",
+  "range": 1.9108,
+  "size": 2048
+ },
+ "scale": 4.0,
+ "origin": [
+  3.625,
+  -0.12,
+  -4.2
+ ],
+ "length": 32.0,
+ "road": 2.6,
+ "sky": {
+  "top": "#5f95d6",
+  "horizon": "#d9e6ef"
+ }
+}

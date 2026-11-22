@@ -160,3 +160,29 @@ twist = 0.85 + 0.15 * np.sin((xx * 0.35 + yy * 1.2) * 0.9)
 fib = 1.0 + fbm(n, 5, 41) * 0.12
 S_ = hexc('#cdb58e')[None, None, :] * (0.55 + 0.45 * band * twist * fib)[..., None]
 save(S_, 'sisal.jpg', 88)
+
+# ---- 골목 끝 장면(11-24, tools/blender/alley_*.py) ----
+# 13) 붉은 벽돌(한국 빌라 적벽돌): 길이쌓기 무늬를 직접 그림(한 장 = 2 m, 벽돌 20 × 6 cm · 줄눈 8 mm, 장마다 붉은 갈색 조금씩 다름)
+#     + brick_wall_02 사진 밝기를 거친 결로만 얹음
+n = 1024
+br = load('brick_wall_02')
+grit = detail(br, 0.35)
+yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+row = (yy // 32).astype(int)
+bx = (xx + (row % 2) * 51.2) % 102.4
+by = yy % 32
+joint = (bx < 4) | (by < 4)
+bid = (row * 10 + ((xx + (row % 2) * 51.2) // 102.4).astype(int) % 10) % 9973
+rr = np.random.default_rng(13)
+pal = np.array([hexc(c) for c in ('#8e4536', '#7f3d31', '#96503d', '#874234', '#7a3a2f', '#9a5642')])
+cols = pal[rr.integers(0, len(pal), 9973)] * rr.uniform(0.9, 1.08, (9973, 1))
+B2 = np.where(joint[..., None], hexc('#a8a197')[None, None, :], cols[bid]) * grit[..., None]
+save(B2, 'brick_kr.jpg', 86)
+# 14) 골목 아스팔트(조금 어둡게, 금 간 결 그대로). 한 장 = 3 m
+asp = load('asphalt_02')
+save(asp / asp.mean(axis=(0, 1)) * hexc('#5d5d5c'), 'asphalt.jpg', 84)
+# 15) 콘크리트(배수로·필로티 기둥·담장 갓): 밝은 회색으로. 한 장 = 1.5 m
+co = load('concrete_floor_01', 512)
+save(recolor(co, hexc('#a9a6a0'), 0.35), 'concrete.jpg', 84)
+# 16) 바깥 미장 벽(베이지): beige_wall_001 결. 한 장 = 2 m
+save(recolor(load('beige_wall_001', 512), hexc('#d9cbb2'), 1.6), 'plaster.jpg', 86)
