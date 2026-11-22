@@ -122,7 +122,7 @@ if (what === 'shots' || what === 'all') {
     await page.waitForFunction(() => window.__human, null, { timeout: 90000 });
     await H('h.manual = true');
     for (const stg of [0, 1, 2, 3]) {
-      for (const [tag, x, z, yaw] of [['dining', 2.2, 0.0, 90], ['living', 1.3, 0.2, 200]]) {
+      for (const [tag, x, z, yaw] of [['dining', 2.2, 0.0, 90], ['living', -0.2, 0.3, 270]]) {
         await H('h.grow.jumpTo(a[0]); h.player.reset(a[1], a[2], a[3], 0); h.player.cam.reset(a[1], 0, a[2], a[3] * Math.PI / 180); h.player.sim(20);', stg, x, z, yaw);
         await page.waitForTimeout(1800);
         const f = `shots/grow/stage${stg + 1}-${tag}-${kind}.png`;

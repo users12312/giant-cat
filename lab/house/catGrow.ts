@@ -46,7 +46,7 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
   document.body.appendChild(say);
   // 현관문 앞 바닥에 옅은 빛 고리(4단계에만)
   const D = HOUSE_SPOTS.door;
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.46, 40), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.5, 40), new THREE.MeshBasicMaterial({ color: 0xffe38a, transparent: true, opacity: 0, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.set((D.x0 + D.x1) / 2, 0.006, D.z - 0.45); ring.visible = false;
   o.scene.add(ring);
 
@@ -100,6 +100,7 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
     }
     anim = { t: 0, k0: catScale(), k1, x0: s.x, z0: s.z, x1: spot.x, z1: spot.z };
     p.sfx.grow();
+    p.emitNoise(new THREE.Vector3(s.x, s.y, s.z), 0.45, 'grow'); // 집사가 듣고 보러 옴(단계별 반응은 catStage())
     emit('start');
   }
 
@@ -161,7 +162,7 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
       }
       // 4단계: 현관문
       ring.visible = stage >= ST.length - 1 && !doorHit;
-      if (ring.visible) (ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.25 * Math.sin(clock * 3);
+      if (ring.visible) (ring.material as THREE.MeshBasicMaterial).opacity = 0.62 + 0.28 * Math.sin(clock * 3);
       if (ring.visible && !anim) {
         const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), hx = s.x + fx * (MV.half + MV.radius), hz = s.z + fz * (MV.half + MV.radius);
         if (s.ground < 0.05 && hx > D.x0 - 0.1 && hx < D.x1 + 0.1 && hz > D.z - GR.door) { doorHit = true; emit('door'); }

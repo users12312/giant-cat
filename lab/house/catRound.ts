@@ -43,7 +43,10 @@ const CSS = `
 .hr-card td{padding:2px 8px;text-align:left}
 .hr-card td+td{text-align:right;font-weight:800}
 .hr-card button{margin-top:14px;font:700 16px system-ui,"Malgun Gothic",sans-serif;padding:11px 24px;border-radius:999px;border:3px solid #4A2A14;background:#FFC94A;color:#4A2A14;box-shadow:0 3px 0 #4A2A14}
-body.clean .hr-top{display:none}
+.hr-hint{position:fixed;left:50%;top:calc(50px + env(safe-area-inset-top));transform:translateX(-50%);z-index:21;background:#ffc94a;color:#4a2a14;border-radius:999px;padding:4px 12px;
+  font:800 13px system-ui,"Malgun Gothic",sans-serif;box-shadow:0 2px 8px rgba(60,40,20,.2);pointer-events:none;display:none;white-space:nowrap}
+.hr-hint.on{display:block;animation:hr-glow 1.4s infinite}
+body.clean .hr-top,body.clean .hr-hint{display:none}
 `;
 
 export interface RoundHooks {
@@ -66,10 +69,11 @@ export function createRound(h: RoundHooks) {
   const top = document.createElement('div'); top.className = 'hr-top';
   top.innerHTML = '<span>크기</span><b class="hr-stg"></b><span class="hr-pips">' + ST.map(() => '<i></i>').join('') + '</span><div class="hr-bar"><i></i></div><span class="hr-time">6:00</span>';
   const pop = document.createElement('div'); pop.className = 'hr-pop';
+  const hint = document.createElement('div'); hint.className = 'hr-hint'; hint.textContent = '현관문으로 나가요!'; // 4단계: 갈 곳 알림(문 앞 바닥 빛 고리와 같이)
   const fade = document.createElement('div'); fade.className = 'hr-fade';
   const card = document.createElement('div'); card.className = 'hr-card';
   card.innerHTML = '<div><h2></h2><p class="sub"></p><table></table><button>한 판 더</button></div>';
-  document.body.append(top, pop, fade, card);
+  document.body.append(top, pop, hint, fade, card);
   const fill = top.querySelector('.hr-bar i') as HTMLElement, bar = top.querySelector('.hr-bar') as HTMLElement, clock = top.querySelector('.hr-time') as HTMLElement;
   const stg = top.querySelector('.hr-stg') as HTMLElement, pips = [...top.querySelectorAll('.hr-pips i')] as HTMLElement[];
   const G = h.grow;
@@ -81,6 +85,7 @@ export function createRound(h: RoundHooks) {
     stg.textContent = G.name();
     pips.forEach((e, i) => e.classList.toggle('on', i <= G.stage));
     top.classList.toggle('max', G.stage >= ST.length - 1);
+    hint.classList.toggle('on', G.stage >= ST.length - 1 && !over);
     const left = Math.max(0, RR.day - t);
     clock.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     clock.classList.toggle('low', left < 30);
@@ -94,8 +99,9 @@ export function createRound(h: RoundHooks) {
     over = kind;
     const sec = Math.round(t);
     const rows: [string, string][] = [['크기', G.name()], ['가장 큰 것', biggest.label || '없음'], ['최고 연쇄', `${best}`], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['아빠 한숨', `${sighs}번`]];
-    (card.querySelector('h2') as HTMLElement).textContent = kind === 'win' ? '거대 고양이가 됐어요!' : '오늘 하루 끝';
-    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'win' ? '집이 너무 좁아졌어요. 아빠는 소파에 누워 버렸어요.' : '저녁이에요. 아빠 품에서 TV를 봤어요.';
+    const big = G.stage >= ST.length - 1; // 거대 고양이가 돼서 이김 / (아빠가 스스로 드러누움 등) 그 전에 이김
+    (card.querySelector('h2') as HTMLElement).textContent = kind === 'lose' ? '오늘 하루 끝' : big ? '거대 고양이가 됐어요!' : '아빠가 항복했어요!';
+    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? '저녁이에요. 아빠 품에서 TV를 봤어요.' : big ? '집이 너무 좁아졌어요. 아빠는 소파에 누워 버렸어요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
     h.cinema?.(kind);
     if (kind === 'win') {
@@ -114,9 +120,12 @@ export function createRound(h: RoundHooks) {
   };
   // 크기 단계가 오름: 큰 글자 '쑥!' + 게이지 통통. 4단계 = 이김(현관문으로, doorWait 초 뒤엔 그냥 끝)
   G.on((e, stage) => {
+    if (e === 'start') { // 커지기 시작하는 순간 큰 글자(다음 단계 이름)
+      top.classList.remove('grow'); void top.offsetWidth; top.classList.add('grow');
+      popUp(`쑥! ${ST[Math.min(ST.length - 1, stage + 1)].name}`);
+    }
     if (e !== 'stage') return;
-    top.classList.remove('grow'); void top.offsetWidth; top.classList.add('grow');
-    if (stage >= ST.length - 1) { popUp('거대 고양이! 현관문으로'); bigT = t; } else popUp(`쑥! ${ST[stage].name}`);
+    if (stage >= ST.length - 1) bigT = t;
     show();
   });
   show();
