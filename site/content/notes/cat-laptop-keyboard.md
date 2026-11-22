@@ -14,9 +14,13 @@ date: 2026-11-22
 4. **사냥 본능이에요.** 조용히 앉아 손만 톡톡 움직이는 모습이 먹잇감처럼 보이거나 놀자는 신호로 읽힐 수 있어요.
 5. **따라 하는 걸 수도 있어요.** 고양이가 사람의 행동을 흉내 낸다는 연구가 있다고 VCA 는 소개해요.
 
+## 얼굴을 비비는 건 표시이자 인사
+
+국제 고양이 돌봄 단체는 고양이가 얼굴, 몸, 꼬리의 냄새샘으로 사람과 물건에 냄새를 묻힌다고 설명해요. 이 '머리 비비기'는 주로 집처럼 중심 영역에서 일어나요. 다리에 몸을 비비는 것은 같은 집단의 고양이에게 하는 인사와 같아요. 머리를 비벼 오면 고양이가 당신과 있는 것을 안전하게 느끼고 같은 집단으로 본다는 뜻이에요.
+
 ## 따뜻한 자리라서
 
-노트북은 쓰는 동안 따뜻해져요. 고양이가 편하게 느끼는 온도 범위는 30~36도쯤이라는 수치가 있어요(2006년 미국 국립연구회의 자료를 인용한 기사). 이 수치는 상자를 좋아하는 이유를 설명하는 데 쓰였지만 따뜻한 기기에 끌리는 이유로도 읽을 수 있어요. 다만 노트북이 따뜻해서 앉는다고 직접 확인한 연구는 못 찾았어요. 책이나 종이 위에 앉는 이유도 마찬가지로 냄새와 관심, 자리의 편안함으로 풀이할 수 있을 뿐이에요.
+노트북은 쓰는 동안 따뜻해져요. 고양이가 편하게 느끼는 온도 범위는 사람의 방 온도보다 높아요. 이른바 '열중립 구간'을 미국 국립연구회의 자료로 30~36도라고 인용하는 기사도 있고 30~38도라고 인용하는 수의 자료도 있어요. 자료마다 값이 조금 달라서 대략 30도 중반 이상이라고 보면 돼요. 따뜻한 햇볕 자리를 찾아 오래 머무는 고양이를 본 수의사의 관찰도 있어요. 다만 노트북의 열이 고양이를 끈다고 직접 시험한 연구는 아니에요. 그래도 따뜻한 기기 위의 자리는 이 이유와 잘 맞아요.
 
 ## 비켜 주게 하는 방법
 
@@ -27,14 +31,20 @@ VCA 가 권하는 것은 네 가지예요.
 - 일하는 동안 몰두할 장난감이나 놀거리를 줘요.
 - 노트북 옆에 더 편한 자리를 만들어 줘요. 올라앉을 수 있는 캣타워나 책상 옆 선반이 예가 돼요.
 
-한 번 올라앉았다고 번번이 안아서 내려놓으면 그것도 관심이에요. 옆자리가 편하면 스스로 옮겨 가는 경우가 많아요.
+번번이 안아서 내려놓으면 그것도 관심이에요. 옆자리가 편하면 스스로 옮겨 가는 경우가 많아요.
 
 ## 새로 생긴 행동이라면
 
 키보드에 앉는 일이 새로 나타난 야옹, 졸졸 따라다니기와 같이 시작됐다면 불안이나 관심 요구의 신호일 수 있어요. VCA 는 이럴 때 수의사가 먼저 몸에 이상이 없는지 확인하라고 해요.
 
+## 책이나 종이 위에도 앉는 이유
+
+노트북뿐 아니라 책과 종이 위에도 고양이가 앉는 일이 많아요. 2021년 학술지 Applied Animal Behaviour Science 에 실린 '꼭 맞으면 앉는다(If I fits I sits)' 연구는 보호자들이 집에서 참여한 시민 과학 프로젝트였어요. 보호자들은 종이 도형을 오려서 바닥에 붙였어요. 실제 네모 테두리, 네모가 없는 것처럼 보이는데 사람 눈에는 네모로 보이는 착시 그림(카니자 네모), 네모가 안 되게 배열한 비교용 모양 세 가지예요. 고양이는 착시 네모를 실제 네모만큼 자주 골랐고 비교용 모양보다 더 자주 골랐어요. 끝까지 참여한 보호자는 30명이고, 그중 도형 안에 앉은 고양이는 9마리였어요. 표본이 작으니 고양이가 좁고 경계가 있는 곳을 좋아한다는 암시 정도로 받아들이면 돼요. 책이나 노트북이 펼쳐진 책상 위의 네모 모양이 그 자리에 앉게 하는 요인 중 하나일 수 있다는 해석이 가능해요.
+
 ## 참고한 자료
 
 - VCA Animal Hospitals, [Working from home? Why your cat loves your keyboard](https://vcahospitals.com/resources/behavior-cat/working-from-home-why-your-cat-loves-your-keyboard)
-- Phys.org, [Cat shelter findings: Less stress with box access](https://phys.org/news/2015-02-cat-stress-access.amp)
-- International Cat Care, [Cat communication](https://icatcare.org/articles/cat-communication)
+- International Cat Care, [Why do cats..?](https://icatcare.org/articles/why-do-cats)
+- Veterinary Ireland Journal, [The heat is on: the feline TNZ](https://veterinaryirelandjournal.com/small-animal/333-the-heat-is-on-the-feline-tnz)
+- Smith 외, [If I fits I sits](https://dx.doi.org/10.1016/j.applanim.2021.105338), Applied Animal Behaviour Science, 2021
+- British Psychological Society, [Cats sit in squares](https://www.bps.org.uk/research-digest/cats-sit-squares)
