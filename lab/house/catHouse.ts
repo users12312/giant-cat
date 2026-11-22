@@ -85,7 +85,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   applyEnv(p.cat.root, pMid.env, 0.85);
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
   const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: 60 };
-  const g = grow = createGrow({ player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas });
+  const g = grow = createGrow({ player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => !!round?.over });
   const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] }, () => round?.add('mission'));
   type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void } };
   let humanRef: HumanRef | null = null;

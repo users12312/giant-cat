@@ -39,7 +39,7 @@ export function fitsAt(w: HouseWorld, x: number, z: number, yaw: number, g: numb
   return ok;
 }
 
-export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world: HouseWorld; camera: THREE.PerspectiveCamera; scene: THREE.Scene; canvas: HTMLCanvasElement }) {
+export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world: HouseWorld; camera: THREE.PerspectiveCamera; scene: THREE.Scene; canvas: HTMLCanvasElement; paused?: () => boolean }) {
   const { player: p, physics, world, camera } = o;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const say = document.createElement('div'); say.className = 'hg-say';
@@ -52,7 +52,7 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
 
   const base = stageOf(catScale()); // ?stage=·?scale= 로 시작 단계를 바꿔 봄
   let stage = base, fill = 0, pending = false, doorHit = false, clock = 0, sayT = 0, sayAt: THREE.Vector3 | null = null, lastSay = -99, waitSay = -99;
-  let anim: { t: number; k0: number; k1: number; x0: number; z0: number; x1: number; z1: number } | null = null;
+  let anim: { t: number; e: number; k0: number; k1: number; x1: number; z1: number; yaw1: number } | null = null;
   const told = new Set<string>();
   const fns: ((e: GrowEvent, stage: number) => void)[] = [];
   const emit = (e: GrowEvent) => { for (const f of fns) f(e, stage); };
@@ -92,13 +92,13 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
 
   function tryStart() {
     const s = p.state;
-    if (!GROUNDED.has(s.mode) || p.held || stage >= ST.length - 1) return;
+    if (!GROUNDED.has(s.mode) || p.held || stage >= ST.length - 1 || o.paused?.()) return; // 끝 장면 중에는 안 커짐
     const k1 = ST[stage + 1].scale, spot = spotFor(k1);
     if (!spot) { // 큰 몸이 안 들어감: 넓은 곳으로 갈 때까지 기다림
       if (clock - waitSay > 5) { waitSay = clock; bubble('넓은 곳에서 커질래!', null, 2.2); emit('wait'); }
       return;
     }
-    anim = { t: 0, k0: catScale(), k1, x0: s.x, z0: s.z, x1: spot.x, z1: spot.z };
+    anim = { t: 0, e: 0, k0: catScale(), k1, x1: spot.x, z1: spot.z, yaw1: spot.yaw };
     p.sfx.grow();
     p.emitNoise(new THREE.Vector3(s.x, s.y, s.z), 0.45, 'grow'); // 집사가 듣고 보러 옴(단계별 반응은 catStage())
     emit('start');
@@ -146,8 +146,10 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
         const u = Math.min(1, a.t / GS.secs), e = ease(u);
         setCatScale(a.k0 * Math.pow(a.k1 / a.k0, e));
         physics.resizeCat();
-        const s = p.state; // 들어갈 자리로 미끄러짐(가까울 때만 고름)
-        s.x = a.x0 + (a.x1 - a.x0) * e; s.z = a.z0 + (a.z1 - a.z0) * e;
+        // 들어갈 자리·방향으로 미끄러짐(가까울 때만 고름, 지금 자리에서 남은 만큼 나눠 감 → 벽 밀어내기와 다투지 않음). 안겨 있으면 손을 따라감
+        const s = p.state, f = (e - a.e) / Math.max(1e-6, 1 - a.e);
+        a.e = e;
+        if (!p.held) { s.x += (a.x1 - s.x) * f; s.z += (a.z1 - s.z) * f; s.yaw += Math.atan2(Math.sin(a.yaw1 - s.yaw), Math.cos(a.yaw1 - s.yaw)) * f; }
         // 통통: 늘어남이 조금 넘쳤다 돌아옴 + 위아래 찌그러짐(부피 그대로)
         const vis = 1 + GS.over * Math.sin(Math.PI * u) * (1 - u) * 2, sy = 1 + GS.squash * Math.sin(Math.PI * GS.wobble * u) * (1 - u);
         p.setGrowing(true, vis, sy);
