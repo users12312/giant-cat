@@ -3,7 +3,7 @@
 import bmesh
 from mathutils import Vector
 
-COL = {'skin': '#e9c9ae', 'top': '#93a68f', 'pants': '#4b5160', 'socks': '#ece6dc'}
+COL = {'skin': '#e0bc9c', 'top': '#6c7d8f', 'pants': '#3b3e45', 'socks': '#e8e2d8'}  # 피부 · 맨투맨(먼지 낀 파랑 회색) · 트레이닝 바지(짙은 회색) · 양말
 RIB = 0.035   # 단 폭(m)
 RIB_DARK = 0.93
 
@@ -38,6 +38,7 @@ def paint(body, arm, vg):
 
     # 평면들: (이름, 점, 법선(피부·양말 쪽), 자를 면 고르기)
     hem_z = bw('pelvis').z + 0.02
+    neck_z = bw('neck_01').z + 0.01  # 맨투맨 목둘레 높이
     planes = []
     for s in ('l', 'r'):
         hand, lo = bw('hand_' + s), bw('lowerarm_' + s)
@@ -92,8 +93,11 @@ def paint(body, arm, vg):
                 if -RIB < s <= 0:
                     dark = 0.9
         else:
-            if fbone(f) == 'head':
-                k = 'skin'  # 목까지 덮는 니트(터틀넥): 피부는 머리만
+            b = fbone(f)
+            if b == 'head' or (b == 'neck_01' and c.z > neck_z - 0.005):
+                k = 'skin'  # 맨투맨 둥근 목: 목 아래쪽(목 뼈 시작점 근처)까지 덮음
+                if b == 'neck_01' and c.z < neck_z + 0.015:
+                    k, dark = 'top', RIB_DARK
             elif c.z > hem_z:
                 k = 'top'
                 if c.z - hem_z < RIB:
