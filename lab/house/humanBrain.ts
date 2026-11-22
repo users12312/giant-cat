@@ -133,14 +133,14 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
   function chase() {
     mood = 'chase';
     plan = [S.go(() => v2(cat), {
-      speed: 'chase', stop: H.grab.start * 0.8,
+      speed: 'chase', stop: H.grab.start * 0.85, // 방금(0.4초 안) 본 고양이면 발밑으로 사라져도 잡으러 숙임(아빠 키 1.75 m: 눈이 높아 발밑 사각이 넓음)
       onTick: () => {
         body.lookAt(cat, 1);
         body.lean(9); // 허둥지둥: 상체를 앞으로 쏠린 채
         const d = Math.hypot(cat.x - m.pos.x, cat.z - m.pos.z);
         if (world.catHidden()) { peek(); return true; }
         const ahead = Math.abs(wrap(Math.atan2(cat.x - m.pos.x, cat.z - m.pos.z) - m.yaw)) < H.grab.cone * Math.PI / 180;
-        if (d < H.grab.start && ahead && seen && now - missT > H.grab.cooldown) { grab(); return true; }
+        if (d < H.grab.start && ahead && now - lastSeenT < 0.4 && now - missT > H.grab.cooldown) { grab(); return true; }
         if (now - lastSeenT > H.sight.lose) { search(); return true; }
         return false;
       },
