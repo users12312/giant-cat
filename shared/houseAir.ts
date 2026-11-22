@@ -2,12 +2,11 @@
 // 도와주는 점프는 '부드러운 자석': planJump 가 찾은 오를 곳에 닿게 처음 속도를 맞추고 공중에서 수평 속도를 조금씩 당김(조작은 안 잠금).
 // 가장자리에서 걸어 나가면 그냥 떨어짐(코요테 시간 안에 누르면 점프). 숫자 RULES.houseSize.air
 import { RULES } from './rules';
-import { HR, catScale } from './houseScale';
-import { HouseWorld, surfaceAt, ceilingAt, pushCapsule, blockers } from './houseWorld';
+import { HR } from './houseScale';
+import { HouseWorld, surfaceAt, ceilingAt, pushCapsule, bodyBlockers } from './houseWorld';
 import { JumpPlan, planJump, wrap } from './houseJump';
 
 const A = RULES.houseSize.air, MV = HR.move, G = 9.81;
-const sz = () => catScale() / RULES.houseSize.at; // 0.4배 기준 값을 지금 배율로
 
 export interface AirState {
   vx: number; vy: number; vz: number; // 속도(m/s)
@@ -34,7 +33,7 @@ export function launch(w: HouseWorld, x: number, y: number, z: number, yaw: numb
     return { vx: dx * k, vy: p.vy, vz: dz * k, v0: p.vy, g0: y, magnet: { x: p.x1, y: p.y1, z: p.z1, d0: Math.max(0.05, L) }, cut: true, coyote: 0 };
   }
   const roof = ceilingAt(w, x, z, y);
-  const top = Math.min(A.hop * sz(), Math.max(0.02, roof - y - MV.height));
+  const top = Math.min(HR.air.hop, Math.max(0.02, roof - y - MV.height));
   const vy = Math.sqrt(2 * G * top);
   return { vx, vy, vz, v0: vy, g0: y, magnet: null, cut: false, coyote: 0 };
 }
@@ -52,7 +51,7 @@ export function airStep(a: AirState, pos: { x: number; y: number; z: number }, y
   if (!a.cut && !inp.held && a.vy > 0) { a.vy *= A.cut; a.cut = true; }
   // 공중 조작(땅보다 약하게): 입력 쪽 속도로 조금씩
   const mag = Math.min(1, Math.hypot(inp.mx, inp.mz));
-  const acc = A.accel * sz() * dt;
+  const acc = HR.air.accel * dt;
   if (mag > 0.05) {
     const tx = inp.mx / Math.max(mag, 1e-6) * maxSpeed * mag, tz = inp.mz / Math.max(mag, 1e-6) * maxSpeed * mag;
     const dx = tx - a.vx, dz = tz - a.vz, dl = Math.hypot(dx, dz);
@@ -78,7 +77,7 @@ export function airStep(a: AirState, pos: { x: number; y: number; z: number }, y
   // 옆면: 그 높이의 가구·벽에서 미끄러지듯 밀려남(막히지 않음)
   const fx = Math.sin(yaw.v), fz = Math.cos(yaw.v);
   const hook = MV.height * 0.6; // 발보다 이만큼 높은 판 가장자리까지는 걸쳐 올라섬(밀어내지 않음)
-  const p = pushCapsule(blockers(w, ny + hook, ny + MV.height), nx, nz, fx, fz, MV.half * 0.8, MV.radius);
+  const p = pushCapsule(bodyBlockers(w, ny + hook, ny + MV.height, MV.radius * 0.5), nx, nz, fx, fz, MV.half * 0.8, MV.radius);
   if (p) {
     const ox = p.x - nx, oz = p.z - nz, ol = Math.hypot(ox, oz) || 1;
     const vn = (a.vx * ox + a.vz * oz) / ol; // 벽 쪽 속도만 지움(벽을 따라 미끄러짐)

@@ -10,7 +10,7 @@ export interface ItemSpec {
   shape: { kind: 'cyl'; r: number; h: number } | { kind: 'box'; x: number; y: number; z: number } | { kind: 'ball'; r: number };
   mass: number; mat: ItemMat; breakable?: boolean;
   at: [number, number, number?]; // x, z, 방향(도)
-  worth?: number; // 엉망 게이지에 주는 몫(1 = 보통, 선반 책은 작게)
+  // 크기 게이지 점수·필요 크기는 shared/rules/houseMission.ts items(id, 선반 소품은 'shelf:종류')
   y?: number; // 받침 높이(없으면 그 자리 가구 윗면) — 벽 선반처럼 높은 곳
   view?: THREE.Object3D; // 그리는 것을 따로 줄 때(벽 선반 소품: 인스턴싱 대리 물체, 장면에 안 넣음)
 }

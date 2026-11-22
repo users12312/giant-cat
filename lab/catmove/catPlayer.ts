@@ -18,7 +18,7 @@ import { createFootLock } from './catFootLock';
 import { createLean } from './catLean';
 import { walkClipSpeed, runClipSpeed, runWeight } from '../../shared/houseMove';
 
-const R = HR, U = R.unit, PW = R.paw, C = R.clip, MV = R.move;
+const R = HR, PW = R.paw, C = R.clip, MV = R.move; // 모델 단위 길이 HR.unit 은 커지면 바뀌므로 그때그때 읽음
 export const STEP = 1 / 60;
 
 /** 칠 물건을 가진 쪽(간단 계산 catProps.ts, 나중에 물리 엔진). 물건이 부딪히면 noise 를 불러 줌 */
@@ -42,14 +42,14 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const { scene, camera, canvas, world, props } = o;
   const cat: Cat = await createCat({ url: o.model ?? '/models/cat-adult.glb', length: 1 });
   const kUnit = cat.speedOf('walk') / (0.60 / (22 / 30)); // length=1 일 때 모델 1 단위 길이
-  cat.setScale(U / kUnit);
+  cat.setScale(R.unit / kUnit);
   cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = true; });
   scene.add(cat.root);
   const bones = new Map<string, THREE.Bone>();
   cat.root.traverse((b) => { if ((b as THREE.Bone).isBone) bones.set(b.name, b as THREE.Bone); });
   const anim = createCatAnim(cat);
   const ik = createPawIk(bones);
-  const feet = createFootLock(bones, world, U);
+  const feet = createFootLock(bones, world);
   const lean = createLean(cat.root, bones);
   const meter = createMeter(bones, world);
   const cam = createCatCam(camera, world);
@@ -59,11 +59,12 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const noise = (p: THREE.Vector3, loud: number, what: string) => { for (const f of noiseFns) f(p.clone(), Math.min(1, loud), what); };
 
   let s: CatState = createCatState(o.start.x, o.start.z, o.start.yawDeg * Math.PI / 180, o.start.ground ?? 0);
+  let growing = false; // 커지는 중(catGrow): 조작을 잠깐 멈추고 발 고정을 풂
 
   // ---- 앞발 치기: 팔 끝 맞추기 + 맞는 순간 힘 ----
   const left = new THREE.Vector3(), fwd = new THREE.Vector3(), design = new THREE.Vector3(), delta = new THREE.Vector3();
   const frozen = new THREE.Vector3(), ball = new THREE.Vector3(), tmp = new THREE.Vector3();
-  const CUP_R = 0.117 * U; // 동작이 겨눈 컵 반지름
+  const cupR = () => 0.117 * R.unit; // 동작이 겨눈 컵 반지름
   let swish = false;
   function swipeStep() {
     if (s.mode !== 'swipe' || !s.swipe) return;
@@ -72,9 +73,9 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     if (!t) { if (!swish && f > 64) { swish = true; sfx.swish(); } return; }
     left.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)); fwd.set(Math.sin(s.yaw), 0, Math.cos(s.yaw));
     if (!s.swipe.hit) {
-      design.set(s.x, s.ground, s.z).addScaledVector(left, C.cup[0] * U).addScaledVector(fwd, C.cup[1] * U);
+      design.set(s.x, s.ground, s.z).addScaledVector(left, C.cup[0] * R.unit).addScaledVector(fwd, C.cup[1] * R.unit);
       const ks = catScale(), contactH = THREE.MathUtils.clamp(t.h * 0.45, 0.012 * ks, 0.04 * ks);
-      delta.set(t.pos.x - design.x, t.pos.y - s.ground + contactH - 0.033 * ks, t.pos.z - design.z).addScaledVector(left, CUP_R - t.r);
+      delta.set(t.pos.x - design.x, t.pos.y - s.ground + contactH - 0.033 * ks, t.pos.z - design.z).addScaledVector(left, cupR() - t.r);
       if (delta.length() > PW.maxIk) delta.setLength(PW.maxIk);
     } else delta.copy(frozen);
     const w = THREE.MathUtils.smoothstep(f, PW.from, PW.from + 6) * (1 - THREE.MathUtils.smoothstep(f, 86, 94));
@@ -121,7 +122,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     if (t) cat.setLookTarget(look.set(t.pos.x, t.pos.y + 0.03, t.pos.z), true);
     else if ((s.mode === 'takeoff' || s.mode === 'air') && s.jump) cat.setLookTarget(look.set(s.jump.x1, s.jump.y1 + 0.05, s.jump.z1), true);
     else if (s.mode === 'climb') cat.setLookTarget(look.set(s.x + 0.3, s.y + 0.6, s.z), true);
-    else if (s.mode === 'move' && s.speed > 0.05) cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * 1.2, s.ground + 0.18, s.z + Math.cos(s.yaw) * 1.2), true);
+    else if (s.mode === 'move' && s.speed > 0.05) { const a = 1.2 * Math.sqrt(catScale() / 0.4); cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * a, s.ground + 0.45 * catScale(), s.z + Math.cos(s.yaw) * a), true); } // 앞쪽 조금 위(몸 크기 비례)
     else cat.setLookTarget(null);
   }
 
@@ -134,7 +135,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     cat.root.updateMatrixWorld(true);
     const rw = runWeight(s.speed), rate = s.speed / (walkClipSpeed() * (1 - rw) + runClipSpeed() * rw);
     lean.apply(s, dt, rate);
-    feet.apply(dt, s.mode === 'air' || s.mode === 'climb', s.mode === 'swipe' ? 'FL' : undefined, s.mode === 'turn' ? 2.2 : 1 + lean.calm);
+    feet.apply(dt, s.mode === 'air' || s.mode === 'climb' || growing, s.mode === 'swipe' ? 'FL' : undefined, s.mode === 'turn' ? 2.2 : 1 + lean.calm); // 커지는 동안은 발 고정을 풂(발이 옛 자리에 붙들리지 않게)
     if (s.mode !== 'climb') feet.tailClamp();
     swipeStep();
   }
@@ -153,7 +154,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       if (e.startsWith('land:')) {
         const drop = Number(e.slice(5));
         sfx.land(drop);
-        noise(tmp.set(s.x, s.y, s.z), 0.1 + Math.max(0, drop) * 0.35, 'land');
+        noise(tmp.set(s.x, s.y, s.z), (0.1 + Math.max(0, drop) * 0.35) * Math.min(2.5, Math.sqrt(catScale() / 0.4)), 'land'); // 큰 몸은 쿵(집사가 더 잘 들음)
         meter.land(drop, s.ground, s.jump && s.jump.kind !== 'hop' ? Math.hypot(s.x - s.jump.x1, s.z - s.jump.z1) : 0);
       }
       for (const f of eventFns) f(e, s);
@@ -200,6 +201,16 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     /** 아빠 품에 안김: 고양이를 이 물체(두 손 가운데) 자리에 붙이고 조작을 멈춤 / null 이면 놓음(부르는 쪽이 reset) */
     hold(obj: THREE.Object3D | null) { held = obj; acc = 0; if (obj) { s.mode = 'loaf'; s.t = 0; s.speed = 0; } },
     get held() { return !!held; },
+    /** 커지는 중(lab/house/catGrow.ts가 매 화면): 모델을 지금 배율(HR.unit)로 맞추고 vis(늘어남 넘침)·sy(위아래 찌그러짐, 부피 그대로)를 얹음.
+     *  on = 조작 잠깐 멈춤·발 고정 풂. 끝나면 setGrowing(false) 로 고른 크기 */
+    setGrowing(on: boolean, vis = 1, sy = 1) {
+      growing = on;
+      const b = R.unit / kUnit * vis, sxz = 1 / Math.sqrt(sy);
+      cat.root.scale.set(b * sxz, b * sy, b * sxz);
+      sfx.size(catScale());
+      if (!on) feet.reset();
+    },
+    get growing() { return growing; },
     update(dt: number) {
       if (held) { // 안겨 가는 동안: 손 자리를 따라감(몸은 식빵 자세로 웅크림)
         held.getWorldPosition(tmp);
@@ -212,6 +223,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       }
       acc += dt;
       let inp = moveInput();
+      if (growing) { inp = { mx: 0, mz: 0, run: false, jump: false, paw: false, jumpHeld: false }; pendJump = pendPaw = false; } // 쑥 커지는 0.6초는 멈춰 섬
       let n = 0;
       while (acc >= STEP && n < 6) {
         if (script.length) { // 시험 도구 대본(영상용)

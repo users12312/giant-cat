@@ -4,7 +4,7 @@
 // 11-23 LDK: 건너뛰기(앞이 낮아져도 reach 안에 더 높은 면이 있으면 그리로: 식탁 → 조리대, 소파 등받이 → 캣타워)
 //  · 테 넘기(빨래 바구니 가장자리·의자 등받이처럼 설 수 없는 얇은 테는 넘어서 그 안·너머에 내림).
 import { HR } from './houseScale';
-import { HouseWorld, Solid, surfaceAt, ceilingAt, standsOn, inside, pushCapsule, blockers } from './houseWorld';
+import { HouseWorld, Solid, surfaceAt, ceilingAt, standsOn, inside, pushCapsule, bodyBlockers } from './houseWorld';
 
 const J = HR.jump, MV = HR.move, G = 9.81, D2R = Math.PI / 180;
 
@@ -34,7 +34,7 @@ export function ballistic(y0: number, y1: number, L: number, edge: number | null
 /** 착지 자리에 몸이 들어가나: 같은 면 위 · 머리 위 공간 · 그 높이의 가구(TV 등)에 안 박힘 */
 const fits = (w: HouseWorld, x: number, z: number, yaw: number, h: number) =>
   surfaceAt(w, x, z, h) >= h - 0.004 && standsOn(w, x, z, Math.sin(yaw), Math.cos(yaw), MV.half, h, MV.stepUp, MV.height, MV.edge)
-  && !pushCapsule(blockers(w, h + MV.stepUp, h + MV.height), x, z, Math.sin(yaw), Math.cos(yaw), MV.half + 0.02, MV.radius + 0.01);
+  && !pushCapsule(bodyBlockers(w, h + MV.stepUp, h + MV.height, MV.radius * 0.5), x, z, Math.sin(yaw), Math.cos(yaw), MV.half + 0.02, MV.radius + 0.01);
 
 /** 착지 자리 (x,z) 를 품은 윗면 상자 */
 function topBox(w: HouseWorld, x: number, z: number, h: number): Solid | undefined {

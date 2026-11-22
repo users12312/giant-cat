@@ -38,6 +38,8 @@ export const HOUSE_SPOTS = {
   basket: { x: 4.425, z: 2.17, fill: 0.15 }, // 빨래 바구니(속 = 갠 빨래 윗면)
   fridgeTop: { x: 6.84, y: 1.85, z: 1.025 }, towerTop: { x: 1.92, y: 1.40, z: 1.97 }, bookcaseTop: { x: 2.5, y: 1.85, z: 2.25 },
   coffee: { x: 6.12, y: 0.90, z: -2.2 }, kettle: { x: 6.45, y: 0.90, z: -2.16 },
+  // 현관문(앞 벽, 닫힌 문 0.9 × 2.1 m, house_kitchen.py wall_things 방문): 4단계 고양이가 닿으면 끝 장면(catGrow → catHouse onReachDoor)
+  door: { x0: 3.05, x1: 3.95, z: 2.4 },
 } as const;
 
 /** 식탁·주방(house_kitchen.py RUN_A·RUN_B·SINK·FRIDGE·PANTRY·TABLE·CHAIRS 등) */

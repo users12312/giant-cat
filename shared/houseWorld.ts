@@ -53,6 +53,18 @@ export function blockers(w: HouseWorld, lo: number, hi: number) {
   return w.solids.filter((s) => s.y1 > lo + EPS && s.y0 < hi);
 }
 
+/** 방 네 벽(두께 1 m 상자) — 몸 캡슐이 벽 밖으로 삐져나가거나 가구에 밀려 방 밖으로 나가지 않게(큰 몸일수록 중요).
+ *  poke = 벽 속으로 들어가도 되는 깊이(m): 아기 고양이가 소파 뒤 7 cm 틈을 비집고 지나가던 것은 그대로(캡슐은 실제 몸보다 조금 큼) */
+function roomWalls(w: HouseWorld, poke: number) {
+  const T = 1, b = { y0: -1, y1: 99, name: 'roomWall' }, x0 = w.x0 - poke, x1 = w.x1 + poke, z0 = w.z0 - poke, z1 = w.z1 + poke;
+  return [{ ...b, x0: x0 - T, x1: x0, z0: z0 - T, z1: z1 + T }, { ...b, x0: x1, x1: x1 + T, z0: z0 - T, z1: z1 + T },
+    { ...b, x0: x0 - T, x1: x1 + T, z0: z0 - T, z1: z0 }, { ...b, x0: x0 - T, x1: x1 + T, z0: z1, z1: z1 + T }];
+}
+/** 고양이 몸을 막는 것 = 그 높이의 가구 + 방 벽(poke 만큼은 벽에 묻혀도 됨) */
+export function bodyBlockers(w: HouseWorld, lo: number, hi: number, poke = 0) {
+  return blockers(w, lo, hi).concat(roomWalls(w, poke));
+}
+
 /** 캡슐(가운데 x,z · 방향 fx,fz · 앞뒤 half · 반지름 r)을 막는 상자 밖으로 밀어낸 위치. 바뀌지 않으면 null */
 export function pushCapsule(list: Solid[], x: number, z: number, fx: number, fz: number, half: number, r: number) {
   let px = x, pz = z, moved = false;

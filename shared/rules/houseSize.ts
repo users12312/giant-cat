@@ -1,26 +1,47 @@
-// RULES.houseSize: 집고양이 '작은 고양이' 배율(사장님 11-20: 집이 엄청 거대하게, 고양이가 거의 쥐처럼, 빠르게).
-// 배율 k 를 바꾸면 몸 크기 값(캡슐·턱·가장자리·앞발 거리…)은 k 비례, 속도·카메라는 아래 값(at 배율에서 맞춤)을 k/at 비례로.
-// 실제 적용은 shared/houseScale.ts(HR). 주소 ?scale=0.3|0.4|0.5|1 로 바꿔 봄. k = 1 이면 shared/rules/house.ts 값 그대로.
+// RULES.houseSize: 집고양이 크기(사장님 11-20: 집이 엄청 거대하게, 고양이가 거의 쥐처럼, 빠르게 · 11-23 계획 v4: 부술수록 커진다).
+// 크기 4단계(stages): 단계마다 속도·카메라·점프 값을 적고, 판 도중 커질 때(0.6초)는 배율의 로그로 사이 값을 이어 붙임.
+// 몸 크기 값(캡슐·턱·가장자리·앞발 거리…)은 배율 k 비례. 실제 적용은 shared/houseScale.ts(HR). 주소 ?scale=0.3~3 · ?stage=0~3 로 바꿔 봄.
+type Cam = { dist: number; min: number; max: number; height: number; pitch: number; pad: number; fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number };
+export interface SizeStage { name: string; scale: number; walk: number; run: number; acc: number; turn: number; hop: number; maxUp: number; reach: number; cam: Cam }
+
 export const HOUSE_SIZE_RULES = {
-  scale: 0.4, // 기본 배율: 어깨 약 10 cm(실제 고양이 0.25 m 의 0.4배). 소파·협탁이 고양이 키의 4~5배
-  at: 0.4, // 아래 값을 맞춘 배율
-  walk: 0.8, run: 1.9, // m/s. 몸에 비해 아주 빠르게(몸길이 약 0.2 m → 뛰기 초당 몸길이 9배쯤). 동작은 약 7배 빠르게 재생해 발을 맞춤
-  accel: 7, runAccel: 9, decel: 11, // 확 붙고 짧게 멈춤(m/s²)
-  turn: 1.5, // 걸으며 도는 빠르기 배수(작은 몸은 빨리 돎)
+  scale: 0.4, // 처음 배율(1단계 아기): 어깨 약 10 cm(실제 고양이 0.25 m 의 0.4배). 소파·협탁이 고양이 키의 4~5배
+  at: 0.4, // 아래 air·climb 값을 맞춘 배율(1단계)
+  // 크기 4단계(계획 v4 2장). walk·run = m/s(아기는 몸길이 0.2 m 에 뛰기 1.9 = 초당 몸길이 9배, 클수록 몸에 비해 느긋 = 무거워 보임) ·
+  // acc = 가속·감속 배수(아래 accel 들에 곱함) · turn = 걸으며 도는 빠르기 배수 · hop = 갈 곳 없이 꾹 눌렀을 때 뜨는 높이(m, 천장에 머리가 닿으면 그만큼 낮게) ·
+  // maxUp·reach = 도와주는 점프가 오를 수 있는 높이·가장자리까지 거리(m) ·
+  // cam = 카메라(거리·가장 가까이·가장 멀리·보는 점 높이 m · 내려다보는 각 도(- 는 올려다봄) · 벽에서 띄움 · 화면 각 가로/세로 · 가까운 면 · 세로 폰 거리·높이 배수).
+  //   아기는 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄(집이 거대하게). 클수록 멀리·높이·살짝 내려다봄(큰 몸이 화면을 가리지 않게).
+  //   세로 폰 배수는 클수록 줄임(방 폭이 4.8 m 라 너무 멀면 늘 벽에 막혀 당겨짐)
+  stages: [
+    { name: '아기', scale: 0.4, walk: 0.8, run: 1.9, acc: 1, turn: 1.5, hop: 0.26, maxUp: 1.0, reach: 1.1,
+      cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008, tallDist: 1.7, tallHeight: 1.6 } },
+    { name: '고양이', scale: 0.8, walk: 1.0, run: 2.4, acc: 1.1, turn: 1.35, hop: 0.34, maxUp: 1.05, reach: 1.2,
+      cam: { dist: 1.0, min: 0.35, max: 3.0, height: 0.34, pitch: -3, pad: 0.05, fov: 68, fovTall: 78, near: 0.015, tallDist: 1.55, tallHeight: 1.45 } },
+    { name: '큰 고양이', scale: 1.6, walk: 1.2, run: 2.9, acc: 1.15, turn: 1.15, hop: 0.44, maxUp: 1.1, reach: 1.4,
+      cam: { dist: 1.6, min: 0.55, max: 3.4, height: 0.66, pitch: 7, pad: 0.07, fov: 62, fovTall: 74, near: 0.03, tallDist: 1.35, tallHeight: 1.25 } },
+    { name: '거대 고양이', scale: 3.0, walk: 1.4, run: 3.4, acc: 1.2, turn: 1.0, hop: 0.5, maxUp: 1.2, reach: 1.7,
+      cam: { dist: 2.3, min: 0.8, max: 3.6, height: 1.15, pitch: 15, pad: 0.09, fov: 58, fovTall: 70, near: 0.05, tallDist: 1.25, tallHeight: 1.12 } },
+  ] as readonly SizeStage[],
+  accel: 7, runAccel: 9, decel: 11, // 1단계 가속·뛰기 가속·감속(m/s²): 확 붙고 짧게 멈춤. 단계마다 × acc
+  quick: [0.85, 2] as readonly [number, number], // 점프·앞발·돌기 동작 빠르기 = 1/√배율 을 이 범위로(작은 몸은 재빠름, 거대해도 너무 굼뜨지 않게)
+  climbMax: 1.2, // 이 배율보다 크면 커튼에 매달리지 않음(큰 몸이 커튼 위·천장을 뚫음)
+  // 커지는 순간(lab/house/catGrow.ts): 걸리는 시간(초) · 몸 늘어남 넘침(배율 몫) · 통통 찌그러짐 크기 · 찌그러짐 반 바퀴 수 ·
+  // 지금 자리에 큰 몸이 안 들어가면 이 거리(m) 안의 같은 높이 빈자리로 미끄러지며 커짐(더 멀면 넓은 곳으로 갈 때까지 기다림, 말풍선)
+  grow: { secs: 0.6, over: 0.08, squash: 0.12, wobble: 3, slide: 0.35 },
   // 커튼 오르기(발톱 걸리는 면만): 오르내리는 빠르기 · 옆으로 · 붙는 거리 · 위 끝 여유 · 뛰어내리기·건너기 찾는 거리
   climb: { up: 0.55, side: 0.3, grab: 0.22, topGap: 0.05, leap: 1.15,
     // 동작 climb_curtain 숫자(모델 단위): 커튼 면 = 뿌리 앞 0.06 · 뒷발 = 뿌리 위 0.37 · 앞발 끝 = 뿌리 위 2.0 · 한 바퀴(20프레임)에 0.42 오름. gap = 가슴이 파고들지 않게 더 띄움(m)
     face: 0.06, foot: 0.37, reach: 2.0, stride: 0.42, gap: 0.015 },
-  // 점프·떨어지기 손맛(사장님 11-22: 누르면 바로 뜨고, 떨어지는 것도 자연스럽게, 막히는 느낌 없이)
+  // 점프·떨어지기 손맛(사장님 11-22: 누르면 바로 뜨고, 떨어지는 것도 자연스럽게, 막히는 느낌 없이). 뜨는 높이는 단계마다 stages[].hop
   air: {
     crouch: 0.03, // 서 있을 때만 이만큼 웅크렸다 뜀(초, 입력 → 뜸 50ms 안). 달리는 중(runFrom 넘는 속도)이면 웅크림 없이 바로
-    runFrom: 0.25, // 이 속도(m/s, 0.4배 기준 비례) 넘게 움직이면 웅크림 없음
-    hop: 0.26, // 갈 곳 없이 꾹 눌렀을 때 뜨는 높이(m, 0.4배 기준 비례 = 몸높이 약 2배)
+    runFrom: 0.25, // 이 속도(m/s, 1단계 값 · 단계마다 뛰기 속도 비례) 넘게 움직이면 웅크림 없음
     cut: 0.42, // 오르는 중에 단추를 떼면 위로 속도를 이만큼만 남김(톡 = 낮게)
-    accel: 7, // 공중에서 방향 바꾸는 힘(m/s², 0.4배 기준 비례. 땅보다 약하게)
+    accel: 7, // 공중에서 방향 바꾸는 힘(m/s², 1단계 값 · 단계마다 뛰기 속도 비례. 땅보다 약하게)
     magnet: 5, // 도와주는 점프 자석 세기(1/초): 오를 곳에 닿게 수평 속도를 조금씩 맞춤. 반대로 밀면 풀림
     coyote: 0.1, buffer: 0.12, // 가장자리에서 떨어진 뒤에도 점프 받는 시간 · 미리 누른 점프 기억
-    hard: 0.32, // 이보다 높이서 떨어지면 착지 때 살짝 웅크림(그래도 lock 초 뒤엔 움직임)
+    hard: 0.32, // 이보다 높이서 떨어지면 착지 때 살짝 웅크림(그래도 lock 초 뒤엔 움직임, 1단계 값 · 배율 비례)
     lock: 0.15,
   },
   // 살아 있는 몸(lab/catmove/catLean.ts): 도는 쪽으로 기울기(옆 힘 1 m/s² 당 라디안, 최대 도) · 몸 휨(도는 빠르기 1 rad/s 당, 최대 도) ·
@@ -28,5 +49,4 @@ export const HOUSE_SIZE_RULES = {
   lean: { roll: 0.02, rollMax: 10, bend: 0.07, bendMax: 16, pitch: 0.012, pitchMax: 6, tau: 0.08, calm: 0.008, calmMax: 0.06, calmFrom: 3 },
   stopRate: 3.5, // 멈추기 동작 재생 빠르기 상한(빠르면 발 놀림이 한 프레임에 몰려 미끄러져 보임): 그 아래로 줄인 뒤 멈춤
   maxRate: 7.5, // 걷기·뛰기 동작 재생 빠르기 상한(이보다 빠르면 한 바퀴가 4프레임 아래라 다리가 깜빡여 보임 → 대신 보폭이 아주 조금 미끄러짐)
-  cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008, tallDist: 1.7, tallHeight: 1.6 }, // 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄. 세로 폰은 거리 ×1.7·보는 점 ×1.6(고양이가 화면 아래에 작게, 방이 크게)
 } as const;

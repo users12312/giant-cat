@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { HR } from '../../shared/houseScale';
 import { HouseWorld, surfaceAt, inside } from '../../shared/houseWorld';
 
-const U = HR.unit;
+// 모델 단위 길이는 HR.unit(판 도중 커지면 바뀜) — 그때그때 읽음
 const TIPS = ['toe_L', 'toe_R', 'ftoe_L', 'ftoe_R'];
 const BODY = ['hips', 'spine1', 'spine2', 'chest', 'neck', 'head', 'shin_L', 'shin_R', 'foot_L', 'foot_R', 'forearm_L', 'forearm_R',
   'paw_L', 'paw_R', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', ...TIPS];
@@ -70,7 +70,7 @@ export function createMeter(bones: Map<string, THREE.Bone>, world: HouseWorld) {
         if (skipPaw && n === 'ftoe_L') { prev.delete(n); continue; }
         const old = prev.get(n);
         const ground = surfaceAt(world, p.x, p.z, p.y + 0.02);
-        const rest = (n[0] === 'f' ? 0.019 : 0.039) * U + 0.005; // 발가락 뼈의 서 있을 때 높이 + 5mm
+        const rest = (n[0] === 'f' ? 0.019 : 0.039) * HR.unit + 0.005; // 발가락 뼈의 서 있을 때 높이 + 5mm
         if (old && p.y - ground < rest && old.y - ground < rest && Math.abs(p.y - old.y) / dt < 0.06) {
           r.slides.push(Math.hypot(p.x - old.x, p.z - old.z) / dt);
         }
@@ -79,7 +79,7 @@ export function createMeter(bones: Map<string, THREE.Bone>, world: HouseWorld) {
     },
     /** 착지 순간: 앞발 끝이 착지 면에서 얼마나 떠 있나(+ 뜸, - 박힘) */
     land(drop: number, y1: number, planErr: number) {
-      const front = ['ftoe_L', 'ftoe_R'].map((n) => { bones.get(n)!.getWorldPosition(p); return p.y - y1 - 0.019 * U; });
+      const front = ['ftoe_L', 'ftoe_R'].map((n) => { bones.get(n)!.getWorldPosition(p); return p.y - y1 - 0.019 * HR.unit; });
       lands.push({ drop, front, err: planErr });
     },
     report() {
