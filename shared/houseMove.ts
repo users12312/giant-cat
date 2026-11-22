@@ -171,7 +171,8 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       }
       let target = mag > 0.05 && s.queued !== 'paw' ? (inp.run ? MV.run : MV.walk) * mag : 0;
       if (s.speed < 0.04 && target > 0 && Math.abs(diff) > MV.turnInPlace * D2R) { startTurn(s, diff); break; }
-      if (s.speed >= 0.04 && Math.abs(diff) > MV.reverse * D2R) target = 0; // 크게 뒤돌기 = 멈추고 제자리 돌기
+      const reversing = s.speed >= 0.04 && Math.abs(diff) > MV.reverse * D2R;
+      if (reversing) target = 0; // 크게 뒤돌기 = 빨리 서서(멈추기 동작 없이) 바로 제자리 돌기
       else if (target > 0) {
         const rate = (s.speed > MV.walk * 1.2 ? MV.turnRun : MV.turnWalk) * D2R;
         s.yaw = wrap(s.yaw + Math.max(-rate * dt, Math.min(rate * dt, diff)));
@@ -180,7 +181,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       // 멈출 때: 걷는 속도 이하가 되면 걷기 위상 0·0.5 에서 멈추기 동작으로(그때까지 속도 유지)
       // (작은 몸은 걷기 동작을 7배로 돌리므로 멈추기 동작은 stopRate 배까지만: 그 속도까지 줄인 뒤 멈추기 → 1~2걸음에 사뿐히)
       const stopV = Math.min(MV.walk * 1.1, wv * RULES.houseSize.stopRate);
-      const stopping = target === 0 && s.speed > 0.04 && s.speed <= stopV;
+      const stopping = !reversing && target === 0 && s.speed > 0.04 && s.speed <= stopV;
       if (!stopping) {
         const a = target > s.speed ? (target > MV.walk ? MV.runAccel : MV.accel) : MV.decel;
         s.speed += Math.max(-a * dt, Math.min(a * dt, target - s.speed));
