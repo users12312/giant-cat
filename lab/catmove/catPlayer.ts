@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { createCat, Cat } from '../../src/cat/cat';
 import { HR, catScale } from '../../shared/houseScale';
 import { createCatState, stepCat, CatState, MoveInput, PawTarget } from '../../shared/houseMove';
-import { airAt } from '../../shared/houseJump';
 import { HouseWorld, surfaceAt, inside } from '../../shared/houseWorld';
 import type { PushTarget } from './catProps';
 import { createCatAnim } from './catAnim';
@@ -150,7 +149,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
         const drop = Number(e.slice(5));
         sfx.land(drop);
         noise(tmp.set(s.x, s.y, s.z), 0.1 + Math.max(0, drop) * 0.35, 'land');
-        meter.land(drop, s.ground, Math.hypot(s.x - s.jump!.x1, s.z - s.jump!.z1));
+        meter.land(drop, s.ground, s.jump && s.jump.kind !== 'hop' ? Math.hypot(s.x - s.jump.x1, s.z - s.jump.z1) : 0);
       }
       for (const f of eventFns) f(e, s);
     }
@@ -165,7 +164,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     pendJump ||= p.jump; pendPaw ||= p.paw; // 이번 화면에 계산 걸음이 없어도 누른 것을 잃지 않게
     const h = cam.heading();
     const fx = Math.sin(h), fz = Math.cos(h), rx = -Math.cos(h), rz = Math.sin(h);
-    return { mx: fx * p.y + rx * p.x, mz: fz * p.y + rz * p.x, run: p.run, jump: false, paw: false };
+    return { mx: fx * p.y + rx * p.x, mz: fz * p.y + rz * p.x, run: p.run, jump: false, paw: false, jumpHeld: p.jumpHeld };
   }
 
   function reset(x = o.start.x, z = o.start.z, yawDeg = o.start.yawDeg, ground = o.start.ground ?? 0) {
@@ -212,7 +211,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       while (acc >= STEP && n < 6) {
         if (script.length) { // 시험 도구 대본(영상용)
           const c = script[0];
-          inp = { mx: c.mx ?? 0, mz: c.mz ?? 0, run: !!c.run, jump: !c.started && !!c.jump, paw: !c.started && !!c.paw };
+          inp = { mx: c.mx ?? 0, mz: c.mz ?? 0, run: !!c.run, jump: !c.started && !!c.jump, paw: !c.started && !!c.paw, jumpHeld: c.jumpHeld ?? true };
           c.started = true;
           if (--c.n <= 0) script.shift();
         } else { inp.jump = pendJump; inp.paw = pendPaw; pendJump = pendPaw = false; }
@@ -222,13 +221,14 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       this.camUpdate(dt);
     },
     camUpdate(dt: number) {
-      const camY = s.mode === 'climb' ? s.y + 0.08 : s.mode === 'air' && s.jump ? s.jump.y0 + (s.jump.y1 - s.jump.y0) * THREE.MathUtils.smoothstep(airAt(s.jump, s.t).u, 0, 1) : s.ground;
+      // 공중: 뜬 높이·노린 높이 중 높은 쪽 위로는 안 따라감(콩 점프에 카메라가 출렁이지 않게), 떨어질 때는 내려감
+      const camY = s.mode === 'climb' ? s.y + 0.08 : s.mode === 'air' && s.air ? Math.min(s.y, Math.max(s.air.g0, s.air.magnet?.y ?? s.air.g0)) : s.ground;
       cam.update(dt, s.x, camY, s.z);
     },
     /** 시험용: 같은 입력으로 n 걸음 */
     sim(n: number, inp: Partial<MoveInput> = {}) {
       for (let i = 0; i < n; i++) {
-        simStep({ mx: inp.mx ?? 0, mz: inp.mz ?? 0, run: !!inp.run, jump: i === 0 && !!inp.jump, paw: i === 0 && !!inp.paw });
+        simStep({ mx: inp.mx ?? 0, mz: inp.mz ?? 0, run: !!inp.run, jump: i === 0 && !!inp.jump, paw: i === 0 && !!inp.paw, jumpHeld: inp.jumpHeld ?? true });
         this.camUpdate(STEP);
       }
     },

@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import type { Cat, CatAction } from '../../src/cat/cat';
 import { HR, quick } from '../../shared/houseScale';
 import type { CatState, Mode } from '../../shared/houseMove';
-import { airAt } from '../../shared/houseJump';
+import { airPhase } from '../../shared/houseAir';
+import { RULES } from '../../shared/rules';
 
 const R = HR, C = R.clip, MV = R.move, J = R.jump, PW = R.paw;
 interface Pose { a: CatAction; t: number; w: number }
@@ -47,9 +48,12 @@ export function createCatAnim(cat: Cat) {
       }
       case 'stop': return [{ a: s.stop!.side === 'a' ? 'walk_stop_a' : 'walk_stop_b', t: f(Math.min(s.t * C.fps * s.stop!.rate, C.stopLen)), w: 1 }];
       case 'turn': return [{ a: s.turn!.dir > 0 ? 'turn_l' : 'turn_r', t: f(Math.min(s.t * C.fps * MV.turnRate, C.turnLen)), w: 1 }];
-      case 'takeoff': return [{ a: 'jump_takeoff', t: f(Math.min(J.from + s.t * C.fps * J.rate, C.takeoffLen)), w: 1 }];
-      case 'air': return [{ a: 'jump_air', t: f(airAt(s.jump!, s.t).u * C.airLen), w: 1 }];
-      case 'land': return [{ a: 'jump_land', t: f(Math.min(s.t * C.fps * J.rate, C.landLen)), w: 1 }];
+      // 웅크림(0.05초)에 도약 동작 끝 5프레임(뒷다리를 펴며 밀어냄)을 몰아 재생 → 바로 공중
+      case 'takeoff': return [{ a: 'jump_takeoff', t: f(Math.min(C.takeoffLen, C.takeoffLen - 5 + 5 * s.t / RULES.houseSize.air.crouch)), w: 1 }];
+      // 공중: 위로 속도로 진행(막 뜸 → 꼭대기 → 착지 준비). 걸어서 떨어질 때는 중간부터
+      case 'air': return [{ a: 'jump_air', t: f(airPhase(s.air!, s.x, s.z) * C.airLen), w: 1 }];
+      // 착지: 높은 데서면 처음부터(웅크림), 낮으면 받는 자세를 건너뛰고 일어서는 쪽만
+      case 'land': return [{ a: 'jump_land', t: f(Math.min((s.land?.hard ? 0 : 9) + s.t * C.fps * J.rate, C.landLen)), w: 1 }];
       case 'swipe': return [{ a: 'paw_swipe', t: f(Math.min(PW.from + s.t * C.fps * PW.rate, PW.to)), w: 1 }];
       case 'sitDown': return [{ a: 'stand_to_sit', t: f(Math.min(s.t * C.fps, C.sitDown)), w: 1 }];
       case 'sit': return [{ a: 'idle_sit', t: s.restClock % dur('idle_sit'), w: 1 }];
@@ -79,7 +83,9 @@ export function createCatAnim(cat: Cat) {
         const rate = s.mode === 'stop' ? s.stop!.rate : s.mode === 'move' || s.mode === 'sit' || s.mode === 'loaf' ? 1 : quick();
         fade = mode === null ? 0 : FADE[s.mode] / Math.max(1, rate);
         // 착지 뒤·멈추기 끝·돌기 끝 → 서기는 발이 이미 서기 자리라 짧게
-        if (s.mode === 'move' && (mode === 'stop' || mode === 'turn')) fade = 0.12;
+        if (s.mode === 'move' && (mode === 'stop' || mode === 'turn' || mode === 'land' || mode === 'air')) fade = 0.12; // 착지에서 바로 달리기로 짧게 섞기
+        if (s.mode === 'air' && mode === 'move') fade = 0.08; // 달리다 바로 뜀·가장자리에서 떨어짐
+        if (s.mode === 'land' && !s.land?.hard) fade = 0.08; // 낮은 착지는 받는 자세를 건너뛰므로 짧게 섞음
         blend = fade > 0 ? 0 : 1;
         mode = s.mode;
       }

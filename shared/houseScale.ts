@@ -24,6 +24,7 @@ export function setCatScale(v: number) {
   m.accel = small ? S.accel * r : b.move.accel; m.runAccel = small ? S.runAccel * r : b.move.runAccel; m.decel = small ? S.decel * r : b.move.decel;
   m.turnWalk = b.move.turnWalk * (small ? S.turn : 1); m.turnRun = b.move.turnRun * (small ? S.turn : 1);
   m.turnRate = b.move.turnRate * q;
+  m.stepUp = m.height / 3; // 몸높이 1/3 이하 턱(책·쿠션 가장자리·러그·방석)은 저절로 넘어감
   for (const key of ['minUp', 'inset', 'downEdge', 'downOut', 'edgeLead', 'hop', 'hopFwd'] as const) j[key] = b.jump[key] * k;
   // 꼭대기 여유(clear·downClear)는 그대로: 작은 몸이 제 키의 몇 배를 만화처럼 높이 뜀(가장자리에 발이 안 걸림)
   j.rate = q;

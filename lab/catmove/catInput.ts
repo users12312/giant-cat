@@ -2,7 +2,7 @@
 // 폰 = 왼쪽 떠 있는 조이스틱(끝까지 밀면 뛰기) · 오른쪽 [점프][앞발] 단추 · 오른쪽 끌기 시점 · 두 손가락 거리.
 import { createJoystick } from '../../src/ui/joystick';
 
-export interface PadState { x: number; y: number; run: boolean; jump: boolean; paw: boolean }
+export interface PadState { x: number; y: number; run: boolean; jump: boolean; paw: boolean; jumpHeld: boolean }
 
 const CSS = `
 .joy{position:fixed;z-index:20;width:110px;height:110px;margin:-55px 0 0 -55px;box-sizing:border-box;border-radius:50%;background:rgba(255,246,227,.25);border:3px solid rgba(255,246,227,.85);pointer-events:none}
@@ -25,7 +25,7 @@ export function createCatInput(canvas: HTMLCanvasElement, hooks: InputHooks, tou
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   document.body.classList.add(touchUi ? 'cp-touch' : 'pc'); // pc = 조이스틱 첫 안내 숨김(joystick.ts)
   const keys = new Set<string>();
-  let jump = false, paw = false, joyX = 0, joyY = 0;
+  let jump = false, paw = false, joyX = 0, joyY = 0, jumpBtn = false; // jumpBtn = 점프 단추를 누르고 있나(꾹 = 높게)
   addEventListener('keydown', (e) => {
     if (e.repeat) return;
     keys.add(e.code);
@@ -45,7 +45,9 @@ export function createCatInput(canvas: HTMLCanvasElement, hooks: InputHooks, tou
     box.appendChild(b);
   };
   mk('앞발', '', () => { paw = true; });
-  mk('점프', 'big', () => { jump = true; });
+  mk('점프', 'big', () => { jump = true; jumpBtn = true; });
+  const jb = box.lastElementChild as HTMLElement;
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jb.addEventListener(ev, () => { jumpBtn = false; });
   document.body.appendChild(box);
   const hint = document.createElement('div'); hint.className = 'cp-hint';
   hint.textContent = 'WASD 이동 · Shift 뛰기 · 스페이스 점프 · 클릭(F) 앞발 · 끌어서 시점 · 휠 거리';
@@ -97,7 +99,7 @@ export function createCatInput(canvas: HTMLCanvasElement, hooks: InputHooks, tou
       if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1;
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || joy.running;
       if (x || y) { const l = Math.hypot(x, y); x /= l; y /= l; } else { x = joyX; y = joyY; }
-      const out = { x, y, run, jump, paw };
+      const out = { x, y, run, jump, paw, jumpHeld: keys.has('Space') || jumpBtn };
       jump = false; paw = false;
       return out;
     },

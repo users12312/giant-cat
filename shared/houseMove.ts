@@ -3,14 +3,15 @@
 //   멈추기 = walk_stop_a·b(걷기 위상 0·0.5 에서 들어감, 뿌리 거리 stopDist), 돌기 = turn_l·r(뿌리 각도 turnAngle) — tools/blender/clips_house_gen.py 와 같은 식.
 // 좌표: x·z 바닥, y 위, 방향 yaw(0 = +z 를 봄, + = 왼쪽(+x)으로 돎). 길이 m · 시간 초. dt 는 1/30 이하로 나눠 부른다.
 import { RULES } from './rules';
-import { HR } from './houseScale';
-import { HouseWorld, surfaceAt, standsOn, pushCapsule, blockers } from './houseWorld';
-import { JumpPlan, planJump, planLeap, airAt, wrap } from './houseJump';
+import { HR, catScale } from './houseScale';
+import { HouseWorld, surfaceAt, ceilingAt, pushCapsule, blockers } from './houseWorld';
+import { JumpPlan, planJump, planLeap, wrap } from './houseJump';
+import { AirState, launch, fallOff, airStep } from './houseAir';
 
-const R = HR, C = R.clip, MV = R.move, J = R.jump, PW = R.paw, D2R = Math.PI / 180;
+const R = HR, C = R.clip, MV = R.move, PW = R.paw, AIR = RULES.houseSize.air, D2R = Math.PI / 180;
 
 export type Mode = 'move' | 'stop' | 'turn' | 'takeoff' | 'air' | 'land' | 'swipe' | 'sitDown' | 'sit' | 'lieDown' | 'loaf' | 'standUp' | 'climb';
-export interface MoveInput { mx: number; mz: number; run: boolean; jump: boolean; paw: boolean }
+export interface MoveInput { mx: number; mz: number; run: boolean; jump: boolean; paw: boolean; jumpHeld?: boolean }
 /** 앞발로 칠 수 있는 물건(바닥 가운데 x,z, 밑면 높이 y, 반지름 r, 높이 h) */
 export interface PawTarget { id: string; x: number; y: number; z: number; r: number; h: number }
 
@@ -26,6 +27,8 @@ export interface CatState {
   swipe: { target: PawTarget | null; yaw0: number; yaw1: number; hit: boolean } | null;
   stand: 'sit' | 'loaf'; toLie: boolean; // 앉았다 일어나 식빵으로 가는 길인가
   climb: { i: number; v: number; phase: number } | null; // 커튼: 몇 번째 면 · 오르는 속도(+ 위) · 동작 위상
+  air: AirState | null; // 공중(속도·중력·자석) — shared/houseAir.ts
+  land: { hard: boolean; drop: number } | null; // 착지: 높은 데서 떨어졌나(그때만 살짝 웅크림)
   queued: 'paw' | null;
   jumpBuf: number; pawBuf: number; // 누른 점프·앞발을 잠깐 기억(다른 동작 중에 눌러도 끝나면 바로)
   events: string[]; // 이번 걸음에 생긴 일: takeoff · land:<높이차> · stop · turn · swipe · sit · loaf · stand
@@ -48,7 +51,7 @@ export function turnAngle(f: number) {
 export function createCatState(x: number, z: number, yaw: number, ground = 0): CatState {
   return {
     x, y: ground, z, yaw, ground, speed: 0, mode: 'move', t: 0, walkPhase: 0, runPhase: 0, idleT: 0, restClock: 0,
-    stop: null, turn: null, jump: null, swipe: null, stand: 'sit', toLie: false, queued: null, jumpBuf: 0, pawBuf: 0, climb: null, events: [],
+    stop: null, turn: null, jump: null, swipe: null, stand: 'sit', toLie: false, queued: null, jumpBuf: 0, pawBuf: 0, climb: null, air: null, land: null, events: [],
   };
 }
 
@@ -61,17 +64,18 @@ function crossed(a: number, b: number): 'a' | 'b' | null {
   return null;
 }
 
-/** 몸을 (nx,nz) 로 옮겨 보기: 디딘 면에서 안 벗어나고 가구에 안 박히게. 옮긴 거리 반환 */
+/** 몸을 (nx,nz) 로 옮겨 보기: 가구·벽 옆면에 닿으면 멈추지 않고 미끄러지듯 비켜 감(낮은 턱은 넘음).
+ *  가장자리는 막지 않음 — 몸 가운데가 낮은 곳 위로 나가면 stepCat 이 떨어지기로 바꿈. 실제로 옮긴 거리 반환 */
 function moveTo(s: CatState, w: HouseWorld, nx: number, nz: number) {
   const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
-  const ok = (x: number, z: number) => standsOn(w, x, z, fx, fz, MV.half, s.ground, MV.stepUp, MV.height, MV.edge);
+  const ok = (x: number, z: number) => surfaceAt(w, x, z, s.ground + MV.stepUp) >= 0 && ceilingAt(w, x, z, s.ground) - s.ground >= MV.height;
   let x = s.x, z = s.z;
   if (ok(nx, nz)) { x = nx; z = nz; }
   else if (ok(nx, s.z)) x = nx;
   else if (ok(s.x, nz)) z = nz;
   const p = pushCapsule(blockers(w, s.ground + MV.stepUp, s.ground + MV.height), x, z, fx, fz, MV.half, MV.radius);
   if (p && ok(p.x, p.z)) { x = p.x; z = p.z; }
-  const d = (x - s.x) * fx + (z - s.z) * fz;
+  const d = Math.hypot(x - s.x, z - s.z);
   s.x = x; s.z = z;
   return d;
 }
@@ -124,15 +128,17 @@ function startClimb(s: CatState, w: HouseWorld) {
   return false;
 }
 
+/** 점프: 움직이는 중이면 웅크림 없이 바로, 서 있으면 아주 짧게 웅크렸다(takeoff) 뜀 */
 function startJump(s: CatState, w: HouseWorld) {
-  // 걷던 중이면 웅크리는 동안 조금 더 미끄러지며 멈춤(그만큼 앞에서 뜀)
-  const lead = s.speed * 0.06;
-  const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
-  let px = s.x + fx * lead, pz = s.z + fz * lead;
-  if (!standsOn(w, px, pz, fx, fz, MV.half, s.ground, MV.stepUp, MV.height, MV.edge)) { px = s.x; pz = s.z; }
-  const p = planJump(w, px, s.ground, pz, s.yaw, s.speed);
+  const p = planJump(w, s.x, s.ground, s.z, s.yaw, s.speed);
   s.jump = { ...p, px: s.x, pz: s.z, pyaw: s.yaw };
-  setMode(s, 'takeoff');
+  if (s.speed > AIR.runFrom * catScale() / RULES.houseSize.at) takeOff(s, w);
+  else setMode(s, 'takeoff');
+}
+function takeOff(s: CatState, w: HouseWorld) {
+  const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+  s.air = launch(w, s.x, s.ground, s.z, s.yaw, fx * s.speed, fz * s.speed, s.speed, s.jump ?? undefined);
+  setMode(s, 'air');
 }
 
 export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, targets: PawTarget[] = []) {
@@ -144,7 +150,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
   const diff = wrap(want - s.yaw);
   const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
   const wv = walkClipSpeed();
-  if (inp.jump) s.jumpBuf = R.jump.buffer;
+  if (inp.jump) s.jumpBuf = AIR.buffer;
   if (inp.paw) s.pawBuf = R.paw.buffer;
   s.jumpBuf = Math.max(0, s.jumpBuf - dt); s.pawBuf = Math.max(0, s.pawBuf - dt);
   const jumpNow = s.jumpBuf > 0, pawNow = s.pawBuf > 0;
@@ -177,8 +183,26 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
         if (target === 0 && s.speed < 0.04) s.speed = 0;
       }
       const ph0 = s.walkPhase;
-      const moved = moveTo(s, w, s.x + fx * s.speed * dt, s.z + fz * s.speed * dt);
-      s.speed = Math.max(0, Math.min(s.speed, moved / dt + 1e-6)); // 막히면 그만큼만 = 발이 제자리에서 안 굴러감
+      const step = s.speed * dt, sx = s.x, sz0 = s.z;
+      let moved = moveTo(s, w, s.x + fx * step, s.z + fz * step);
+      if (step > 1e-4 && moved < step * 0.35) { // 정면으로 걸림: 옆으로 비켜 가는 길을 찾아 미끄러지듯 돌아감(바라보는 쪽은 그대로)
+        for (const a of [0.6, -0.6, 1.1, -1.1]) {
+          const ax = Math.sin(s.yaw + a), az = Math.cos(s.yaw + a);
+          s.x = sx; s.z = sz0;
+          const m2 = moveTo(s, w, sx + ax * step, sz0 + az * step);
+          if (m2 > step * 0.5) { moved = m2; break; }
+          s.x = sx; s.z = sz0;
+        }
+        if (moved < step * 0.35) moved = moveTo(s, w, sx + fx * step, sz0 + fz * step);
+      }
+      s.speed = Math.max(0, Math.min(s.speed, moved / dt + 1e-6)); // 벽을 따라 미끄러지면 그 빠르기, 정면으로 막히면 0
+      // 가장자리 밖으로 걸어 나감 → 그냥 떨어짐(코요테 시간 안에 누르면 점프)
+      const under = surfaceAt(w, s.x, s.z, s.ground + MV.stepUp);
+      if (under >= 0 && under < s.ground - MV.stepUp) {
+        s.air = fallOff(s.ground, fx * s.speed, fz * s.speed); s.jump = null;
+        setMode(s, 'air');
+        break;
+      }
       // 동작 위상 = 간 거리(발이 안 미끄러짐). 아주 작은 몸이 빨리 달리면 재생 빠르기 상한(maxRate)에서 멈춤
       const cap = RULES.houseSize.maxRate * C.fps;
       s.walkPhase = (s.walkPhase + Math.min(s.speed / (C.walkStride * R.unit), cap / C.walkFrames) * dt) % 1;
@@ -216,35 +240,44 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       s.yaw = wrap(tu.yaw0 + tu.dir * tu.scale * turnAngle(f));
       const p = pushCapsule(blockers(w, s.ground + MV.stepUp, s.ground + MV.height), s.x, s.z, Math.sin(s.yaw), Math.cos(s.yaw), MV.half, MV.radius);
       if (p) { s.x = p.x; s.z = p.z; }
+      if (jumpNow) { s.jumpBuf = 0; startJump(s, w); break; } // 돌다가도 바로 뜀
       if (f >= C.turnLen) { s.idleT = 0; setMode(s, 'move'); }
       break;
     }
-    case 'takeoff': {
-      const jp = s.jump!;
-      const k = smooth(s.t / 0.15);
-      s.x = jp.px + (jp.x0 - jp.px) * k; s.z = jp.pz + (jp.z0 - jp.pz) * k;
-      s.yaw = wrap(jp.pyaw + wrap(jp.yaw0 - jp.pyaw) * k);
+    case 'takeoff': // 서 있을 때만: 아주 짧은 웅크림(입력 → 뜸 50ms 안)
       s.speed = 0;
-      if (s.t * C.fps * J.rate >= C.takeoffLen - J.from) { s.x = jp.x0; s.z = jp.z0; setMode(s, 'air'); }
+      if (s.t >= AIR.crouch) takeOff(s, w);
       break;
-    }
     case 'air': {
-      const jp = s.jump!;
-      const a = airAt(jp, s.t);
-      s.x = jp.x0 + (jp.x1 - jp.x0) * a.u; s.z = jp.z0 + (jp.z1 - jp.z0) * a.u; s.y = a.y;
-      s.yaw = wrap(jp.yaw0 + wrap(jp.yaw1 - jp.yaw0) * smooth(a.u * 1.2));
-      s.speed = Math.hypot(jp.x1 - jp.x0, jp.z1 - jp.z0) / jp.T;
-      if (s.t >= jp.T) {
-        s.x = jp.x1; s.z = jp.z1; s.y = s.ground = jp.y1; s.yaw = jp.yaw1; s.speed = 0;
-        s.events.push('land:' + (jp.y0 - jp.y1).toFixed(2));
-        setMode(s, 'land');
+      const a = s.air!;
+      if (jumpNow && a.coyote > 0) { // 가장자리에서 막 떨어진 참: 아직 점프 받음
+        s.jumpBuf = 0; s.y = s.ground = a.g0;
+        startJump(s, w); if ((s.mode as Mode) === 'takeoff') takeOff(s, w);
+        break;
+      }
+      const pos = { x: s.x, y: s.y, z: s.z }, yw = { v: s.yaw };
+      const landed = airStep(a, pos, yw, w, { mx: inp.mx, mz: inp.mz, held: !!inp.jumpHeld }, inp.run ? MV.run : Math.max(MV.walk, Math.hypot(a.vx, a.vz)), dt);
+      s.x = pos.x; s.y = pos.y; s.z = pos.z; s.yaw = yw.v;
+      const hv = Math.hypot(a.vx, a.vz);
+      s.speed = hv;
+      if (landed !== null) {
+        const drop = a.g0 - landed;
+        s.ground = landed; s.y = landed;
+        s.speed = Math.max(0, a.vx * Math.sin(s.yaw) + a.vz * Math.cos(s.yaw));
+        s.events.push('land:' + drop.toFixed(2));
+        s.land = { hard: drop > AIR.hard, drop };
+        s.air = null;
+        // 움직이고 있으면 착지에서 바로 달리기로(짧게 섞기), 높은 데서 떨어졌을 때만 잠깐 웅크림
+        // 누르고 있으면 착지에서 바로 달리기로(짧게 섞기), 손을 뗐으면 그 자리에 사뿐히 섬. 높은 데서 떨어졌을 때만 잠깐 웅크림
+        if (!s.land.hard && mag > 0.05) { s.speed = Math.min(s.speed, inp.run ? MV.run : MV.walk); s.idleT = 0; setMode(s, 'move'); s.events.push('land'); }
+        else { s.speed = 0; setMode(s, 'land'); }
       }
       break;
     }
     case 'land': {
-      const f = s.t * C.fps * J.rate;
-      if (f >= J.landGo && busy) { setMode(s, 'move'); s.idleT = 0; break; } // 점프·앞발은 기억해 둔 것으로 다음 걸음에
-      if (f >= C.landLen) { s.idleT = 0; setMode(s, 'move'); }
+      const lk = s.land?.hard ? AIR.lock : 0;
+      if (s.t >= lk && busy) { setMode(s, 'move'); s.idleT = 0; break; } // 점프·앞발은 기억해 둔 것으로 다음 걸음에
+      if (s.t * C.fps * R.jump.rate >= C.landLen) { s.idleT = 0; setMode(s, 'move'); }
       break;
     }
     case 'climb': { // 커튼에 매달림: 커튼 쪽으로 밀면 오르고 반대로 밀면 내려옴, 옆으로 조금, 점프 = 뛰어내리기·건너기
@@ -260,9 +293,11 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       if (jumpNow) { // 뛰어내리기: 방(+x) 쪽, 입력이 있으면 그쪽으로 기울여
         s.jumpBuf = 0;
         const dir = Math.abs(inp.mz) > 0.3 ? Math.atan2(0.8, inp.mz) : Math.PI / 2;
-        const jp = planLeap(w, s.x + 0.06, s.y + CL.foot * U0 + 0.05, s.z, dir, CL.leap); // 엉덩이 높이에서 뜀
-        s.climb = null; s.yaw = jp.yaw0;
+        const y0 = s.y + CL.foot * U0 + 0.05; // 엉덩이 높이에서 뜀
+        const jp = planLeap(w, s.x + 0.06, y0, s.z, dir, CL.leap);
+        s.climb = null; s.yaw = jp.yaw0; s.y = y0; s.x += 0.06; s.ground = 0;
         s.jump = { ...jp, px: s.x, pz: s.z, pyaw: jp.yaw0 };
+        s.air = launch(w, s.x, y0, s.z, jp.yaw0, 0, 0, 0, jp);
         setMode(s, 'air');
         break;
       }
@@ -304,7 +339,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
   // 발밑 높이 따라가기: 낮은 턱(사운드바·방석·러그)은 그냥 올라서고 내려섬(stepUp 안), 더 꺼지면 그 높이로
   if (s.mode === 'move' || s.mode === 'stop' || s.mode === 'turn') {
     const h = surfaceAt(w, s.x, s.z, s.ground + MV.stepUp);
-    if (h >= 0 && (Math.abs(h - s.ground) <= MV.stepUp || h < s.ground)) s.ground = h;
+    if (h >= 0 && Math.abs(h - s.ground) <= MV.stepUp) s.ground = h;
   }
   if (s.mode !== 'air' && s.mode !== 'climb') s.y += (s.ground - s.y) * Math.min(1, dt * 14); // 턱을 오르내릴 때 툭 튀지 않게
   return s;
