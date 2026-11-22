@@ -24,9 +24,11 @@ const CSS = `
 .hr-fade{position:fixed;inset:0;z-index:35;background:radial-gradient(circle at 50% 60%,rgba(255,196,120,.55),rgba(40,22,10,.85));opacity:0;pointer-events:none;transition:opacity 1s;
   display:flex;align-items:center;justify-content:center;font:700 20px/1.6 system-ui,"Malgun Gothic",sans-serif;color:#fff3e0;text-align:center;text-shadow:0 2px 8px rgba(0,0,0,.5)}
 .hr-fade.on{opacity:1}
-.hr-card{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:40;background:rgba(40,28,18,.35)}
-.hr-card.on{display:flex}
-.hr-card>div{background:#fff8ee;border-radius:22px;padding:22px 26px;text-align:center;font:600 15px/1.6 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 8px 30px rgba(40,20,10,.3);min-width:240px}
+.hr-card{position:fixed;left:0;right:0;bottom:0;display:none;justify-content:center;padding:0 16px 18px;z-index:40;pointer-events:none}
+.hr-card.on{display:flex;animation:hrUp .35s ease-out}
+@keyframes hrUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.hr-card>div{pointer-events:auto;background:#fff8ee;border-radius:22px;padding:16px 22px;text-align:center;font:600 14px/1.5 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 8px 30px rgba(40,20,10,.3);min-width:240px;max-width:360px}
+@media (min-width:900px) and (orientation:landscape){.hr-card{left:auto;right:28px;top:0;bottom:0;align-items:center;padding:0}.hr-card>div{padding:20px 24px;font-size:15px}}
 .hr-card h2{margin:0 0 4px;font-size:22px}
 .hr-card table{margin:8px auto 0;border-collapse:collapse}
 .hr-card td{padding:2px 8px;text-align:left}
