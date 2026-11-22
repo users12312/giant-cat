@@ -28,7 +28,7 @@ const TM = { agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping } as c
 let tm: keyof typeof TM = q.get('tm') === 'agx' ? 'agx' : 'neutral'; // Neutral 이 기본: AgX 는 고양이 털·마루가 희멀겋게 빠짐(shots/house/tonemap-agx-vs-neutral.png)
 renderer.toneMapping = TM[tm];
 
-const play = q.has('play');
+const play = q.has('play') || location.pathname.startsWith('/play'); // 사이트 입구 /play/ = 이 페이지(vercel.json rewrite)
 if (play) { document.body.classList.add('play'); Object.assign(info.style, { top: 'auto', bottom: '4px', left: '50%', transform: 'translateX(-50%)', fontSize: '10px' }); } // 왼쪽 위는 오늘의 말썽 목록
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.03, 300);
