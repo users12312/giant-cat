@@ -4,7 +4,8 @@
   "trailingSlash": true,
   "build": { "env": { "VITE_ONLINE": "1", "VITE_SERVER": "https://bigcat-server.bigcat-server.workers.dev" } },
   "redirects": [
-    { "source": "/(.*)", "has": [{ "type": "host", "value": "www.lasttrain.kr" }], "destination": "https://lasttrain.kr/$1", "permanent": true }
+    { "source": "/(.*)", "has": [{ "type": "host", "value": "www.lasttrain.kr" }], "destination": "https://lasttrain.kr/$1", "permanent": true },
+    { "source": "/notes/:slug(ai-friends|cat-miner|clock-train|day-night|empty-center|free-tier-server|growth-curve|lighter-world|many-miners|mining-fun|one-map|one-rules-file|phone-speed|real-cat|server-guard|team-battle|why-giant-cat)/", "destination": "/notes/", "permanent": true }
   ],
   "headers": [
     { "source": "/(.*)", "headers": [

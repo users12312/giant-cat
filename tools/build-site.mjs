@@ -1,7 +1,7 @@
 // 글 사이트 만들기: site/content/**/*.md → dist/ 안의 정적 HTML (게임 코드와 따로 논다. 게임 화면 game.html 은 건드리지 않는다)
 // 사용: `npm run build` 끝에 자동으로 돈다. 따로 돌리려면 `node tools/build-site.mjs [dist 폴더]` (vite build 뒤에).
 // 만드는 것: /guide/ · /notes/ 목록과 글, /about/ 등 낱장, sitemap.xml · robots.txt · rss.xml · 404.html · (애드센스 ID 가 있으면) ads.txt
-//   + 첫 화면(dist/index.html)의 <!--site:guides--> · <!--site:latest-->(최근 개발 일지 5편) 자리에 글 목록을 채우고, 제목·설명을 설정(homeTitle · description)으로 맞추고, 설정에 있으면 애드센스·검색엔진 확인 태그를 넣는다.
+//   + 첫 화면(dist/index.html)의 <!--site:guides--> · <!--site:latest-->(고양이 상식 최근 5편) 자리에 글 목록을 채우고, 제목·설명을 설정(homeTitle · description)으로 맞추고, 설정에 있으면 애드센스·검색엔진 확인 태그를 넣는다.
 // 글 형식: 맨 위 --- 사이에 title · description · date(YYYY-MM-DD) · updated(고친 날) · order(게임 방법 순서) · cover(/site/img/…) · faq(true 면 질문 구조 정보)
 //   · seoTitle(있으면 <title>·og:title 에 그대로 쓴다. 뒤에 " · 빅캣"을 붙이지 않는다. 화면의 h1·목록·빵부스러기는 title 그대로)
 // 끝에 검사한다: 제목·설명 빠짐, 설명 길이(40~80자, 네이버 권고), 두 페이지의 <title> 겹침, 깨진 안쪽 링크·그림 → 하나라도 있으면 실패(exit 1).
@@ -18,7 +18,7 @@ const CONTENT = join(ROOT, 'site/content');
 // title = 화면의 h1·메뉴 낱말(짧게) · seoTitle = 브라우저 제목(<title>) · description = 검색 결과 설명(40~80자) · lead = 화면 소개 문장
 const SECTIONS = {
   guide: { title: '게임 방법', seoTitle: '빅캣 게임 방법 모음 · 거대 고양이 웹게임 가이드', description: '빅캣 게임 방법 모음. 조작법, 광산과 곡괭이, 츄르 조공, 팀 대결 규칙까지 처음 온 집사가 차례로 읽는 안내서예요.', lead: '거대 고양이 게임 빅캣을 처음 하는 집사를 위한 안내서. 조작법부터 팀 대결 규칙까지 차례로 읽으면 됩니다.' },
-  notes: { title: '개발 일지', seoTitle: '빅캣 개발 일지 · 웹게임을 만들며 겪은 일', description: '빅캣 개발 일지. 거대 고양이 웹게임을 만들며 정한 것, 부딪힌 문제, 고친 과정을 숫자와 함께 적었어요.', lead: '빅캣을 만들며 겪은 일과 고민을 적습니다.' },
+  notes: { title: '고양이 상식', seoTitle: '고양이 행동 상식 · 집사가 알아 두면 좋은 습성', description: '고양이가 물건을 떨어뜨리고, 커튼을 타고, 상자에 숨는 이유. 수의 기관과 연구 자료를 근거로 고양이 행동을 풀어 쓴 글 모음이에요.', lead: '고양이 행동의 이유와 집에서 할 수 있는 일을 수의 기관·연구 자료를 근거로 정리해요. 글마다 끝에 참고한 자료를 밝혀 둡니다.' },
 };
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const abs = (p) => CFG.origin + p;
@@ -61,7 +61,7 @@ marked.use({ renderer, gfm: true });
 const toHtml = (md) => marked.parse(md).replace(/<p>(<figure>[\s\S]*?<\/figure>)<\/p>/g, '$1');
 
 // ───────── 공통 틀
-const NAV = [['/guide/', '게임 방법'], ['/notes/', '개발 일지'], ['/updates/', '업데이트'], ['/about/', '소개']];
+const NAV = [['/guide/', '게임 방법'], ['/notes/', '고양이 상식'], ['/updates/', '업데이트'], ['/about/', '소개']];
 const FOOT = [['/about/', '소개'], ['/contact/', '문의'], ['/privacy/', '개인정보처리방침'], ['/terms/', '이용약관'], ['/credits.html', '만든 사람들']];
 const headExtra = () => [
   CFG.googleVerify && `<meta name="google-site-verification" content="${esc(CFG.googleVerify)}" />`,
@@ -104,7 +104,7 @@ function layout({ url, title, seoTitle = '', description, body, banner = '', sid
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/png" href="/favicon-96.png" sizes="96x96" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<link rel="alternate" type="application/rss+xml" title="${esc(CFG.name)} 개발 일지" href="/rss.xml" />
+<link rel="alternate" type="application/rss+xml" title="${esc(CFG.name)} 고양이 상식" href="/rss.xml" />
 <link rel="stylesheet" href="/site/jua.css" /><link rel="stylesheet" href="/site/pretendard.css" /><link rel="stylesheet" href="/site/site.css" />
 ${headExtra()}
 ${extraLd}
@@ -164,7 +164,7 @@ ${html}
 ${p.section === 'pages' ? '' : adUnit('article')}
 ${p.section === 'pages' ? '' : playBox}
 ${near}`;
-  // 옆 메뉴(PC): 게임 방법은 전체 차례, 개발 일지는 최근 글
+  // 옆 메뉴(PC): 게임 방법은 전체 차례, 고양이 상식은 최근 글
   const list = p.section === 'guide' ? guide : p.section === 'notes' ? notes.slice(0, 7) : null;
   const tag = p.section === 'guide' ? 'ol' : 'ul';
   const side = list ? `<aside class="toc" aria-label="${sec.title} 목록"><h2>${sec.title}</h2><${tag}>${list.map((q) => `<li><a href="${q.url}"${q === p ? ' aria-current="page"' : ''}>${esc(q.title)}</a></li>`).join('')}</${tag}></aside>` : '';
@@ -212,7 +212,7 @@ if (notes.length) hubPage('notes', notes);
 
 writeOut('/404.html', layout({ url: '/404.html', title: '길을 잃었어요', description: '찾는 쪽이 없습니다. 처음 화면이나 게임 방법으로 돌아가 보세요.', check: false, body: `<section class="hub"><h1>길을 잃었어요</h1><p class="lead">찾는 쪽이 없습니다. 주소가 바뀌었거나 사라졌을 수 있어요.</p><p><a class="play big" href="/">처음으로</a></p></section>` }).replace('<link rel="canonical"', '<meta name="robots" content="noindex" />\n<link rel="canonical"'));
 
-const HOME_NOTES = 5; // 첫 화면 "최근 개발 일지" 수(글이 늘면 저절로 새 글로 바뀐다)
+const HOME_NOTES = 5; // 첫 화면 "고양이 상식" 최근 글 수(글이 늘면 저절로 새 글로 바뀐다)
 // 첫 화면·만든 사람들: 글 목록 채우기 + 확인 태그 (게임 화면 game.html 에는 광고 코드를 넣지 않는다)
 for (const f of ['index.html', 'credits.html']) {
   const file = join(OUT, f);
@@ -241,7 +241,7 @@ const lastOf = (list) => list.map((p) => p.updated || p.date || '').sort().pop()
 const urls = [['/', today], ['/credits.html', today], ...(guide.length ? [['/guide/', today]] : []), ...(notes.length ? [['/notes/', lastOf(notes)]] : []), ...all.map((p) => [p.url, p.updated || p.date || today])];
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `<url><loc>${abs(u)}</loc><lastmod>${d}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /lab/\n\nSitemap: ${abs('/sitemap.xml')}\n`);
-writeFileSync(join(OUT, 'rss.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>${esc(CFG.name)} 개발 일지</title><link>${abs('/notes/')}</link><description>${esc(SECTIONS.notes.lead)}</description><language>ko</language>\n${notes.map((n) => `<item><title>${esc(n.title)}</title><link>${abs(n.url)}</link><guid>${abs(n.url)}</guid><pubDate>${new Date(`${n.date}T09:00:00+09:00`).toUTCString()}</pubDate><description>${esc(n.description)}</description></item>`).join('\n')}\n</channel></rss>\n`);
+writeFileSync(join(OUT, 'rss.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>${esc(CFG.name)} 고양이 상식</title><link>${abs('/notes/')}</link><description>${esc(SECTIONS.notes.lead)}</description><language>ko</language>\n${notes.map((n) => `<item><title>${esc(n.title)}</title><link>${abs(n.url)}</link><guid>${abs(n.url)}</guid><pubDate>${new Date(`${n.date}T09:00:00+09:00`).toUTCString()}</pubDate><description>${esc(n.description)}</description></item>`).join('\n')}\n</channel></rss>\n`);
 if (CFG.adsenseClient) writeFileSync(join(OUT, 'ads.txt'), `google.com, ${CFG.adsenseClient.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n`);
 
 // ───────── 검사: 안쪽 링크·그림이 실제로 있는가
@@ -251,6 +251,6 @@ for (const [p, html] of htmlOf) {
   for (const m of html.matchAll(/href="((?!https?:|\/|#|mailto:)[^"]*)"/g)) problems.push(`${p.url}: 안쪽 링크는 /로 시작해야 함 → ${m[1]}`);
 }
 console.table(all.map((p) => ({ 주소: p.url, 제목: (p.title || '').slice(0, 22), 글자수: p.chars })));
-console.log(`글 ${all.length}장(게임 방법 ${guide.length} · 개발 일지 ${notes.length} · 낱장 ${pages.length}) · 글꼴 조각 ${fonts}개 · ${OUT}`);
+console.log(`글 ${all.length}장(게임 방법 ${guide.length} · 고양이 상식 ${notes.length} · 낱장 ${pages.length}) · 글꼴 조각 ${fonts}개 · ${OUT}`);
 for (const w of [!CFG.adsenseClient && '애드센스 ID(adsenseClient)가 비어 있음 → 광고 코드·ads.txt 를 넣지 않았음', !CFG.contactEmail && '문의 메일(contactEmail)이 비어 있음'].filter(Boolean)) console.log('알림:', w);
 if (problems.length) { console.error(`\n고칠 것 ${problems.length}개:\n- ${problems.join('\n- ')}`); process.exit(1); }
