@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RULES } from '../../shared/rules';
 import { HR, catScale } from '../../shared/houseScale';
-import type { HouseWorld } from '../../shared/houseWorld';
+import type { HouseWorld, Solid } from '../../shared/houseWorld';
 import type { PawTarget } from '../../shared/houseMove';
 import type { PushTarget } from '../catmove/catProps';
 import type { PropHost } from '../catmove/catPlayer';
@@ -22,6 +22,7 @@ interface Item extends PushTarget {
   r: number; h: number;
   spec: ItemSpec; body: CANNON.Body; mesh: THREE.Object3D; home: CANNON.Vec3; homeQ: CANNON.Quaternion;
   broken: boolean; shards: { body: CANNON.Body; mesh: THREE.Mesh }[]; lastSound: number; mat: THREE.Material | null; model: ItemModel | undefined; hand: THREE.Object3D | null; fell: boolean; toppled: boolean;
+  need: number; locked: boolean; solid: Solid | null; // 필요 크기(0~3) · 지금 너무 작아 꿈쩍 않음 · 그동안 고양이를 막는 상자
 }
 
 export interface PhysicsOpts {
@@ -31,10 +32,13 @@ export interface PhysicsOpts {
   rugAt(x: number, z: number): boolean;
   onImpact(mat: ItemMat | 'shatter', v: number, at: THREE.Vector3): void;
   /** 엉망 게이지용: 처음 바닥으로 떨어짐(fall) · 선 채로 있던 것이 쓰러짐(topple) · 깨짐(break) */
-  onEvent?(kind: 'fall' | 'topple' | 'break', id: string, at: THREE.Vector3, worth: number): void;
+  onEvent?(kind: 'fall' | 'topple' | 'break', id: string, at: THREE.Vector3): void;
   /** 더 올릴 물건(벽 선반 소품 등: spec.view·spec.y 를 씀) · 걸음마다 그린 뒤 부름(인스턴싱 행렬 쓰기) */
   extra?: ItemSpec[];
   afterSync?(): void;
+  /** 물건마다 필요 크기(0~3, shared/rules/houseMission.ts items) · 못 넘기는 물건을 고양이가 쳤을 때 */
+  needOf?(id: string): number;
+  onLocked?(id: string, at: THREE.Vector3): void;
 }
 
 export function createHousePhysics(o: PhysicsOpts) {
@@ -72,9 +76,18 @@ export function createHousePhysics(o: PhysicsOpts) {
   for (const k of Object.keys(MAT) as ItemMat[]) w.addContactMaterial(new CANNON.ContactMaterial(mats[k], catMat, { friction: 0, restitution: 0.1 })); // 몸에 걸려 붙잡히지 않게
   const cat = new CANNON.Body({ type: CANNON.Body.KINEMATIC, mass: 0, material: catMat, collisionFilterGroup: G_CAT, collisionFilterMask: G_ITEM | G_SHARD });
   const MV = HR.move;
-  for (const k of [-1, 0, 1]) cat.addShape(new CANNON.Sphere(MV.radius), new CANNON.Vec3(0, 0, k * MV.half));
-  const ks = catScale();
-  cat.addShape(new CANNON.Sphere(0.055 * ks), new CANNON.Vec3(0, 0.1 * ks, MV.half + 0.08 * ks));
+  let catK = 0;
+  /** 고양이 몸 크기를 지금 배율로(커지는 동안 매 걸음 — 배율이 바뀌었을 때만 다시 만듦) */
+  function catShapes() {
+    const ks = catScale();
+    if (Math.abs(ks - catK) < 1e-4) return;
+    catK = ks;
+    while (cat.shapes.length) cat.removeShape(cat.shapes[cat.shapes.length - 1]);
+    for (const k of [-1, 0, 1]) cat.addShape(new CANNON.Sphere(MV.radius), new CANNON.Vec3(0, 0, k * MV.half));
+    cat.addShape(new CANNON.Sphere(0.055 * ks), new CANNON.Vec3(0, 0.1 * ks, MV.half + 0.08 * ks));
+    cat.aabbNeedsUpdate = true;
+  }
+  catShapes();
   w.addBody(cat);
 
   const items: Item[] = [];
@@ -104,9 +117,10 @@ export function createHousePhysics(o: PhysicsOpts) {
     const pos = new THREE.Vector3();
     const it: Item = {
       id: spec.id, kind: spec.mat, spec, body, mesh, home: body.position.clone(), homeQ: body.quaternion.clone(), broken: false, shards: [], lastSound: -1, mat, model, hand: null, fell: false, toppled: false,
-      pos, r: 0.05, h: 0.05,
+      pos, r: 0.05, h: 0.05, need: o.needOf?.(spec.id) ?? 0, locked: false, solid: null,
       get resting() { return !it.broken && (body.sleepState !== CANNON.Body.AWAKE || body.velocity.length() < 0.08); },
       push(dv: THREE.Vector3) {
+        if (it.locked) { o.onLocked?.(it.id, it.pos); return; } // 너무 커서 꿈쩍 않음
         const k = THREE.MathUtils.clamp(0.3 / spec.mass, 0.45, 1.4);
         body.wakeUp();
         body.velocity.x += dv.x * k; body.velocity.y += dv.y * k; body.velocity.z += dv.z * k;
@@ -195,7 +209,7 @@ export function createHousePhysics(o: PhysicsOpts) {
       it.shards.push({ body: b, mesh: m });
     }
     o.onImpact('shatter', 3, tmpV.set(p.x, p.y, p.z));
-    o.onEvent?.('break', it.id, tmpV, it.spec.worth ?? 1);
+    o.onEvent?.('break', it.id, tmpV);
   }
 
   function restore(it: Item) {
@@ -235,9 +249,9 @@ export function createHousePhysics(o: PhysicsOpts) {
         if (!it.broken) sync(it);
         if (!it.broken && it.body.sleepState === CANNON.Body.AWAKE) {
           const bp = it.body.position;
-          if (!it.fell && bp.y < it.home.y - 0.12) { it.fell = true; o.onEvent?.('fall', it.id, tmpV.set(bp.x, bp.y, bp.z), it.spec.worth ?? 1); }
+          if (!it.fell && bp.y < it.home.y - 0.12) { it.fell = true; o.onEvent?.('fall', it.id, tmpV.set(bp.x, bp.y, bp.z)); }
           const q = it.body.quaternion, upY = 1 - 2 * (q.x * q.x + q.z * q.z); // 몸의 위쪽이 아직 위를 보나
-          if (!it.toppled && upY < 0.5) { it.toppled = true; o.onEvent?.('topple', it.id, tmpV.set(bp.x, bp.y, bp.z), it.spec.worth ?? 1); }
+          if (!it.toppled && upY < 0.5) { it.toppled = true; o.onEvent?.('topple', it.id, tmpV.set(bp.x, bp.y, bp.z)); }
         }
         for (const s of it.shards) {
           s.mesh.position.set(s.body.position.x, s.body.position.y, s.body.position.z);
@@ -291,6 +305,39 @@ export function createHousePhysics(o: PhysicsOpts) {
     allProps: () => items.filter((i) => !i.hand).map((i) => ({ id: i.id, pos: new THREE.Vector3(i.pos.x, i.pos.y, i.pos.z), fragile: !!i.spec.breakable, down: i.broken || i.body.position.distanceTo(i.home) > 0.08 })),
     brokenCount: () => items.filter((i) => i.broken && !i.hand).length,
     restoreAll() { for (const it of items) restore(it); },
+    /** 고양이 크기 단계(0~3): 필요 크기가 더 큰 물건은 붙박이(움직이지 않는 몸 + 고양이를 막는 상자), 닿는 단계가 되면 풀어 줌. 몸 크기도 다시 맞춤 */
+    setStage(stage: number) {
+      catShapes();
+      for (const it of items) {
+        const lock = it.need > stage && !it.broken && !it.hand;
+        if (lock === it.locked) continue;
+        it.locked = lock;
+        const b = it.body;
+        b.velocity.setZero(); b.angularVelocity.setZero();
+        if (lock) {
+          b.type = CANNON.Body.STATIC; b.mass = 0; b.updateMassProperties();
+          sync(it);
+          it.solid = { name: 'item:' + it.id, x0: it.pos.x - it.r, x1: it.pos.x + it.r, z0: it.pos.z - it.r, z1: it.pos.z + it.r, y0: it.pos.y, y1: it.pos.y + it.h };
+          o.world.solids.push(it.solid);
+        } else {
+          b.type = CANNON.Body.DYNAMIC; b.mass = it.spec.mass; b.updateMassProperties(); b.sleep();
+          const i = it.solid ? o.world.solids.indexOf(it.solid) : -1;
+          if (i >= 0) o.world.solids.splice(i, 1);
+          it.solid = null;
+        }
+      }
+    },
+    /** 고양이 몸 크기만 다시 맞춤(커지는 동안 매 화면) */
+    resizeCat: () => catShapes(),
+    /** 못 넘기는 물건 가운데 (x,y,z) 에서 r 안에 닿은 것(말풍선용) */
+    lockedNear(x: number, y: number, z: number, r: number) {
+      for (const it of items) if (it.locked && Math.abs(it.pos.y - y) < Math.max(0.06, HR.move.stepUp * 1.5) && Math.hypot(it.pos.x - x, it.pos.z - z) < r + it.r) return { id: it.id, label: it.spec.label, pos: it.pos };
+      return null;
+    },
+    /** 물건 이름(결과 카드) */
+    labelOf: (id: string) => items.find((i) => i.id === id)?.spec.label,
+    /** 물건 하나의 필요 크기·붙박이 여부(시험용) */
+    lockState: () => items.filter((i) => i.need > 0).map((i) => ({ id: i.id, need: i.need, locked: i.locked })),
     awakeCount: () => w.bodies.filter((b) => b.type === CANNON.Body.DYNAMIC && b.sleepState === CANNON.Body.AWAKE).length,
     items: () => items.map((i) => ({ id: i.id, label: i.spec.label, broken: i.broken && !i.hand, x: i.body.position.x, y: i.body.position.y, z: i.body.position.z, awake: i.body.sleepState === CANNON.Body.AWAKE, v: +i.body.velocity.length().toFixed(2), up: +(1 - 2 * (i.body.quaternion.x ** 2 + i.body.quaternion.z ** 2)).toFixed(2), w: +i.body.angularVelocity.length().toFixed(1) })),
   };

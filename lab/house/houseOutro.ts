@@ -16,7 +16,7 @@ interface AlleyMeta { lm: { file: string; range: number }; scale: number; origin
 type Peek = { x: number; y: number; z: number; d: number; yaw: number; pitch: number };
 export interface OutroCtx {
   renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; room: Room; meta: HouseMeta;
-  house: { player: { state: { x: number; z: number; yaw: number; ground: number; mode: string }; sim(n: number, inp?: { mx?: number; mz?: number }): void; reset(x: number, z: number, yawDeg: number, ground?: number): void; cat: { root: THREE.Object3D } };
+  house: { player: { state: { x: number; z: number; yaw: number; ground: number; mode: string }; sim(n: number, inp?: { mx?: number; mz?: number; run?: boolean }): void; reset(x: number, z: number, yawDeg: number, ground?: number): void; cat: { root: THREE.Object3D } };
     world: HouseWorld; manual: boolean; peek: Peek | null };
   /** 끝 장면이 다 끝남(끝 카드를 띄울 때) */
   onDone?: () => void;

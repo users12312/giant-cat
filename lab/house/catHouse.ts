@@ -1,6 +1,7 @@
 // 거실 놀이(lab/house.html?play=1): 견본 거실에 내가 조작하는 고양이(lab/catmove/catPlayer.ts) + 물리 물건(catPhysics.ts)을 붙인다.
 // 집사 담당과 맞출 연결: HumanWorld(아래). houseMain 이 createCatHouse 를 부르고, 집사 모듈이 생기면 createHuman(house.human, …) 한 줄로 붙인다.
 // 잡히면 잠깐 어두워졌다가 고양이 방석(창가 햇볕 자리)에서 다시 시작.
+// 부술수록 커짐(catGrow): 크기 단계는 human.catStage()(집사 반응용) · 4단계가 현관문에 닿으면 api.onReachDoor(끝 장면, 메인) · human.onReachDoor(집사 알림).
 import * as THREE from 'three';
 import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
 import { catScale } from '../../shared/houseScale';
@@ -9,6 +10,7 @@ import { createHousePhysics } from './catPhysics';
 import { loadItemModels } from './catItems';
 import { createMissions } from './catMission';
 import { createRound, Round } from './catRound';
+import { createGrow, Grow, itemRule } from './catGrow';
 import { buildShelves } from './catShelf';
 import { RULES } from '../../shared/rules';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
@@ -57,6 +59,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   const shelf = buildShelves(o.scene, propsScene, models, envAt);
   let player: CatPlayer | null = null;
   let round: Round | null = null;
+  let grow: Grow | null = null;
   let sndT = 0;
   const physics = createHousePhysics({
     scene: o.scene, world, models, envAt, extra: shelf.items, afterSync: shelf.flush,
@@ -68,7 +71,9 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (mat === 'shatter') { player.sfx.impact('shatter', v); player.emitNoise(at, 0.9, 'shatter'); }
       else player.noiseProp(mat, v, at);
     },
-    onEvent: (kind, _id, at, worth) => round?.add(kind, at, worth),
+    onEvent: (kind, id, at) => round?.add(kind, at, id),
+    needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
+    onLocked: (id, at) => grow?.locked(id, at),
   });
   shelf.flush();
 
@@ -80,6 +85,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   applyEnv(p.cat.root, pMid.env, 0.85);
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
   const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: 60 };
+  const g = grow = createGrow({ player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => !!round?.over });
   const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] }, () => round?.add('mission'));
   type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void } };
   let humanRef: HumanRef | null = null;
@@ -88,8 +94,9 @@ export async function createCatHouse(o: CatHouseOpts) {
     mood: () => humanRef?.mood() ?? null,
     giveUp: () => { const g = humanRef?.brain?.giveUp; if (g) { g(); return true; } return false; },
     cuddle: () => { const c = humanRef?.brain?.eveningCuddle; if (c) { c(p.catPos()); return true; } return false; }, // 아빠가 고양이를 안고 소파에서 TV
+    grow: g, labelOf: (id) => physics.labelOf(id),
     restart: () => {
-      physics.restoreAll(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
+      physics.restoreAll(); g.reset(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
       api.peek = null; // 끝 장면 시점 풀기
       noiseCbs.length = 0; // 옛 집사의 귀를 떼고 새 집사를 만듦
       onRestart?.();
@@ -106,9 +113,18 @@ export async function createCatHouse(o: CatHouseOpts) {
   const SAFE = [[3.0, -2.25], [3.25, -2.25], [2.8, -2.25], [3.5, -2.25], [3.75, -2.25], [3.95, -2.25]].map(([x, z]) => new THREE.Vector3(x, 0, z));
   let safeN = 0, wasHeld = false;
   let onRestart: (() => void) | null = null;
-  const blob = contactShadow(0.36 * catScale(), 0.24 * catScale(), 0.5);
+  const blob = contactShadow(0.36, 0.24, 0.5); // 배율 1 크기 → 매 화면 지금 배율로 줄임
   o.scene.add(blob);
   let envNow = pMid.env;
+
+  // ---- 4단계 현관문: 집사에게 알리고, 끝 장면(메인 onReachDoor)이 없으면 지금은 항복 장면으로 이김 ----
+  const doorCbs: (() => void)[] = [];
+  let doorEnd: (() => void) | null = null;
+  g.on((e) => {
+    if (e !== 'door') return;
+    for (const f of doorCbs) f();
+    if (doorEnd) doorEnd(); else round?.forceWin();
+  });
 
   // ---- 집사 연결 ----
   const noiseCbs: ((pos: THREE.Vector3, loud: number) => void)[] = [];
@@ -120,6 +136,8 @@ export async function createCatHouse(o: CatHouseOpts) {
   let humanBox: { box: { x0: number; x1: number; z0: number; z1: number }; root: THREE.Object3D } | null = null;
   const human: HumanWorld = {
     catPos: () => p.catPos(),
+    catStage: () => g.stage, // 0 아기 · 1 고양이 · 2 큰 고양이 · 3 거대 고양이(RULES.houseSize.stages)
+    onReachDoor: (cb) => { doorCbs.push(cb); },
     // 커튼 뒤(창가, 걷힌 칸 밖)에 바짝 붙어 있으면 숨은 것
     // 숨음: 창가 커튼 뒤에 바짝 붙음 · 식탁 밑 · 빨래 바구니 안 · 냉장고 옆 틈 · 또는 고양이 방석 위(안전한 내 자리 — 잡혀 와서 바로 또 잡히지 않게)
     catHidden: () => {
@@ -132,7 +150,8 @@ export async function createCatHouse(o: CatHouseOpts) {
     restoreProp: (id) => { physics.restoreProp(id); round?.cleaned(); },
     carryProp: (id, hand) => physics.carryProp(id, hand),
     // 아빠가 안아 나름: 고양이를 두 손 가운데에 붙임 → 방석에 내려놓음
-    holdCat: (hand) => { if (hand) { wasHeld = true; p.hold(hand); } else p.hold(null); },
+    // 큰 고양이(3단계 이상)는 들어 올리지 않음(아빠 담당이 catStage() 로 단계별 반응을 붙이기 전까지 안전장치: 잡히면 방석에서 다시)
+    holdCat: (hand) => { if (hand && g.stage < 2) { wasHeld = true; p.hold(hand); } else if (!hand) p.hold(null); },
     bed: () => new THREE.Vector3(CAT_BED.x, CAT_BED.h, CAT_BED.z),
     // 안전장치: 아빠가 깨지는 물건을 벽 쪽 바닥에 내려놓음 / 소파 자리 물건을 옮겨 놓음
     props: () => physics.allProps(),
@@ -154,7 +173,9 @@ export async function createCatHouse(o: CatHouseOpts) {
   };
 
   const api = {
-    player: p, physics, human, world, missions, round: round!,
+    player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera,
+    /** 4단계 고양이가 현관문에 닿음 → 끝 장면(메인이 붙임). 안 붙이면 지금은 항복 장면으로 이김 */
+    onReachDoor(fn: () => void) { doorEnd = fn; },
     /** 움직이는 집사를 붙임: 몸 자리를 막힘 상자로(매 화면 옮김) · '몰래' 판정 */
     attachHuman(h: HumanRef) {
       humanRef = h;
@@ -170,6 +191,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     /** 사진용: 이 자리를 가까이서 봄(카메라를 잠깐 넘겨받음). null 이면 고양이 카메라 */
     peek: null as null | { x: number; y: number; z: number; d: number; yaw: number; pitch: number },
     update(dt: number) {
+      if (!this.manual) g.update(dt); // 커지는 중이면 배율·자리를 먼저 옮기고 조작 걸음(시험 도구는 grow.update 를 직접 부름)
       if (this.manual) p.camUpdate(dt); else p.update(dt);
       missions.update(dt);
       round!.update(dt);
@@ -185,8 +207,8 @@ export async function createCatHouse(o: CatHouseOpts) {
       const s = p.state;
       blob.position.set(s.x, s.ground + 0.003, s.z);
       blob.rotation.z = s.yaw + Math.PI / 2;
-      const k = s.mode === 'air' ? Math.max(0.25, 1 - (s.y - s.ground) * 2) : 1;
-      blob.scale.setScalar(k);
+      const ks = catScale(), k = s.mode === 'air' ? Math.max(0.25, 1 - (s.y - s.ground) * 2 / Math.max(1, ks / 0.4)) : 1;
+      blob.scale.setScalar(k * ks);
       const e = envAt(s.x, s.z);
       if (e !== envNow) { envNow = e; applyEnv(p.cat.root, e, 0.85); }
     },

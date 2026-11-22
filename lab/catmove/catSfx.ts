@@ -30,27 +30,39 @@ export function createCatSfx() {
     s.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
     s.connect(f).connect(g).connect(out); s.start(t);
   }
-  const jitter = (k = 0.06) => 1 + (Math.random() * 2 - 1) * k;
+  const jitter0 = (k = 0.06) => 1 + (Math.random() * 2 - 1) * k;
+  // 몸 크기(배율): 큰 몸은 발소리가 조금 낮고 크게(그래도 아저씨처럼 굵지 않게: 3배에서 음 0.75배·소리 1.35배까지)
+  let pk = 1, vk = 1;
+  const jitter = (k = 0.06) => jitter0(k) * pk;
 
   return {
     /** 뽁: 높고 짧게 올라가는 방울 */
-    takeoff() { const j = jitter(); tone('sine', 520 * j, 1150 * j, 0.09, 0.22); noise(0.03, 3200, 1.5, 0.05); },
+    takeoff() { const j = jitter(); tone('sine', 520 * j, 1150 * j, 0.09, 0.22 * vk); noise(0.03, 3200 * pk, 1.5, 0.05 * vk); },
     /** 통: 말랑한 발바닥 착지(높은 데서 내려오면 조금 크게, 그래도 가볍게) */
     land(drop: number) {
-      const k = Math.min(1, 0.45 + Math.max(0, drop) * 0.7), j = jitter();
+      const k = Math.min(1, 0.45 + Math.max(0, drop) * 0.7) * vk, j = jitter();
       tone('sine', 330 * j, 190 * j, 0.11, 0.2 * k); noise(0.05, 900, 0.9, 0.08 * k);
     },
     /** 톡: 앞발이 물건에 닿음 */
-    tap() { const j = jitter(); tone('triangle', 1250 * j, 900 * j, 0.06, 0.18); noise(0.02, 4200, 2, 0.05); },
+    tap() { const j = jitter0(); tone('triangle', 1250 * j, 900 * j, 0.06, 0.18); noise(0.02, 4200, 2, 0.05); },
     /** 말썽 하나 해냄: 맑은 띵-띵(위로) */
     check() { tone('sine', 1320, 1320, 0.16, 0.16); tone('sine', 1760, 1760, 0.22, 0.14, 0.09); tone('triangle', 2640, 2640, 0.12, 0.04, 0.09); },
     /** 오늘의 말썽 끝: 짧은 오르는 가락 */
     done() { [784, 988, 1175, 1568].forEach((f, i) => { tone('sine', f, f, 0.22, 0.13, i * 0.1); tone('triangle', f * 2, f * 2, 0.1, 0.03, i * 0.1); }); },
+    /** 몸 크기(배율 k, 1단계 0.4 기준)에 맞춰 발소리 음·크기를 바꿈(커질 때 매 화면) */
+    size(k: number) { const r = Math.max(1, k / 0.4); pk = Math.max(0.75, r ** -0.14); vk = Math.min(1.35, r ** 0.15); },
+    /** 쑥 커짐: 부드럽게 위로 미끄러지는 방울 두 겹 + 반짝(짧고 작게, 사람 소리 같지 않게) */
+    grow() {
+      tone('sine', 330, 990, 0.42, 0.16); tone('sine', 495, 1485, 0.38, 0.07, 0.04);
+      [1760, 2350, 2640].forEach((f, i) => tone('triangle', f, f, 0.1, 0.035, 0.28 + i * 0.06));
+    },
+    /** 꿈쩍 않음: 무거운 물건에 막힘(낮고 짧은 '툭', 작게) */
+    nope() { tone('sine', 260, 200, 0.08, 0.1); noise(0.03, 600, 1, 0.04); },
     /** 휙: 앞발을 허공에 */
     swish() { noise(0.12, 2400, 0.7, 0.05); },
     /** 물건이 부딪힘(세기 = 속도 m/s). 종류: cup·ceramic 땡그랑 · ball·yarn 통통 · fruit 퐁 · remote·plastic 탁 · paper 퍽 · soft 폭 · wood 톡 · shatter 와장창(작게) */
     impact(kind: string, v: number) {
-      const k = Math.min(1, v / 3), j = jitter(0.08);
+      const k = Math.min(1, v / 3), j = jitter0(0.08);
       switch (kind) {
         case 'cup': case 'ceramic':
           tone('sine', 2150 * j, 2050 * j, 0.32, 0.12 * k + 0.02); tone('sine', 3380 * j, 3300 * j, 0.22, 0.06 * k + 0.01); noise(0.03, 5000, 2, 0.06 * k); break;

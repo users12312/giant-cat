@@ -52,7 +52,7 @@ export function buildShelves(scene: THREE.Scene, props: THREE.Object3D, models: 
           x += t / 2;
           const proxy = new THREE.Object3D();
           books.push({ proxy, size: new THREE.Vector3(t, h, d) });
-          items.push({ id, label: '책', shape: { kind: 'box', x: t, y: h, z: d }, mass: 0.25 + h * 0.8, mat: 'paper', worth: 0.4, at: [x, SHELF_Z[1] - 0.012 - d / 2, 0], y: s.top, view: proxy });
+          items.push({ id, label: '책', shape: { kind: 'box', x: t, y: h, z: d }, mass: 0.25 + h * 0.8, mat: 'paper', at: [x, SHELF_Z[1] - 0.012 - d / 2, 0], y: s.top, view: proxy });
           x += t / 2 + 0.006;
         } else {
           x += 0.05;

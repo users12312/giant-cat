@@ -1,4 +1,5 @@
-// RULES.houseMission: 거실 놀이 '오늘의 말썽' 목록(맛보기 5개). 글은 쉬운 말로 짧게. 판정은 lab/house/catMission.ts
+// RULES.houseMission: 거실 놀이 '오늘의 말썽' 목록(맛보기 5개) · 한 판(하루) · 크기 게이지(계획 v4: 부술수록 커진다). 글은 쉬운 말로 짧게.
+// 판정은 lab/house/catMission.ts(말썽) · catRound.ts(하루·결과 카드) · catGrow.ts(크기 게이지·커지는 순간·필요 크기)
 // 둘은 집사와 엮인 꾀 장난(재미 검증 조사: 꾀가 필요한 장난이 질림을 막음): 집사가 앉는 소파 자리를 먼저 차지 · 집사가 못 볼 때 털실 굴리기
 export const HOUSE_MISSION_RULES = {
   list: [
@@ -12,13 +13,37 @@ export const HOUSE_MISSION_RULES = {
   backY: 0.8, // 이 높이 이상 소파 위면 '등받이'
   seatR: 0.22, // 집사 자리(소파 위 앉는 곳)에서 이 거리 안에 앉거나 엎드리면 성공
   yarnRoll: 1.0, // 털실 공이 이만큼(m) 굴러가면 성공(집사가 보는 동안 굴린 것은 안 셈)
-  // 한 판(하루): 엉망 게이지가 가득 차면 승리(아빠가 소파에 드러누움), 시간이 다 되면 아빠 품에서 TV 보는 마무리
+  // 한 판(하루): 4단계(거대 고양이)까지 크면 이김(현관문으로 나감), 시간이 다 되면 아빠 품에서 TV 보는 마무리
   round: {
-    day: 360, full: 150, // 하루 길이(초) · 게이지 끝(선반 한 단 와르르 ≈ 1/4 · 말썽 다섯 = 1/3)
-    add: { fall: 2, topple: 0.5, break: 10, mission: 10 } as const, // 바닥에 떨어짐 · 선반 위에서 넘어짐 · 깨짐 · 말썽 하나
-    cleanup: 3, // 아빠가 하나 치울 때마다 내려감
-    chainWindow: 1.6, chainBonus: 0.1, chainMax: 1.5, // 이 시간(초) 안에 이어지면 연쇄 · 연쇄 n 번째는 (1 + 0.1×(n-1))배, 최대 1.8배(책 한 줄 와르르 ≈ 게이지 1/3)
+    day: 360, // 하루 길이(초)
+    chainWindow: 1.6, chainBonus: 0.1, chainMax: 1.5, // 이 시간(초) 안에 이어지면 연쇄(+N) · 연쇄 n 번째는 (1 + 0.1×(n-1))배, 최대 1.5배
+    doorWait: 40, // 4단계가 되고 이만큼(초) 안에 현관문에 못 가도 이김으로 끝냄
   },
+  // 크기 게이지: 넘어뜨리고(fall·topple) 깨면(break) 물건 점수만큼 참. 다 차면 '쑥' 한 단계 커짐(아기 → 고양이 → 큰 고양이 → 거대 고양이).
+  // 크기 단계 이름·배율은 shared/rules/houseSize.ts stages. 게이지는 단계마다 새로(넘친 몫은 이어 감). 아빠가 치워도 줄지 않음
+  grow: {
+    full: [25, 50, 80] as readonly number[], // 단계마다 게이지 길이(아기→고양이 ≈ 머그 하나 깨고 몇 개 떨어뜨리면 = 1분 안 · 고양이→큰 · 큰→거대)
+    add: { fall: 2, topple: 1, break: 8, mission: 8 } as const, // 바닥에 떨어짐 · 넘어짐 · 깨짐 × 물건 점수(아래 items.pts) · 말썽 하나(물건 점수 없음)
+    low: [1, 0.8, 0.6, 0.45] as readonly number[], // 내 단계보다 0·1·2·3 단계 낮은 물건은 점수를 이만큼만(큰 것을 노리게)
+    bubble: 6, // 못 넘기는 물건 말풍선 '조금만 더 커지면…' 사이 최소 시간(초). 물건마다 한 판에 한 번
+    door: 0.35, // 4단계에서 몸 앞끝이 현관문(catHouseWorld HOUSE_SPOTS.door)에 이 거리(m) 안이면 닿음
+  },
+  // 물건마다 필요 크기(need: 0 아기 · 1 고양이 · 2 큰 고양이 · 3 거대 — 이 단계부터 넘어뜨리고 깰 수 있음, 그 전엔 밀어도 꿈쩍 않음)와 점수(pts: 클수록 많이).
+  // 이름 = 물건 id(lab/house/catItems.ts ITEMS), 선반 소품은 'shelf:종류'(catShelf.ts). 표에 없으면 need 0 · pts 1.
+  // phys: false = 아직 물리 물건이 아님(방 모델에 붙박이) → 다음 담당(B)이 넘어뜨리게 만들 때 이 값을 씀
+  items: {
+    mug: { need: 0, pts: 1 }, mug2: { need: 0, pts: 1 }, mug3: { need: 0, pts: 1.2 }, // 머그(식탁 아빠 머그는 조금 더)
+    remote: { need: 0, pts: 0.6 }, coaster: { need: 0, pts: 0.3 }, phone: { need: 0, pts: 0.8 }, pen: { need: 0, pts: 0.3 },
+    tangerine: { need: 0, pts: 0.5 }, apple: { need: 0, pts: 0.5 }, yarn: { need: 0, pts: 0.5 },
+    succulent: { need: 0, pts: 1 }, budvase: { need: 0, pts: 1 }, book: { need: 0, pts: 0.8 }, tissue: { need: 0, pts: 0.8 },
+    cushion: { need: 1, pts: 2 }, // 방석 쿠션(30 cm): 아기에겐 너무 큼
+    'shelf:book': { need: 0, pts: 0.4 }, 'shelf:candle': { need: 0, pts: 0.5 }, 'shelf:bird': { need: 0, pts: 0.5 }, 'shelf:vase': { need: 0, pts: 1 },
+    'shelf:frame': { need: 1, pts: 1.5 }, // 액자
+    // ---- 아직 물리 없음(B 담당): 자리만 ----
+    laptop: { need: 1, pts: 4, phys: false }, mouse: { need: 0, pts: 0.6, phys: false }, basket: { need: 1, pts: 3, phys: false }, robot: { need: 1, pts: 3, phys: false },
+    chair: { need: 2, pts: 5, phys: false }, lamp: { need: 2, pts: 5, phys: false }, catTower: { need: 2, pts: 6, phys: false }, tv: { need: 2, pts: 8, phys: false },
+    table: { need: 3, pts: 12, phys: false }, bookcase: { need: 3, pts: 12, phys: false }, fridgeDoor: { need: 3, pts: 10, phys: false },
+  } as Readonly<Record<string, { need: number; pts: number; phys?: boolean }>>,
   maxAwake: 26, // 동시에 움직이는 물체 상한(폰). 넘으면 거의 멈춘 것부터 재움(넘어지는 중인 책은 안 재움)
   danger: 0.32, // 고양이가 깨지는 물건에서 이 거리(m) 안이면 아빠가 서둘러 와서 높은 곳으로 치움(안전장치)
 } as const;

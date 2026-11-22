@@ -18,10 +18,12 @@ import { makeStage } from './humanStage';
 import { makeReact } from './humanReact';
 
 export interface HumanWorld {
-  /** (있으면) 고양이 단계 0 아기 · 1 고양이 · 2 큰 고양이 · 3 거대 고양이. 없으면 0 */
-  catStage?(): number;
   catPos(): THREE.Vector3;
   catHidden(): boolean;
+  /** (있으면) 고양이 크기 단계 0 아기 · 1 고양이 · 2 큰 고양이 · 3 거대 고양이(판 도중 커짐, lab/house/catGrow.ts) — 단계별 반응용 */
+  catStage?(): number;
+  /** (있으면) 4단계 고양이가 현관문에 닿으면 부름(끝 장면 직전) */
+  onReachDoor?(cb: () => void): void;
   propsDown(): { id: string; pos: THREE.Vector3; home?: THREE.Vector3 }[];
   restoreProp(id: string): void;
   onNoise(cb: (pos: THREE.Vector3, loud: number) => void): void;

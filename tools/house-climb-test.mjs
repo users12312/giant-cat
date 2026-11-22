@@ -1,12 +1,13 @@
-// 거실 놀이 커튼 오르기 시험: 커튼 앞 → 점프로 매달림 → 오름 → 옆으로 → 점프로 위 선반에 건너감(사진 shots/houseplay/climb-<phone|pc>-N.png). 사용: node tools/house-climb-test.mjs [phone|pc] (개발 서버 5182)
+// 거실 놀이 커튼 오르기 시험: 커튼 앞 → 점프로 매달림 → 오름 → 옆으로 → 점프로 위 선반에 건너감(사진 shots/houseplay/climb-<phone|pc>-N.png). 사용: node tools/house-climb-test.mjs [phone|pc] (개발 서버 5182, 다른 포트는 BASE=http://localhost:5185)
 import { chromium } from 'playwright-core';
+const base = process.env.BASE || 'http://localhost:5182';
 const kind = process.argv[2] ?? 'phone';
 const desktop = kind === 'pc';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu'] });
 const ctx = await browser.newContext({ viewport: desktop ? { width: 1600, height: 900 } : { width: 390, height: 844 }, deviceScaleFactor: desktop ? 1 : 2, isMobile: !desktop, hasTouch: !desktop });
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-await page.goto('http://localhost:5182/lab/house.html?play=1&butler=0', { waitUntil: 'load' });
+await page.goto(base + '/lab/house.html?play=1&butler=0', { waitUntil: 'load' });
 await page.waitForFunction(() => window.__house, null, { timeout: 90000 });
 const S = (code, ...a) => page.evaluate(([c, a]) => new Function('h', 'a', c)(window.__house, a), [code, a]);
 const st = () => S('const s = h.player.state; return s.mode + " " + s.x.toFixed(2) + "," + s.y.toFixed(2) + "," + s.z.toFixed(2) + " g" + s.ground.toFixed(2);');

@@ -41,6 +41,9 @@ export const HOUSE_SPOTS = {
   // 현관(11-24, tools/blender/house_entry.py): 3배 고양이가 여기(방묘문 앞, 반지름 reach 안)에 닿으면 끝 장면(houseOutro.playOutro) — 성장 담당 onReachDoor
   //  방묘문(pet_gate)·현관문(front_door) = house-room.glb 마디 이름(원점 = 경첩, rotation.y 를 음수로 돌리면 열림). 현관 바닥은 한 단(12 cm) 낮음
   door: { x: 3.625, z: -1.75, yaw: Math.PI, reach: 0.7, gate: 'pet_gate', node: 'front_door', door: { x0: 3.15, x1: 4.10, z: -4.0 } },
+  // 현관문(앞 벽, 닫힌 문 0.9 × 2.1 m, house_kitchen.py wall_things 방문): 4단계 고양이가 닿으면 끝 장면(catGrow → catHouse onReachDoor)
+  // (합칠 때 메인) 성장 판정 자리를 집 담당의 door 와 따로 둠 — 현관을 앞 벽으로 옮기면 door 하나로 합칠 것
+  growDoor: { x0: 3.05, x1: 3.95, z: 2.4 },
 } as const;
 
 /** 식탁·주방(house_kitchen.py RUN_A·RUN_B·SINK·FRIDGE·PANTRY·TABLE·CHAIRS 등) */
