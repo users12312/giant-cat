@@ -1,5 +1,5 @@
 // 거실 품질 견본(lab/house.html): 한국 아파트 거실 한 구석을 실제 게임 화면으로 — 앞으로 나올 집고양이 말썽 게임의 품질 기준.
-// 주소 값: ?view=eye|back|room(처음 시점) · ?tm=agx|neutral(톤 매핑) · ?ui=0(단추 숨김, 사진용) · ?stats=1(삼각형·그리기·받은 양)
+// 주소 값: ?view=eye|back|room|top|kitchen(처음 시점) · ?tm=agx|neutral(톤 매핑) · ?ui=0(단추 숨김, 사진용) · ?stats=1(삼각형·그리기·받은 양)
 //          ?cat=0 · ?butler=0(빼고 보기) · ?probe=0(빛 탐침 끄기, 비교용)
 //          ?play=1 = 놀이: 내가 조작하는 고양이(lab/catmove/catPlayer) + 물리 물건 13개(catPhysics) — catHouse.ts. 집사 연결 house.human(HumanWorld)
 // 조립: houseRoom(구운 방) → houseActors(고양이·집사) → houseLight(빛 탐침·해·그림자) → houseView(시점·회전)
@@ -51,7 +51,8 @@ async function main() {
   const pCat = captureProbe(renderer, scene, catAt);
   const pBut = captureProbe(renderer, scene, butAt);
   const pMid = captureProbe(renderer, scene, mid, 256);
-  room.setEnv(pMid.cube);
+  const pMid2 = captureProbe(renderer, scene, new THREE.Vector3(4.6, 0.6, -0.3), 256); // 식탁·주방 쪽 반사(11-23 LDK)
+  room.setEnv(pMid.cube, pMid2.cube);
   if (q.get('probe') !== '0') {
     for (const m of room.dyn) applyEnv(m, pCat.env);
   }
@@ -104,7 +105,7 @@ async function main() {
   views?.go(first in meta.views ? first : 'back', true);
 
   // 단추: 시점 3개 + 톤 매핑
-  const names: [ViewName, string][] = [['eye', '고양이 눈높이'], ['back', '고양이 뒤'], ['room', '방 전체']];
+  const names: [ViewName, string][] = ([['eye', '고양이 눈높이'], ['back', '고양이 뒤'], ['kitchen', '주방'], ['room', '집 전체'], ['top', '위에서']] as [ViewName, string][]).filter(([n]) => n in meta.views);
   const btns: HTMLButtonElement[] = [];
   for (const [n, label] of names) {
     const b = document.createElement('button');
@@ -132,7 +133,7 @@ async function main() {
     views?.update(dt);
     house?.update(dt);
     human?.update(dt);
-    const outsideOn = views?.current() !== 'room';
+    const outsideOn = views?.current() !== 'room' && views?.current() !== 'top';
     for (const o of room.outside) if (o.name !== 'sky') o.visible = outsideOn; // 방 전체: 바깥 아파트만 숨김(하늘은 둠)
     // 방 전체(위에서 내려다봄): 천장 높이 근처를 잘라 천장 매입등·커튼 박스가 허공에 떠 보이지 않게
     ceilingCut[0].constant = outsideOn ? 1e6 : meta.room.h - 0.02;

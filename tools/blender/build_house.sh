@@ -1,7 +1,7 @@
 #!/bin/sh
 # 거실 품질 견본 다시 만들기: 질감(PIL) → 방 짓기·빛 굽기(Cycles) → 집사(Quaternius CC0) → gltfpack(meshopt) → public/models/house-*
 # 받은 자산(먼저 _원본모델/house/dl/ 에 둠, git 에 안 올라감): Poly Haven 질감·화분(ph/, plant2/), Quaternius 몸·머리·동작(q/)
-# 사용: sh tools/blender/build_house.sh [lm=2048] [samples=512] [cpu=1]   (THREADS=4 로 스레드 제한)   그 뒤 Cycles 참고 렌더: blender -b _원본모델/house/house.blend --python tools/blender/house_ref.py
+# 사용: sh tools/blender/build_house.sh [lm=3072] [samples=384] [cpu=1]  (11-23 LDK: 식탁·주방 house_kitchen.py · 그 밖 house_more.py, GTX 1660 에서 굽기 약 5분)   (THREADS=4 로 스레드 제한)   그 뒤 Cycles 참고 렌더: blender -b _원본모델/house/house.blend --python tools/blender/house_ref.py
 set -e
 cd "$(dirname "$0")/../.."
 B="/c/Program Files/Blender Foundation/Blender 5.2/blender.exe"

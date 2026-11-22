@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { HouseMeta } from './houseRoom';
 
-export type ViewName = 'eye' | 'back' | 'room';
+export type ViewName = 'eye' | 'back' | 'room' | 'top' | 'kitchen'; // top = 위에서 본 평면 · kitchen = 고양이 눈높이 주방(11-23 LDK)
 
 export function fovFor(v: { vfov: number; hfov: number }, aspect: number) {
   const h = THREE.MathUtils.degToRad(v.hfov);
@@ -21,7 +21,7 @@ export function createViews(meta: HouseMeta, camera: THREE.PerspectiveCamera, do
   controls.rotateSpeed = 0.55;
   controls.zoomSpeed = 0.7;
   controls.minDistance = 0.25;
-  controls.maxDistance = 14;
+  controls.maxDistance = 22;
   controls.maxPolarAngle = Math.PI * 0.495; // 바닥 아래로 안 내려감
 
   let cur: ViewName = 'back';

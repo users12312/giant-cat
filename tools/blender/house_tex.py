@@ -129,3 +129,34 @@ yy, xx = np.mgrid[0:512, 0:256]
 dots = ((xx % 8 - 3.5) ** 2 + (yy % 8 - 3.5) ** 2) < 3.2
 A[dots] = hexc('#c9ccd0')
 save(A, 'acgrill.jpg', 92)
+
+# 10) 주방 상판(흰 엔지니어드 스톤, 11-23): 거의 흰 바탕 + 아주 작은 회색·베이지 알갱이 + 옅은 구름 결. 한 장 = 1 m
+Q = hexc('#f0eee9')[None, None, :] * (1.0 + fbm(512, 5, 21)[..., None] * 0.025)
+qr = np.random.default_rng(3)
+for _ in range(2600):
+    y, x = qr.integers(0, 512, 2)
+    s = qr.integers(1, 3)
+    Q[y:y + s, x:x + s] = hexc(['#cfcac2', '#b8b2a8', '#e2dbd0', '#a9a39a'][qr.integers(0, 4)])
+save(Q, 'quartz.jpg', 88)
+
+# 11) 라탄 빨래 바구니 결: 가로 씨줄이 세로 날줄 위아래로 엇갈려 지나감(바구니 엮음), 따뜻한 등나무 색. 한 장 = 0.3 m
+n = 256
+yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+row, col = (yy // 16).astype(int), (xx // 16).astype(int)
+over = (row + col) % 2 == 0
+fy, fx = (yy % 16) / 16, (xx % 16) / 16
+weft = np.sin(fy * np.pi) ** 0.6          # 가로 줄 둥근 단면
+warp = np.sin(fx * np.pi) ** 0.6
+sh = np.where(over, 0.55 + 0.45 * weft * (0.75 + 0.25 * np.sin(fx * np.pi)), 0.55 + 0.45 * warp * (0.75 + 0.25 * np.sin(fy * np.pi)))
+fib = 1.0 + fbm(n, 4, 31) * 0.08
+W_ = hexc('#c9a678')[None, None, :] * (sh * fib)[..., None]
+save(W_, 'weave.jpg', 88)
+
+# 12) 사이잘 밧줄(캣타워 기둥): 가로로 감긴 굵은 줄(한 줄 약 1 cm) + 비스듬한 꼬임 + 거친 섬유. 한 장 = 0.25 m
+n = 256
+yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+band = np.sin((yy % 10) / 10 * np.pi) ** 0.5
+twist = 0.85 + 0.15 * np.sin((xx * 0.35 + yy * 1.2) * 0.9)
+fib = 1.0 + fbm(n, 5, 41) * 0.12
+S_ = hexc('#cdb58e')[None, None, :] * (0.55 + 0.45 * band * twist * fib)[..., None]
+save(S_, 'sisal.jpg', 88)

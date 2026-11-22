@@ -1,11 +1,13 @@
 // 집사 길 찾기·눈 가림(순수 계산에 가까움): 거실 바닥을 10 cm 칸으로 나눠 가구 칸을 막고(몸 반지름만큼 부풀림) A* 로 길을 찾은 뒤
 // 칸이 보이는 만큼 곧게 펴서(줄 당기기) 꺾임을 줄인다. 소파 밑은 막힘(집사는 못 들어감 → 쭈그려 들여다봄).
 // 가구 자리 = tools/blender/house_room.py 의 숫자(블렌더 y → three -z). 눈 가림은 같은 상자로 선분 검사(shared/houseWorld.segHit).
+// 11-23 LDK: 방이 식탁·주방까지(x 7.3) 넓어짐 — 새 가구는 고양이 상자표(catHouseWorld kitchen·more)를 그대로 씀(같은 숫자를 두 번 적지 않게).
 import { segHit, type Solid } from '../../shared/houseWorld';
 import { HOUSE_HUMAN } from '../../shared/rules/house';
+import { HOUSE_BOUNDS, kitchen, more } from './catHouseWorld';
 
-/** 거실 방 크기(three 좌표, m) */
-export const ROOM = { x0: -2.7, x1: 2.7, z0: -2.4, z1: 2.4 };
+/** 집 크기(three 좌표, m): 거실 + 식탁 + 주방 */
+export const ROOM = { x0: HOUSE_BOUNDS.x0, x1: HOUSE_BOUNDS.x1, z0: HOUSE_BOUNDS.z0, z1: HOUSE_BOUNDS.z1 };
 
 const S = (name: string, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, round = false): Solid =>
   ({ name, x0, x1, z0, z1, y0, y1, round });
@@ -25,6 +27,7 @@ export const SOLIDS: Solid[] = [
   R('leaves', -2.2, -2.05, 0.42, 0.5, 1.3),
   S('curtain', -2.70, -2.55, -1.93, -0.55, 0, 2.35),
   S('curtain', -2.70, -2.55, 1.20, 1.98, 0, 2.35),
+  ...kitchen(), ...more(),
 ];
 
 export interface V2 { x: number; z: number }

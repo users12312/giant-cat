@@ -1,4 +1,4 @@
-# 거실 놀이 물건 13개(실제 생김새·치수를 사진 보고 따라 만듦, 참고 사진 참고그림/물건/ — git 에 안 올림, 게임에 안 넣음).
+# 거실 놀이 물건 15개(11-23 식탁 아빠 머그·볼펜 보탬, 실제 생김새·치수를 사진 보고 따라 만듦, 참고 사진 참고그림/물건/ — git 에 안 올림, 게임에 안 넣음).
 # 방(house_room.py)과 같은 결: 둥근 모서리·같은 재질 표(크림·오크·그레이지·테라코타·초록), 상표·글자 없음.
 # 깨지는 것(머그 둘·꽃병·작은 화분)은 같은 모델을 미리 조각 내 'p_<id>_s<n>' 로 함께 내보냄(물체 원점 = 물건 가운데, 조각은 제자리).
 # 사용: blender -b --python tools/blender/house_props.py → _원본모델/house/house-props.glb (gltfpack 은 build_house_props.sh)
@@ -133,6 +133,7 @@ def M():
         white2=mat('p_cover', '#ffffff', rough=0.7),         # 책 표지(three 에서 권마다 색)
         wax=mat('p_wax', '#f1e7d3', rough=0.7),
         oak2=mat('p_oak2', '#c49a6c', rough=0.6),
+        slate=mat('p_slate', '#56708c', rough=0.22),         # 아빠 머그(짙은 청회색 유광, 11-23)
     )
 
 
@@ -290,6 +291,17 @@ def phone(m):
     return finish(obs, 'p_phone')
 
 
+def pen(m):
+    """볼펜(식탁 노트북 옆, 11-23): 길이 14 cm·지름 1.1 cm, 흰 몸 + 짙은 뚜껑·끝 + 클립. 누워 있음(블렌더 y 방향 = three 물리 상자 z)"""
+    body = lathe('pn_b', [(0.0, -0.07), (0.0025, -0.07), (0.0045, -0.064), (0.0055, -0.05), (0.0055, 0.05), (0.0, 0.05)], (0, 0, 0), 16, m['white'])
+    cap = lathe('pn_c', [(0.0, 0.05), (0.0058, 0.05), (0.0058, 0.066), (0.004, 0.07), (0.0, 0.07)], (0, 0, 0), 16, m['black'])
+    clip = rbox('pn_k', (0.0025, 0.004, 0.035), (0, 0.007, 0.05), 0.001, 1, m['black'])
+    clip.location = (0.0, -0.047, 0.0062)  # 눕힌 뒤 자리(몸 위쪽, 뚜껑 근처)
+    for o in (body, cap, clip):
+        o.rotation_euler = (math.radians(-90), 0, 0)
+    return finish([body, cap, clip], 'p_pen')
+
+
 def yarn(m):
     """털실 공 지름 8 cm(분홍): 공 + 여러 방향으로 감긴 실 고리 + 풀린 실 끝"""
     ym = mat('p_yarn', '#e59bb0', rough=0.95, sheen=0.6)
@@ -385,10 +397,10 @@ def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     m = M()
     props = [mug(m, m['glaze'], 'p_mug'), mug(m, m['coral'], 'p_mug2'), remote(m), coaster(m), tissue(m), succulent(m), budvase(m),
-             tangerine(m), apple(m), book(m), cushion(m), phone(m), yarn(m)]
+             tangerine(m), apple(m), book(m), cushion(m), phone(m), yarn(m), mug(m, m['slate'], 'p_mug3'), pen(m)]
     extra = [shelf(m, 0), shelf(m, 1), *sbook(m), frame(m), candle(m), bird(m)]
     shards = []
-    for ob, n, seed in ((props[0], 7, 1), (props[1], 7, 2), (props[5], 6, 3), (props[6], 6, 4)):
+    for ob, n, seed in ((props[0], 7, 1), (props[1], 7, 2), (props[5], 6, 3), (props[6], 6, 4), (props[13], 7, 5)):
         shards += shatter(ob, n, seed)
     total = sum(tris(o) for o in props)
     print('TRIS props', total, 'shards', sum(tris(o) for o in shards))

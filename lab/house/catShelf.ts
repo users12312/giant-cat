@@ -19,7 +19,7 @@ export function buildShelves(scene: THREE.Scene, props: THREE.Object3D, models: 
   const withEnv = (o: THREE.Object3D) => o.traverse((m) => {
     const mm = (m as THREE.Mesh).material as THREE.MeshStandardMaterial;
     if (mm?.isMeshStandardMaterial && env) { mm.envMap = env; mm.needsUpdate = true; }
-    if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.receiveShadow = true; }
+    if ((m as THREE.Mesh).isMesh) { m.castShadow = false; m.receiveShadow = true; } // 해 그림자는 고양이만
   });
   // 선반 판(움직이지 않음) + 아래 벽에 옅은 그늘
   SHELVES.forEach((s, i) => {
@@ -78,7 +78,7 @@ export function buildShelves(scene: THREE.Scene, props: THREE.Object3D, models: 
     const mat = (src.material as THREE.MeshStandardMaterial).clone();
     if (env) mat.envMap = env;
     const im = new THREE.InstancedMesh(bakedGeometry(src), mat, books.length);
-    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+    im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
     if (tint) books.forEach((_, i) => im.setColorAt(i, new THREE.Color(COVERS[i % COVERS.length]).offsetHSL(0, 0, (i % 3 - 1) * 0.04)));
     scene.add(im);
     return im;
@@ -100,7 +100,7 @@ export function buildShelves(scene: THREE.Scene, props: THREE.Object3D, models: 
           const mat = (mt as THREE.MeshStandardMaterial).clone();
           if (env) mat.envMap = env;
           const im = new THREE.InstancedMesh(geo, mat, list.length);
-          im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+          im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
           scene.add(im); parts.push(im);
         }
       });

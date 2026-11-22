@@ -1,4 +1,4 @@
-// 거실 놀이: 고양이가 떨어뜨릴 물건 13개 목록(물리 모양·무게·재질(소리)·깨짐·자리)과 모델 불러오기.
+// 거실 놀이: 고양이가 떨어뜨릴 물건 15개 목록(11-23 식탁 머그·볼펜 보탬)(물리 모양·무게·재질(소리)·깨짐·자리)과 모델 불러오기.
 // 모델은 Blender 로 실제 생김새·치수를 따라 만든 public/models/house-props.glb(tools/blender/house_props.py):
 //   'p_<id>' = 물건(원점 = 물리 모양 가운데), 'p_<id>_s<n>' = 미리 쪼갠 조각(물건 좌표 그대로).
 import * as THREE from 'three';
@@ -30,6 +30,9 @@ export const ITEMS: ItemSpec[] = [
   { id: 'cushion', label: '방석 쿠션', shape: { kind: 'box', x: 0.3, y: 0.1, z: 0.3 }, mass: 0.4, mat: 'soft', at: [-0.45, 1.585, -8] },
   { id: 'phone', label: '휴대폰', shape: { kind: 'box', x: 0.072, y: 0.009, z: 0.15 }, mass: 0.18, mat: 'plastic', at: [-0.75, 1.72, 6] },
   { id: 'yarn', label: '털실 공', shape: { kind: 'ball', r: 0.04 }, mass: 0.05, mat: 'yarn', at: [0.62, 0.95, 0] },
+  // 식탁(11-23 LDK): 아빠 머그(노트북 오른쪽) · 볼펜(노트북 왼쪽). 다음 단계 '관심 끌기' 에서 씀
+  { id: 'mug3', label: '아빠 머그', shape: { kind: 'cyl', r: 0.04, h: 0.095 }, mass: 0.32, mat: 'ceramic', breakable: true, at: [4.33, -0.86, -60] },
+  { id: 'pen', label: '볼펜', shape: { kind: 'box', x: 0.012, y: 0.012, z: 0.14 }, mass: 0.02, mat: 'plastic', at: [4.42, -0.15, 25] },
 ];
 
 
@@ -80,7 +83,7 @@ export function itemMesh(model: ItemModel): THREE.Object3D {
   g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.set(1, 1, 1);
   const flat = flatten(g);
   if (flat) return flat;
-  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = false; o.receiveShadow = true; } }); // 해 그림자는 고양이만(CLAUDE.md 그림자 예산 — 11-23 LDK 로 그림자 상자가 집 전체가 되며 그리기가 늘어남)
   return g;
 }
 
@@ -112,7 +115,7 @@ function flatten(root: THREE.Object3D): THREE.Mesh | null {
   const src = main.material as THREE.MeshStandardMaterial;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: src.roughness, metalness: src.metalness });
   const mesh = new THREE.Mesh(merged, mat);
-  mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.castShadow = false; mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -126,7 +129,7 @@ export function shardMeshes(model: ItemModel): THREE.Mesh[] {
     const mat = (src.material as THREE.Material).clone();
     mat.side = THREE.DoubleSide;
     const m = new THREE.Mesh(geo, mat);
-    m.position.copy(c); m.castShadow = true;
+    m.position.copy(c);
     return m;
   });
 }

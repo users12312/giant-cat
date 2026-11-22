@@ -1,5 +1,5 @@
 # 거실 품질 견본: 방 짓기(house_room.py) → 빛(오후 해·하늘·창 포털) → 라이트맵 UV(두 번째 UV) → Cycles 로 빛 굽기 → 내보내기.
-# 사용: blender -b --python tools/blender/house_bake.py -- [lm=2048] [samples=512]
+# 사용: blender -b --python tools/blender/house_bake.py -- [lm=3072] [samples=384]   (11-23 LDK: 방이 두 배 → 라이트맵 3072)
 # 결과: _원본모델/house/house-room.glb(gltfpack 전) · public/models/house-lm.webp(구운 빛) · public/models/house-meta.json(빛·자리·시점 숫자, three 가 읽음)
 #       _원본모델/house/house.blend(Cycles 참고 렌더 house_ref.py 가 씀)
 # 구운 빛 = Cycles '디퓨즈(직접+간접, 색 뺌)' = 표면에 닿는 빛의 양. three 에서 바탕색 × 이 값 × 범위(R) 로 되살림.
@@ -12,8 +12,8 @@ import house_lib as H
 import house_room as R
 
 args = dict(a.split('=') for a in sys.argv[sys.argv.index('--') + 1:]) if '--' in sys.argv else {}
-LM = int(args.get('lm', 2048))
-SAMPLES = int(args.get('samples', 512))
+LM = int(args.get('lm', 3072))
+SAMPLES = int(args.get('samples', 384))
 PUB = os.path.join(H.ROOT, 'public', 'models')
 LEAVES = os.path.join(H.WORK, 'dl', 'plant2', 'potted_plant_02_1k.gltf')
 
@@ -26,6 +26,10 @@ SKY_POW = 0.36           # 방을 밝히는 하늘빛(구름 낀 오후 하늘�
 SKY_SEEN = 2.6           # 창으로 '보이는' 하늘 밝기(사진처럼 창이 환하게 날아감). 빛 계산에는 안 씀
 APT_POW = 1.15           # 바깥 아파트 그림 밝기(빛 내는 면)
 EXPOSURE = 0.45          # 노출(스톱). three toneMappingExposure = 2^EXPOSURE (색 변환은 Neutral — 사진 비교로 고름)
+# 켜 둔 실내등(11-23 주방): 주방 천장 엣지등 · 식탁 펜던트 · 상부장 밑 간접등(W, 블렌더 면광). 바깥 해보다 약하게(실내 등 ≪ 햇빛)
+LAMP_PANEL, LAMP_PEND, LAMP_LED = 18.0, 6.0, 4.0
+LAMP_COL, PEND_COL = (1.0, 0.87, 0.72), (1.0, 0.78, 0.55)
+LAMP_GLOW = 6.0          # 빛 나는 면(Cycles 방출 세기)
 
 # 놓을 자리(블렌더 좌표) — three 는 meta 에서 받음
 CAT = dict(pos=(-0.42, -0.5, R.RUG['h']), face=(0.35, 1.0), length=0.62)
@@ -33,7 +37,9 @@ BUTLER = dict(pos=(0.78, -1.7, 0.0), face=(0.0, 1.0))
 VIEWS = {  # pos·target 블렌더 좌표, vfov/hfov = 최소 세로·가로 시야(도)
     'eye': dict(pos=(0.05, 0.7, 0.2), target=(-0.1, -1.2, 0.38), vfov=44, hfov=68),
     'back': dict(pos=(-0.55, -1.38, 0.52), target=(-0.33, 0.7, 0.22), vfov=52, hfov=72),  # 낮은 3인칭(카메라 0.5 m)
-    'room': dict(pos=(4.4, -5.4, 4.6), target=(-0.35, 0.25, 0.65), vfov=34, hfov=50),
+    'room': dict(pos=(6.4, -8.6, 7.4), target=(2.3, 0.2, 0.4), vfov=36, hfov=62),
+    'top': dict(pos=(2.3, -0.9, 14.5), target=(2.3, 0.0, 0.0), vfov=24, hfov=44),       # 위에서 내려다본 평면(천장 잘림)
+    'kitchen': dict(pos=(2.2, -0.9, 0.12), target=(6.6, 1.0, 0.95), vfov=52, hfov=80),   # 고양이 눈높이로 주방
 }
 
 
@@ -107,6 +113,23 @@ def lights():
     po = H.link(bpy.data.objects.new('portal', pl))
     po.location = (R.X0 - R.WALL - 0.01, (w_['y0'] + w_['y1']) / 2, (w_['z0'] + w_['z1']) / 2)
     po.rotation_euler = (0, math.radians(-90), 0)
+    w2 = R.WIN2  # 주방 창 포털(끝 벽, 빛이 -x 로 들어옴)
+    p2 = bpy.data.lights.new('portal2', 'AREA'); p2.shape = 'RECTANGLE'
+    p2.size, p2.size_y = w2['z1'] - w2['z0'], w2['y1'] - w2['y0']
+    p2.cycles.is_portal = True
+    o2 = H.link(bpy.data.objects.new('portal2', p2))
+    o2.location = (R.X1 + R.WALL + 0.01, (w2['y0'] + w2['y1']) / 2, (w2['z0'] + w2['z1']) / 2)
+    o2.rotation_euler = (0, math.radians(90), 0)
+    import house_kitchen as K
+    def area(name, size, size_y, at, power, col, shape='RECTANGLE'):
+        l = bpy.data.lights.new(name, 'AREA'); l.shape = shape; l.size = size; l.size_y = size_y
+        l.energy = power; l.color = col
+        o = H.link(bpy.data.objects.new(name, l)); o.location = at  # 기본 방향 = 아래(-z)
+        return o
+    q, p, u = K.PANEL, K.PENDANT, K.UPPER
+    area('lamp_panel', q['w'] - 0.04, q['d'] - 0.04, (q['x'], q['y'], R.HT - 0.036), LAMP_PANEL, LAMP_COL)
+    area('lamp_pend', p['r'] * 1.8, p['r'] * 1.8, (p['x'], p['y'], p['z'] + 0.004), LAMP_PEND, PEND_COL, 'DISK')
+    area('lamp_led', u['x1'] - u['x0'] - 0.12, 0.03, ((u['x0'] + u['x1']) / 2, u['y0'] + 0.06, u['z0'] - 0.006), LAMP_LED, LAMP_COL)
 
 
 def cycles_only_mats(m):
@@ -121,6 +144,8 @@ def cycles_only_mats(m):
     m2 = nt.nodes.new('ShaderNodeMixShader'); m2.inputs['Fac'].default_value = 0.42  # 0.42 만큼 불투명
     nt.links.new(tr.outputs[0], m2.inputs[1]); nt.links.new(m1.outputs[0], m2.inputs[2])
     nt.links.new(m2.outputs[0], out.inputs['Surface'])
+    lm_ = m['lamp']; b = lm_.node_tree.nodes.get('Principled BSDF')  # 켜진 등 면: 빛 냄(굽는 빛엔 면광이 따로 있음)
+    b.inputs['Emission Color'].default_value = (*LAMP_COL, 1); b.inputs['Emission Strength'].default_value = LAMP_GLOW
     a = m['apt']; nt = a.node_tree
     img = nt.nodes['albedo']
     em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = APT_POW
@@ -265,6 +290,11 @@ def main():
     lights()
     room = H.join(parts['baked'], 'room')
     H.tag(room, H.BAKED)
+    npal = H.palettize([room], keep={'black', 'lamp'})  # 단색 재질 → 팔레트 한 장(그리기 횟수 줄이기)
+    bpy.context.view_layer.objects.active = room
+    bpy.ops.object.select_all(action='DESELECT'); room.select_set(True)
+    bpy.ops.object.material_slot_remove_unused()
+    print('PALETTE', npal, 'colors · room materials', [mm.name for mm in room.data.materials])
     print('TRIS room', H.tris(room), 'dyn', [(o.name, H.tris(o)) for o in parts['dyn']], 'curtains', sum(H.tris(o) for o in parts['curtains']))
     lightmap_uv(room)
     cycles_only_mats(parts['mats'])
@@ -289,6 +319,7 @@ def write_meta(rng):
         sun=dict(dir=T(sd), color=list(SUN_COL), power=SUN_POW),
         sky=dict(color=list(SKY_COL), power=SKY_POW, seen=[0.86 * SKY_SEEN, 0.92 * SKY_SEEN, SKY_SEEN]), apt=APT_POW,
         window=dict(x=w['x'], x0=R.X0, wall=R.WALL, zmin=-w['y1'], zmax=-w['y0'], ymin=w['z0'], ymax=w['z1']),
+        window2=dict(x=R.WIN2['x'], zmin=-R.WIN2['y1'], zmax=-R.WIN2['y0'], ymin=R.WIN2['z0'], ymax=R.WIN2['z1']),
         room=dict(x0=R.X0, x1=R.X1, z0=-R.Y1, z1=-R.Y0, h=R.HT),
         patch=sun_patch(),
         cat=dict(pos=T(CAT['pos']), face=[CAT['face'][0], -CAT['face'][1]], length=CAT['length']),

@@ -1,6 +1,8 @@
 // 집고양이 '도와주는 점프' 계획(순수 계산): 바라보는 쪽 가까운 윗면을 찾아 착지 자리·방향·포물선을 정한다.
 // 오르기: 가장자리까지 reach 안, 높이 minUp~maxUp → 가장자리 안쪽 inset 에 착지(몸이 안 들어가면 판의 긴 쪽으로 돌려 앉힘)
 // 내리기: 높은 곳에서 가장자리가 downEdge 안 → 가장자리 밖 downOut 에 착지. 둘 다 없으면 제자리 콩.
+// 11-23 LDK: 건너뛰기(앞이 낮아져도 reach 안에 더 높은 면이 있으면 그리로: 식탁 → 조리대, 소파 등받이 → 캣타워)
+//  · 테 넘기(빨래 바구니 가장자리·의자 등받이처럼 설 수 없는 얇은 테는 넘어서 그 안·너머에 내림).
 import { HR } from './houseScale';
 import { HouseWorld, Solid, surfaceAt, ceilingAt, standsOn, inside, pushCapsule, blockers } from './houseWorld';
 
@@ -13,19 +15,19 @@ export interface JumpPlan {
   vy: number; T: number; edge: number; // 처음 위로 속도 · 체공 시간 · 가장자리까지 거리(오르기)
 }
 
-/** 포물선: 높이 y0 → y1, 수평 L. 오를 때는 뿌리가 가장자리(edge - lead)를 지날 때 윗면보다 2cm 위에 있도록 꼭대기를 올림 */
-export function ballistic(y0: number, y1: number, L: number, edge: number | null, clear: number) {
+/** 포물선: 높이 y0 → y1, 수평 L. 오를 때는 뿌리가 가장자리(edge - lead)를 지날 때 윗면(over, 테를 넘을 땐 테 높이)보다 2cm 위에 있도록 꼭대기를 올림 */
+export function ballistic(y0: number, y1: number, L: number, edge: number | null, clear: number, over = y1) {
   for (let c = clear; c < 0.6; c += 0.01) {
-    const A = Math.max(y0, y1) + c;
+    const A = Math.max(y0, y1, over) + c;
     const vy = Math.sqrt(2 * G * (A - y0));
     const T = vy / G + Math.sqrt(2 * (A - y1) / G);
-    if (edge !== null && y1 > y0 && L > 1e-3) {
+    if (edge !== null && over > y0 && L > 1e-3) {
       const te = Math.max(0, (edge - J.edgeLead) / (L / T));
-      if (y0 + vy * te - 0.5 * G * te * te < y1 + 0.02) continue;
+      if (y0 + vy * te - 0.5 * G * te * te < over + 0.02) continue;
     }
     return { vy, T };
   }
-  const A = Math.max(y0, y1) + 0.6, vy = Math.sqrt(2 * G * (A - y0));
+  const A = Math.max(y0, y1, over) + 0.6, vy = Math.sqrt(2 * G * (A - y0));
   return { vy, T: vy / G + Math.sqrt(2 * (A - y1) / G) };
 }
 
@@ -67,6 +69,10 @@ function firstSurface(w: HouseWorld, x: number, z: number, y: number) {
   return up < Infinity ? up : surfaceAt(w, x, z, y + MV.stepUp);
 }
 
+/** (x,z) 에 지금 높이 y 에서 못 넘는 벽(닿는 높이보다 큰 가구)이 서 있나 — 건너뛰기 찾을 때 그 너머는 안 봄 */
+const wallAt = (w: HouseWorld, x: number, z: number, y: number) =>
+  w.solids.some((s) => s.y1 > y + J.maxUp + 0.004 && s.y0 < y + MV.height && inside(s, x, z));
+
 /** 지금 자리(x,y,z)·방향 yaw 에서 갈 곳 찾기. speed = 걷던 속도(콩 점프 앞으로 거리) */
 export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: number, speed: number): JumpPlan {
   const roof = ceilingAt(w, x, z, y);
@@ -79,6 +85,15 @@ export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: nu
       if (Math.abs(h - y) > MV.stepUp) { e = d; h1 = h; break; }
     }
     if (e < 0) continue;
+    if (h1 < y - MV.stepUp) { // 건너뛰기: 낮아진 너머 reach 안에 더 높은 면
+      for (let d = e + 0.02; d <= J.reach + 0.02; d += 0.02) {
+        const px = x + fx * d, pz = z + fz * d;
+        if (wallAt(w, px, pz, y)) break;
+        const h = firstSurface(w, px, pz, y);
+        if (h < 0) break;
+        if (h >= y + J.minUp) { e = d; h1 = h; break; }
+      }
+    }
     if (h1 >= y + J.minUp) { // 오르기
       if (e > J.reach || e < MV.half * 0.75 || roof - y < h1 - y + MV.height) continue;
       if (roof < h1 + 0.3) continue;
@@ -91,11 +106,20 @@ export function planJump(w: HouseWorld, x: number, y: number, z: number, yaw: nu
       }
       const ex = x + fx * (e + J.inset), ez = z + fz * (e + J.inset);
       if (!land && Math.abs(surfaceAt(w, ex, ez, h1) - h1) < 0.004) land = alongBox(w, ex, ez, yy, h1);
+      let rim = -1; // 테 넘기: 설 수 없는 얇은 테(높이 0.4 m 이하) 너머·안쪽 면에 내림
+      if (!land && h1 - y <= 0.4) {
+        for (let dl = e + 0.04; dl < e + J.inset + 0.3 && !land; dl += 0.03) {
+          const lx = x + fx * dl, lz = z + fz * dl;
+          const sl = surfaceAt(w, lx, lz, h1 - MV.stepUp);
+          if (sl < 0) break;
+          if (fits(w, lx, lz, yy, sl)) { land = { x: lx, z: lz, yaw: yy }; rim = sl; }
+        }
+      }
       if (!land) continue;
       // 공중에서 몸을 돌려 앉히면 앞발이 가장자리를 비스듬히 지나므로 조금 더 높이
-      const hl = Math.max(h1, surfaceAt(w, land.x, land.z, h1 + MV.stepUp)); // 낮은 턱(사운드바 등) 위면 그 높이에 착지
-      const b = ballistic(y, hl, Math.hypot(land.x - x, land.z - z), e, J.clear + (Math.abs(wrap(land.yaw - yy)) > 0.3 ? 0.05 : 0));
-      return { kind: 'up', x0: x, y0: y, z0: z, x1: land.x, y1: hl, z1: land.z, yaw0: yy, yaw1: land.yaw, vy: b.vy, T: b.T, edge: e };
+      const hl = rim >= 0 ? rim : Math.max(h1, surfaceAt(w, land.x, land.z, h1 + MV.stepUp)); // 낮은 턱(사운드바 등) 위면 그 높이에 착지
+      const b = ballistic(y, hl, Math.hypot(land.x - x, land.z - z), e, J.clear + (Math.abs(wrap(land.yaw - yy)) > 0.3 ? 0.05 : 0), Math.max(hl, h1));
+      return { kind: hl >= y ? 'up' : 'down', x0: x, y0: y, z0: z, x1: land.x, y1: hl, z1: land.z, yaw0: yy, yaw1: land.yaw, vy: b.vy, T: b.T, edge: e };
     } else if (h1 < y - MV.stepUp) { // 내리기
       if (e > J.downEdge) continue;
       for (let dl = e + J.downOut; dl < e + J.downOut + 0.35; dl += 0.05) {

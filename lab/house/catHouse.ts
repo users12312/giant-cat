@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
 import { catScale } from '../../shared/houseScale';
-import { houseWorld, CAT_BED } from './catHouseWorld';
+import { houseWorld, CAT_BED, HIDES } from './catHouseWorld';
 import { createHousePhysics } from './catPhysics';
 import { loadItemModels } from './catItems';
 import { createMissions } from './catMission';
@@ -29,7 +29,11 @@ export async function createCatHouse(o: CatHouseOpts) {
   const pStand = captureProbe(o.renderer, o.scene, new THREE.Vector3(0.2, 0.55, -1.6));
   const pSofa = captureProbe(o.renderer, o.scene, new THREE.Vector3(-0.3, 0.6, 1.2));
   const pMid = captureProbe(o.renderer, o.scene, new THREE.Vector3(-0.4, 0.25, 0.4));
-  const envAt = (_x: number, z: number) => (z < -1.2 ? pStand.env : z > 1.2 ? pSofa.env : pMid.env);
+  const pDine = captureProbe(o.renderer, o.scene, new THREE.Vector3(3.6, 0.35, -0.2)); // 식탁 쪽(11-23 LDK)
+  const pKit = captureProbe(o.renderer, o.scene, new THREE.Vector3(6.0, 0.6, -0.9)); // 주방(천장등·주방 창)
+  const envAt = (x: number, z: number) => (x > 5.2 ? pKit.env : x > 2.9 ? pDine.env : z < -1.2 ? pStand.env : z > 1.2 ? pSofa.env : pMid.env);
+  // 방 GLB 안의 움직이는 물체(노트북·마우스·로봇청소기 등)도 제자리 빛으로
+  for (const m of o.room.dyn) { m.updateWorldMatrix(true, false); const p = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld); if (p.x > 2.9) applyEnv(m, envAt(p.x, p.z)); }
 
   // 고양이 방석(만든 것, 창가 해 자리): 낮은 둥근 쿠션
   const bed = new THREE.Group();
@@ -40,7 +44,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   pad.position.y = 0.025;
   bed.add(rim, pad);
   bed.position.set(CAT_BED.x, 0, CAT_BED.z);
-  bed.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  bed.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = false; m.receiveShadow = true; } });
   applyEnv(bed, pMid.env);
   o.scene.add(bed);
   const bedShadow = contactShadow(0.62, 0.62, 0.45);
@@ -98,7 +102,8 @@ export async function createCatHouse(o: CatHouseOpts) {
   });
   // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히
-  const SAFE = [[2.55, 0.9], [2.55, 0.65], [2.55, 1.15], [2.55, 0.4], [2.55, 1.4], [2.55, 0.15]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+  // (11-23 LDK: 옛 오른쪽 벽이 트였으므로 식탁 쪽 뒤 벽 아래 — 벽시계 밑)
+  const SAFE = [[3.0, -2.25], [3.25, -2.25], [2.8, -2.25], [3.5, -2.25], [3.75, -2.25], [3.95, -2.25]].map(([x, z]) => new THREE.Vector3(x, 0, z));
   let safeN = 0, wasHeld = false;
   let onRestart: (() => void) | null = null;
   const blob = contactShadow(0.36 * catScale(), 0.24 * catScale(), 0.5);
@@ -116,10 +121,11 @@ export async function createCatHouse(o: CatHouseOpts) {
   const human: HumanWorld = {
     catPos: () => p.catPos(),
     // 커튼 뒤(창가, 걷힌 칸 밖)에 바짝 붙어 있으면 숨은 것
-    // 숨음: 창가 커튼 뒤에 바짝 붙음 · 또는 고양이 방석 위(안전한 내 자리 — 잡혀 와서 바로 또 잡히지 않게)
+    // 숨음: 창가 커튼 뒤에 바짝 붙음 · 식탁 밑 · 빨래 바구니 안 · 냉장고 옆 틈 · 또는 고양이 방석 위(안전한 내 자리 — 잡혀 와서 바로 또 잡히지 않게)
     catHidden: () => {
       const s = p.state;
       if (Math.hypot(s.x - CAT_BED.x, s.z - CAT_BED.z) < CAT_BED.r && s.ground > 0.03) return true;
+      if (s.mode !== 'climb' && HIDES.some((h) => s.x > h.x0 && s.x < h.x1 && s.z > h.z0 && s.z < h.z1 && s.ground < h.maxY)) return true; // 식탁 밑·빨래 바구니 안·냉장고 옆 틈
       return s.mode !== 'climb' && s.x < -2.48 && s.ground < 0.05 && ((s.z > -1.95 && s.z < -0.55) || (s.z > 1.2 && s.z < 2.0));
     },
     propsDown: () => physics.propsDown(),

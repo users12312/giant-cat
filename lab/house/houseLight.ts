@@ -36,13 +36,22 @@ export function applyEnv(root: THREE.Object3D, env: THREE.Texture, k = 1) {
 export function makeSun(meta: HouseMeta, scene: THREE.Scene, opacity = 0.55) {
   const d = new THREE.Vector3(...meta.sun.dir).normalize();
   const light = new THREE.DirectionalLight(new THREE.Color(...meta.sun.color), meta.sun.power);
-  const c = new THREE.Vector3(-0.5, 0, -0.2);
-  light.position.copy(c).addScaledVector(d, -8);
+  // 그림자 상자가 방 전체를 덮어야 함(상자 밖은 '그림자 없음 = 해 받음' → 주방에서 고양이·아빠가 햇빛을 받아 버림). 11-23 LDK 10 m
+  const rm = meta.room;
+  const c = new THREE.Vector3((rm.x0 + rm.x1) / 2, rm.h / 2, (rm.z0 + rm.z1) / 2);
+  light.position.copy(c).addScaledVector(d, -12);
   light.target.position.copy(c);
   light.castShadow = true;
-  light.shadow.mapSize.set(2048, 2048);
+  light.shadow.mapSize.set(2048, 1024); // 방 전체를 덮어도 고양이 그림자 약 5 mm/칸
   const sc = light.shadow.camera;
-  sc.left = -4; sc.right = 4; sc.top = 4; sc.bottom = -4; sc.near = 1; sc.far = 16;
+  light.position.copy(c).addScaledVector(d, -12); light.lookAt(c); light.updateMatrixWorld();
+  const inv = light.matrixWorld.clone().invert(), q = new THREE.Vector3();
+  let lo = 1e9, hi = -1e9, top = -1e9, bot = 1e9, far = 0;
+  for (const x of [rm.x0 - 0.3, rm.x1 + 0.3]) for (const y of [0, rm.h + 0.2]) for (const z of [rm.z0 - 0.3, rm.z1 + 0.3]) {
+    q.set(x, y, z).applyMatrix4(inv);
+    lo = Math.min(lo, q.x); hi = Math.max(hi, q.x); bot = Math.min(bot, q.y); top = Math.max(top, q.y); far = Math.max(far, -q.z);
+  }
+  sc.left = lo; sc.right = hi; sc.top = top; sc.bottom = bot; sc.near = 0.5; sc.far = far + 1;
   light.shadow.bias = -0.0004;
   light.shadow.normalBias = 0.012;
   scene.add(light, light.target);

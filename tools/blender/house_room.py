@@ -1,4 +1,6 @@
 # 거실 품질 견본: 방 껍데기 + 가구 + 소품 짓기(house_bake.py 가 부름). 블렌더 좌표(위 = +z, 안쪽 벽 = +y).
+# 11-23: 32평(84㎡) LDK 로 넓힘 — 거실(x -2.7~2.7) 옆을 터서 식탁·주방(x 2.7~7.3, house_kitchen.py)·그 밖의 가구(house_more.py).
+#  끝 벽(x = 7.3)에 주방 창(싱크 위). 전체 10.0 × 4.8 m, 천장 2.35.
 # 한국 30평대 아파트 거실 한 구석: 아트월(포셀린 타일)·벽걸이 TV·낮은 거실장·스탠드 에어컨 / 왼쪽 = 확장 베란다 통창(4짝 미닫이, 얇은 커튼, 커튼 박스)
 #  / 앞 = 패브릭 소파(집사 자리)·협탁(머그·리모컨) / 가운데 러그(고양이 자리, 오후 햇빛이 떨어짐) / 구석 화분.
 # 큰 가구는 여기서 직접 만든다(둥근 모서리). 화분 잎만 Poly Haven 'Potted Plant 02'(CC0) 를 줄여 씀.
@@ -8,9 +10,11 @@ import house_lib as H
 from house_lib import rbox, pillow, lathe, quad, mat, tag, box_uv, plane_uv, BAKED, DYN, REF
 
 # 방 크기(미터)
-X0, X1, Y0, Y1, HT = -2.7, 2.7, -2.4, 2.4, 2.35
+X0, X1, Y0, Y1, HT = -2.7, 7.3, -2.4, 2.4, 2.35
+XL = 2.7                        # 거실 끝(옛 오른쪽 벽 자리, 지금은 트임)
 WALL = 0.2                      # 벽 두께(창이 들어간 깊이)
 WIN = dict(y0=-2.0, y1=1.95, z0=0.0, z1=2.15, x=X0 - 0.12)  # 창 구멍(왼쪽 벽) · 창살 면
+WIN2 = dict(y0=0.15, y1=1.45, z0=1.05, z1=2.05, x=X1 + 0.1)   # 주방 창(끝 벽, 싱크 위 2짝 미닫이)
 CB = 0.18                       # 커튼 박스 폭(천장 홈)
 RUG = dict(x0=-0.95, x1=1.45, y0=-1.75, y1=-0.15, h=0.012)
 CURTAIN_GAP = (-1.2, 0.55)       # 커튼이 걷힌 창 칸(y)
@@ -43,6 +47,16 @@ def M():
         remote=mat('remote', '#2b2c2f', rough=0.45),
         curtain=mat('curtain', '#f6f3ee', rough=1.0),
         apt=mat('apt', tex='apt.jpg', rough=1.0),
+        # 주방·식탁(11-23): 단색은 굽기 전에 팔레트 한 장으로 합쳐짐(house_lib.palettize)
+        quartz=mat('quartz', tex='quartz.jpg', rough=0.3),   # 흰 엔지니어드 스톤 상판
+        weave=mat('weave', tex='weave.jpg', rough=0.9),      # 라탄 빨래 바구니
+        cab=mat('cab', '#efede8', rough=0.5),                # 무광 흰 주방 문
+        fridge=mat('fridge', '#e6e2da', rough=0.45),         # 무광 베이지 화이트 냉장고 문
+        gap=mat('gap', '#2e2f31', rough=0.6),                # 문 틈·손잡이 홈
+        steel=mat('steel', '#b4b7ba', rough=0.3, metal=0.8),
+        lamp=mat('lamp', '#fff6e6', rough=0.5),              # 켜진 주방등·식탁등(three 에서 빛 안 받는 밝은 면)
+        shade=mat('shade', '#f4f2ee', rough=0.5),
+        chairfab=mat('chairfab', '#cfc6b8', rough=0.95, sheen=0.3),
     )
 
 
@@ -58,7 +72,6 @@ def shell(m):
     WT = HT + 0.12
     walls = [
         ('wall_back', [(X1, Y1, 0), (X0, Y1, 0), (X0, Y1, WT), (X1, Y1, WT)]),
-        ('wall_right', [(X1, Y0, 0), (X1, Y1, 0), (X1, Y1, WT), (X1, Y0, WT)]),
         ('wall_front', [(X0, Y0, 0), (X1, Y0, 0), (X1, Y0, WT), (X0, Y0, WT)]),
         ('wall_left_a', [(X0, Y1, 0), (X0, w['y1'], 0), (X0, w['y1'], WT), (X0, Y1, WT)]),
         ('wall_left_b', [(X0, w['y0'], 0), (X0, Y0, 0), (X0, Y0, WT), (X0, w['y0'], WT)]),
@@ -72,11 +85,29 @@ def shell(m):
         if not n.startswith('reveal_') or n == 'reveal_top':
             pts = pts[::-1]  # 안쪽(방)을 앞면으로
         out.append(box_uv(quad(n, pts, m['wall']), 1.0))
+    # 주방 끝 벽(x = X1, 방 쪽 = -x): 큰 포셀린 타일, 싱크 위 창 구멍 → 네 조각 + 창 둘레 속면(흰색)
+    w2 = WIN2
+    ends = [
+        ('end_a', [(X1, Y0, 0), (X1, w2['y0'], 0), (X1, w2['y0'], WT), (X1, Y0, WT)]),
+        ('end_b', [(X1, w2['y1'], 0), (X1, Y1, 0), (X1, Y1, WT), (X1, w2['y1'], WT)]),
+        ('end_c', [(X1, w2['y0'], 0), (X1, w2['y1'], 0), (X1, w2['y1'], w2['z0']), (X1, w2['y0'], w2['z0'])]),
+        ('end_d', [(X1, w2['y0'], w2['z1']), (X1, w2['y1'], w2['z1']), (X1, w2['y1'], WT), (X1, w2['y0'], WT)]),
+        ('end_rt', [(X1, w2['y0'], w2['z1']), (X1 + WALL, w2['y0'], w2['z1']), (X1 + WALL, w2['y1'], w2['z1']), (X1, w2['y1'], w2['z1'])]),
+        ('end_rb', [(X1, w2['y1'], w2['z0']), (X1 + WALL, w2['y1'], w2['z0']), (X1 + WALL, w2['y0'], w2['z0']), (X1, w2['y0'], w2['z0'])]),
+        ('end_ra', [(X1, w2['y0'], w2['z0']), (X1 + WALL, w2['y0'], w2['z0']), (X1 + WALL, w2['y0'], w2['z1']), (X1, w2['y0'], w2['z1'])]),
+        ('end_rc', [(X1 + WALL, w2['y1'], w2['z0']), (X1, w2['y1'], w2['z0']), (X1, w2['y1'], w2['z1']), (X1 + WALL, w2['y1'], w2['z1'])]),
+    ]
+    for n, pts in ends:
+        pts = pts[::-1]  # 안쪽(방·창 구멍 안)을 앞면으로
+        ob = quad(n, pts, m['white'] if n.startswith('end_r') else m['tile'])
+        bpy.context.view_layer.update()
+        if not n.startswith('end_r'):
+            plane_uv(ob, (X1, Y0, 0), (0, 1.2, 0), (0, 0, 1.2))
+        out.append(ob)
     # 걸레받이(흰색, 높이 8 cm) · 천장 몰딩은 생략(커튼 박스가 그 역할)
     bb = 0.08
-    out += [rbox('base_back', (X1 - X0, 0.015, bb), ((X0 + X1) / 2, Y1 - 0.0075, bb / 2), 0.004, 2, m['white']),
-            rbox('base_right', (0.015, Y1 - Y0, bb), (X1 - 0.0075, 0, bb / 2), 0.004, 2, m['white']),
-            rbox('base_front', (X1 - X0, 0.015, bb), ((X0 + X1) / 2, Y0 + 0.0075, bb / 2), 0.004, 2, m['white'])]
+    out += [rbox('base_back', (4.3 - X0, 0.015, bb), ((X0 + 4.3) / 2, Y1 - 0.0075, bb / 2), 0.004, 2, m['white']),
+            rbox('base_front', (6.7 - X0, 0.015, bb), ((X0 + 6.7) / 2, Y0 + 0.0075, bb / 2), 0.004, 2, m['white'])]
     return out
 
 
@@ -284,7 +315,7 @@ def outside(m):
 def ceiling_lights(m):
     """천장 매입등: 한국 아파트 거실처럼 셋씩 한 줄(꺼진 상태)"""
     out = []
-    for (cx, cy) in ((-0.9, -0.6), (1.3, -0.6), (-0.9, 1.0), (1.3, 1.0)):
+    for (cx, cy) in ((-0.9, -0.6), (1.3, -0.6), (-0.9, 1.0), (1.3, 1.0), (3.2, -1.3), (5.6, -1.3)):
         for k in (-1, 0, 1):
             x = cx + k * 0.16
             out.append(lathe('dl_rim', [(0.0, HT - 0.004), (0.045, HT - 0.004), (0.045, HT), (0.0, HT)], (x, cy, 0), 20, m['white']))
@@ -346,6 +377,10 @@ def build(leaves_path):
     p, leaves = plant(m, leaves_path)
     baked += p
     dyn += leaves
+    import house_kitchen as K, house_more as MO
+    for mod in (K, MO):
+        b2, d2 = mod.build(m)
+        baked += b2; dyn += d2
     for o in baked:
         tag(o, BAKED)
     # 질감 없는 재질도 UV 0 이 있어야 함(glTF 는 UV 0 → 바탕, UV 1 → 라이트맵): 질감 쓰는 것만 정식, 나머지는 상자 투영
@@ -356,8 +391,8 @@ def build(leaves_path):
         elif o.data.uv_layers[0].name != 'UVMap':
             o.data.uv_layers[0].name = 'UVMap'
     for o in baked:
-        if o.data.materials and o.data.materials[0].name in ('oak', 'linen', 'cushion') and o.name not in ('rug',):
-            box_uv(o, {'oak': 0.9, 'linen': 0.5, 'cushion': 0.35}[o.data.materials[0].name])
+        if o.data.materials and o.data.materials[0].name in ('oak', 'linen', 'cushion', 'quartz', 'weave', 'sisal') and o.name not in ('rug',):
+            box_uv(o, {'oak': 0.9, 'linen': 0.5, 'cushion': 0.35, 'quartz': 1.0, 'weave': 0.3, 'sisal': 0.25}[o.data.materials[0].name])
     cur = curtains(m)
     out = outside(m)
     return dict(baked=baked, dyn=dyn, curtains=cur, out=out, mats=m)
