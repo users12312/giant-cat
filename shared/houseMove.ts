@@ -5,7 +5,7 @@
 import { RULES } from './rules';
 import { HR, catScale } from './houseScale';
 import { HouseWorld, surfaceAt, ceilingAt, pushCapsule, bodyBlockers } from './houseWorld';
-import { JumpPlan, planJump, planLeap, wrap } from './houseJump';
+import { wrap } from './houseJump';
 import { AirState, launch, fallOff, airStep } from './houseAir';
 
 const R = HR, C = R.clip, MV = R.move, PW = R.paw, AIR = RULES.houseSize.air, D2R = Math.PI / 180;
@@ -23,11 +23,11 @@ export interface CatState {
   idleT: number; restClock: number;
   stop: { side: 'a' | 'b'; rate: number; x: number; z: number } | null;
   turn: { dir: 1 | -1; yaw0: number; scale: number } | null;
-  jump: (JumpPlan & { px: number; pz: number; pyaw: number }) | null;
+  jump: { vx: number; vz: number } | null; // 누른 순간 정한 뛰는 수평 빠르기(누르는 쪽, 없으면 바라보는 쪽) — 서 있으면 웅크린 뒤 이대로 뜸
   swipe: { target: PawTarget | null; yaw0: number; yaw1: number; hit: boolean } | null;
   stand: 'sit' | 'loaf'; toLie: boolean; // 앉았다 일어나 식빵으로 가는 길인가
   climb: { i: number; v: number; phase: number } | null; // 커튼: 몇 번째 면 · 오르는 속도(+ 위) · 동작 위상
-  air: AirState | null; // 공중(속도·중력·자석) — shared/houseAir.ts
+  air: AirState | null; // 공중(속도·중력) — shared/houseAir.ts
   land: { hard: boolean; drop: number } | null; // 착지: 높은 데서 떨어졌나(그때만 살짝 웅크림)
   queued: 'paw' | null;
   jumpBuf: number; pawBuf: number; // 누른 점프·앞발을 잠깐 기억(다른 동작 중에 눌러도 끝나면 바로)
@@ -130,16 +130,18 @@ function startClimb(s: CatState, w: HouseWorld) {
   return false;
 }
 
-/** 점프: 움직이는 중이면 웅크림 없이 바로, 서 있으면 아주 짧게 웅크렸다(takeoff) 뜀 */
-function startJump(s: CatState, w: HouseWorld) {
-  const p = planJump(w, s.x, s.ground, s.z, s.yaw, s.speed);
-  s.jump = { ...p, px: s.x, pz: s.z, pyaw: s.yaw };
+/** 점프(내 맘대로): 누르는 쪽(없으면 바라보는 쪽)으로, 걷던 빠르기(서 있었으면 fwd)로. 높이는 누른 시간(houseAir).
+ *  움직이는 중이면 웅크림 없이 바로, 서 있으면 아주 짧게 웅크렸다(takeoff) 뜀 */
+function startJump(s: CatState, w: HouseWorld, mx: number, mz: number) {
+  const m = Math.hypot(mx, mz), d = m > 0.05 ? Math.atan2(mx, mz) : s.yaw;
+  const v = Math.max(s.speed, HR.air.fwd);
+  s.jump = { vx: Math.sin(d) * v, vz: Math.cos(d) * v };
   if (s.speed > HR.air.runFrom) takeOff(s, w);
   else setMode(s, 'takeoff');
 }
 function takeOff(s: CatState, w: HouseWorld) {
-  const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
-  s.air = launch(w, s.x, s.ground, s.z, s.yaw, fx * s.speed, fz * s.speed, s.speed, s.jump ?? undefined);
+  const j = s.jump ?? { vx: Math.sin(s.yaw) * s.speed, vz: Math.cos(s.yaw) * s.speed };
+  s.air = launch(w, s.x, s.ground, s.z, j.vx, j.vz);
   setMode(s, 'air');
 }
 
@@ -160,7 +162,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
 
   switch (s.mode) {
     case 'move': {
-      if (jumpNow) { s.jumpBuf = 0; if (!startClimb(s, w)) startJump(s, w); break; }
+      if (jumpNow) { s.jumpBuf = 0; if (!startClimb(s, w)) startJump(s, w, inp.mx, inp.mz); break; }
       if (pawNow || s.queued === 'paw') {
         s.pawBuf = 0;
         const t = pickPawTarget(s, targets);
@@ -234,7 +236,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       const d = stopDist(f);
       s.x = st.x + fx * d; s.z = st.z + fz * d;
       s.speed = (d - d0) / dt;
-      if (jumpNow) { s.jumpBuf = 0; s.speed = 0; startJump(s, w); break; }
+      if (jumpNow) { s.jumpBuf = 0; s.speed = 0; startJump(s, w, inp.mx, inp.mz); break; }
       if (pawNow) { s.pawBuf = 0; s.queued = 'paw'; } // 멈춘 뒤 바로 치기
       if (mag > 0.05 && Math.abs(diff) < MV.turnInPlace * D2R && s.queued !== 'paw' && f < C.stopFrames) { setMode(s, 'move'); break; } // 다시 걷기
       if (f >= C.stopLen) { s.speed = 0; s.idleT = 0; setMode(s, 'move'); }
@@ -246,7 +248,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       s.yaw = wrap(tu.yaw0 + tu.dir * tu.scale * turnAngle(f));
       const p = pushCapsule(bodyBlockers(w, s.ground + MV.stepUp, s.ground + MV.height, MV.radius * 0.5), s.x, s.z, Math.sin(s.yaw), Math.cos(s.yaw), MV.half, MV.radius);
       if (p) { s.x = p.x; s.z = p.z; }
-      if (jumpNow) { s.jumpBuf = 0; startJump(s, w); break; } // 돌다가도 바로 뜀
+      if (jumpNow) { s.jumpBuf = 0; startJump(s, w, inp.mx, inp.mz); break; } // 돌다가도 바로 뜀
       if (f >= C.turnLen) { s.idleT = 0; setMode(s, 'move'); }
       break;
     }
@@ -258,7 +260,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       const a = s.air!;
       if (jumpNow && a.coyote > 0) { // 가장자리에서 막 떨어진 참: 아직 점프 받음
         s.jumpBuf = 0; s.y = s.ground = a.g0;
-        startJump(s, w); if ((s.mode as Mode) === 'takeoff') takeOff(s, w);
+        s.speed = Math.hypot(a.vx, a.vz); startJump(s, w, inp.mx, inp.mz); if ((s.mode as Mode) === 'takeoff') takeOff(s, w);
         break;
       }
       const pos = { x: s.x, y: s.y, z: s.z }, yw = { v: s.yaw };
@@ -299,14 +301,13 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       s.z = Math.min(c.z1 - MV.radius, Math.max(c.z0 + MV.radius, s.z + (Math.abs(side) > 0.3 ? side * CL.side * dt : 0)));
       s.climb!.phase = (((s.climb!.phase + s.climb!.v * dt / (CL.stride * U0)) % 1) + 1) % 1; // 오른 거리 = 동작 위상(내려가면 거꾸로)
       s.speed = Math.abs(s.climb!.v);
-      if (jumpNow) { // 뛰어내리기: 방(+x) 쪽, 입력이 있으면 그쪽으로 기울여
+      if (jumpNow) { // 뛰어내리기(내 맘대로): 방(+x) 쪽, 입력이 있으면 그쪽으로 기울여 · 높이는 누른 시간
         s.jumpBuf = 0;
         const dir = Math.abs(inp.mz) > 0.3 ? Math.atan2(0.8, inp.mz) : Math.PI / 2;
         const y0 = s.y + CL.foot * U0 + 0.05; // 엉덩이 높이에서 뜀
-        const jp = planLeap(w, s.x + 0.06, y0, s.z, dir, CL.leap);
-        s.climb = null; s.yaw = jp.yaw0; s.y = y0; s.x += 0.06; s.ground = 0;
-        s.jump = { ...jp, px: s.x, pz: s.z, pyaw: jp.yaw0 };
-        s.air = launch(w, s.x, y0, s.z, jp.yaw0, 0, 0, 0, jp);
+        s.climb = null; s.yaw = dir; s.y = y0; s.x += 0.06; s.ground = 0;
+        s.jump = null;
+        s.air = launch(w, s.x, y0, s.z, Math.sin(dir) * HR.air.leap, Math.cos(dir) * HR.air.leap);
         setMode(s, 'air');
         break;
       }

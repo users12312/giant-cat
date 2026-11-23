@@ -120,7 +120,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   function lookStep() {
     const t = s.mode === 'swipe' && s.swipe?.target ? props.byId(s.swipe.target.id) : undefined;
     if (t) cat.setLookTarget(look.set(t.pos.x, t.pos.y + 0.03, t.pos.z), true);
-    else if ((s.mode === 'takeoff' || s.mode === 'air') && s.jump) cat.setLookTarget(look.set(s.jump.x1, s.jump.y1 + 0.05, s.jump.z1), true);
+    else if (s.mode === 'air' && s.air && Math.hypot(s.air.vx, s.air.vz) > 0.1) { const a = 0.6 * Math.sqrt(catScale() / 0.4), l = Math.hypot(s.air.vx, s.air.vz); cat.setLookTarget(look.set(s.x + s.air.vx / l * a, s.y + Math.max(-0.3, Math.min(0.3, s.air.vy * 0.08)) * catScale() / 0.4, s.z + s.air.vz / l * a), true); } // 나는 쪽 앞(오를 땐 조금 위)
     else if (s.mode === 'climb') cat.setLookTarget(look.set(s.x + 0.3, s.y + 0.6, s.z), true);
     else if (s.mode === 'move' && s.speed > 0.05) { const a = 1.2 * Math.sqrt(catScale() / 0.4); cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * a, s.ground + 0.45 * catScale(), s.z + Math.cos(s.yaw) * a), true); } // 앞쪽 조금 위(몸 크기 비례)
     else cat.setLookTarget(null);
@@ -155,7 +155,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
         const drop = Number(e.slice(5));
         sfx.land(drop);
         noise(tmp.set(s.x, s.y, s.z), (0.1 + Math.max(0, drop) * 0.35) * Math.min(2.5, Math.sqrt(catScale() / 0.4)), 'land'); // 큰 몸은 쿵(집사가 더 잘 들음)
-        meter.land(drop, s.ground, s.jump && s.jump.kind !== 'hop' ? Math.hypot(s.x - s.jump.x1, s.z - s.jump.z1) : 0);
+        meter.land(drop, s.ground, 0);
       }
       for (const f of eventFns) f(e, s);
     }
@@ -239,7 +239,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     },
     camUpdate(dt: number) {
       // 공중: 뜬 높이·노린 높이 중 높은 쪽 위로는 안 따라감(콩 점프에 카메라가 출렁이지 않게), 떨어질 때는 내려감
-      const camY = s.mode === 'climb' ? s.y + 0.08 : s.mode === 'air' && s.air ? Math.min(s.y, Math.max(s.air.g0, s.air.magnet?.y ?? s.air.g0)) : s.ground;
+      const camY = s.mode === 'climb' ? s.y + 0.08 : s.mode === 'air' && s.air ? Math.min(s.y, s.air.g0) : s.ground;
       cam.update(dt, s.x, camY, s.z);
     },
     /** 시험용: 같은 입력으로 n 걸음 */

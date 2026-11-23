@@ -194,7 +194,7 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
     },
     stats: () => ({ stage, name: ST[stage].name, fill: +fill.toFixed(2), full: full(), pending, growing: !!anim, k: +catScale().toFixed(3), doorHit }),
     /** 시험용: 지금 크기 숫자(속도·점프·카메라) */
-    info: () => ({ k: +catScale().toFixed(3), walk: +MV.walk.toFixed(2), run: +MV.run.toFixed(2), maxUp: HR.jump.maxUp, reach: HR.jump.reach, hop: +HR.air.hop.toFixed(2),
+    info: () => ({ k: +catScale().toFixed(3), walk: +MV.walk.toFixed(2), run: +MV.run.toFixed(2), maxUp: HR.jump.maxUp, reach: HR.jump.reach, jump: +HR.air.jump.toFixed(2),
       camDist: +HR.cam.dist.toFixed(2), camH: +HR.cam.height.toFixed(2), camY: +camera.position.y.toFixed(3), fov: +camera.fov.toFixed(1), height: +MV.height.toFixed(3) }),
     /** 시험용: 지금 몸이 가구에 박힌 깊이(m, 0 = 안 박힘 · 끼임 점검) */
     overlap() {

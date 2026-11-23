@@ -81,7 +81,7 @@ renderer.setAnimationLoop(() => {
 });
 
 // ---- 시험 도구용 ----
-const view = () => { const s = p.state; return { mode: s.mode, x: s.x, y: s.y, z: s.z, yaw: s.yaw * 180 / Math.PI, speed: s.speed, ground: s.ground, jump: s.jump && { kind: s.jump.kind, x1: s.jump.x1, y1: s.jump.y1, z1: s.jump.z1 } }; };
+const view = () => { const s = p.state; return { mode: s.mode, x: s.x, y: s.y, z: s.z, yaw: s.yaw * 180 / Math.PI, speed: s.speed, ground: s.ground, jump: s.jump };  };
 (window as unknown as { __play: unknown }).__play = {
   reset: (x: number, z: number, yawDeg: number, ground = 0) => { manual = true; props.reset(); p.reset(x, z, yawDeg, ground); },
   /** 같은 입력으로 n 걸음(1/60초씩). 세상 방향 {mx, mz, run, jump, paw} */

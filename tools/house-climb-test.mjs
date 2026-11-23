@@ -1,4 +1,4 @@
-// 거실 놀이 커튼 오르기 시험: 커튼 앞 → 점프로 매달림 → 오름 → 옆으로 → 점프로 위 선반에 건너감(사진 shots/houseplay/climb-<phone|pc>-N.png). 사용: node tools/house-climb-test.mjs [phone|pc] (개발 서버 5182, 다른 포트는 BASE=http://localhost:5185)
+// 거실 놀이 커튼 오르기 시험: 커튼 앞 → 점프로 매달림 → 오름 → 옆으로 → 점프하고 공중에서 선반 쪽을 눌러 위 선반(1.55)에 건너감(게임이 갈 곳을 고르지 않음, 11-23)(사진 shots/houseplay/climb-<phone|pc>-N.png). 사용: node tools/house-climb-test.mjs [phone|pc] (개발 서버 5182, 다른 포트는 BASE=http://localhost:5185)
 import { chromium } from 'playwright-core';
 const base = process.env.BASE || 'http://localhost:5182';
 const kind = process.argv[2] ?? 'phone';
@@ -7,7 +7,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d
 const ctx = await browser.newContext({ viewport: desktop ? { width: 1600, height: 900 } : { width: 390, height: 844 }, deviceScaleFactor: desktop ? 1 : 2, isMobile: !desktop, hasTouch: !desktop });
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-await page.goto(base + '/lab/house.html?play=1&butler=0', { waitUntil: 'load' });
+await page.goto(base + '/lab/house.html?play=1&butler=0&fs=0', { waitUntil: 'load' });
 await page.waitForFunction(() => window.__house, null, { timeout: 90000 });
 const S = (code, ...a) => page.evaluate(([c, a]) => new Function('h', 'a', c)(window.__house, a), [code, a]);
 const st = () => S('const s = h.player.state; return s.mode + " " + s.x.toFixed(2) + "," + s.y.toFixed(2) + "," + s.z.toFixed(2) + " g" + s.ground.toFixed(2);');
@@ -17,9 +17,9 @@ await S('h.player.sim(1, { jump: true }); h.player.sim(5)'); console.log('붙음
 await S('h.player.sim(150, { mx: -1, mz: 0 })'); console.log('오름', await st());
 await page.waitForTimeout(400); await page.screenshot({ path: `shots/houseplay/climb-${kind}-1.png` });
 await S('h.player.sim(60, { mx: -1, mz: 0.6 })'); console.log('옆으로', await st());
-await S('h.player.sim(1, { jump: true, mz: 1 }); h.player.sim(20)'); console.log('건너뛰기 중', await st());
+await S('h.player.sim(1, { jump: true, mz: 1 }); h.player.sim(20, { mx: 1, mz: 1 })'); console.log('건너뛰기 중', await st());
 await page.waitForTimeout(300); await page.screenshot({ path: `shots/houseplay/climb-${kind}-2.png` });
-await S('h.player.sim(60)'); console.log('착지', await st());
+await S('h.player.sim(10, { mx: 1, mz: 1 }); h.player.sim(60)'); const end = await st(); console.log('착지', end, / g1\.55$/.test(end) ? '통과(위 선반)' : '실패(위 선반에 못 감)');
 await page.waitForTimeout(300); await page.screenshot({ path: `shots/houseplay/climb-${kind}-3.png` });
 console.log(errs.join('\n') || 'no errors');
 await browser.close();

@@ -52,7 +52,7 @@ export function createCatAnim(cat: Cat) {
       // 웅크림(0.05초)에 도약 동작 끝 5프레임(뒷다리를 펴며 밀어냄)을 몰아 재생 → 바로 공중
       case 'takeoff': return [{ a: 'jump_takeoff', t: f(Math.min(C.takeoffLen, C.takeoffLen - 5 + 5 * s.t / RULES.houseSize.air.crouch)), w: 1 }];
       // 공중: 위로 속도로 진행(막 뜸 → 꼭대기 → 착지 준비). 걸어서 떨어질 때는 중간부터
-      case 'air': return [{ a: 'jump_air', t: f(airPhase(s.air!, s.x, s.z) * C.airLen), w: 1 }];
+      case 'air': return [{ a: 'jump_air', t: f(airPhase(s.air!) * C.airLen), w: 1 }];
       // 착지: 높은 데서면 처음부터(웅크림), 낮으면 받는 자세를 건너뛰고 일어서는 쪽만
       case 'land': return [{ a: 'jump_land', t: f(Math.min((s.land?.hard ? 0 : 9) + s.t * C.fps * J.rate, C.landLen)), w: 1 }];
       case 'swipe': return [{ a: 'paw_swipe', t: f(Math.min(PW.from + s.t * C.fps * PW.rate, PW.to)), w: 1 }];
