@@ -172,3 +172,6 @@ hr { margin: 32px 0; border: 0; border-top: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .card:hover { transform: none; } }
 
+/* 만든 사람들 표: 폰에서는 줄바꿈해서 옆으로 넘치지 않게 */
+.credits th, .credits td { white-space: normal; }
+.credits td:first-child { min-width: 110px; }

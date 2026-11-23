@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 
 const [dir = 'shots/site/now', ...only] = process.argv.slice(2);
 const base = process.env.BASE || 'http://localhost:5190';
-const PAGES = only.length ? only : ['/', '/guide/', '/guide/start/', '/notes/', '/notes/cat-knock-things/', '/about/', '/contact/', '/privacy/', '/terms/', '/updates/', '/credits.html', '/404.html'];
+const PAGES = only.length ? only : ['/', '/guide/', '/guide/house-start/', '/notes/', '/notes/cat-knock-things/', '/about/', '/contact/', '/privacy/', '/terms/', '/updates/', '/credits.html', '/404.html'];
 const name = (p) => (p === '/' ? 'home' : p.replace(/^\/|\/$/g, '').replace(/[/.]/g, '-'));
 mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });

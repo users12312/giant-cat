@@ -35,7 +35,7 @@
 /* PC·태블릿 가로: 왼쪽 글, 오른쪽 마스코트 */
 @media (min-aspect-ratio: 1/1) and (min-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr; align-items: center; min-height: min(calc(var(--vh) * 100), 820px);
-    padding: 0 max(5vw, calc(50% - 580px)) 120px; background: url(/backdrop/kingdom-near.webp) center bottom / auto 110px repeat-x, radial-gradient(120% 80% at 70% 30%, #ffe9c7 0%, #fff4e4 45%, #e9f2fb 100%); }
+    padding: 0 max(5vw, calc(50% - 580px)); }
   .hero::before { left: auto; right: max(4vw, calc(50% - 600px)); top: 50%; width: min(42vw, 600px); margin: calc(min(42vw, 600px) / -2) 0 0; }
   .hero .art { grid-column: 2; grid-row: 1; height: min(64vh, 580px); margin: 40px 0 0; align-self: center; }
   .pitch { grid-column: 1; grid-row: 1; align-items: flex-start; text-align: left; gap: 16px; padding: 0; }
@@ -48,5 +48,14 @@
   .sub { justify-content: flex-start; font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .hero .art { animation: none; } }
-/* 맨 위 그림이 게임 화면(세로 폰 화면)일 때: 둥근 틀·그림자 */
-.hero .art.shot { border-radius: 26px; border: 4px solid #fff8ee; box-shadow: 0 14px 40px rgba(74, 42, 20, .28); animation: none; }
+/* 맨 위 게임 영상(세로 폰 화면): 둥근 틀 전체가 /play/ 링크, 아래에 '눌러서 하기' 띠 */
+.art-link { position: relative; z-index: 1; justify-self: center; align-self: end; display: block; margin-top: calc(env(safe-area-inset-top, 0px) + 20px); border-radius: 26px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.hero .art.shot { display: block; width: auto; height: min(52vh, 460px); aspect-ratio: 390 / 844; margin: 0; object-fit: cover; background: #2a1a0c; border-radius: 26px; border: 4px solid #fff8ee; box-shadow: 0 14px 40px rgba(74, 42, 20, .28); animation: none; pointer-events: none; }
+.tap { position: absolute; z-index: 2; left: 14px; bottom: 14px; padding: 8px 16px; border-radius: 999px; background: rgba(42, 26, 12, .78); color: #fff; font: 700 14px/1.2 var(--text); white-space: nowrap; transition: background .15s; }
+.art-link:hover .tap, .art-link:focus-visible .tap { background: var(--orange-d); }
+.art-link:focus-visible { outline: 3px solid var(--orange-d); outline-offset: 4px; }
+@media (min-aspect-ratio: 1/1) and (min-width: 900px) {
+  .art-link { grid-column: 2; grid-row: 1; align-self: center; margin: 32px 0; }
+  .hero .art.shot { height: min(78vh, 640px); }
+  .tap { bottom: 22px; font-size: 16px; padding: 10px 20px; }
+}
