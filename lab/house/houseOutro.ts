@@ -109,6 +109,8 @@ export function playOutro(ctx: OutroCtx) {
   ctx.human?.()?.flee?.(); // 아빠는 거대 고양이에게서 도망(끝 장면 처음에 보임)
   // 조작 멈추고 방묘문 앞에 세움(멀리 있으면 옮김)
   house.manual = true;
+  const touchUi = (show: boolean) => document.querySelectorAll<HTMLElement>('.cp-btns, .cp-hint').forEach((el) => { el.style.visibility = show ? '' : 'hidden'; }); // 끝 장면 동안 폰 [앞발]·[점프] 숨김
+  touchUi(false);
   const s = P.state;
   if (Math.hypot(s.x - door.spot.x, s.z - door.spot.z) > 0.9 || s.ground > 0.05) P.reset(door.spot.x, door.spot.z, door.spot.yaw * 180 / Math.PI, 0);
   const world = house.world, wz0 = world.z0, wz1 = world.z1;
@@ -192,6 +194,7 @@ export function playOutro(ctx: OutroCtx) {
       open(doorObj, 1, 0); open(gateObj, 1, 0);
       world.z0 = wz0; world.z1 = wz1;
       house.peek = null; house.manual = false;
+      touchUi(true);
     },
   };
 }
