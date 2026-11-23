@@ -55,8 +55,8 @@ if (process.env.VIDEO) {
   await snap('start');
   // 1. 거실장 오르기 → 앞발 → 옆으로 → 앞발
   await reset(0.1, -1.3, 180);
-  await jumpGo(30, 32); await snap('stand-air'); await sim(80);
-  log('거실장 점프(30걸음 걸어 꾹)', await sim(1)); await snap('on-stand');
+  await jumpGo(30, 18, 20); await snap('stand-air'); await sim(90); // 끝까지 꾹이면 TV 화면까지 날아가 붙음(벽 타기) → 0.3초만
+  log('거실장 점프(30걸음 걸어 0.3초)', await sim(1)); await snap('on-stand');
   await sim(1, { paw: true }); await sim(30); await snap('stand-swipe'); await sim(150);
   await sim(70, deg(90)); await sim(30); await sim(1, { paw: true }); await sim(200);
   log('거실장에서 친 뒤', await items());

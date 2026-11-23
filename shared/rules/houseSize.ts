@@ -2,7 +2,7 @@
 // 크기 4단계(stages): 단계마다 속도·카메라·점프 값을 적고, 판 도중 커질 때(0.6초)는 배율의 로그로 사이 값을 이어 붙임.
 // 몸 크기 값(캡슐·턱·가장자리·앞발 거리…)은 배율 k 비례. 실제 적용은 shared/houseScale.ts(HR). 주소 ?scale=0.3~3 · ?stage=0~3 로 바꿔 봄.
 type Cam = { dist: number; min: number; max: number; height: number; pitch: number; pad: number; fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number };
-export interface SizeStage { name: string; scale: number; walk: number; run: number; acc: number; turn: number; jump: number; fwd: number; maxUp: number; reach: number; cam: Cam }
+export interface SizeStage { name: string; scale: number; walk: number; run: number; acc: number; turn: number; jump: number; fwd: number; climb: number; maxUp: number; reach: number; cam: Cam }
 
 export const HOUSE_SIZE_RULES = {
   scale: 0.4, // 처음 배율(1단계 아기): 어깨 약 10 cm(실제 고양이 0.25 m 의 0.4배). 소파·협탁이 고양이 키의 4~5배
@@ -10,29 +10,33 @@ export const HOUSE_SIZE_RULES = {
   // 크기 4단계(계획 v4 2장). walk·run = m/s(아기는 몸길이 0.2 m 에 뛰기 1.9 = 초당 몸길이 9배, 클수록 몸에 비해 느긋 = 무거워 보임) ·
   // acc = 가속·감속 배수(아래 accel 들에 곱함) · turn = 걸으며 도는 빠르기 배수 ·
   // jump = 점프 단추를 끝까지 꾹 눌렀을 때 뜨는 가장 높은 높이(m, 발 기준 · 천장에 머리가 닿으면 그만큼 낮게 · 톡 = 약 jump × air.cut²) ·
+  // climb = 벽·가구 옆면·커튼을 오르내리는 빠르기(m/s, 스파이더맨처럼 빠르게. 옆으로는 × climb.side) ·
   // fwd = 서서 뛸 때도 바라보는(누르는) 쪽으로 나가는 가장 작은 수평 빠르기(m/s, 걷던 중이면 걷던 빠르기) ·
   // maxUp·reach = 옛 '도와주는 점프' 계획(planJump, 지금은 점검 화면만 씀)의 오를 높이·가장자리까지 거리(m) ·
   // cam = 카메라(거리·가장 가까이·가장 멀리·보는 점 높이 m · 내려다보는 각 도(- 는 올려다봄) · 벽에서 띄움 · 화면 각 가로/세로 · 가까운 면 · 세로 폰 거리·높이 배수 · wide = 벽에 막혀 당겨질 때 넓히는 화면 각(도, 큰 몸이 화면을 다 가리지 않게)).
   //   아기는 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄(집이 거대하게). 클수록 멀리·높이·살짝 내려다봄(큰 몸이 화면을 가리지 않게).
   //   세로 폰 배수는 클수록 줄임(방 폭이 4.8 m 라 너무 멀면 늘 벽에 막혀 당겨짐)
   stages: [
-    { name: '아기', scale: 0.4, walk: 0.8, run: 1.9, acc: 1, turn: 1.5, jump: 1.05, fwd: 0.5, maxUp: 1.0, reach: 1.1,
+    { name: '아기', scale: 0.4, walk: 0.8, run: 1.9, acc: 1, turn: 1.5, jump: 1.05, fwd: 0.5, climb: 0.9, maxUp: 1.0, reach: 1.1,
       cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008, tallDist: 1.7, tallHeight: 1.6, wide: 0 } },
-    { name: '고양이', scale: 0.8, walk: 1.0, run: 2.4, acc: 1.1, turn: 1.35, jump: 1.1, fwd: 0.6, maxUp: 1.05, reach: 1.2,
+    { name: '고양이', scale: 0.8, walk: 1.0, run: 2.4, acc: 1.1, turn: 1.35, jump: 1.1, fwd: 0.6, climb: 1.1, maxUp: 1.05, reach: 1.2,
       cam: { dist: 1.0, min: 0.35, max: 3.0, height: 0.34, pitch: -3, pad: 0.05, fov: 68, fovTall: 78, near: 0.015, tallDist: 1.55, tallHeight: 1.45, wide: 4 } },
-    { name: '큰 고양이', scale: 1.6, walk: 1.2, run: 2.9, acc: 1.15, turn: 1.15, jump: 1.2, fwd: 0.75, maxUp: 1.1, reach: 1.4,
+    { name: '큰 고양이', scale: 1.6, walk: 1.2, run: 2.9, acc: 1.15, turn: 1.15, jump: 1.2, fwd: 0.75, climb: 1.3, maxUp: 1.1, reach: 1.4,
       cam: { dist: 1.9, min: 0.55, max: 3.4, height: 0.66, pitch: 9, pad: 0.07, fov: 62, fovTall: 74, near: 0.03, tallDist: 1.35, tallHeight: 1.25, wide: 12 } },
-    { name: '거대 고양이', scale: 3.0, walk: 1.4, run: 3.4, acc: 1.2, turn: 1.0, jump: 1.3, fwd: 0.9, maxUp: 1.2, reach: 1.7,
+    { name: '거대 고양이', scale: 3.0, walk: 1.4, run: 3.4, acc: 1.2, turn: 1.0, jump: 1.3, fwd: 0.9, climb: 1.5, maxUp: 1.2, reach: 1.7,
       cam: { dist: 2.9, min: 0.8, max: 3.8, height: 1.15, pitch: 19, pad: 0.09, fov: 58, fovTall: 70, near: 0.05, tallDist: 1.25, tallHeight: 1.12, wide: 20 } },
   ] as readonly SizeStage[],
   accel: 7, runAccel: 9, decel: 11, // 1단계 가속·뛰기 가속·감속(m/s²): 확 붙고 짧게 멈춤. 단계마다 × acc
   quick: [0.85, 2] as readonly [number, number], // 점프·앞발·돌기 동작 빠르기 = 1/√배율 을 이 범위로(작은 몸은 재빠름, 거대해도 너무 굼뜨지 않게)
-  climbMax: 1.2, // 이 배율보다 크면 커튼에 매달리지 않음(큰 몸이 커튼 위·천장을 뚫음)
+  climbMax: 1.2, // 이 배율보다 크면 벽·커튼에 매달리지 않음(큰 몸이 천장을 뚫음 · 3·4단계는 안 오름)
   // 커지는 순간(lab/house/catGrow.ts): 걸리는 시간(초) · 몸 늘어남 넘침(배율 몫) · 통통 찌그러짐 크기 · 찌그러짐 반 바퀴 수 ·
   // 지금 자리에 큰 몸이 안 들어가면 이 거리(m) 안의 같은 높이 빈자리로 미끄러지며 커짐(더 멀면 넓은 곳으로 갈 때까지 기다림, 말풍선)
   grow: { secs: 0.6, over: 0.08, squash: 0.12, wobble: 3, slide: 0.35 },
-  // 커튼 오르기(발톱 걸리는 면만): 오르내리는 빠르기 · 옆으로 · 붙는 거리 · 위 끝 여유 · 뛰어내리기·건너기 찾는 거리
-  climb: { up: 0.55, side: 0.3, grab: 0.22, topGap: 0.05, leap: 1.15,
+  // 벽 타기(11-23 사장님: 스파이더맨처럼 — 방 벽·가구 옆면·커튼, 작은 물건 빼고). 오르는 빠르기는 단계마다 stages[].climb.
+  // side = 옆으로 빠르기(오르는 빠르기의 몫) · grab = 붙는 거리(몸 앞끝에서 면까지, m) · push = 땅에서 면 쪽으로 이만큼(초) 밀면 붙음 ·
+  // aim = 면을 이 각(도) 안으로 보고 밀거나 날아가야 붙음 · again = 벽 점프·떨어진 뒤 다시 붙기까지(초) · out = 천장·면 밑에서 놓을 때 벽에서 떨어지는 빠르기(m/s) ·
+  // cycle = 오르기 동작 1초에 최대 바퀴(빠르게 올라도 다리가 깜빡이지 않게, 대신 발이 조금 미끄러짐) · topGap = 위 끝 여유. 붙잡는 시간 제한은 없음
+  climb: { side: 0.8, grab: 0.22, push: 0.1, aim: 40, again: 0.3, out: 0.4, cycle: 4, topGap: 0.05,
     // 동작 climb_curtain 숫자(모델 단위): 커튼 면 = 뿌리 앞 0.06 · 뒷발 = 뿌리 위 0.37 · 앞발 끝 = 뿌리 위 2.0 · 한 바퀴(20프레임)에 0.42 오름. gap = 가슴이 파고들지 않게 더 띄움(m)
     face: 0.06, foot: 0.37, reach: 2.0, stride: 0.42, gap: 0.015 },
   // 점프·떨어지기 손맛(사장님 11-22: 누르면 바로 뜨고, 자연스럽게, 막히는 느낌 없이 · 11-23: 내 맘대로 — 게임이 갈 곳을 고르지 않음).

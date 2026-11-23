@@ -121,7 +121,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     const t = s.mode === 'swipe' && s.swipe?.target ? props.byId(s.swipe.target.id) : undefined;
     if (t) cat.setLookTarget(look.set(t.pos.x, t.pos.y + 0.03, t.pos.z), true);
     else if (s.mode === 'air' && s.air && Math.hypot(s.air.vx, s.air.vz) > 0.1) { const a = 0.6 * Math.sqrt(catScale() / 0.4), l = Math.hypot(s.air.vx, s.air.vz); cat.setLookTarget(look.set(s.x + s.air.vx / l * a, s.y + Math.max(-0.3, Math.min(0.3, s.air.vy * 0.08)) * catScale() / 0.4, s.z + s.air.vz / l * a), true); } // 나는 쪽 앞(오를 땐 조금 위)
-    else if (s.mode === 'climb') cat.setLookTarget(look.set(s.x + 0.3, s.y + 0.6, s.z), true);
+    else if (s.mode === 'climb' && s.climb) cat.setLookTarget(look.set(s.x + s.climb.wall.nx * 0.3, s.y + 0.6, s.z + s.climb.wall.nz * 0.3), true);
     else if (s.mode === 'move' && s.speed > 0.05) { const a = 1.2 * Math.sqrt(catScale() / 0.4); cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * a, s.ground + 0.45 * catScale(), s.z + Math.cos(s.yaw) * a), true); } // 앞쪽 조금 위(몸 크기 비례)
     else cat.setLookTarget(null);
   }
@@ -170,7 +170,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     pendJump ||= p.jump; pendPaw ||= p.paw; // 이번 화면에 계산 걸음이 없어도 누른 것을 잃지 않게
     const h = cam.heading();
     const fx = Math.sin(h), fz = Math.cos(h), rx = -Math.cos(h), rz = Math.sin(h);
-    return { mx: fx * p.y + rx * p.x, mz: fz * p.y + rz * p.x, run: p.run, jump: false, paw: false, jumpHeld: p.jumpHeld };
+    return { mx: fx * p.y + rx * p.x, mz: fz * p.y + rz * p.x, run: p.run, jump: false, paw: false, jumpHeld: p.jumpHeld, padX: p.x, padY: p.y };
   }
 
   function reset(x = o.start.x, z = o.start.z, yawDeg = o.start.yawDeg, ground = o.start.ground ?? 0) {
@@ -240,6 +240,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     camUpdate(dt: number) {
       // 공중: 뜬 높이 위로는 조금 늦게 따라감(콩 점프에 카메라가 출렁이지 않게, 높이 뛰면 따라 올라감), 떨어질 때는 내려감
       const camY = s.mode === 'climb' ? s.y + 0.08 : s.mode === 'air' && s.air ? Math.max(Math.min(s.y, s.air.g0), s.y - HR.air.jump * 0.3) : s.ground;
+      if (s.mode === 'climb') cam.face(s.yaw, dt); // 벽에 붙으면 카메라가 천천히 고양이 뒤(방 쪽)로 돌아 몸이 보이게
       cam.update(dt, s.x, camY, s.z);
     },
     /** 시험용: 같은 입력으로 n 걸음 */

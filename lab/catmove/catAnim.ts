@@ -63,7 +63,7 @@ export function createCatAnim(cat: Cat) {
       case 'climb': { // 커튼: 오르는 동작 climb_curtain·매달림 climb_hang(집사 담당이 만드는 중) — 없으면 걷기 동작을 세워서 대역
         const c = s.climb!;
         const up = climbUp ?? 'walk', hang = climbHang ?? 'idle';
-        const go = Math.min(1, Math.abs(c.v) / 0.15);
+        const go = Math.min(1, Math.hypot(c.v, c.side) / 0.15);
         return [{ a: up, t: c.phase * dur(up), w: go }, { a: hang, t: s.restClock % dur(hang), w: 1 - go }];
       }
       case 'standUp': return s.stand === 'loaf'

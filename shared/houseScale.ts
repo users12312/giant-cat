@@ -11,9 +11,9 @@ type W<T> = T extends number ? number : T extends string ? string : T extends re
 type DeepMutable<T> = W<T>;
 const BASE = RULES.house, S = RULES.houseSize, ST = S.stages;
 
-type Extra = { cam: { fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number }; jump: { rate: number }; air: { jump: number; fwd: number; leap: number; accel: number; runFrom: number; hard: number } };
+type Extra = { cam: { fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number }; jump: { rate: number }; air: { jump: number; fwd: number; leap: number; climb: number; accel: number; runFrom: number; hard: number } };
 export const HR = JSON.parse(JSON.stringify(BASE)) as DeepMutable<typeof BASE> & Extra;
-HR.air = { jump: 0, fwd: 0, leap: 0, accel: 0, runFrom: 0, hard: 0 };
+HR.air = { jump: 0, fwd: 0, leap: 0, climb: 0, accel: 0, runFrom: 0, hard: 0 };
 let k = 1;
 export const catScale = () => k;
 /** 작은 몸 동작 빠르기 배수 */
@@ -36,7 +36,7 @@ export function setCatScale(v: number) {
   k = Math.min(3.2, Math.max(0.2, v || 1));
   const b = BASE, m = HR.move, j = HR.jump, p = HR.paw, c = HR.cam, q = quick();
   const { a, b: n, u, lin } = table(k);
-  const f = (key: 'walk' | 'run' | 'acc' | 'turn' | 'jump' | 'fwd' | 'maxUp' | 'reach') => mix(a[key], n[key], u);
+  const f = (key: 'walk' | 'run' | 'acc' | 'turn' | 'jump' | 'fwd' | 'climb' | 'maxUp' | 'reach') => mix(a[key], n[key], u);
   const sp = f('run') * lin / ST[0].run; // 1단계 뛰기 대비 빠르기(공중 조작·웅크림 없는 속도에 씀)
   HR.unit = b.unit * k;
   m.radius = b.move.radius * k; m.half = b.move.half * k; m.height = b.move.height * k; m.edge = b.move.edge * k;
@@ -52,7 +52,7 @@ export function setCatScale(v: number) {
   j.rate = q;
   p.reach = [b.paw.reach[0] * k, b.paw.reach[1] * k]; p.height = b.paw.height * k; p.maxIk = b.paw.maxIk * k;
   p.push = b.paw.push * Math.sqrt(k); p.up = b.paw.up * Math.sqrt(k); p.rate = b.paw.rate * q;
-  HR.air.jump = f('jump') * lin; HR.air.fwd = f('fwd') * lin; HR.air.leap = S.air.leap * sp; HR.air.accel = S.air.accel * sp; HR.air.runFrom = S.air.runFrom * sp;
+  HR.air.jump = f('jump') * lin; HR.air.fwd = f('fwd') * lin; HR.air.leap = S.air.leap * sp; HR.air.climb = f('climb') * lin; HR.air.accel = S.air.accel * sp; HR.air.runFrom = S.air.runFrom * sp;
   HR.air.hard = S.air.hard * Math.sqrt(Math.max(1, k / S.at)); // 큰 몸은 조리대 높이에서 내려와도 웅크리지 않게
   const ca = a.cam, cb = n.cam, cu = (key: keyof typeof ca) => mix(ca[key], cb[key], u);
   c.dist = cu('dist') * lin; c.min = cu('min') * lin; c.max = cu('max') * lin; c.height = cu('height') * lin; c.pad = cu('pad') * lin;

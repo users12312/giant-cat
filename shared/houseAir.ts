@@ -15,6 +15,7 @@ export interface AirState {
   cut: boolean; // 단추를 떼서 위로 속도를 이미 줄였나
   boost: number; thrust: number; // 누르고 있으면 남은 밀어 올리는 시간(초) · 그동안 위로 더하는 가속(m/s², 중력과 별개)
   coyote: number; // 걸어서 떨어진 경우 남은 점프 받기 시간
+  hit: { nx: number; nz: number; into: number } | null; // 이번 걸음에 옆면(가구·방 벽)에 부딪힘: 밀려난 쪽 · 부딪힌 빠르기(벽 타기 붙기에 씀)
 }
 
 /** 뜀(내 맘대로): 수평은 넘겨준 빠르기 그대로(바라보는·누르는 쪽), 위로는 '끝까지 꾹' 높이(HR.air.jump)의 빠르기로 바로.
@@ -26,18 +27,19 @@ export function launch(w: HouseWorld, x: number, y: number, z: number, vx: numbe
   const v = Math.sqrt(2 * G * top) * A.start, T = A.boost;
   const qa = T * T / (2 * G), qb = T * T / 2 + v * T / G, qc = v * T + v * v / (2 * G) - top;
   const k = qc < 0 ? (-qb + Math.sqrt(qb * qb - 4 * qa * qc)) / (2 * qa) : 0;
-  return { vx, vy: v, vz, v0: v, g0: y, cut: false, boost: qc < 0 ? T : 0, thrust: k + G, coyote: 0 };
+  return { vx, vy: v, vz, v0: v, g0: y, cut: false, boost: qc < 0 ? T : 0, thrust: k + G, coyote: 0, hit: null };
 }
 
 /** 걸어서 가장자리 밖으로: 위로 속도 0 으로 떨어지기 시작 */
 export function fallOff(y: number, vx: number, vz: number): AirState {
-  return { vx, vy: 0, vz, v0: 2, g0: y, cut: true, boost: 0, thrust: 0, coyote: A.coyote };
+  return { vx, vy: 0, vz, v0: 2, g0: y, cut: true, boost: 0, thrust: 0, coyote: A.coyote, hit: null };
 }
 
 /** 공중 한 걸음. 땅에 닿으면 그 높이를 돌려줌(아니면 null). want = 입력 방향(세상, 크기 0~1)·최고 속도 */
 export function airStep(a: AirState, pos: { x: number; y: number; z: number }, yaw: { v: number }, w: HouseWorld,
   inp: { mx: number; mz: number; held: boolean }, maxSpeed: number, dt: number): number | null {
   a.coyote = Math.max(0, a.coyote - dt);
+  a.hit = null;
   // 가변 높이: 오르는 중에 떼면 위로 속도를 줄임(동작 진행이 튀지 않게 v0 도 같이)
   if (!a.cut && !inp.held && a.vy > 0) { a.vy *= A.cut; a.v0 *= A.cut; a.cut = true; a.boost = 0; }
   if (a.boost > 0) { // 누르는 동안 밀어 올림(동작은 막 뜬 자세에 머묾: v0 를 같이 올림)
@@ -63,6 +65,7 @@ export function airStep(a: AirState, pos: { x: number; y: number; z: number }, y
   if (p) {
     const ox = p.x - nx, oz = p.z - nz, ol = Math.hypot(ox, oz) || 1;
     const vn = (a.vx * ox + a.vz * oz) / ol; // 벽 쪽 속도만 지움(벽을 따라 미끄러짐)
+    a.hit = { nx: ox / ol, nz: oz / ol, into: Math.max(0, -vn) };
     if (vn < 0) { a.vx -= vn * ox / ol; a.vz -= vn * oz / ol; }
     nx = p.x; nz = p.z;
   }
