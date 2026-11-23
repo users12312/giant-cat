@@ -2,6 +2,7 @@
 // 기본 = 고양이 뒤 낮은 곳(높이 약 0.5 m)에서 살짝 올려다봄 → 가구가 크게 보임. 높은 곳에 오르면 바라보는 점이 그 높이를 부드럽게 따라감.
 // 벽·가구에 막히면 거리만 줄인다(회전은 안 함). 고양이가 커지면(판 도중 HR.cam 이 바뀜) 거리·높이·각·화면 각이 그 값으로 부드럽게 따라감:
 //   거리는 '사용자 당김 배수 × 단계 거리'라 줌을 해 둔 채 커져도 비율이 그대로, 각은 단계 각이 바뀐 만큼만 더함. 보는 점은 천장 아래로.
+//   벽에 막혀 당겨지면 화면 각을 단계 값 wide 만큼까지 천천히 넓힘(큰 고양이가 좁은 방에서 화면을 다 가리지 않게).
 import * as THREE from 'three';
 import { HR } from '../../shared/houseScale';
 import { HouseWorld, segHit } from '../../shared/houseWorld';
@@ -11,7 +12,7 @@ const CM = HR.cam, D2R = Math.PI / 180;
 export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld) {
   let yaw = 0, pitch: number = CM.pitch * D2R, zk = 1, eff: number = CM.dist, basePitch = CM.pitch;
   const tgt = new THREE.Vector3(), focus = new THREE.Vector3(), want = new THREE.Vector3();
-  let init = false;
+  let init = false, wideNow = 0;
   const tall = () => (camera.aspect < 1 ? CM.tallDist : 1); // 세로 화면은 더 멀리(좁은 가로 때문에 고양이가 크게 보임)
   const dist = () => zk * CM.dist * tall();
 
@@ -32,8 +33,10 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
   }
 
   /** 화면 각·가까운 면을 지금 크기 값으로(커지는 동안 매 화면) */
-  function lens() {
-    const fov = camera.aspect < 1 ? CM.fovTall : CM.fov;
+  function lens(dt: number) {
+    const pulled = Math.min(1, Math.max(0, (1 - eff / dist()) / 0.6)); // 0 = 원하는 거리, 1 = 40% 이하로 당겨짐
+    wideNow += (CM.wide * pulled - wideNow) * (1 - Math.exp(-dt * 3));
+    const fov = (camera.aspect < 1 ? CM.fovTall : CM.fov) + wideNow;
     if (Math.abs(camera.fov - fov) > 1e-3 || Math.abs(camera.near - CM.near) > 1e-5) { camera.fov = fov; camera.near = CM.near; camera.updateProjectionMatrix(); }
   }
 
@@ -56,7 +59,7 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
       if (CM.pitch !== basePitch) { // 커지는 중: 단계 각이 바뀐 만큼만 옮김(사용자가 돌려 둔 각은 그대로)
         pitch = THREE.MathUtils.clamp(pitch + (CM.pitch - basePitch) * D2R, CM.pitchMin * D2R, CM.pitchMax * D2R); basePitch = CM.pitch;
       }
-      lens();
+      lens(dt);
       const kx = 1 - Math.exp(-dt / CM.follow), ky = 1 - Math.exp(-dt / CM.followY);
       tgt.x += (catX - tgt.x) * kx; tgt.z += (catZ - tgt.z) * kx; tgt.y += (catY - tgt.y) * ky;
       // 벽에 막혀 가까이 붙으면 바라보는 점도 낮춰 고양이가 화면 아래로 잘리지 않게

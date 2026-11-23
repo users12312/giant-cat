@@ -1,7 +1,7 @@
 // RULES.houseSize: 집고양이 크기(사장님 11-20: 집이 엄청 거대하게, 고양이가 거의 쥐처럼, 빠르게 · 11-23 계획 v4: 부술수록 커진다).
 // 크기 4단계(stages): 단계마다 속도·카메라·점프 값을 적고, 판 도중 커질 때(0.6초)는 배율의 로그로 사이 값을 이어 붙임.
 // 몸 크기 값(캡슐·턱·가장자리·앞발 거리…)은 배율 k 비례. 실제 적용은 shared/houseScale.ts(HR). 주소 ?scale=0.3~3 · ?stage=0~3 로 바꿔 봄.
-type Cam = { dist: number; min: number; max: number; height: number; pitch: number; pad: number; fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number };
+type Cam = { dist: number; min: number; max: number; height: number; pitch: number; pad: number; fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number };
 export interface SizeStage { name: string; scale: number; walk: number; run: number; acc: number; turn: number; hop: number; maxUp: number; reach: number; cam: Cam }
 
 export const HOUSE_SIZE_RULES = {
@@ -10,18 +10,18 @@ export const HOUSE_SIZE_RULES = {
   // 크기 4단계(계획 v4 2장). walk·run = m/s(아기는 몸길이 0.2 m 에 뛰기 1.9 = 초당 몸길이 9배, 클수록 몸에 비해 느긋 = 무거워 보임) ·
   // acc = 가속·감속 배수(아래 accel 들에 곱함) · turn = 걸으며 도는 빠르기 배수 · hop = 갈 곳 없이 꾹 눌렀을 때 뜨는 높이(m, 천장에 머리가 닿으면 그만큼 낮게) ·
   // maxUp·reach = 도와주는 점프가 오를 수 있는 높이·가장자리까지 거리(m) ·
-  // cam = 카메라(거리·가장 가까이·가장 멀리·보는 점 높이 m · 내려다보는 각 도(- 는 올려다봄) · 벽에서 띄움 · 화면 각 가로/세로 · 가까운 면 · 세로 폰 거리·높이 배수).
+  // cam = 카메라(거리·가장 가까이·가장 멀리·보는 점 높이 m · 내려다보는 각 도(- 는 올려다봄) · 벽에서 띄움 · 화면 각 가로/세로 · 가까운 면 · 세로 폰 거리·높이 배수 · wide = 벽에 막혀 당겨질 때 넓히는 화면 각(도, 큰 몸이 화면을 다 가리지 않게)).
   //   아기는 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄(집이 거대하게). 클수록 멀리·높이·살짝 내려다봄(큰 몸이 화면을 가리지 않게).
   //   세로 폰 배수는 클수록 줄임(방 폭이 4.8 m 라 너무 멀면 늘 벽에 막혀 당겨짐)
   stages: [
     { name: '아기', scale: 0.4, walk: 0.8, run: 1.9, acc: 1, turn: 1.5, hop: 0.26, maxUp: 1.0, reach: 1.1,
-      cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008, tallDist: 1.7, tallHeight: 1.6 } },
+      cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008, tallDist: 1.7, tallHeight: 1.6, wide: 0 } },
     { name: '고양이', scale: 0.8, walk: 1.0, run: 2.4, acc: 1.1, turn: 1.35, hop: 0.34, maxUp: 1.05, reach: 1.2,
-      cam: { dist: 1.0, min: 0.35, max: 3.0, height: 0.34, pitch: -3, pad: 0.05, fov: 68, fovTall: 78, near: 0.015, tallDist: 1.55, tallHeight: 1.45 } },
+      cam: { dist: 1.0, min: 0.35, max: 3.0, height: 0.34, pitch: -3, pad: 0.05, fov: 68, fovTall: 78, near: 0.015, tallDist: 1.55, tallHeight: 1.45, wide: 4 } },
     { name: '큰 고양이', scale: 1.6, walk: 1.2, run: 2.9, acc: 1.15, turn: 1.15, hop: 0.44, maxUp: 1.1, reach: 1.4,
-      cam: { dist: 1.6, min: 0.55, max: 3.4, height: 0.66, pitch: 7, pad: 0.07, fov: 62, fovTall: 74, near: 0.03, tallDist: 1.35, tallHeight: 1.25 } },
+      cam: { dist: 1.9, min: 0.55, max: 3.4, height: 0.66, pitch: 9, pad: 0.07, fov: 62, fovTall: 74, near: 0.03, tallDist: 1.35, tallHeight: 1.25, wide: 12 } },
     { name: '거대 고양이', scale: 3.0, walk: 1.4, run: 3.4, acc: 1.2, turn: 1.0, hop: 0.5, maxUp: 1.2, reach: 1.7,
-      cam: { dist: 2.3, min: 0.8, max: 3.6, height: 1.15, pitch: 15, pad: 0.09, fov: 58, fovTall: 70, near: 0.05, tallDist: 1.25, tallHeight: 1.12 } },
+      cam: { dist: 2.9, min: 0.8, max: 3.8, height: 1.15, pitch: 19, pad: 0.09, fov: 58, fovTall: 70, near: 0.05, tallDist: 1.25, tallHeight: 1.12, wide: 20 } },
   ] as readonly SizeStage[],
   accel: 7, runAccel: 9, decel: 11, // 1단계 가속·뛰기 가속·감속(m/s²): 확 붙고 짧게 멈춤. 단계마다 × acc
   quick: [0.85, 2] as readonly [number, number], // 점프·앞발·돌기 동작 빠르기 = 1/√배율 을 이 범위로(작은 몸은 재빠름, 거대해도 너무 굼뜨지 않게)

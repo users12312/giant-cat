@@ -11,7 +11,7 @@ type W<T> = T extends number ? number : T extends string ? string : T extends re
 type DeepMutable<T> = W<T>;
 const BASE = RULES.house, S = RULES.houseSize, ST = S.stages;
 
-type Extra = { cam: { fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number }; jump: { rate: number }; air: { hop: number; accel: number; runFrom: number; hard: number } };
+type Extra = { cam: { fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number }; jump: { rate: number }; air: { hop: number; accel: number; runFrom: number; hard: number } };
 export const HR = JSON.parse(JSON.stringify(BASE)) as DeepMutable<typeof BASE> & Extra;
 HR.air = { hop: 0, accel: 0, runFrom: 0, hard: 0 };
 let k = 1;
@@ -56,7 +56,7 @@ export function setCatScale(v: number) {
   HR.air.hard = S.air.hard * Math.sqrt(Math.max(1, k / S.at)); // 큰 몸은 조리대 높이에서 내려와도 웅크리지 않게
   const ca = a.cam, cb = n.cam, cu = (key: keyof typeof ca) => mix(ca[key], cb[key], u);
   c.dist = cu('dist') * lin; c.min = cu('min') * lin; c.max = cu('max') * lin; c.height = cu('height') * lin; c.pad = cu('pad') * lin;
-  c.pitch = cu('pitch'); c.fov = cu('fov'); c.fovTall = cu('fovTall'); c.near = cu('near') * lin; c.tallDist = cu('tallDist'); c.tallHeight = cu('tallHeight');
+  c.pitch = cu('pitch'); c.fov = cu('fov'); c.fovTall = cu('fovTall'); c.near = cu('near') * lin; c.tallDist = cu('tallDist'); c.tallHeight = cu('tallHeight'); c.wide = cu('wide');
 }
 
 export type { SizeStage };
