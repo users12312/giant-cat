@@ -31,6 +31,10 @@ renderer.toneMapping = TM[tm];
 const play = q.has('play') || location.pathname.startsWith('/play'); // 사이트 입구 /play/ = 이 페이지(vercel.json rewrite)
 if (play && q.has('outro') && !q.has('scale')) location.replace(location.href + '&scale=3'); // 끝 장면 시험(?outro=1): 다 큰 3배 고양이로 다시 엶
 if (play) { document.body.classList.add('play'); Object.assign(info.style, { top: 'auto', bottom: '4px', left: '50%', transform: 'translateX(-50%)', fontSize: '10px' }); } // 왼쪽 위는 오늘의 말썽 목록
+// 사이트에서 들어온 놀이: 첫 터치·클릭에 전체 화면(브라우저가 사용자 동작 때만 허락함. 아이폰 Safari 는 기능이 없어 그냥 넘어감 · 시험 자동화는 ?fs=0)
+if (play && q.get('fs') !== '0' && document.documentElement.requestFullscreen) {
+  addEventListener('pointerdown', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }, { once: true, capture: true });
+}
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.03, 300);
 
