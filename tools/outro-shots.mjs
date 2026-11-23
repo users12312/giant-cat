@@ -27,9 +27,18 @@ for (const sec of video ? [] : [0.4, 1.6, 2.6, 3.4, 4.2, 5.5, 8.0]) {
   const st = await page.evaluate(() => { const s = window.__house.player.state; return `${s.mode} ${s.x.toFixed(2)},${s.z.toFixed(2)} · ` + document.getElementById('info')?.textContent; });
   console.log('사진', sec + 's', st);
 }
-if (video) { await page.evaluate(() => window.__outro.done); await page.waitForTimeout(1200); }
-else await page.evaluate(() => window.__outro.done);
+await page.evaluate(() => window.__outro.done);
 console.log('끝남(onDone) 걸린 시간', ((Date.now() - t0) / 1000).toFixed(1) + 's', '· alley.glb', res, 'B');
+// 끝 카드(아빠 항복 장면 없이) → [한 판 더] → 집으로 되돌아옴(골목 숨김·카메라·크기 단계)
+await page.waitForTimeout(1500);
+if (!video) await page.screenshot({ path: `shots/outro/${kind}-card.png` });
+console.log('카드', await page.evaluate(() => [document.querySelector('.hr-card.on h2')?.textContent, JSON.stringify(window.__house.round.stats())]));
+await page.click('.hr-card button');
+await page.waitForTimeout(2500);
+if (!video) await page.screenshot({ path: `shots/outro/${kind}-again.png` });
+console.log('한 판 더', await page.evaluate(() => { const h = window.__house; let sc = h.player.cat.root; while (sc.parent) sc = sc.parent;
+  const alley = sc.getObjectByName('alley'), house = sc.getObjectByName('house'); const s = h.player.state;
+  return JSON.stringify({ alley: !!alley, houseVisible: house?.visible, manual: h.manual, peek: !!h.peek, stage: h.grow.stage, over: h.round.stats().over, cat: [s.x.toFixed(2), s.z.toFixed(2)] }); }));
 const v = page.video();
 await ctx.close();
 if (v) { const p = await v.path(); renameSync(p, `shots/outro/video/${kind}-outro.webm`); console.log('영상', `shots/outro/video/${kind}-outro.webm`); }

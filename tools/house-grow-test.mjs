@@ -24,7 +24,7 @@ async function open(kind, opts = {}) {
 
 // ---- 1) 숫자 ----
 if (what === 'num' || what === 'all') {
-  const { ctx, errs, H } = await open('small');
+  const { ctx, page, errs, H } = await open('small');
   await H(`h.manual = true;
     const P = h.player, G = h.grow;
     window.__t = {
@@ -108,9 +108,12 @@ if (what === 'num' || what === 'all') {
   check('아기: 쿠션 꿈쩍 않음 · 붙박이 물건 있음', lockA.moved < 0.005 && lockA.locks > 0, lockA);
   const lockB = await T(`G.jumpTo(1); return { locks: h.physics.lockState().filter((l) => l.locked).length };`);
   check('고양이: 붙박이 풀림', lockB.locks === 0, lockB);
-  // 4단계 현관문 → 이김
+  // 4단계 현관문 → 끝 장면(골목, 시계 멈춤) → 끝나면 이김 카드(11-24 집 담당: houseOutro)
   const door = await T(`h.physics.restoreAll(); G.jumpTo(3); P.reset(3.5, 0.9, 0, 0); for (let i = 0; i < 240 && !G.stats().doorHit; i++) t.step(1, t.deg(0)); return { ...G.stats(), over: h.round.stats().over };`);
-  check('거대 고양이가 현관문에 닿음 → 이김', door.doorHit && door.over === 'win', door);
+  for (let i = 0; i < 60 && (await page.evaluate(() => window.__house.round.stats().over)) !== 'win'; i++) await page.waitForTimeout(500); // 끝 장면 약 8초(실제 시간)
+  door.over = await page.evaluate(() => window.__house.round.stats().over);
+  door.outro = await page.evaluate(() => !!window.__outro);
+  check('거대 고양이가 현관문에 닿음 → 끝 장면 → 이김', door.doorHit && door.outro && door.over === 'win', door);
   console.log(errs.join('\n') || 'no errors');
   await ctx.close();
 }

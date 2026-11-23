@@ -78,14 +78,15 @@ export function createRound(h: RoundHooks) {
   const stg = top.querySelector('.hr-stg') as HTMLElement, pips = [...top.querySelectorAll('.hr-pips i')] as HTMLElement[];
   const G = h.grow;
 
-  let t = 0, over: 'win' | 'lose' | null = null, bigT = -1;
+  let t = 0, over: 'win' | 'lose' | null = null, bigT = -1, frozen = false; // frozen = 끝 장면(골목) 도는 동안 시계·끝 판정 멈춤
+  const againFns: (() => void)[] = [];
   let chain = 0, chainT = -99, best = 0, broken = 0, sighs = 0, lastMood: string | null = null, biggest = { pts: -1, label: '' };
   function show() {
     fill.style.width = `${Math.min(100, G.ratio * 100)}%`;
     stg.textContent = G.name();
     pips.forEach((e, i) => e.classList.toggle('on', i <= G.stage));
     top.classList.toggle('max', G.stage >= ST.length - 1);
-    hint.classList.toggle('on', G.stage >= ST.length - 1 && !over);
+    hint.classList.toggle('on', G.stage >= ST.length - 1 && !over && !frozen);
     const left = Math.max(0, RR.day - t);
     clock.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     clock.classList.toggle('low', left < 30);
@@ -94,15 +95,17 @@ export function createRound(h: RoundHooks) {
     pop.textContent = text;
     pop.classList.remove('on'); void pop.offsetWidth; pop.classList.add('on');
   }
-  function end(kind: 'win' | 'lose') {
+  /** quiet = 끝 장면(현관 → 골목) 뒤: 아빠 항복 장면·시점 넘김 없이 카드만 */
+  function end(kind: 'win' | 'lose', quiet = false) {
     if (over) return;
     over = kind;
     const sec = Math.round(t);
     const rows: [string, string][] = [['크기', G.name()], ['가장 큰 것', biggest.label || '없음'], ['최고 연쇄', `${best}`], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['아빠 한숨', `${sighs}번`]];
     const big = G.stage >= ST.length - 1; // 거대 고양이가 돼서 이김 / (아빠가 스스로 드러누움 등) 그 전에 이김
     (card.querySelector('h2') as HTMLElement).textContent = kind === 'lose' ? '오늘 하루 끝' : big ? '거대 고양이가 됐어요!' : '아빠가 항복했어요!';
-    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? '저녁이에요. 아빠 품에서 TV를 봤어요.' : big ? '집이 너무 좁아졌어요. 아빠는 소파에 누워 버렸어요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
+    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? '저녁이에요. 아빠 품에서 TV를 봤어요.' : quiet ? '집이 너무 좁아서 현관문을 밀고 나갔어요. 바깥 골목은 아직 아주 커요!' : big ? '집이 너무 좁아졌어요. 아빠는 소파에 누워 버렸어요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+    if (quiet) { setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, 400); return; }
     h.cinema?.(kind);
     if (kind === 'win') {
       const real = h.giveUp();
@@ -116,6 +119,8 @@ export function createRound(h: RoundHooks) {
   (card.querySelector('button') as HTMLButtonElement).onclick = () => {
     card.classList.remove('on'); fade.classList.remove('on');
     t = 0; over = null; chain = 0; chainT = -99; best = 0; broken = 0; sighs = 0; bigT = -1; biggest = { pts: -1, label: '' };
+    for (const f of againFns) f(); // 끝 장면 되돌리기(골목 숨기기·카메라·문) — houseMain
+    frozen = false;
     h.restart(); show();
   };
   // 크기 단계가 오름: 큰 글자 '쑥!' + 게이지 통통. 4단계 = 이김(현관문으로, doorWait 초 뒤엔 그냥 끝)
@@ -147,13 +152,19 @@ export function createRound(h: RoundHooks) {
     },
     /** 아빠가 하나 치움(크기 게이지는 줄지 않음) */
     cleaned() { /* 크기는 아빠가 치워도 그대로 */ },
-    /** 이김(4단계가 현관문에 닿음 · 아빠가 스스로 드러누움 · 시험) */
+    /** 이김(아빠가 스스로 드러누움 · 시험) */
     forceWin() { if (!over) { show(); end('win'); } },
+    /** 끝 장면(현관 → 골목) 동안 시계·4단계 기다림·시간 끝 판정을 멈춤 */
+    freeze(on: boolean) { frozen = on; show(); },
+    /** 끝 장면이 끝남 → 이김 카드만(아빠 항복 장면 없이) */
+    winQuiet() { if (!over) { show(); end('win', true); } },
+    /** [한 판 더] 눌렀을 때 먼저 부를 것 */
+    onAgain(fn: () => void) { againFns.push(fn); },
     update(dt: number) {
       const m = h.mood();
       if (m === 'sigh' && lastMood !== 'sigh') sighs++;
       lastMood = m;
-      if (over) return;
+      if (over || frozen) return;
       t += dt;
       if (bigT >= 0 && t - bigT >= RR.doorWait) end('win'); // 4단계가 됐는데 현관문에 안 가도 이김
       else if (t >= RR.day) end(bigT >= 0 ? 'win' : 'lose');

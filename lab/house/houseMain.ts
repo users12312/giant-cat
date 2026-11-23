@@ -99,8 +99,11 @@ async function main() {
       (window as unknown as { __human: unknown }).__human = human;
     }
     resize();
-    const outro = () => void import('./houseOutro').then((o) => { (window as unknown as { __outro: unknown }).__outro = o.playOutro({ renderer, scene, camera, room, meta, house: house!, human: () => human, onDone: () => dispatchEvent(new Event('house-outro-done')) }); }); // 끝 장면(늦게 불러옴) — 끝 카드는 'house-outro-done' 을 듣고
-    house.onReachDoor(outro); if (q.has('outro')) outro(); // 4단계 고양이가 현관에 닿으면 · ?outro=1 이면 바로
+    // 끝 장면(4단계 고양이가 현관에 닿으면 · ?outro=1 이면 바로): 판 시계 멈춤 → 골목 장면(늦게 불러옴) → 이김 카드(아빠 항복 장면 없이) · [한 판 더] = 되돌림
+    let outroH: { stop(): void } | null = null;
+    const outro = () => { if (outroH) return; house!.round.freeze(true); void import('./houseOutro').then((o) => { outroH = o.playOutro({ renderer, scene, camera, room, meta, house: house!, human: () => human, onDone: () => { dispatchEvent(new Event('house-outro-done')); house!.round.winQuiet(); } }); (window as unknown as { __outro: unknown }).__outro = outroH; }); };
+    house.round.onAgain(() => { outroH?.stop(); outroH = null; });
+    house.onReachDoor(outro); if (q.has('outro')) outro();
   }
   const views = play ? null : createViews(meta, camera, canvas);
   const first = (q.get('view') as ViewName) || 'back';

@@ -66,8 +66,8 @@ async function loadAlley(base: string) {
     g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r * 1.8, r, 0, 0, Math.PI * 2); g.fill();
   }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(260, 32, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }));
-  sky.renderOrder = -2; sky.name = 'alley_sky';
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(240, 32, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }));
+  sky.renderOrder = -2; sky.name = 'alley_sky'; sky.frustumCulled = false; // 매 화면 카메라 자리로 옮김(먼 쪽이 카메라 먼 면 300 m 를 넘어 검게 잘리지 않게)
   const fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), meta.yaw ?? 0);
   sky.position.set(meta.origin[0], 0, meta.origin[2]).addScaledVector(fwd, meta.length * meta.scale * 0.5);
   return { group, sky, meta };
@@ -155,6 +155,7 @@ export function playOutro(ctx: OutroCtx) {
     if (doorObj && alleyReady && toDoor < 1.6) { phase = Math.max(phase, 1); doorA = Math.min(doorA + dt * 1.4, THREE.MathUtils.degToRad(100)); open(doorObj, e.door.open, doorA); }
     (spill.material as THREE.MeshBasicMaterial).opacity = Math.min(0.55, doorA / 1.75 * 0.55) * (outside ? 0 : 1);
     // 카메라: 고양이 뒤(키 1.45배 높이·2배 거리) → 문에 가까울수록 낮고 가깝게 → 문턱 넘으면 낮게 옆뒤에서 올려다봄
+    if (alleyReady) alleyReady.sky.position.copy(ctx.camera.position);
     const cx = cs.x, cz = cs.z, H = 0.3 * k;
     if (!outside) {
       const thr = THREE.MathUtils.clamp((0.9 - toDoor) / 1.6 + 0.0, 0, 1);
@@ -170,7 +171,7 @@ export function playOutro(ctx: OutroCtx) {
     } else {
       tOut += dt;
       const u = ease(tOut / 6); // 6초 동안 아주 천천히 물러나며 조금 올라감(돌기 없음)
-      camPos.set(cx + lerp(0.55, 0.9, u) * H, lerp(0.42, 0.55, u) * H, cz - F * lerp(1.4, 2.4, u) * H);
+      camPos.set(cx + lerp(0.95, 1.25, u) * H, lerp(0.42, 0.55, u) * H, cz - F * lerp(2.0, 3.0, u) * H); // 꼬리가 화면을 가리지 않게 옆뒤로 조금 더
       camTgt.set(cx - 0.1 * H, lerp(2.2, 3.0, u) * H + 2.5, cz + F * 9 * H);
       const b = ease(tOut / 1.2); // 문턱을 넘은 뒤 1.2초 동안 안쪽 시점에서 부드럽게 이어 감(끊김 없게)
       camPos.lerpVectors(lastPos, camPos, b); camTgt.lerpVectors(lastTgt, camTgt, b);
