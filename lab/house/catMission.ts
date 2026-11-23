@@ -1,22 +1,22 @@
-// 거실 놀이 '오늘의 말썽' 5개: 화면 한쪽 작은 목록 → 해내면 띵 소리와 체크 + 엉망 게이지(catRound) 를 채움.
-// 목록·숫자는 shared/rules/houseMission.ts. 집사가 붙으면 seen() 으로 '몰래' 판정(지금은 못 보면 늘 몰래).
+// 거실 놀이 왼쪽 위 작은 판(계획 v4 '부술수록 커진다'): '다음 크기가 되면 넘어뜨릴 수 있는 것'(큰 것부터 넷) + 이번 판 가장 큰 것.
+// 커지면 판이 통통 튀며 다음 목록으로 바뀜. 필요 크기 = shared/rules/houseMission.ts items(need), 크기 이름 = rules/houseSize.ts stages.
+// 옛 '오늘의 말썽' 5개(머그 깨기·집사 자리…)는 판정만 남김: done() 은 시험 기록용이고 게이지에는 들어가지 않음(onMark 는 부르기만).
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { CatPlayer } from '../catmove/catPlayer';
 import type { HousePhysics } from './catPhysics';
 
-const MR = RULES.houseMission;
+const MR = RULES.houseMission, ST = RULES.houseSize.stages;
 const CSS = `
 .hm-list{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(54px + env(safe-area-inset-top));z-index:21;background:rgba(255,248,236,.86);
-  border-radius:14px;padding:6px 10px 7px;font:600 12px/1.45 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 2px 10px rgba(60,40,20,.15);pointer-events:none;min-width:168px}
-.hm-list b{display:block;font-size:12px;color:#8a6f58;margin-bottom:2px}
-.hm-list li{list-style:none;display:flex;gap:7px;align-items:center;transition:color .3s}
-.hm-list li i{width:15px;height:15px;border-radius:5px;border:2px solid #b49a83;box-sizing:border-box;flex:none;position:relative;transition:all .25s}
-.hm-list li.ok{color:#a3907f;text-decoration:line-through}
-.hm-list li.ok i{background:#f2a63b;border-color:#f2a63b;transform:scale(1.15)}
-.hm-list li.ok i::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
-.hm-list li.pop{animation:hm-pop .5s}
-@keyframes hm-pop{40%{transform:scale(1.12)}}
+  border-radius:14px;padding:6px 10px 7px;font:600 12px/1.4 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 2px 10px rgba(60,40,20,.15);pointer-events:none;
+  max-width:min(46vw,210px);transition:transform .25s}
+.hm-list b{display:block;font-size:12px;color:#c2611f;font-weight:800}
+.hm-list p{margin:1px 0 0;font-weight:700}
+.hm-list i{display:block;font-style:normal;font-size:11px;color:#8a6f58;margin-top:3px}
+.hm-list i:empty{display:none}
+.hm-list.pop{animation:hm-pop .5s}
+@keyframes hm-pop{40%{transform:scale(1.1)}}
 body.clean .hm-list{display:none}
 `;
 
@@ -24,35 +24,55 @@ body.clean .hm-list{display:none}
 export function createMissions(player: CatPlayer, physics: HousePhysics, seat: { x: number; z: number }, onMark: (id: string) => void, seenFn: () => boolean = () => false) {
   let seen = seenFn;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-  const box = document.createElement('ul'); box.className = 'hm-list';
-  box.innerHTML = '<b>오늘의 말썽</b>' + MR.list.map((m) => `<li data-id="${m.id}"><i></i>${m.text}</li>`).join('');
+  const box = document.createElement('div'); box.className = 'hm-list';
+  box.innerHTML = '<b></b><p></p><i></i>';
   document.body.appendChild(box);
+  const [title, list, best] = [...box.children] as HTMLElement[];
+  let stageFn: () => number = () => 0, bestFn: () => string = () => '';
+  let shownStage = -1, shownBest = '';
 
+  /** 이 단계(need)에서 넘어뜨릴 수 있게 되는 것: 무거운(큰) 것부터 이름 넷(의자 넷은 하나로) */
+  function namesFor(need: number) {
+    const seenL = new Set<string>();
+    return physics.items().filter((i) => (MR.items[i.id] ?? MR.items['shelf:' + i.id.replace(/\d+$/, '')])?.need === need)
+      .sort((a, b) => b.mass - a.mass).map((i) => i.label).filter((l) => !seenL.has(l) && seenL.add(l)).slice(0, 4);
+  }
+  function show() {
+    const s = Math.min(ST.length - 1, stageFn()), b = bestFn();
+    if (s !== shownStage) {
+      const last = s >= ST.length - 1;
+      title.textContent = last ? '지금 넘어뜨릴 수 있는 것' : `${ST[s + 1].name}가 되면`;
+      list.textContent = namesFor(last ? s : s + 1).join(' · ');
+      if (shownStage >= 0) { box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop'); }
+      shownStage = s;
+    }
+    if (b !== shownBest) { shownBest = b; best.textContent = b ? `가장 큰 것: ${b}` : ''; }
+  }
+
+  // ---- 옛 말썽 판정(게이지에는 안 들어감) ----
   const done = new Set<string>();
-  let t = 0, finished = false, yarnRolled = 0;
+  let t = 0, yarnRolled = 0;
   const lastYarn = new THREE.Vector3(NaN, 0, 0);
   function mark(id: string) {
-    if (done.has(id) || finished) return;
+    if (done.has(id)) return;
     done.add(id);
-    const li = box.querySelector(`li[data-id="${id}"]`);
-    li?.classList.add('ok', 'pop');
-    player.sfx.check();
     onMark(id);
-    if (done.size === MR.list.length) finished = true;
   }
   function reset() {
-    done.clear(); finished = false; t = 0; yarnRolled = 0; lastYarn.set(NaN, 0, 0);
-    box.querySelectorAll('li').forEach((li) => li.classList.remove('ok', 'pop'));
+    done.clear(); t = 0; yarnRolled = 0; lastYarn.set(NaN, 0, 0); shownStage = -1; shownBest = '';
   }
 
   return {
     done: () => [...done],
     reset,
+    /** 크기 단계·이번 판 가장 큰 것(catGrow·catRound)을 붙임 */
+    attach(stage: () => number, biggest: () => string) { stageFn = stage; bestFn = biggest; show(); },
     /** 집사가 붙으면: 지금 고양이를 보고 있나 */
     setSeen(fn: () => boolean) { seen = fn; },
-    /** 매 화면: 판정 */
+    /** 매 화면: 판 고침 + 옛 말썽 판정 */
     update(dt: number) {
-      if (!finished) t += dt;
+      t += dt;
+      show();
       const items = physics.items();
       const by = (id: string) => items.find((i) => i.id === id);
       if (items.some((i) => (i.id === 'mug' || i.id === 'mug2') && i.broken)) mark('mug');
