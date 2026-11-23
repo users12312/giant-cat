@@ -185,10 +185,10 @@ if (what === 'video' || what === 'all') {
     await page.waitForTimeout(1500);
     await H('h.player.script([{ n: 25, mx: 0, mz: -1 }, { n: 20 }, { n: 1, paw: true }, { n: 150 }])'); // TV 앞으로 다가가 앞발
     await page.waitForTimeout(4200);
-    await H(`${B} P.reset(2.4, 0.7, 0, 0); P.cam.reset(2.4, 0, 0.7, 0);`);
-    await page.waitForTimeout(900);
-    await H('h.player.script([{ n: 20, mx: 0.3, mz: 1 }, { n: 15 }, { n: 1, paw: true }, { n: 130 }, { n: 1, paw: true }, { n: 170 }, { n: 60, mx: -1, mz: -0.3 }])'); // 책장: 두 번 쳐서 넘어뜨림
-    await page.waitForTimeout(8500);
+    await H(`${B} P.reset(2.85, 1.25, 330, 0); P.cam.reset(2.85, 0, 1.25, 310 * Math.PI / 180);`);
+    await page.waitForTimeout(1200);
+    await H('h.player.script([{ n: 10 }, { n: 1, paw: true }, { n: 200 }, { n: 1, paw: true }, { n: 220 }, { n: 60, mx: 0.6, mz: -0.8 }])'); // 책장: 두 번 쳐서 넘어뜨림(한 번은 흔들림)
+    await page.waitForTimeout(9000);
     const st = await H(`${B} return ['tv', 'bookcase'].map((id) => id + (b.it(id).toppled ? ' 넘어짐' : ' 그대로') + (b.it(id).cracked ? '·깨짐' : ''));`);
     const v = page.video();
     await ctx.close();

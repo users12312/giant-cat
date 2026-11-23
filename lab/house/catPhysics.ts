@@ -12,7 +12,7 @@ import type { PushTarget } from '../catmove/catProps';
 import type { PropHost } from '../catmove/catPlayer';
 import { ITEMS, ItemSpec, ItemMat, ItemModel, itemMesh, shardMeshes } from './catItems';
 import { BIG, takeOver } from './catBigItems';
-import { createBig, BigState } from './catBig';
+import { createBig, BigState, settleShards } from './catBig';
 
 const MAT: Record<ItemMat, { f: number; e: number }> = {
   ceramic: { f: 0.4, e: 0.22 }, plastic: { f: 0.45, e: 0.28 }, paper: { f: 0.6, e: 0.08 }, soft: { f: 0.9, e: 0.02 },
@@ -27,6 +27,7 @@ interface Item extends PushTarget {
   broken: boolean; shards: { body: CANNON.Body; mesh: THREE.Mesh }[]; lastSound: number; mat: THREE.Material | null; model: ItemModel | undefined; hand: THREE.Object3D | null; fell: boolean; toppled: boolean;
   need: number; locked: boolean; solid: Solid | null; // 필요 크기(0~3) · 지금 너무 작아 꿈쩍 않음 · 그동안 고양이를 막는 상자
   big?: BigState; // 큰 물건(catBig)
+  rubble?: THREE.Mesh | null; // 멈춘 조각을 합친 덩어리
 }
 
 export interface PhysicsOpts {
@@ -106,7 +107,7 @@ export function createHousePhysics(o: PhysicsOpts) {
   const catFoot = { x: 0, y: 0, z: 0 };
   const big = createBig({
     w, scene: o.scene, world: o.world, props: o.props ?? new THREE.Object3D(), staticMat, wallMat, shardMat: mats.ceramic,
-    groups: { item: G_ITEM, stat: G_STATIC, cat: G_CAT, shard: G_SHARD }, cat: () => catFoot, screenMat: o.screenMat,
+    groups: { item: G_ITEM, stat: G_STATIC, cat: G_CAT, shard: G_SHARD }, cat: () => catFoot, screenMat: o.screenMat, envAt: o.envAt,
     onImpact: (m, v, at) => o.onImpact(m, v, at), onEvent: (k, id, at) => o.onEvent?.(k, id, at),
   });
   // 큰 물건 먼저(막힘 상자가 들어가야 그 위 작은 물건 받침 높이를 앎)
@@ -244,6 +245,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     it.hand = null; it.fell = false; it.toppled = false;
     for (const s of it.shards) { w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); (s.mesh.material as THREE.Material).dispose(); }
     it.shards = [];
+    if (it.rubble) { o.scene.remove(it.rubble); it.rubble.geometry.dispose(); (it.rubble.material as THREE.Material).dispose(); it.rubble = null; }
     if (it.broken) { w.addBody(it.body); it.broken = false; it.mesh.visible = true; }
     if (it.big) big.restore(it);
     it.body.position.copy(it.home); it.body.quaternion.copy(it.homeQ);
@@ -295,7 +297,9 @@ export function createHousePhysics(o: PhysicsOpts) {
           s.mesh.position.set(s.body.position.x, s.body.position.y, s.body.position.z);
           s.mesh.quaternion.set(s.body.quaternion.x, s.body.quaternion.y, s.body.quaternion.z, s.body.quaternion.w);
         }
+        if (it.shards.length) { const r = settleShards(it.shards, w, o.scene); if (r) { it.shards = []; it.rubble = r; } } // 멈춘 조각은 한 덩어리(그리기 1번)
       }
+      big.flush();
       o.afterSync?.();
     },
     /** 고양이 몸을 키네마틱으로 옮김(속도까지 줘야 물건이 자연스럽게 밀림) */
@@ -320,6 +324,7 @@ export function createHousePhysics(o: PhysicsOpts) {
       if (hand) {
         for (const s of it.shards) { w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); }
         it.shards = [];
+        if (it.rubble) { o.scene.remove(it.rubble); it.rubble.geometry.dispose(); it.rubble = null; }
         if (!it.broken) w.removeBody(it.body);
         it.broken = true; // 물리에서 빠진 상태(목록·칠 대상에서 빠짐)
         it.mesh.visible = true; it.hand = hand;

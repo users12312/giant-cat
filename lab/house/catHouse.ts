@@ -8,7 +8,7 @@ import { catScale } from '../../shared/houseScale';
 import { houseWorld, CAT_BED, HIDES } from './catHouseWorld';
 import { createHousePhysics } from './catPhysics';
 import { loadItemModels } from './catItems';
-import { hideBaked, patchWall } from './catBig';
+import { hideBaked, patchWall } from './catBigRoom';
 import { BIG } from './catBigItems';
 import { createMissions } from './catMission';
 import { createRound, Round } from './catRound';

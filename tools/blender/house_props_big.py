@@ -187,15 +187,14 @@ def tower(m, mvc):
 
 
 def bookcase(m, mvc):
-    """키 큰 책장(house_more.bookcase 그대로): 흰 판·책(꼭짓점 색 한 몸) + 맨 아래 라탄 바구니(질감)"""
+    """키 큰 책장(house_more.bookcase 그대로): 흰 판·책·맨 아래 라탄 바구니 — 꼭짓점 색 한 몸"""
     parts = MO.bookcase(m)
-    weave = [o for o in parts if o.data.materials[0].name == 'weave']
-    rest = [o for o in parts if o.data.materials[0].name != 'weave']
-    for o in weave:
-        H.box_uv(o, 0.3)
+    for o in parts:  # 맨 아래 라탄 바구니도 라탄 평균 색으로 → 꼭짓점 색 한 몸(그리기 1번)
+        if o.data.materials[0].name == 'weave':
+            H.setmat(o, mat('p_weavecol', '#b38a5e', rough=0.9))
     b = MO.BOOKCASE
     org = ((b['x0'] + b['x1']) / 2, (b['y0'] + b['y1']) / 2, 0)
-    return [place(rest, 'p_bookcase', org, mvc), place(weave, 'p_bookcase_bin', org)]
+    return [place(parts, 'p_bookcase', org, mvc)]
 
 
 TV = dict(x=0.2, y=2.29, z=0.40, w=1.45, h=0.835, lift=0.105)   # 블렌더: 발 가운데 바닥(거실장 윗면) · 화면 크기 · 화면 아래 끝 높이(발 위)

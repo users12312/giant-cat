@@ -21,7 +21,7 @@ interface PartState { p: BigPart; c: THREE.Vector3; he: THREE.Vector3; chunks: S
 export interface BigState {
   spec: BigSpec; parts: PartState[]; own: Set<Solid>;
   inner: THREE.Group; screen: THREE.Object3D | null; shardSrc: THREE.Mesh[]; kept: THREE.Mesh | null; loose: { body: CANNON.Body; mesh: THREE.Mesh }[];
-  dbg?: string[]; hits: number; cracked: boolean; tipping: number; dirty: boolean; scored: boolean; slide: { t: number; x: number; z: number } | null; last?: number[]; // 마지막으로 넘긴 쪽(시험용)
+  dbg?: string[]; rubble?: THREE.Mesh | null; hits: number; cracked: boolean; tipping: number; dirty: boolean; scored: boolean; slide: { t: number; x: number; z: number } | null; last?: number[]; // 마지막으로 넘긴 쪽(시험용)
   door: { a: number; v: number; open: boolean } | null;
   robot: { t: number; yaw: number; stuck: number; lx: number; lz: number; dx: number; dz: number } | null;
 }
@@ -35,6 +35,21 @@ export interface BigCtx {
   onImpact(mat: ItemMat | 'shatter', v: number, at: THREE.Vector3): void;
   onEvent(kind: 'topple' | 'break', id: string, at: THREE.Vector3): void;
   screenMat?: THREE.Material; // 노트북 화면(구운 방의 켜진 문서 그림)을 그대로
+  envAt(x: number, z: number): THREE.Texture | null; // 그 자리 빛 탐침(인스턴싱 재질용)
+}
+
+/** 깨진 조각이 다 멈추면 한 덩어리(그리기 1번)로 합치고 물리 몸을 뺌 — 와르르 뒤 그리기 호출이 조각 수만큼 늘지 않게. 합쳤으면 그 덩어리 */
+export function settleShards(list: { body: CANNON.Body; mesh: THREE.Mesh }[], w: CANNON.World, scene: THREE.Scene) {
+  if (list.length < 2 || list.some((s) => s.body.sleepState !== CANNON.Body.SLEEPING)) return null;
+  const geos = list.map((s) => { s.mesh.updateMatrixWorld(); return s.mesh.geometry.clone().applyMatrix4(s.mesh.matrixWorld); });
+  const g = mergeGeometries(geos, false);
+  if (!g) return null;
+  const m = new THREE.Mesh(g, list[0].mesh.material);
+  m.receiveShadow = true;
+  scene.add(m);
+  for (const s of list) { w.removeBody(s.body); scene.remove(s.mesh); s.mesh.geometry.dispose(); if (s.mesh.material !== m.material) (s.mesh.material as THREE.Material).dispose(); }
+  for (const x of geos) x.dispose();
+  return m;
 }
 
 export function createBig(o: BigCtx) {
@@ -42,11 +57,43 @@ export function createBig(o: BigCtx) {
   const tq = new THREE.Quaternion(), tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
   const G = o.groups, ALL = G.item | G.stat | G.shard; // 큰 물건은 고양이 몸(키네마틱)과 안 부딪힘: 고양이는 막힘 상자로 막히고, 미는 것은 앞발(push)만 — 키네마틱 몸에 끼면 튕겨 날아감
 
+  // 같은 모델 여럿(의자 넷)은 인스턴싱: 재질마다 InstancedMesh 하나(그리기 8 → 2), 물건 몸은 빈 묶음(대리)이고 걸음마다 flush 로 행렬을 씀
+  const inst = new Map<string, { meshes: THREE.InstancedMesh[]; items: { g: THREE.Object3D; com: THREE.Vector3 }[] }>();
+  const im = new THREE.Matrix4(), it2 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(0, 0, 0);
+  function instanced(spec: BigSpec, group: THREE.Object3D, count: number) {
+    let r = inst.get(spec.model);
+    if (!r) {
+      const rr = { meshes: [] as THREE.InstancedMesh[], items: [] as { g: THREE.Object3D; com: THREE.Vector3 }[] };
+      o.props.getObjectByName('p_' + spec.model)?.traverse((m) => {
+        const src = m as THREE.Mesh; if (!src.isMesh) return;
+        const mat = (src.material as THREE.MeshStandardMaterial).clone(), env = o.envAt(spec.at[0], spec.at[1]);
+        if (env) { mat.envMap = env; mat.envMapIntensity = 1; }
+        const mesh = new THREE.InstancedMesh(bakedGeometry(src), mat, count);
+        mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
+        o.scene.add(mesh); rr.meshes.push(mesh);
+      });
+      inst.set(spec.model, rr);
+      r = rr;
+    }
+    r.items.push({ g: group, com: new THREE.Vector3(...spec.com) });
+  }
+  /** 인스턴싱 행렬 쓰기(물리 걸음 끝마다) */
+  function flush() {
+    for (const r of inst.values()) {
+      r.items.forEach((x, i) => {
+        im.compose(x.g.position, x.g.quaternion, x.g.visible ? one : zero).multiply(it2.makeTranslation(-x.com.x, -x.com.y, -x.com.z));
+        for (const m of r.meshes) m.setMatrixAt(i, im);
+      });
+      for (const m of r.meshes) m.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   /** 모델(p_<model> + 덧붙임 + 화면) → 몸 원점(무게중심)에 맞춘 묶음 */
   function model(spec: BigSpec) {
     const group = new THREE.Group(), inner = new THREE.Group();
     inner.position.set(-spec.com[0], -spec.com[1], -spec.com[2]);
     group.add(inner);
+    if (spec.inst) { instanced(spec, group, spec.inst); return { group, inner, screen: null, shardSrc: [] as THREE.Mesh[] }; }
     let screen: THREE.Object3D | null = null;
     for (const n of [spec.model, ...(spec.extra ?? []), ...(spec.screen ? [spec.screen] : [])]) {
       const src = o.props.getObjectByName('p_' + n);
@@ -86,7 +133,7 @@ export function createBig(o: BigCtx) {
     o.w.addContactMaterial(new CANNON.ContactMaterial(mat, o.wallMat, { friction: 0, restitution: 0.05 })); // 벽에 기대 넘어갈 때 붙잡히지 않게
     const body = new CANNON.Body({
       mass: spec.mass, material: mat, collisionFilterGroup: G.item, collisionFilterMask: ALL,
-      linearDamping: 0.05, angularDamping: 0.12, allowSleep: true, sleepSpeedLimit: 0.05, sleepTimeLimit: 0.6,
+      linearDamping: 0.05, angularDamping: 0.12, allowSleep: true, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.6, // 누운 스탠드가 끝없이 흔들리지 않게 조금 일찍 잠
     });
     const com = new THREE.Vector3(...spec.com);
     const parts: PartState[] = [];
@@ -354,6 +401,7 @@ export function createBig(o: BigCtx) {
       const m = s.mesh; m.position.set(s.body.position.x, s.body.position.y, s.body.position.z);
       m.quaternion.set(s.body.quaternion.x, s.body.quaternion.y, s.body.quaternion.z, s.body.quaternion.w);
     }
+    if (b.loose.length) { const r = settleShards(b.loose, o.w, o.scene); if (r) { b.loose = []; b.rubble = r; } } // 멈춘 조각은 한 덩어리로
     solids(it);
   }
 
@@ -370,6 +418,7 @@ export function createBig(o: BigCtx) {
     const b = it.big!;
     for (const s of b.loose) { o.w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); }
     b.loose = [];
+    if (b.rubble) { o.scene.remove(b.rubble); b.rubble.geometry.dispose(); b.rubble = null; }
     if (b.kept) { b.inner.remove(b.kept); b.kept.geometry.dispose(); b.kept = null; }
     if (b.screen) b.screen.visible = true;
     b.cracked = false; b.hits = 0; b.tipping = 0; b.dirty = true; b.scored = false; b.slide = null;
@@ -411,81 +460,6 @@ export function createBig(o: BigCtx) {
     return null;
   }
 
-  return { make, push, crack, step, restore, setLocked, aim, down, ride, footprint, isBig: (b: CANNON.Body) => bodies.has(b) };
+  return { make, push, crack, step, restore, setLocked, aim, down, ride, footprint, flush, isBig: (b: CANNON.Body) => bodies.has(b) };
 }
 export type BigHost = ReturnType<typeof createBig>;
-
-/** (임시 — 집 담당이 구운 방에서 큰 물건을 빼고 다시 구우면 지움) 구운 방에서 큰 물건 자리 삼각형을 없애고 움직이는 마디(노트북·마우스·로봇)를 숨김 */
-export function hideBaked(room: THREE.Object3D, boxes: [number, number, number, number, number, number][]) {
-  for (const n of ['laptop', 'laptop_screen', 'mouse', 'robot']) { const m = room.getObjectByName(n); if (m) m.visible = false; }
-  room.updateMatrixWorld(true);
-  const v = new THREE.Vector3();
-  let gone = 0;
-  room.traverse((m) => {
-    const mesh = m as THREE.Mesh; if (!mesh.isMesh || !mesh.geometry.index) return;
-    const pos = mesh.geometry.getAttribute('position'), idx = mesh.geometry.index;
-    const wp = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z; }
-    const inBox = (i: number, b: number[]) => wp[i * 3] > b[0] && wp[i * 3] < b[1] && wp[i * 3 + 1] > b[2] && wp[i * 3 + 1] < b[3] && wp[i * 3 + 2] > b[4] && wp[i * 3 + 2] < b[5];
-    let changed = false;
-    for (let t = 0; t < idx.count; t += 3) {
-      const a = idx.getX(t), b2 = idx.getX(t + 1), c = idx.getX(t + 2);
-      if (Math.abs(wp[a * 3 + 1]) < 0.002 && Math.abs(wp[b2 * 3 + 1]) < 0.002 && Math.abs(wp[c * 3 + 1]) < 0.002) continue; // 바닥 면은 둠
-      if (boxes.some((bx) => inBox(a, bx) && inBox(b2, bx) && inBox(c, bx))) { idx.setX(t + 1, a); idx.setX(t + 2, a); changed = true; gone++; }
-    }
-    if (changed) idx.needsUpdate = true;
-  });
-  return gone;
-}
-
-/** (임시 — 다시 구우면 지움) 벽걸이 TV 를 숨기면 드러나는 아트월의 까만 구운 자국을 덮음: 아트월과 같은 재질로 판 하나를 2 mm 앞에 붙이고,
- *  바탕 그림(UV 0)은 그 자리 그대로, 빛(라이트맵 UV 1)은 자국 위 밝은 벽(from 부터)을 뒤집어 줄여 가져옴(위 가장자리가 이어짐 = TV 떼어 낸 자리처럼 옅은 네모) */
-export function patchWall(room: THREE.Object3D, r: { x0: number; x1: number; y0: number; y1: number; z: number; n: 1 | -1; from(x: number, y: number): [number, number] }) {
-  room.updateMatrixWorld(true);
-  type Tri = { p: number[][]; uv: number[][]; uv1: number[][]; mat: THREE.Material };
-  const tris: Tri[] = [];
-  const v = new THREE.Vector3();
-  room.traverse((m) => {
-    const mesh = m as THREE.Mesh; if (!mesh.isMesh || !mesh.geometry.index || !mesh.visible) return;
-    const g = mesh.geometry, pos = g.getAttribute('position'), uv = g.getAttribute('uv'), uv1 = g.getAttribute('uv1'), idx = g.index!;
-    if (!uv || !uv1) return;
-    for (let t = 0; t < idx.count; t += 3) {
-      const ids = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
-      if (ids[0] === ids[1]) continue;
-      const p = ids.map((i) => v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).toArray());
-      if (p.some((q) => Math.abs(q[2] - r.z) > 0.004)) continue;
-      const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material;
-      tris.push({ p, uv: ids.map((i) => [uv.getX(i), uv.getY(i)]), uv1: ids.map((i) => [uv1.getX(i), uv1.getY(i)]), mat });
-    }
-  });
-  /** 벽 위 (x, y) 의 UV 0·UV 1(그 점을 품은 삼각형에서 무게중심 좌표로) */
-  function sample(x: number, y: number) {
-    for (const t of tris) {
-      const [a, b, c] = t.p;
-      const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
-      if (Math.abs(d) < 1e-9) continue;
-      const l1 = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d, l2 = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d, l3 = 1 - l1 - l2;
-      if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
-      const mix = (u: number[][]) => [u[0][0] * l1 + u[1][0] * l2 + u[2][0] * l3, u[0][1] * l1 + u[1][1] * l2 + u[2][1] * l3];
-      return { uv: mix(t.uv), uv1: mix(t.uv1), mat: t.mat };
-    }
-    return null;
-  }
-  const NX = 8, NY = 8, P: number[] = [], U: number[] = [], U1: number[] = [], I: number[] = [];
-  let mat: THREE.Material | null = null;
-  for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
-    const x = r.x0 + (r.x1 - r.x0) * i / NX, y = r.y0 + (r.y1 - r.y0) * j / NY;
-    const s0 = sample(x, y), s1 = sample(...r.from(x, y));
-    if (!s0 || !s1) return null;
-    mat ??= s0.mat;
-    P.push(x, y, r.z + 0.002 * r.n); U.push(...s0.uv); U1.push(...s1.uv1);
-  }
-  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i; if (r.n > 0) I.push(a, a + 1, a + NX + 2, a, a + NX + 2, a + NX + 1); else I.push(a, a + NX + 2, a + 1, a, a + NX + 1, a + NX + 2); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(U1, 2));
-  g.setIndex(I);
-  const m = new THREE.Mesh(g, mat!);
-  m.name = 'wallPatch';
-  room.add(m);
-  return m;
-}
