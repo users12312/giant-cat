@@ -2,7 +2,7 @@
 //  · 몸 = 상자 여럿(cannon) · 무게중심 = 몸 원점(com) · 고양이 막힘·올라설 면(HouseWorld solids)은 몸을 따라 움직임(움직이는 중엔 비움, 멈추면 다시 —
 //    고양이 몸과 겹치면 그 상자는 고양이가 비킬 때까지 비워 둠 = 쓰러진 가구에 갇히지 않음). 누운 긴 상자는 chunk m 씩 나눠 대각선으로 누워도 빈 곳을 막지 않음
 //  · 칠 때(tip): 받침 가장자리를 축으로 '넘어가는 데 꼭 필요한 돌림 빠르기'의 rock 배(흔들리고 제자리) / tip 배(넘어감). hits 번째에 넘어감.
-//    넘어갈 쪽 = 친 쪽, 벽·큰 가구에 막혔으면 옆·앞(고양이 쪽은 마지막). 넘어가는 동안은 고양이 몸과 부딪히지 않음(키네마틱 몸에 튕겨 나가지 않게)
+//    넘어갈 쪽 = 친 쪽, 벽·큰 가구에 막혔으면 옆·앞(고양이 쪽은 덜). 큰 물건 몸은 고양이 물리 몸과 늘 안 부딪힘(키네마틱 몸에 끼면 튕겨 날아감)
 //  · 화면(TV·노트북)은 세게 부딪히면 미리 쪼갠 유리 조각으로: 몇 개는 떨어지고 나머지는 금 간 채 붙어 있음
 //  · 냉장고 문(door) = 경첩으로 열림(용수철) · 로봇청소기(robot) = 깨면 한동안 돌아다님(올라타면 같이 감)
 // 숫자 shared/rules/houseMission.ts big·items(hits)
@@ -21,7 +21,7 @@ interface PartState { p: BigPart; c: THREE.Vector3; he: THREE.Vector3; chunks: S
 export interface BigState {
   spec: BigSpec; parts: PartState[]; own: Set<Solid>;
   inner: THREE.Group; screen: THREE.Object3D | null; shardSrc: THREE.Mesh[]; kept: THREE.Mesh | null; loose: { body: CANNON.Body; mesh: THREE.Mesh }[];
-  hits: number; cracked: boolean; tipping: number; dirty: boolean; scored: boolean;
+  dbg?: string[]; hits: number; cracked: boolean; tipping: number; dirty: boolean; scored: boolean; slide: { t: number; x: number; z: number } | null; last?: number[]; // 마지막으로 넘긴 쪽(시험용)
   door: { a: number; v: number; open: boolean } | null;
   robot: { t: number; yaw: number; stuck: number; lx: number; lz: number; dx: number; dz: number } | null;
 }
@@ -29,7 +29,7 @@ export interface BigState {
 export interface BigItem { id: string; body: CANNON.Body; mesh: THREE.Object3D; pos: THREE.Vector3; r: number; h: number; home: CANNON.Vec3; homeQ: CANNON.Quaternion; locked: boolean; toppled: boolean; fell: boolean; big?: BigState }
 
 export interface BigCtx {
-  w: CANNON.World; scene: THREE.Scene; world: HouseWorld; props: THREE.Object3D; mat(m: ItemMat): CANNON.Material; shardMat: CANNON.Material;
+  w: CANNON.World; scene: THREE.Scene; world: HouseWorld; props: THREE.Object3D; staticMat: CANNON.Material; wallMat: CANNON.Material; shardMat: CANNON.Material;
   groups: { item: number; stat: number; cat: number; shard: number };
   cat(): { x: number; y: number; z: number }; // 고양이 발 자리(물리 setCat 이 받은 것)
   onImpact(mat: ItemMat | 'shatter', v: number, at: THREE.Vector3): void;
@@ -40,7 +40,7 @@ export interface BigCtx {
 export function createBig(o: BigCtx) {
   const bodies = new WeakSet<CANNON.Body>();
   const tq = new THREE.Quaternion(), tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
-  const G = o.groups, ALL = G.item | G.stat | G.cat | G.shard;
+  const G = o.groups, ALL = G.item | G.stat | G.shard; // 큰 물건은 고양이 몸(키네마틱)과 안 부딪힘: 고양이는 막힘 상자로 막히고, 미는 것은 앞발(push)만 — 키네마틱 몸에 끼면 튕겨 날아감
 
   /** 모델(p_<model> + 덧붙임 + 화면) → 몸 원점(무게중심)에 맞춘 묶음 */
   function model(spec: BigSpec) {
@@ -78,8 +78,14 @@ export function createBig(o: BigCtx) {
 
   /** 몸 만들기 + 막힘 상자 자리 잡기 */
   function make(spec: BigSpec) {
+    // cannon 마찰은 닿은 점마다 μ·m·g 라 다리 많은 가구는 바닥에 붙어 버림 → 물건마다 재질을 따로 두고 닿는 점 수로 나눔(벽에 닿아 있어도 안 붙잡힘)
+    const minY = Math.min(...spec.parts.map((p) => p.y0));
+    const touch = spec.parts.filter((p) => p.y0 <= minY + 0.02).reduce((n, p) => n + (p.round ? 12 : 4), 0);
+    const mat = new CANNON.Material('big:' + spec.id);
+    o.w.addContactMaterial(new CANNON.ContactMaterial(mat, o.staticMat, { friction: (spec.kind === 'slide' ? BR.slideFric : BR.fric) / Math.max(1, touch), restitution: 0.05 }));
+    o.w.addContactMaterial(new CANNON.ContactMaterial(mat, o.wallMat, { friction: 0, restitution: 0.05 })); // 벽에 기대 넘어갈 때 붙잡히지 않게
     const body = new CANNON.Body({
-      mass: spec.mass, material: o.mat(spec.mat), collisionFilterGroup: G.item, collisionFilterMask: ALL,
+      mass: spec.mass, material: mat, collisionFilterGroup: G.item, collisionFilterMask: ALL,
       linearDamping: 0.05, angularDamping: 0.12, allowSleep: true, sleepSpeedLimit: 0.05, sleepTimeLimit: 0.6,
     });
     const com = new THREE.Vector3(...spec.com);
@@ -103,7 +109,7 @@ export function createBig(o: BigCtx) {
     const m = model(spec);
     const own = new Set(parts.flatMap((p) => p.chunks));
     const state: BigState = {
-      spec, parts, own, inner: m.inner, screen: m.screen, shardSrc: m.shardSrc, kept: null, loose: [], hits: 0, cracked: false, tipping: 0, dirty: true, scored: false,
+      spec, parts, own, inner: m.inner, screen: m.screen, shardSrc: m.shardSrc, kept: null, loose: [], hits: 0, cracked: false, tipping: 0, dirty: true, scored: false, slide: null,
       door: spec.kind === 'door' ? { a: 0, v: 0, open: false } : null,
       robot: spec.kind === 'robot' ? { t: 0, yaw: 0, stuck: 0, lx: 0, lz: 0, dx: 0, dz: 0 } : null,
     };
@@ -154,23 +160,32 @@ export function createBig(o: BigCtx) {
 
   // ---------- 치기 ----------
   /** 넘어갈 쪽: 친 쪽부터 옆·뒤로 돌려 보며 벽·큰 가구에 안 막힌 쪽(고양이 쪽·앞(TV 화면 쪽)은 덜·더) */
-  function tipDir(it: BigItem, dx: number, dz: number, H: number, base: number) {
+  function tipDir(it: BigItem, dx: number, dz: number, H: number, base: number, bigBlocks = true) {
     const b = it.big!, cx = it.body.position.x, cz = it.body.position.z, c = o.cat(), W = o.world;
+    const A = it.body.aabb;
+    const wall = (q: Solid) => !b.own.has(q) && (bigBlocks || !q.name?.startsWith('big:')) && q.y1 > base + 0.2 && q.y0 < base + H;
+      const hits = (q: Solid, sx: number, sz: number, m = 0) => A.lowerBound.x + sx + m < q.x1 && A.upperBound.x + sx - m > q.x0 && A.lowerBound.z + sz + m < q.z1 && A.upperBound.z + sz - m > q.z0;
     const tcl = Math.hypot(c.x - cx, c.z - cz) || 1, tcx = (c.x - cx) / tcl, tcz = (c.z - cz) / tcl;
     const fy = b.spec.id === 'tv' ? it.body.quaternion : null; // TV 는 화면 쪽(앞)으로 넘어지는 게 보기 좋음
     let best = { x: dx, z: dz }, bestS = -1e9;
     for (const a of [0, 45, -45, 90, -90, 135, -135, 180]) {
       const ca = Math.cos(a * D2R), sa = Math.sin(a * D2R), ux = dx * ca + dz * sa, uz = -dx * sa + dz * ca;
       let s = -Math.abs(a) * 0.012;
+      if (W.solids.some((q) => wall(q) && hits(q, ux * 0.06, uz * 0.06, 0.004) && !hits(q, 0, 0, 0.01))) s -= 12; // 바로 옆에 붙은 가구(캣타워 옆 책장 등)
       if (ux * tcx + uz * tcz > 0.6) s -= 1.2;
       if (fy) { tv.set(0, 0, 1).applyQuaternion(tq.set(fy.x, fy.y, fy.z, fy.w)); s += 2.5 * (ux * tv.x + uz * tv.z); }
-      for (let d = 0.15; d <= Math.min(1.7, H) + 1e-6; d += 0.15) {
-        const px = cx + ux * d, pz = cz + uz * d;
-        const hit = px < W.x0 + 0.03 || px > W.x1 - 0.03 || pz < W.z0 + 0.03 || pz > W.z1 - 0.03 ||
-          W.solids.some((q) => !b.own.has(q) && q.y1 > base + 0.2 && q.y0 < base + H && px > q.x0 && px < q.x1 && pz > q.z0 && pz < q.z1);
+      const side = Math.min(0.3, 0.4 * ((A.upperBound.x - A.lowerBound.x) * Math.abs(uz) + (A.upperBound.z - A.lowerBound.z) * Math.abs(ux))); // 몸 폭만큼 세 줄(가운데·양옆)로 봄: 옆 가구 판 모서리에도 걸림
+      for (let d = 0.12; d <= Math.min(1.7, H) + 1e-6; d += 0.12) {
+        let hit = false;
+        for (const o2 of [0, -side, side]) {
+          const px = cx + ux * d - uz * o2, pz = cz + uz * d + ux * o2;
+          if (px < W.x0 || px > W.x1 || pz < W.z0 || pz > W.z1 ||
+            W.solids.some((q) => wall(q) && px > q.x0 && px < q.x1 && pz > q.z0 && pz < q.z1)) { hit = true; break; }
+        }
         if (hit) { s -= 10 * (1 - d / Math.max(H, 0.3)) + 2; break; }
       }
       if (s > bestS) { bestS = s; best = { x: ux, z: uz }; }
+      if (b.dbg) b.dbg.push(`${a}:${s.toFixed(1)}`);
     }
     return best;
   }
@@ -190,7 +205,14 @@ export function createBig(o: BigCtx) {
     }
     body.updateAABB();
     const A = body.aabb, base = A.lowerBound.y, H = A.upperBound.y - base;
-    const d0 = tipDir(it, dx, dz, H, base); dx = d0.x; dz = d0.z;
+    if (b.spec.kind === 'slide') { // 식탁: 넘어가지 않고 밀려나며 한쪽이 살짝 들림(위의 것들이 쏟아짐)
+      const sd = tipDir(it, dx, dz, 0.75, base, false); b.last = [sd.x, sd.z]; // 의자는 밀고 감
+      b.slide = { t: BR.slideT, x: sd.x, z: sd.z }; // 잠깐 밀어 줌(cannon 마찰은 다리 많은 가구를 바로 세움)
+      body.angularVelocity.set(0, (Math.random() - 0.5) * 0.6, 0);
+      o.onImpact(b.spec.mat, 1, tv.set(body.position.x, body.position.y, body.position.z));
+      return;
+    }
+    const d0 = tipDir(it, dx, dz, H, base); dx = d0.x; dz = d0.z; b.last = [dx, dz];
     // 받침(바닥에 닿은 상자) 모서리 중 넘어갈 쪽으로 가장 먼 곳 = 축
     tq.set(q.x, q.y, q.z, q.w);
     const minY = Math.min(...b.spec.parts.map((p) => p.y0));
@@ -209,7 +231,7 @@ export function createBig(o: BigCtx) {
     // 돌림 = 축(위 × 쪽) · 무게중심 빠르기 = ω × (무게중심 - 축)
     body.angularVelocity.set(dz * w, 0, -dx * w);
     body.velocity.set(w * dx * hc + dx * BR.shove * (strong ? 1 : 0.4), w * d, w * dz * hc + dz * BR.shove * (strong ? 1 : 0.4));
-    if (strong) { b.tipping = 1.4; body.collisionFilterMask = ALL & ~G.cat; }
+    if (strong) b.tipping = 1.4;
     o.onImpact(b.spec.mat, 0.6, tv.set(body.position.x, body.position.y, body.position.z));
   }
 
@@ -284,7 +306,22 @@ export function createBig(o: BigCtx) {
     const b = it.big!, body = it.body;
     if (b.tipping > 0) {
       b.tipping -= dt;
-      if (b.tipping <= 0 || (body.sleepState !== CANNON.Body.AWAKE)) { b.tipping = 0; body.collisionFilterMask = ALL; b.dirty = true; }
+      if (b.tipping <= 0 || (body.sleepState !== CANNON.Body.AWAKE)) {
+        body.updateAABB();
+        const c = o.cat(), A = body.aabb, R = HR.move.half + HR.move.radius;
+        const inCat = c.x + R > A.lowerBound.x && c.x - R < A.upperBound.x && c.z + R > A.lowerBound.z && c.z - R < A.upperBound.z && c.y + HR.move.height > A.lowerBound.y && c.y < A.upperBound.y;
+        if (inCat) b.tipping = 0.2; // 넘어지는 중(막힘 상자 비움)은 고양이가 비킬 때까지 이어 감
+        else { b.tipping = 0; b.dirty = true; }
+      }
+    }
+    // 안전: 키네마틱 고양이에 끼어 튀는 일이 없게 빠르기 상한
+    if (body.velocity.lengthSquared() > 36) body.velocity.scale(6 / body.velocity.length(), body.velocity);
+    if (body.angularVelocity.lengthSquared() > 100) body.angularVelocity.scale(10 / body.angularVelocity.length(), body.angularVelocity);
+    if (b.slide) {
+      const sl = b.slide, k = Math.max(0, sl.t / BR.slideT);
+      sl.t -= dt;
+      body.wakeUp(); body.velocity.x = sl.x * BR.slide * k; body.velocity.z = sl.z * BR.slide * k;
+      if (sl.t <= 0) b.slide = null;
     }
     const dr = b.door;
     if (dr && (dr.open || dr.a !== 0) && !it.locked) {
@@ -324,7 +361,8 @@ export function createBig(o: BigCtx) {
   function aim(it: BigItem, bottom: number, top: number) {
     const c = o.cat();
     const y = Math.min(top - 0.05, Math.max(bottom, c.y + HR.move.height * 0.25));
-    const pick = c.y >= bottom - HR.paw.maxIk * 0.85 && c.y <= top ? Math.max(c.y, Math.min(bottom, c.y + HR.paw.height)) : bottom;
+    const reach = Math.max(HR.paw.maxIk * 0.85, HR.move.height * 0.9); // 서서 앞발을 뻗으면 몸높이쯤까지 닿음(거대 고양이 → 냉장고 문)
+    const pick = c.y >= bottom - reach && c.y <= top ? Math.max(c.y, Math.min(bottom, c.y + HR.paw.height)) : bottom;
     return { y, pick };
   }
 
@@ -334,8 +372,7 @@ export function createBig(o: BigCtx) {
     b.loose = [];
     if (b.kept) { b.inner.remove(b.kept); b.kept.geometry.dispose(); b.kept = null; }
     if (b.screen) b.screen.visible = true;
-    b.cracked = false; b.hits = 0; b.tipping = 0; b.dirty = true; b.scored = false;
-    it.body.collisionFilterMask = ALL;
+    b.cracked = false; b.hits = 0; b.tipping = 0; b.dirty = true; b.scored = false; b.slide = null;
     if (b.door) { b.door.a = 0; b.door.v = 0; b.door.open = false; }
     if (b.robot) { b.robot.t = 0; b.robot.dx = b.robot.dz = 0; }
   }
@@ -350,6 +387,13 @@ export function createBig(o: BigCtx) {
     body.updateMassProperties();
     if (!lock) body.sleep();
     b.dirty = true;
+  }
+
+  /** 지금 막고 있는 바닥 사각형·높이(움직이는 중이면 null) */
+  function footprint(it: BigItem) {
+    const on = it.big!.parts.flatMap((p) => p.chunks).filter((s) => s.x0 !== FAR);
+    if (!on.length) return null;
+    return { x0: Math.min(...on.map((s) => s.x0)), x1: Math.max(...on.map((s) => s.x1)), z0: Math.min(...on.map((s) => s.z0)), z1: Math.max(...on.map((s) => s.z1)), y1: Math.max(...on.map((s) => s.y1)) };
   }
 
   /** 아빠가 다시 세우러 올 것(들고 갈 수 있는 작은 가구만): 넘어졌거나 많이 밀림 */
@@ -367,7 +411,7 @@ export function createBig(o: BigCtx) {
     return null;
   }
 
-  return { make, push, crack, step, restore, setLocked, aim, down, ride, isBig: (b: CANNON.Body) => bodies.has(b) };
+  return { make, push, crack, step, restore, setLocked, aim, down, ride, footprint, isBig: (b: CANNON.Body) => bodies.has(b) };
 }
 export type BigHost = ReturnType<typeof createBig>;
 

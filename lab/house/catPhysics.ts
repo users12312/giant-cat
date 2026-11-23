@@ -59,8 +59,9 @@ export function createHousePhysics(o: PhysicsOpts) {
     mats[k] = new CANNON.Material(k);
     w.addContactMaterial(new CANNON.ContactMaterial(mats[k], staticMat, { friction: MAT[k].f, restitution: MAT[k].e }));
   }
-  const addStatic = (shape: CANNON.Shape, x: number, y: number, z: number, q?: CANNON.Quaternion) => {
-    const b = new CANNON.Body({ mass: 0, material: staticMat, collisionFilterGroup: G_STATIC, collisionFilterMask: G_ITEM | G_SHARD });
+  const wallMat = new CANNON.Material('wall'); // 방 네 벽(큰 물건은 미끄러지게 — catBig)
+  const addStatic = (shape: CANNON.Shape, x: number, y: number, z: number, q?: CANNON.Quaternion, m = staticMat) => {
+    const b = new CANNON.Body({ mass: 0, material: m, collisionFilterGroup: G_STATIC, collisionFilterMask: G_ITEM | G_SHARD });
     b.addShape(shape); b.position.set(x, y, z); if (q) b.quaternion.copy(q);
     w.addBody(b);
   };
@@ -68,10 +69,10 @@ export function createHousePhysics(o: PhysicsOpts) {
   const fq = new CANNON.Quaternion().setFromEuler(-Math.PI / 2, 0, 0);
   addStatic(new CANNON.Plane(), 0, 0, 0, fq);
   const { x0, x1, z0, z1 } = o.world;
-  addStatic(new CANNON.Box(new CANNON.Vec3(0.1, 1.3, (z1 - z0) / 2 + 0.2)), x0 - 0.1, 1.2, 0);
-  addStatic(new CANNON.Box(new CANNON.Vec3(0.1, 1.3, (z1 - z0) / 2 + 0.2)), x1 + 0.1, 1.2, 0);
-  addStatic(new CANNON.Box(new CANNON.Vec3((x1 - x0) / 2 + 0.2, 1.3, 0.1)), 0, 1.2, z0 - 0.1);
-  addStatic(new CANNON.Box(new CANNON.Vec3((x1 - x0) / 2 + 0.2, 1.3, 0.1)), 0, 1.2, z1 + 0.1);
+  addStatic(new CANNON.Box(new CANNON.Vec3(0.1, 1.3, (z1 - z0) / 2 + 0.2)), x0 - 0.1, 1.2, 0, undefined, wallMat);
+  addStatic(new CANNON.Box(new CANNON.Vec3(0.1, 1.3, (z1 - z0) / 2 + 0.2)), x1 + 0.1, 1.2, 0, undefined, wallMat);
+  addStatic(new CANNON.Box(new CANNON.Vec3((x1 - x0) / 2 + 0.2, 1.3, 0.1)), (x0 + x1) / 2, 1.2, z0 - 0.1, undefined, wallMat);
+  addStatic(new CANNON.Box(new CANNON.Vec3((x1 - x0) / 2 + 0.2, 1.3, 0.1)), (x0 + x1) / 2, 1.2, z1 + 0.1, undefined, wallMat);
   for (const s of o.world.solids) {
     const hx = (s.x1 - s.x0) / 2, hy = (s.y1 - s.y0) / 2, hz = (s.z1 - s.z0) / 2;
     const shape = s.round ? new CANNON.Cylinder(hx, hx, hy * 2, 16) : new CANNON.Box(new CANNON.Vec3(hx, hy, hz));
@@ -104,7 +105,7 @@ export function createHousePhysics(o: PhysicsOpts) {
 
   const catFoot = { x: 0, y: 0, z: 0 };
   const big = createBig({
-    w, scene: o.scene, world: o.world, props: o.props ?? new THREE.Object3D(), mat: (m) => mats[m], shardMat: mats.ceramic,
+    w, scene: o.scene, world: o.world, props: o.props ?? new THREE.Object3D(), staticMat, wallMat, shardMat: mats.ceramic,
     groups: { item: G_ITEM, stat: G_STATIC, cat: G_CAT, shard: G_SHARD }, cat: () => catFoot, screenMat: o.screenMat,
     onImpact: (m, v, at) => o.onImpact(m, v, at), onEvent: (k, id, at) => o.onEvent?.(k, id, at),
   });
@@ -159,7 +160,7 @@ export function createHousePhysics(o: PhysicsOpts) {
       if (e.body === cat) return;
       if (v > 0.3 && clock - it.lastSound > 0.08) { it.lastSound = clock; o.onImpact(spec.mat, v, tmpV.set(body.position.x, body.position.y, body.position.z)); }
       const soft = o.rugAt(body.position.x, body.position.z) ? 1.4 : 1;
-      if (spec.breakable && !it.broken && v > BREAK_V * soft && !breakQueue.includes(it)) breakQueue.push(it);
+      if (spec.breakable && !it.broken && v > (it.big ? RULES.houseMission.big.screenV : BREAK_V) * soft && !breakQueue.includes(it)) breakQueue.push(it);
     });
     items.push(it);
     sync(it);
@@ -284,7 +285,7 @@ export function createHousePhysics(o: PhysicsOpts) {
           const bp = it.body.position;
           const q = it.body.quaternion, upY = 1 - 2 * (q.x * q.x + q.z * q.z); // 몸의 위쪽이 아직 위를 보나
           if (it.big) { // 큰 물건: 떨어짐·넘어짐을 한 번(topple)으로
-            if (!it.toppled && (upY < 0.5 || bp.y < it.home.y - 0.12)) { it.toppled = it.fell = true; o.onEvent?.('topple', it.id, tmpV.set(bp.x, bp.y, bp.z)); }
+            if (!it.toppled && (upY < 0.5 || bp.y < it.home.y - 0.12 || Math.hypot(bp.x - it.home.x, bp.z - it.home.z) > RULES.houseMission.big.moved)) { it.toppled = it.fell = true; o.onEvent?.('topple', it.id, tmpV.set(bp.x, bp.y, bp.z)); }
           } else {
             if (!it.fell && bp.y < it.home.y - 0.12) { it.fell = true; o.onEvent?.('fall', it.id, tmpV.set(bp.x, bp.y, bp.z)); }
             if (!it.toppled && upY < 0.5) { it.toppled = true; o.onEvent?.('topple', it.id, tmpV.set(bp.x, bp.y, bp.z)); }
@@ -379,6 +380,8 @@ export function createHousePhysics(o: PhysicsOpts) {
     /** 물건 하나의 필요 크기·붙박이 여부(시험용) */
     lockState: () => items.filter((i) => i.need > 0).map((i) => ({ id: i.id, need: i.need, locked: i.locked })),
     awakeCount: () => w.bodies.filter((b) => b.type === CANNON.Body.DYNAMIC && b.sleepState === CANNON.Body.AWAKE).length,
+    /** 쓰러지거나 밀려난 큰 가구가 지금 막고 있는 바닥 자리(아빠 길찾기 humanNav 가 칸을 막을 때 씀 — 높이 y1 이 낮으면 넘어 다닐 수 있음) */
+    fallen: () => items.filter((i) => i.big && i.toppled && !i.hand).flatMap((i) => { const f = big.footprint(i); return f ? [{ id: i.id, ...f }] : []; }),
     /** 로봇청소기에 올라탄 고양이가 따라갈 거리(catHouse 가 매 화면) */
     ride: (x: number, y: number, z: number) => big.ride(items, x, y, z),
     items: () => items.map((i) => ({ id: i.id, label: i.spec.label, big: !!i.big, cracked: !!i.big?.cracked, locked: i.locked, toppled: i.toppled, mass: i.spec.mass, broken: i.broken && !i.hand, x: i.body.position.x, y: i.body.position.y, z: i.body.position.z, awake: i.body.sleepState === CANNON.Body.AWAKE, v: +i.body.velocity.length().toFixed(2), up: +(1 - 2 * (i.body.quaternion.x ** 2 + i.body.quaternion.z ** 2)).toFixed(2), w: +i.body.angularVelocity.length().toFixed(1) })),

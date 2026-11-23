@@ -6,7 +6,7 @@ import type { ItemMat } from './catItems';
 import type { Solid } from '../../shared/houseWorld';
 
 export interface BigPart { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; round?: boolean; ghost?: boolean } // ghost = 고양이 막힘에서 뺌
-export type BigKind = 'tip' | 'door' | 'robot';
+export type BigKind = 'tip' | 'slide' | 'door' | 'robot'; // 넘어짐 · 밀려남(식탁) · 열림(냉장고 문) · 깨면 돌아다님(로봇)
 export interface BigSpec {
   id: string; label: string; model: string; extra?: string[]; // 모델 마디 p_<model> + 같이 붙는 마디(질감이 다른 부분)
   fixed?: string[]; // 같은 원점이지만 움직이지 않는 마디(냉장실 속)
@@ -35,7 +35,7 @@ const chair = (n: number, x: number, z: number, yaw: number): BigSpec => ({
 
 export const BIG: BigSpec[] = [
   chair(1, 3.57, -0.40, 0), chair(2, 3.57, -1.10, 0), chair(3, 4.88, -0.40, 172), chair(4, 4.73, -1.10, 180),
-  { id: 'table', label: '식탁', model: 'table', at: [4.15, -0.75, 0], mass: 30, com: [0, 0.55, 0], mat: 'wood', kind: 'tip',
+  { id: 'table', label: '식탁', model: 'table', at: [4.15, -0.75, 0], mass: 30, com: [0, 0.55, 0], mat: 'plastic', kind: 'slide',
     parts: [box(-0.4, 0.4, 0.69, 0.72, -0.7, 0.7), ...[[-0.34, -0.64], [0.34, -0.64], [-0.34, 0.64], [0.34, 0.64]].map(([x, z]) => box(x - 0.025, x + 0.025, 0, 0.69, z - 0.025, z + 0.025))],
     take: { names: ['table', 'tableLeg'], box: [3.7, 4.6, -1.5, 0] }, hide: [[3.74, 4.56, -0.001, 0.73, -1.46, -0.04]] },
   { id: 'laptop', label: '노트북', model: 'laptop', screen: 'laptop_screen', at: [4.27, -0.40, 0], y: 0.72, mass: 1.4, com: [-0.03, 0.03, 0], mat: 'plastic', kind: 'tip',
@@ -48,11 +48,11 @@ export const BIG: BigSpec[] = [
   { id: 'robot', label: '로봇청소기', model: 'robot', at: [5.30, 2.13, 0], mass: 3.5, com: [0, 0.045, 0], mat: 'plastic', kind: 'robot', carry: true,
     parts: [cyl(0, 0, 0.175, 0, 0.095), cyl(0, 0.06, 0.042, 0.095, 0.117)], take: { names: ['robot', 'robotLidar'], box: [5.1, 5.5, 1.9, 2.4] } },
   { id: 'catTower', label: '캣타워', model: 'tower', extra: ['tower_toy'], at: [2.0, 2.0, 0], mass: 14, com: [0, 0.45, 0], mat: 'soft', kind: 'tip',
-    parts: [box(-0.3, 0.3, 0, 0.035, -0.3, 0.3), box(-0.28, 0.12, 0.37, 0.40, -0.26, 0.12), box(-0.04, 0.32, 0.82, 0.85, -0.28, 0.10), box(-0.3, 0.14, 1.37, 1.40, -0.24, 0.18),
+    parts: [box(-0.3, 0.3, 0, 0.035, -0.3, 0.3), box(-0.28, 0.12, 0.37, 0.40, -0.26, 0.12), box(-0.04, 0.28, 0.82, 0.85, -0.28, 0.10), box(-0.3, 0.14, 1.37, 1.40, -0.24, 0.18),
       cyl(-0.08, -0.05, 0.05, 0.035, 1.37), cyl(0.15, -0.10, 0.05, 0.035, 0.82)],
     take: { names: ['towerBase', 'towerA', 'towerB', 'towerC', 'towerPost'], box: [1.65, 2.35, 1.65, 2.35] }, hide: [[1.68, 2.33, -0.001, 1.41, 1.68, 2.31]] },
-  { id: 'bookcase', label: '책장', model: 'bookcase', extra: ['bookcase_bin'], at: [2.5, 2.25, 0], mass: 40, com: [0, 0.8, 0.02], mat: 'wood', kind: 'tip',
-    parts: [box(-0.2, 0.2, 0, 1.85, -0.15, 0.15)], take: { names: ['bookcase'], box: [2.28, 2.72, 2.08, 2.42] }, hide: [[2.29, 2.71, -0.001, 1.86, 2.09, 2.41]] },
+  { id: 'bookcase', label: '책장', model: 'bookcase', extra: ['bookcase_bin'], at: [2.5, 2.245, 0], mass: 40, com: [0, 0.8, 0.02], mat: 'wood', kind: 'tip',
+    parts: [box(-0.2, 0.2, 0, 1.85, -0.15, 0.15)], take: { names: ['bookcase'], box: [2.28, 2.72, 2.08, 2.42] }, hide: [[2.29, 2.71, -0.001, 1.86, 2.09, 2.41]] }, // 벽에서 5 mm 띄움(벽에 닿은 채면 마찰에 붙잡힘)
   // TV: 원래 아트월 벽걸이(구운 방) → 거실장 위 스탠드형으로 바꿈(사운드바 뒤, 화면 아래 끝 0.505). 받침 깊이 16 cm 라 쉽게 앞뒤로 넘어감
   { id: 'tv', label: 'TV', model: 'tv', screen: 'tv_screen', at: [0.2, -2.29, 0], y: 0.40, mass: 18, com: [0, 0.43, -0.015], mat: 'plastic', kind: 'tip',
     parts: [box(-0.725, 0.725, 0.105, 0.94, -0.053, 0.016), box(-0.21, 0.21, 0, 0.012, -0.08, 0.08), box(-0.045, 0.045, 0.012, 0.18, -0.027, 0.003)],

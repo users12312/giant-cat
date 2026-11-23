@@ -23,7 +23,7 @@ export const HOUSE_MISSION_RULES = {
   // 크기 게이지: 넘어뜨리고(fall·topple) 깨면(break) 물건 점수만큼 참. 다 차면 '쑥' 한 단계 커짐(아기 → 고양이 → 큰 고양이 → 거대 고양이).
   // 크기 단계 이름·배율은 shared/rules/houseSize.ts stages. 게이지는 단계마다 새로(넘친 몫은 이어 감). 아빠가 치워도 줄지 않음
   grow: {
-    full: [25, 50, 80] as readonly number[], // 단계마다 게이지 길이(아기→고양이 ≈ 머그 하나 깨고 몇 개 떨어뜨리면 = 1분 안 · 고양이→큰 · 큰→거대)
+    full: [12, 58, 95] as readonly number[], // 단계마다 게이지 길이(아기→고양이 ≈ 머그 하나 깨고 몇 개 떨어뜨리면 = 1분 안 · 고양이→큰 ≈ 의자 넷·노트북 · 큰→거대 ≈ TV·스탠드·캣타워 + 다시 세운 것) — 11-24 큰 물건을 넣고 tools/house-break-test.mjs pace 로 맞춤
     add: { fall: 2, topple: 1, break: 8, mission: 8 } as const, // 바닥에 떨어짐 · 넘어짐 · 깨짐 × 물건 점수(아래 items.pts) · 말썽 하나(물건 점수 없음)
     low: [1, 0.8, 0.6, 0.45] as readonly number[], // 내 단계보다 0·1·2·3 단계 낮은 물건은 점수를 이만큼만(큰 것을 노리게)
     bubble: 6, // 못 넘기는 물건 말풍선 '조금만 더 커지면…' 사이 최소 시간(초). 물건마다 한 판에 한 번
@@ -46,12 +46,14 @@ export const HOUSE_MISSION_RULES = {
     basket: { need: 1, pts: 7, hits: 1 }, robot: { need: 1, pts: 6, hits: 1 }, // 로봇청소기는 넘어뜨리는 대신 '깨우기'(한동안 돌아다님, 올라타면 같이 감)
     tv: { need: 2, pts: 3.3, hits: 1 }, // 넘어지면 3.3 + 화면 깨지면 8 × 3.3
     lamp: { need: 2, pts: 15, hits: 1 }, catTower: { need: 2, pts: 20, hits: 2 },
-    table: { need: 3, pts: 30, hits: 3 }, bookcase: { need: 3, pts: 40, hits: 2 }, fridgeDoor: { need: 3, pts: 25, hits: 1 }, // 거대 고양이: 게이지는 다 찼으니 마무리 재미
+    table: { need: 3, pts: 30, hits: 1 }, bookcase: { need: 3, pts: 40, hits: 2 }, fridgeDoor: { need: 3, pts: 25, hits: 1 }, // 거대 고양이: 게이지는 다 찼으니 마무리 재미
   } as Readonly<Record<string, { need: number; pts: number; hits?: number }>>,
   // 큰 물건 쓰러짐(lab/house/catBig.ts): 칠 때 넘어지는 데 꼭 필요한 돌림 빠르기의 몇 배(흔들림 = 1 아래라 제자리로, 넘어감 = 1 넘음) · 같이 미는 빠르기(m/s) ·
   // 깨질 때 떨어져 나가는 화면 조각 수 · 로봇청소기(깨어 있는 시간 초·빠르기 m/s·막히면 도는 각 도) · 냉장고 문(열리는 각 도·용수철 세기·감쇠) ·
   // 아빠가 다시 세우러 오는 거리(m, 들고 갈 수 있는 것만) · 쓰러진 상자를 고양이가 지나가게 나누는 길이(m)
-  big: { rock: 0.6, tip: 1.35, shove: 0.25, shards: { tv: 3, laptop: 2 } as Readonly<Record<string, number>>, robot: { secs: 14, speed: 0.24, turn: 110 },
+  // slide·slideT = 식탁을 칠 때 미는 빠르기(m/s)·시간(초, 점점 줄어듦) · screenV = 화면이 깨지는 부딪힘 빠르기(m/s, 물건은 2.4) · moved = 이만큼(m) 밀려나도 '넘어뜨림'으로 셈
+  // fric = 큰 물건이 바닥·벽에 미끄러지는 마찰(몸 전체, 닿는 점 수로 나눠 씀)
+  big: { rock: 0.6, tip: 1.35, shove: 0.25, slide: 2.0, slideT: 0.45, slideFric: 0.03, screenV: 1.5, moved: 0.35, fric: 0.5, shards: { tv: 3, laptop: 2 } as Readonly<Record<string, number>>, robot: { secs: 14, speed: 0.24, turn: 110 },
     door: { open: -96, k: 30, damp: 5 }, carry: 0.25, chunk: 0.35 },
   maxAwake: 26, // 동시에 움직이는 물체 상한(폰). 넘으면 거의 멈춘 것부터 재움(넘어지는 중인 책은 안 재움)
   danger: 0.32, // 고양이가 깨지는 물건에서 이 거리(m) 안이면 아빠가 서둘러 와서 높은 곳으로 치움(안전장치)
