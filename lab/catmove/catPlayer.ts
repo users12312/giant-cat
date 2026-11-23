@@ -238,8 +238,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       this.camUpdate(dt);
     },
     camUpdate(dt: number) {
-      // 공중: 뜬 높이·노린 높이 중 높은 쪽 위로는 안 따라감(콩 점프에 카메라가 출렁이지 않게), 떨어질 때는 내려감
-      const camY = s.mode === 'climb' ? s.y + 0.08 : s.mode === 'air' && s.air ? Math.min(s.y, s.air.g0) : s.ground;
+      // 공중: 뜬 높이 위로는 조금 늦게 따라감(콩 점프에 카메라가 출렁이지 않게, 높이 뛰면 따라 올라감), 떨어질 때는 내려감
+      const camY = s.mode === 'climb' ? s.y + 0.08 : s.mode === 'air' && s.air ? Math.max(Math.min(s.y, s.air.g0), s.y - HR.air.jump * 0.3) : s.ground;
       cam.update(dt, s.x, camY, s.z);
     },
     /** 시험용: 같은 입력으로 n 걸음 */

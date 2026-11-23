@@ -16,7 +16,7 @@ async function open(kind, opts = {}) {
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: kind === 'phone' ? 2 : 1, isMobile: kind === 'phone', hasTouch: kind === 'phone', ...opts });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await page.goto(`${base}/lab/house.html?play=1${opts.butler ? '' : '&butler=0'}${opts.q ?? ''}`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/house.html?play=1&fs=0${opts.butler ? '' : '&butler=0'}${opts.q ?? ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__house, null, { timeout: 90000 });
   const H = (code, ...a) => page.evaluate(([c, a]) => new (Object.getPrototypeOf(async function () {}).constructor)('h', 'a', c)(window.__house, a), [code, a]);
   await H(`window.__b = {

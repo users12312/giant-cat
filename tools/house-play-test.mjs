@@ -71,8 +71,8 @@ if (process.env.VIDEO) {
   log('등받이 점프(0.4초)', await sim(1)); await snap('on-back');
   // 2c. 등받이 → 긴 선반 아래 단 → 오른쪽 끝에서 위 단(와르르)
   await reset(0.3, 2.1, 0, 0.83);
-  await jumpGo(0, 8, 15); await sim(85);
-  log('선반 1단 점프(0.13초)', await sim(1)); await snap('on-shelf1');
+  await jumpGo(0, 12, 15); await sim(85);
+  log('선반 1단 점프(0.2초)', await sim(1)); await snap('on-shelf1');
   await sim(90, deg(90)); await sim(20);
   await reset(1.9, 2.3, -90, 1.2);
   await jumpGo(50, 24); await sim(80);

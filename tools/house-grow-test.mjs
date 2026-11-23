@@ -43,7 +43,7 @@ if (what === 'num' || what === 'all') {
     const targets = [['거실장', 0.40, 0.1, -1.3, 180], ['소파', 0.42, 0.05, 0.85, 0], ['의자', 0.45, 3.57, 0.15, 180], ['식탁', 0.72, 4.15, 0.35, 180], ['조리대', 0.9, 5.6, -1.2, 180], ['냉장고', 1.85, 6.0, 1.0, 90]];
     const reach = [];
     for (const [name, y, x, z, yaw] of targets) {
-      const r = await T('P.reset(a[0], a[1], a[2], 0); t.step(10); t.step(1, { jump: true }); t.step(150); return t.st();', x, z, yaw);
+      const r = await T('P.reset(a[0], a[1], a[2], 0); const d = t.deg(a[2]); t.step(5); t.step(15, d); t.step(1, { ...d, jump: true, jumpHeld: true }); t.step(30, { ...d, jumpHeld: true }); t.step(120); return t.st();', x, z, yaw); // 사람처럼: 그쪽으로 걸어가며 끝까지 꾹 + 공중에서 그쪽 누름
       if (r.g > y - 0.02 && r.g < y + 0.1) reach.push(name + ' ' + y); // 위 물건(사운드바 등)에 내려도 닿은 것
     }
     const hop = await T('P.reset(2.6, 0.5, 90, 0); t.step(20); let top = 0; t.step(1, { jump: true, jumpHeld: true }); for (let i = 0; i < 90; i++) { t.step(1, { jumpHeld: i < 50 }); top = Math.max(top, P.state.y); } return +top.toFixed(2);');
@@ -70,7 +70,7 @@ if (what === 'num' || what === 'all') {
     check(`${stg + 1}단계 ${info.k}배 카메라 천장 아래`, cam.maxY < 2.345, cam);
     check(`${stg + 1}단계 끼임 0`, stuck.over === 0 && stuck.trapped === 0, stuck);
   }
-  console.table(rows.map((r) => ({ 단계: r.stage + 1, 배율: r.k, 걷기: r.walk, 뛰기: r.run, 콩높이: r.hop, 닿는곳: r.reach, 카메라거리: r.camDist, 카메라높이: r.camY, 최고카메라: r.cam.maxY, 끼임: r.stuck.over, 갇힘: r.stuck.trapped })));
+  console.table(rows.map((r) => ({ 단계: r.stage + 1, 배율: r.k, 걷기: r.walk, 뛰기: r.run, 점프높이: r.jump, 닿는곳: r.reach, 카메라거리: r.camDist, 카메라높이: r.camY, 최고카메라: r.cam.maxY, 끼임: r.stuck.over, 갇힘: r.stuck.trapped })));
 
   // 좁은 곳에서 커지기: 앞 단계로 그 자리에 둠 → 게이지 가득 → 3초 안에 커지나(제자리·미끄러져)·기다리나(넓은 곳으로 걸어 나가면 커지나) · 그 뒤 박힘 0
   // [이름, 앞 단계, x, z, 방향, 높이, 나갈 곳 x·z(기다리면 그쪽으로 걸어 나감)]
