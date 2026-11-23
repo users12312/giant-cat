@@ -8,7 +8,9 @@
   ],
   "redirects": [
     { "source": "/(.*)", "has": [{ "type": "host", "value": "www.lasttrain.kr" }], "destination": "https://lasttrain.kr/$1", "permanent": true },
-    { "source": "/notes/:slug(ai-friends|cat-miner|clock-train|day-night|empty-center|free-tier-server|growth-curve|lighter-world|many-miners|mining-fun|one-map|one-rules-file|phone-speed|real-cat|server-guard|team-battle|why-giant-cat)/", "destination": "/notes/", "permanent": true }
+    { "source": "/notes/:slug(ai-friends|cat-miner|clock-train|day-night|empty-center|free-tier-server|growth-curve|lighter-world|many-miners|mining-fun|one-map|one-rules-file|phone-speed|real-cat|server-guard|team-battle|why-giant-cat)/", "destination": "/notes/", "permanent": true },
+    { "source": "/guide/:slug(faq|fishing|mining|names-emotes|one-round|pc-keys|pickaxe|stages|start|team-battle|tribute)/", "destination": "/guide/", "permanent": true },
+    { "source": "/game.html", "destination": "/play/", "permanent": true }
   ],
   "headers": [
     { "source": "/(.*)", "headers": [
