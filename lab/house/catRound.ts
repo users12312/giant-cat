@@ -62,6 +62,8 @@ export interface RoundHooks {
   /** 크기 게이지·커지는 순간(catGrow) · 물건 이름(결과 카드 '가장 큰 것') */
   grow: Grow;
   labelOf?(id: string): string | undefined;
+  /** 물건 무게(kg): '가장 큰 것' = 넘어뜨린 것 중 가장 무거운 것 */
+  massOf?(id: string): number | undefined;
 }
 
 export function createRound(h: RoundHooks) {
@@ -145,7 +147,7 @@ export function createRound(h: RoundHooks) {
       chainT = t;
       best = Math.max(best, chain);
       G.add(G.points(kind, id) * Math.min(RR.chainMax, 1 + RR.chainBonus * (chain - 1)));
-      if (id && kind !== 'mission') { const r = itemRule(id), v = r.pts * (1 + r.need); if (v > biggest.pts) biggest = { pts: v, label: h.labelOf?.(id) ?? id }; }
+      if (id && kind !== 'mission') { const r = itemRule(id), v = h.massOf?.(id) ?? r.pts * (1 + r.need); if (v > biggest.pts) biggest = { pts: v, label: h.labelOf?.(id) ?? id }; }
       if (chain >= 2) popUp(`+${chain}`);
       bar.classList.remove('hot'); void bar.offsetWidth; bar.classList.add('hot');
       show();

@@ -106,8 +106,8 @@ if (what === 'num' || what === 'all') {
     t.step(1, { paw: true }); t.step(120); const c2 = h.physics.items().find((i) => i.id === 'cushion');
     return { moved: +Math.hypot(c2.x - c.x, c2.z - c.z).toFixed(3), locks: h.physics.lockState().filter((l) => l.locked).length };`);
   check('아기: 쿠션 꿈쩍 않음 · 붙박이 물건 있음', lockA.moved < 0.005 && lockA.locks > 0, lockA);
-  const lockB = await T(`G.jumpTo(1); return { locks: h.physics.lockState().filter((l) => l.locked).length };`);
-  check('고양이: 붙박이 풀림', lockB.locks === 0, lockB);
+  const lockB = await T(`G.jumpTo(1); const L = h.physics.lockState(); return { locks: L.filter((l) => l.locked && l.need <= 1).length, bigger: L.filter((l) => l.locked).length };`); // 큰 물건(TV·책장…)은 더 커야 풀림
+  check('고양이: 붙박이 풀림(고양이 크기 물건)', lockB.locks === 0, lockB);
   // 4단계 현관문 → 끝 장면(골목, 시계 멈춤) → 끝나면 이김 카드(11-24 집 담당: houseOutro)
   const door = await T(`h.physics.restoreAll(); G.jumpTo(3); P.reset(3.5, 0.9, 0, 0); for (let i = 0; i < 240 && !G.stats().doorHit; i++) t.step(1, t.deg(0)); return { ...G.stats(), over: h.round.stats().over };`);
   for (let i = 0; i < 60 && (await page.evaluate(() => window.__house.round.stats().over)) !== 'win'; i++) await page.waitForTimeout(500); // 끝 장면 약 8초(실제 시간)

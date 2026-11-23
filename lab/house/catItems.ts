@@ -1,4 +1,4 @@
-// 거실 놀이: 고양이가 떨어뜨릴 물건 15개 목록(11-23 식탁 머그·볼펜 보탬)(물리 모양·무게·재질(소리)·깨짐·자리)과 모델 불러오기.
+// 거실 놀이: 고양이가 떨어뜨릴 물건 16개 목록(큰 물건은 catBigItems.ts)(11-23 식탁 머그·볼펜 보탬)(물리 모양·무게·재질(소리)·깨짐·자리)과 모델 불러오기.
 // 모델은 Blender 로 실제 생김새·치수를 따라 만든 public/models/house-props.glb(tools/blender/house_props.py):
 //   'p_<id>' = 물건(원점 = 물리 모양 가운데), 'p_<id>_s<n>' = 미리 쪼갠 조각(물건 좌표 그대로).
 import * as THREE from 'three';
@@ -33,6 +33,7 @@ export const ITEMS: ItemSpec[] = [
   // 식탁(11-23 LDK): 아빠 머그(노트북 오른쪽) · 볼펜(노트북 왼쪽). 다음 단계 '관심 끌기' 에서 씀
   { id: 'mug3', label: '아빠 머그', shape: { kind: 'cyl', r: 0.04, h: 0.095 }, mass: 0.32, mat: 'ceramic', breakable: true, at: [4.33, -0.86, -60] },
   { id: 'pen', label: '볼펜', shape: { kind: 'box', x: 0.012, y: 0.012, z: 0.14 }, mass: 0.02, mat: 'plastic', at: [4.42, -0.15, 25] },
+  { id: 'mouse', label: '마우스', shape: { kind: 'box', x: 0.1, y: 0.034, z: 0.06 }, mass: 0.09, mat: 'plastic', at: [4.40, -0.67, 0] }, // 노트북 옆(11-23 방 모델 마디 → 물리 물건, house_props_big.py)
 ];
 
 

@@ -9,7 +9,7 @@ import house_lib as H
 from house_lib import rbox, pillow, lathe, mat, lin, setmat, join, smooth, tris
 
 TAU = math.pi * 2
-OUT = os.path.join(H.WORK, 'house-props.glb')
+OUT = os.environ.get('PROPS_OUT') or os.path.join(H.WORK, 'house-props.glb')  # 다른 담당과 겹치지 않게 시험 빌드는 PROPS_OUT 로 따로
 random.seed(7)
 
 
@@ -406,7 +406,10 @@ def build():
     print('TRIS props', total, 'shards', sum(tris(o) for o in shards))
     bpy.ops.object.select_all(action='DESELECT')
     print('TRIS shelf', sum(tris(o) for o in extra))
-    for o in props + shards + extra: o.select_set(True)
+    import house_props_big  # 큰 물건(의자·식탁·노트북·바구니·로봇·캣타워·책장·TV·스탠드·냉장고 문) — 같은 glb 로
+    big = house_props_big.build()
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in props + shards + extra + big: o.select_set(True)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_apply=True, export_texcoords=True,
                               export_normals=True, export_materials='EXPORT', export_image_format='WEBP', export_yup=True,

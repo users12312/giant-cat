@@ -8,6 +8,8 @@ import { catScale } from '../../shared/houseScale';
 import { houseWorld, CAT_BED, HIDES } from './catHouseWorld';
 import { createHousePhysics } from './catPhysics';
 import { loadItemModels } from './catItems';
+import { hideBaked, patchWall } from './catBigRoom';
+import { BIG } from './catBigItems';
 import { createMissions } from './catMission';
 import { createRound, Round } from './catRound';
 import { createGrow, Grow, itemRule } from './catGrow';
@@ -27,6 +29,15 @@ export interface CatHouseOpts {
 
 export async function createCatHouse(o: CatHouseOpts) {
   const world = houseWorld(o.withButler);
+  // (임시) 큰 물건이 움직이는 몸이 되어 구운 방의 같은 가구(의자·식탁·TV·바구니·캣타워·책장·냉장고 문)를 숨김 — 집 담당이 방에서 빼고 다시 구우면 이 줄을 지움
+  const screenMat = (o.room.group.getObjectByName('laptop_screen')?.getObjectsByProperty('isMesh', true)[0] as THREE.Mesh | undefined)?.material as THREE.Material | undefined;
+  const bigOn = new URLSearchParams(location.search).get('big') !== '0'; // ?big=0 = 큰 물건 없이(견주기)
+  if (bigOn) {
+    hideBaked(o.room.group, BIG.flatMap((b) => b.hide ?? []));
+    // 벽걸이 TV 자국(아트월, 빛은 위 벽에서) · 책장 뒤 벽(빛은 오른쪽 트인 벽에서) 덮기
+    patchWall(o.room.group, { x0: -0.6, x1: 1.0, y0: 0.72, y1: 1.7, z: -2.375, n: 1, from: (x, y) => [x, 1.74 + (1.7 - y) * 0.3] });
+    patchWall(o.room.group, { x0: 2.27, x1: 2.73, y0: 0.09, y1: 1.95, z: 2.4, n: -1, from: (x, y) => [2.75 + (2.73 - x) * 0.5, y] });
+  }
   // 빛 탐침 둘(거실장 쪽·소파 쪽): 움직이는 물건·고양이가 그 자리의 구운 빛을 입음
   const pStand = captureProbe(o.renderer, o.scene, new THREE.Vector3(0.2, 0.55, -1.6));
   const pSofa = captureProbe(o.renderer, o.scene, new THREE.Vector3(-0.3, 0.6, 1.2));
@@ -74,6 +85,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     onEvent: (kind, id, at) => round?.add(kind, at, id),
     needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
     onLocked: (id, at) => grow?.locked(id, at),
+    props: bigOn ? propsScene : undefined, screenMat, // 큰 물건 모델 · 노트북 화면
   });
   shelf.flush();
 
@@ -86,7 +98,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
   const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: 60 };
   const g = grow = createGrow({ player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => !!round?.over });
-  const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] }, () => round?.add('mission'));
+  const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] }, () => {}); // 옛 말썽은 판정만(게이지 = 넘어뜨린 물건만, 계획 v4)
   type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void } };
   let humanRef: HumanRef | null = null;
   round = createRound({
@@ -94,7 +106,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     mood: () => humanRef?.mood() ?? null,
     giveUp: () => { const g = humanRef?.brain?.giveUp; if (g) { g(); return true; } return false; },
     cuddle: () => { const c = humanRef?.brain?.eveningCuddle; if (c) { c(p.catPos()); return true; } return false; }, // 아빠가 고양이를 안고 소파에서 TV
-    grow: g, labelOf: (id) => physics.labelOf(id),
+    grow: g, labelOf: (id) => physics.labelOf(id), massOf: (id) => physics.items().find((i) => i.id === id)?.mass,
     restart: () => {
       physics.restoreAll(); g.reset(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
       api.peek = null; // 끝 장면 시점 풀기
@@ -107,6 +119,7 @@ export async function createCatHouse(o: CatHouseOpts) {
       setTimeout(() => { api.peek = { x: 0.45, y: 0.62, z: 1.75, d: 2.5, yaw: 0, pitch: 0.24 }; fade.style.opacity = '0'; }, 260);
     },
   });
+  missions.attach(() => g.stage, () => round!.stats().biggest); // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
   // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히
   // (11-23 LDK: 옛 오른쪽 벽이 트였으므로 식탁 쪽 뒤 벽 아래 — 벽시계 밑)
@@ -193,6 +206,8 @@ export async function createCatHouse(o: CatHouseOpts) {
     update(dt: number) {
       if (!this.manual) g.update(dt); // 커지는 중이면 배율·자리를 먼저 옮기고 조작 걸음(시험 도구는 grow.update 를 직접 부름)
       if (this.manual) p.camUpdate(dt); else p.update(dt);
+      const rd = physics.ride(p.state.x, p.state.ground, p.state.z); // 로봇청소기에 올라타 있으면 같이 감
+      if (rd && !p.held) { p.state.x += rd.dx; p.state.z += rd.dz; }
       missions.update(dt);
       round!.update(dt);
       if (humanBox) { // 집사 몸(다리·몸통) 둘레를 막음: 고양이가 사람을 뚫고 지나가지 않게
