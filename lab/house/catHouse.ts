@@ -4,8 +4,8 @@
 // 부술수록 커짐(catGrow): 크기 단계는 human.catStage()(집사 반응용) · 4단계가 현관문에 닿으면 api.onReachDoor(끝 장면, 메인) · human.onReachDoor(집사 알림).
 import * as THREE from 'three';
 import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
-import { catScale } from '../../shared/houseScale';
-import { houseWorld, CAT_BED, HIDES } from './catHouseWorld';
+import { catScale, HR } from '../../shared/houseScale';
+import { houseWorld, CAT_BED, HIDES, TRAY, CAT_START } from './catHouseWorld';
 import { createHousePhysics } from './catPhysics';
 import { loadItemModels } from './catItems';
 import { hideBaked, patchWall } from './catBigRoom';
@@ -15,6 +15,7 @@ import { createRound, Round } from './catRound';
 import { createGrow, Grow, itemRule } from './catGrow';
 import { buildShelves } from './catShelf';
 import { RULES } from '../../shared/rules';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
 import type { HouseMeta, Room } from './houseRoom';
 
@@ -63,6 +64,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   const bedShadow = contactShadow(0.62, 0.62, 0.45);
   bedShadow.position.set(CAT_BED.x, 0.003, CAT_BED.z);
   o.scene.add(bedShadow);
+  o.scene.add(makeTray(pMid.env));
 
   // 물건: Blender 로 만든 house-props.glb. 방 GLB 에 구워 둔 머그·리모컨은 숨기고 물리 물건으로 바꿈
   for (const id of ['mug', 'remote']) { const n = o.room.group.getObjectByName(id); if (n) n.visible = false; }
@@ -73,7 +75,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   let grow: Grow | null = null;
   let sndT = 0;
   const physics = createHousePhysics({
-    scene: o.scene, world, models, envAt, extra: shelf.items, afterSync: shelf.flush,
+    scene: o.scene, world, models, envAt, extra: shelf.items,
     rugAt: (x, z) => x > -0.95 && x < 1.45 && z > 0.15 && z < 1.75,
     onImpact: (mat, v, at) => {
       if (!player) return;
@@ -82,6 +84,7 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (mat === 'shatter') { player.sfx.impact('shatter', v); player.emitNoise(at, 0.9, 'shatter'); }
       else player.noiseProp(mat, v, at);
     },
+    afterSync: () => { shelf.flush(); toppleStep(); },
     onEvent: (kind, id, at) => round?.add(kind, at, id),
     needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
     onLocked: (id, at) => grow?.locked(id, at),
@@ -89,14 +92,47 @@ export async function createCatHouse(o: CatHouseOpts) {
   });
   shelf.flush();
 
+  // ---- 넘어뜨리기 손맛(RULES.houseMission.topple): 물리 한 걸음마다(시험 도구가 걸음을 직접 돌려도 같이) ----
+  const TP = RULES.houseMission.topple;
+  function toppleStep() {
+    if (!player) return;
+    const s = player.state, sw = s.swipe;
+    if (s.mode === 'move' && s.speed > 0.05) { // 몸으로 밀기 · 못 넘기는 것(큰 가구 포함)은 닿으면 흔들림(말풍선은 catGrow)
+      physics.bump(s.x, s.ground, s.z, s.yaw, s.speed, HR.move.half, HR.move.radius, HR.move.height);
+      const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), lk = physics.lockedNear(s.x + fx * HR.move.half, s.ground, s.z + fz * HR.move.half, HR.move.radius + 0.02);
+      if (lk) physics.wobble(lk.id, fx, fz);
+    }
+    // 앞발 돕기: 앞발 동작이 시작될 때 겨눈 것이 없으면 ±turn 도 안의 가장 가까운 물건 쪽으로 몸을 돌려 겨눔(동작의 도는 0.22초 안에) →
+    //  at 프레임까지 진짜로 못 맞혔으면 그 물건(없으면 앞쪽 ±cone)을 대신 침: 고양이에서 먼 쪽 + 위로 = 가장자리 넘어감
+    if (s.mode !== 'swipe' || !sw || sw.hit) return;
+    const k = catScale() / 0.4, ks = Math.sqrt(k), D = Math.PI / 180;
+    const pick = (yaw: number, cone: number) => physics.pawPick(s.x, s.ground, s.z, yaw, HR.move.half, TP.reach * k, TP.down * k, TP.up * k, cone * D);
+    if (aimed !== sw) {
+      aimed = sw; aimId = sw.target?.id ?? null;
+      if (!aimId) {
+        const t = pick(sw.yaw0, TP.turn);
+        if (t) { aimId = t.id; sw.yaw1 = Math.atan2(t.pos.x - s.x, t.pos.z - s.z); }
+      }
+    }
+    const f = HR.paw.from + s.t * HR.clip.fps * HR.paw.rate;
+    if (f < TP.at || f > HR.paw.hit[1] + 6) return;
+    const t = (aimId ? physics.byId(aimId) : undefined) ?? pick(s.yaw, TP.cone);
+    if (!t) return;
+    sw.hit = true;
+    const dx = t.pos.x - s.x, dz = t.pos.z - s.z, l = Math.hypot(dx, dz) || 1;
+    t.push(new THREE.Vector3(dx / l * TP.push * ks, TP.lift * ks, dz / l * TP.push * ks));
+    player.sfx.tap(); player.emitNoise(t.pos, 0.15, 'paw');
+  }
+  let aimed: object | null = null, aimId: string | null = null;
+
   player = await createCatPlayer({
     scene: o.scene, camera: o.camera, canvas: o.canvas, world, props: physics, model: o.catUrl, touchUi: o.touchUi,
-    start: { x: CAT_BED.x, z: CAT_BED.z, yawDeg: 60, ground: CAT_BED.h }, // 처음엔 내 방석(집사 눈에 안 띄는 안전한 자리)에서
+    start: { x: CAT_BED.x, z: CAT_BED.z, yawDeg: CAT_START.yaw, ground: CAT_BED.h }, // 처음엔 내 방석(집사 눈에 안 띄는 안전한 자리)에서
   });
   const p = player;
   applyEnv(p.cat.root, pMid.env, 0.85);
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
-  const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: 60 };
+  const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: CAT_START.yaw };
   const g = grow = createGrow({ player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => !!round?.over });
   const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] }, () => {}); // 옛 말썽은 판정만(게이지 = 넘어뜨린 물건만, 계획 v4)
   type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void } };
@@ -173,12 +209,12 @@ export async function createCatHouse(o: CatHouseOpts) {
     onGiveUp: () => round?.forceWin(), // 집사 쪽 '스스로 드러눕기'가 빠질 때까지: 드러누우면 가득 찬 것으로
     onNoise: (cb) => { noiseCbs.push(cb); },
     onCaught: () => {
-      if (wasHeld) { wasHeld = false; p.reset(CAT_BED.x, CAT_BED.z, 60, CAT_BED.h); return; } // 안겨 와서 방석에 내려짐
+      if (wasHeld) { wasHeld = false; p.reset(CAT_BED.x, CAT_BED.z, CAT_START.yaw, CAT_BED.h); return; } // 안겨 와서 방석에 내려짐
       if (caughtBusy) return;
       caughtBusy = true;
       fade.style.opacity = '1';
       setTimeout(() => {
-        p.reset(CAT_BED.x, CAT_BED.z, 60, CAT_BED.h);
+        p.reset(CAT_BED.x, CAT_BED.z, CAT_START.yaw, CAT_BED.h);
         fade.style.opacity = '0';
         caughtBusy = false;
       }, 420);
@@ -229,5 +265,26 @@ export async function createCatHouse(o: CatHouseOpts) {
     },
   };
   return api;
+}
+/** 방석 앞 낮은 원목 상(catHouseWorld TRAY): 둥글린 판 + 짧은 다리 넷, 단색 나무(구운 방 협탁과 같은 결) */
+function makeTray(env: THREE.Texture) {
+  const T = TRAY, top = 0.028, sx = T.x1 - T.x0, sz = T.z1 - T.z0, g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0xc89a6a, roughness: 0.62 });
+  const plate = new THREE.Mesh(new RoundedBoxGeometry(sx, top, sz, 3, 0.01), wood);
+  plate.position.y = T.h - top / 2;
+  g.add(plate);
+  const lh = T.h - top, inset = 0.035;
+  for (const [ix, iz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.011, lh, 10), wood);
+    leg.position.set(ix * (sx / 2 - inset), lh / 2, iz * (sz / 2 - inset));
+    g.add(leg);
+  }
+  g.position.set((T.x0 + T.x1) / 2, 0, (T.z0 + T.z1) / 2);
+  g.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = false; m.receiveShadow = true; } });
+  applyEnv(g, env);
+  const sh = contactShadow(sx * 1.35, sz * 1.2, 0.4);
+  sh.position.set((T.x0 + T.x1) / 2, 0.014, (T.z0 + T.z1) / 2);
+  const out = new THREE.Group(); out.add(g, sh);
+  return out;
 }
 export type CatHouse = Awaited<ReturnType<typeof createCatHouse>>;

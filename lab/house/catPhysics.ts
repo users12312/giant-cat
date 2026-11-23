@@ -19,6 +19,7 @@ const MAT: Record<ItemMat, { f: number; e: number }> = {
   fruit: { f: 0.5, e: 0.3 }, wood: { f: 0.6, e: 0.2 }, yarn: { f: 0.7, e: 0.35 },
 };
 const BREAK_V = 2.4;          // 이보다 세게 부딪히면 깨짐(m/s, 러그 위는 1.4배까지 버팀)
+const TP = RULES.houseMission.topple;
 const G_ITEM = 1, G_STATIC = 2, G_CAT = 4, G_SHARD = 8;
 
 interface Item extends PushTarget {
@@ -28,6 +29,7 @@ interface Item extends PushTarget {
   need: number; locked: boolean; solid: Solid | null; // 필요 크기(0~3) · 지금 너무 작아 꿈쩍 않음 · 그동안 고양이를 막는 상자
   big?: BigState; // 큰 물건(catBig)
   rubble?: THREE.Mesh | null; // 멈춘 조각을 합친 덩어리
+  wob: number; wobX: number; wobZ: number; wobAt: number; bumpAt: number; // 못 넘기는 물건 흔들림(남은 초·민 쪽·시작 시각) · 몸으로 민 시각
 }
 
 export interface PhysicsOpts {
@@ -141,10 +143,10 @@ export function createHousePhysics(o: PhysicsOpts) {
     const pos = new THREE.Vector3();
     const it: Item = {
       id: spec.id, kind: spec.mat, spec, body, mesh, home: body.position.clone(), homeQ: body.quaternion.clone(), broken: false, shards: [], lastSound: -1, mat, model, hand: null, fell: false, toppled: false,
-      pos, r: 0.05, h: 0.05, need: o.needOf?.(spec.id) ?? 0, locked: false, solid: null, big: bigState,
+      pos, r: 0.05, h: 0.05, need: o.needOf?.(spec.id) ?? 0, locked: false, solid: null, big: bigState, wob: 0, wobX: 0, wobZ: 1, wobAt: -9, bumpAt: -9,
       get resting() { return !it.broken && (body.sleepState !== CANNON.Body.AWAKE || body.velocity.length() < 0.08); },
       push(dv: THREE.Vector3) {
-        if (it.locked) { o.onLocked?.(it.id, it.pos); return; } // 너무 커서 꿈쩍 않음
+        if (it.locked) { wobble(it, dv.x, dv.z); o.onLocked?.(it.id, it.pos); return; } // 너무 커서 꿈쩍 않음(살짝 흔들리기만)
         if (it.big) { big.push(it, dv); return; }
         const k = THREE.MathUtils.clamp(0.3 / spec.mass, 0.45, 1.4);
         body.wakeUp();
@@ -210,6 +212,15 @@ export function createHousePhysics(o: PhysicsOpts) {
     it.r = Math.max(a.upperBound.x - a.lowerBound.x, a.upperBound.z - a.lowerBound.z) / 2;
     if (it.big) { const y = big.aim(it, a.lowerBound.y, a.upperBound.y).y; it.pos.set((a.lowerBound.x + a.upperBound.x) / 2, y, (a.lowerBound.z + a.upperBound.z) / 2); it.h = a.upperBound.y - y; } // 큰 물건: 상자 가운데, 앞발은 고양이 몸높이 쪽을 침
   }
+
+  /** 못 넘기는 물건이 살짝 흔들림(같은 물건은 1초에 한 번) — 모양만, 몸은 그대로 */
+  function wobble(it: Item, dx: number, dz: number) {
+    if (clock - it.wobAt < 1) return;
+    const l = Math.hypot(dx, dz) || 1;
+    it.wobAt = clock; it.wob = TP.wobble; it.wobX = dx / l; it.wobZ = dz / l;
+  }
+  const wobQ = new THREE.Quaternion(), wobAx = new THREE.Vector3();
+  const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
   function shatter(it: Item) {
     if (it.big) { big.crack(it); return; } // 큰 물건은 화면만 깨짐
@@ -283,6 +294,11 @@ export function createHousePhysics(o: PhysicsOpts) {
         if (it.hand) { it.hand.getWorldPosition(it.mesh.position); continue; } // 집사가 들고 감
         if (!it.broken) sync(it);
         if (it.big && !it.broken) big.step(it, dt);
+        if (it.wob > 0) { // 흔들림: 민 쪽으로 기울었다 돌아오며 잦아듦(sync 가 매 걸음 몸 자세로 되돌리므로 쌓이지 않음)
+          it.wob = Math.max(0, it.wob - dt);
+          const u = 1 - it.wob / TP.wobble, a = Math.sin(u * Math.PI * 3) * (1 - u) * TP.wobbleDeg * Math.PI / 180;
+          it.mesh.quaternion.premultiply(wobQ.setFromAxisAngle(wobAx.set(it.wobZ, 0, -it.wobX), -a));
+        }
         if (!it.broken && it.body.sleepState === CANNON.Body.AWAKE) {
           const bp = it.body.position;
           const q = it.body.quaternion, upY = 1 - 2 * (q.x * q.x + q.z * q.z); // 몸의 위쪽이 아직 위를 보나
@@ -301,6 +317,45 @@ export function createHousePhysics(o: PhysicsOpts) {
       }
       big.flush();
       o.afterSync?.();
+    },
+    /** 앞발 돕기(RULES.houseMission.topple): (x,y,z) 발 자리 · yaw 쪽 ±cone 안 · 몸 앞끝(front)에서 reach 안 · 발 높이 -down ~ +up 인 가장 가까운 작은 물건.
+     *  붙박이도 고름(치면 흔들림·말풍선). 큰 물건은 앞발 동작이 따로 겨눔(targets) */
+    pawPick(x: number, y: number, z: number, yaw: number, front: number, reach: number, down: number, up: number, cone: number): PushTarget | null {
+      let best: Item | null = null, bs = 1e9;
+      for (const it of items) {
+        if (it.big || it.broken || it.hand) continue;
+        const dy = it.pos.y - y; if (dy < -down || dy > up) continue;
+        const dx = it.pos.x - x, dz = it.pos.z - z, d = Math.hypot(dx, dz);
+        if (d - it.r > front + reach) continue;
+        const bear = Math.abs(wrapA(Math.atan2(dx, dz) - yaw)); if (bear > cone) continue;
+        const sc = d + bear * 0.1 + (it.locked ? 0.3 : 0); // 움직일 수 있는 것 먼저
+        if (sc < bs) { bs = sc; best = it; }
+      }
+      return best;
+    },
+    /** 몸으로 밀기: 걷거나 뛰는 고양이 몸 앞이 닿은 작은 물건을 가는 쪽으로 밂(물리 몸이 미는 것에 더해 확실히) · 붙박이는 흔들림.
+     *  닿은 것 하나를 돌려줌(말풍선용) */
+    bump(x: number, y: number, z: number, yaw: number, speed: number, half: number, radius: number, height: number) {
+      if (speed < 0.05) return null;
+      const fx = Math.sin(yaw), fz = Math.cos(yaw);
+      let out: Item | null = null;
+      for (const it of items) {
+        if (it.big || it.broken || it.hand || clock - it.bumpAt < TP.bumpGap || (it.locked && clock - it.wobAt < 1)) continue;
+        const dy = it.pos.y - y; if (dy < -0.02 || dy > height) continue;
+        const dx = it.pos.x - x, dz = it.pos.z - z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+        if (along < 0 || along > half + radius + it.r || side > radius + it.r) continue;
+        it.bumpAt = clock; out = it;
+        const l = Math.hypot(dx, dz) || 1, v = Math.max(TP.bumpMin * Math.sqrt(catScale() / 0.4), speed * TP.bump);
+        const qx = dx / l + fx, qz = dz / l + fz, ql = Math.hypot(qx, qz) || 1, px = qx / ql, pz = qz / ql; // 닿은 쪽과 가는 쪽 사이
+        if (it.locked) { it.push(tmpV.set(px * v, 0, pz * v)); continue; } // 붙박이: 흔들림 + 말풍선(onLocked)
+        // 닿아 있는 동안 고양이 앞에서 밀려 나감: 미는 쪽 빠르기가 v 보다 느리면 v 까지 채움(가장자리에 오면 자연스럽게 떨어짐)
+        const b = it.body, now = b.velocity.x * px + b.velocity.z * pz, add = v - now;
+        if (add <= 0) continue;
+        b.wakeUp();
+        b.velocity.x += px * add; b.velocity.z += pz * add; b.velocity.y = Math.max(b.velocity.y, v * 0.08);
+        if (it.h > it.r * 1.6) b.angularVelocity.set(pz * v * 6, 0, -px * v * 6); // 키 큰 것은 넘어지며 밀림
+      }
+      return out;
     },
     /** 고양이 몸을 키네마틱으로 옮김(속도까지 줘야 물건이 자연스럽게 밀림) */
     setCat(x: number, y: number, z: number, yaw: number, dt: number, solid = true) {
@@ -373,6 +428,8 @@ export function createHousePhysics(o: PhysicsOpts) {
         }
       }
     },
+    /** 못 넘기는 물건을 살짝 흔듦(고양이 몸이 닿음 — catHouse) */
+    wobble(id: string, dx: number, dz: number) { const it = items.find((i) => i.id === id); if (it?.locked) wobble(it, dx, dz); },
     /** 고양이 몸 크기만 다시 맞춤(커지는 동안 매 화면) */
     resizeCat: () => catShapes(),
     /** 못 넘기는 물건 가운데 (x,y,z) 에서 r 안에 닿은 것(말풍선용) */

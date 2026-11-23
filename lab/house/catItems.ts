@@ -22,11 +22,12 @@ export const ITEMS: ItemSpec[] = [
   { id: 'coaster', label: '컵받침', shape: { kind: 'cyl', r: 0.0475, h: 0.005 }, mass: 0.03, mat: 'wood', at: [-1.24, 1.80, 0] },
   { id: 'tissue', label: '휴지 상자', shape: { kind: 'box', x: 0.24, y: 0.09, z: 0.12 }, mass: 0.25, mat: 'paper', at: [-0.38, -2.19, 0] },
   { id: 'succulent', label: '작은 화분', shape: { kind: 'cyl', r: 0.042, h: 0.07 }, mass: 0.35, mat: 'ceramic', breakable: true, at: [0.76, -2.15, 0] },
-  { id: 'mug2', label: '머그컵', shape: { kind: 'cyl', r: 0.04, h: 0.095 }, mass: 0.32, mat: 'ceramic', breakable: true, at: [1.24, -2.09, 140] },
-  { id: 'tangerine', label: '귤', shape: { kind: 'ball', r: 0.028 }, mass: 0.1, mat: 'fruit', at: [0.12, -2.045, 0] },
+  // 방석 앞 낮은 상(catHouseWorld TRAY x -1.03~-0.73, z 0.62~1.30): 처음 5초 안에 넘어뜨릴 것 셋(사장님 11-23) — 머그·귤 + 책(아래)
+  { id: 'mug2', label: '머그컵', shape: { kind: 'cyl', r: 0.04, h: 0.095 }, mass: 0.32, mat: 'ceramic', breakable: true, at: [-0.95, 0.80, 140] },
+  { id: 'tangerine', label: '귤', shape: { kind: 'ball', r: 0.028 }, mass: 0.1, mat: 'fruit', at: [-0.96, 0.97, 0] },
   { id: 'budvase', label: '꽃병', shape: { kind: 'cyl', r: 0.035, h: 0.15 }, mass: 0.28, mat: 'ceramic', breakable: true, at: [-0.82, -2.18, 0] },
   { id: 'apple', label: '사과', shape: { kind: 'ball', r: 0.036 }, mass: 0.2, mat: 'fruit', at: [0.32, 1.6, 0] },
-  { id: 'book', label: '책', shape: { kind: 'box', x: 0.153, y: 0.024, z: 0.215 }, mass: 0.35, mat: 'paper', at: [-0.12, 1.62, 18] },
+  { id: 'book', label: '책', shape: { kind: 'box', x: 0.153, y: 0.024, z: 0.215 }, mass: 0.35, mat: 'paper', at: [-0.87, 1.14, 12] }, // 방석 앞 낮은 상
   { id: 'cushion', label: '방석 쿠션', shape: { kind: 'box', x: 0.3, y: 0.1, z: 0.3 }, mass: 0.4, mat: 'soft', at: [-0.45, 1.585, -8] },
   { id: 'phone', label: '휴대폰', shape: { kind: 'box', x: 0.072, y: 0.009, z: 0.15 }, mass: 0.18, mat: 'plastic', at: [-0.75, 1.72, 6] },
   { id: 'yarn', label: '털실 공', shape: { kind: 'ball', r: 0.04 }, mass: 0.05, mat: 'yarn', at: [0.62, 0.95, 0] },

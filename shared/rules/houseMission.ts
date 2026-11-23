@@ -33,7 +33,8 @@ export const HOUSE_MISSION_RULES = {
   // 이름 = 물건 id(lab/house/catItems.ts ITEMS · 큰 물건 catBigItems.ts BIG), 선반 소품은 'shelf:종류'(catShelf.ts). 표에 없으면 need 0 · pts 1.
   // 큰 물건은 넘어짐·떨어짐을 한 번(topple)으로만 셈(+ 화면이 깨지면 break) → pts = 한 번 넘어뜨리면 차는 양. hits = 몇 번 쳐야 넘어가나(그 전엔 흔들리고 제자리)
   items: {
-    mug: { need: 0, pts: 1 }, mug2: { need: 0, pts: 1 }, mug3: { need: 0, pts: 1.2 }, // 머그(식탁 아빠 머그는 조금 더)
+    mug: { need: 0, pts: 1 }, mug2: { need: 0, pts: 0.4 }, // mug2 = 방석 앞 스툴의 첫 머그(처음 5초 안에 깨도 단계가 바로 넘어가지 않게 게이지 1/3쯤)
+    mug3: { need: 0, pts: 1.2 }, // 머그(식탁 아빠 머그는 조금 더)
     remote: { need: 0, pts: 0.6 }, coaster: { need: 0, pts: 0.3 }, phone: { need: 0, pts: 0.8 }, pen: { need: 0, pts: 0.3 }, mouse: { need: 0, pts: 0.6 },
     tangerine: { need: 0, pts: 0.5 }, apple: { need: 0, pts: 0.5 }, yarn: { need: 0, pts: 0.5 },
     succulent: { need: 0, pts: 1 }, budvase: { need: 0, pts: 1 }, book: { need: 0, pts: 0.8 }, tissue: { need: 0, pts: 0.8 },
@@ -55,6 +56,12 @@ export const HOUSE_MISSION_RULES = {
   // fric = 큰 물건이 바닥·벽에 미끄러지는 마찰(몸 전체, 닿는 점 수로 나눠 씀)
   big: { rock: 0.6, tip: 1.35, shove: 0.25, slide: 2.0, slideT: 0.45, slideFric: 0.03, screenV: 1.5, moved: 0.35, fric: 0.5, shards: { tv: 6, laptop: 3 } as Readonly<Record<string, number>>, robot: { secs: 14, speed: 0.24, turn: 110 },
     door: { open: -96, k: 30, damp: 5 }, carry: 0.25, chunk: 0.35 },
+  // 넘어뜨리기 손맛(11-23 사장님 '물건이 안 떨어져'): 길이는 1단계 아기(배율 0.4) 기준 m → 지금 배율에 비례(catScale/0.4), 빠르기는 √비례.
+  // 앞발 돕기(lab/house/catHouse.ts): F·클릭·[앞발] 때 겨눈 것이 없으면 ±turn 도 안의 가장 가까운 물건 쪽으로 몸을 돌림 · 동작이 이 프레임(at)까지 진짜로 못 맞혔으면 그것(없으면 앞쪽 ±cone 도 안의
+  //  가장 가까운 것)을 대신 침 — 몸 앞끝에서 reach 안 · 발보다 down 아래 ~ up 위까지(낮은 스툴 위는 바닥에서도 닿음) · 고양이에서 먼 쪽으로 push m/s + 위로 lift
+  // 몸으로 밀기: 걷거나 뛰다 몸 앞이 작은 물건에 닿아 있는 동안 물건을 가는 쪽으로 bump × 내 빠르기(최소 bumpMin m/s)까지 밀어 냄(bumpGap 초마다 다시 봄)
+  // 못 넘기는 물건: 닿거나 치면 wobble 초 동안 wobbleDeg 도 흔들림(같은 물건은 1초에 한 번)
+  topple: { cone: 45, turn: 80, reach: 0.14, up: 0.17, down: 0.04, push: 1.9, lift: 0.55, at: 66, bump: 1.1, bumpMin: 0.35, bumpGap: 0.03, wobble: 0.5, wobbleDeg: 5 },
   maxAwake: 26, // 동시에 움직이는 물체 상한(폰). 넘으면 거의 멈춘 것부터 재움(넘어지는 중인 책은 안 재움)
   danger: 0.32, // 고양이가 깨지는 물건에서 이 거리(m) 안이면 아빠가 서둘러 와서 높은 곳으로 치움(안전장치)
 } as const;

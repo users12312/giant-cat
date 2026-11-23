@@ -17,6 +17,10 @@ export const SHELF_Z = [2.2, 2.4];
 
 /** 고양이 방석(잡히면 여기서 다시 시작) */
 export const CAT_BED = { x: -1.9, z: 0.15, r: 0.26, h: 0.07 };
+/** 방석 앞 낮은 원목 상(11-23 사장님 '바로 앞에 넘어뜨릴 걸'): 처음 시점 왼쪽 앞, 아기가 바닥에서 앞발로 닿는 높이(RULES.houseMission.topple.up).
+ *  앞으로 곧장 걸으면 긴 옆면(x0)에 닿아 옆면을 따라 미끄러지므로 위 물건(머그·귤·책, catItems ITEMS)이 늘 앞발 닿는 데 있음. 모양은 catHouse.ts(만든 것) */
+export const TRAY = { x0: -1.03, x1: -0.73, z0: 0.62, z1: 1.30, h: 0.16 };
+export const CAT_START = { yaw: 53 }; // 스툴이 고양이 몸에 가리지 않게 살짝 오른쪽에 보이도록
 
 /** 방 전체(three): 거실 x -2.7~2.7 + 식탁·주방 x 2.7~7.3 */
 export const HOUSE_BOUNDS = { x0: -2.7, x1: 7.3, z0: -2.4, z1: 2.4, ceil: 2.35 };
@@ -123,6 +127,7 @@ export function houseWorld(withButler: boolean): HouseWorld {
     // 러그(1.2 cm 턱) · 고양이 방석
     B('rug', -0.95, 1.45, 0.15, 1.75, 0, 0.012),
     R('catBed', CAT_BED.x, CAT_BED.z, CAT_BED.r, 0, CAT_BED.h),
+    B('lowTable', TRAY.x0, TRAY.x1, TRAY.z0, TRAY.z1, 0, TRAY.h),
     ...SHELVES.map((s) => B('shelf', s.x0, s.x1, SHELF_Z[0], SHELF_Z[1], s.top - 0.03, s.top)),
     ...kitchen(), ...more(),
   ];
