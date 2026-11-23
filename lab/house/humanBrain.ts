@@ -56,6 +56,7 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
   let targetId = '', tiredT = -99, final = false, safetyUsed = 0, linger = 0;
   let mood: Mood = 'routine', plan: Step[] = [], step: Step | null = null, now = 0;
   let seeMeter = 0, seen = false, lastSeen = new THREE.Vector3(), lastSeenT = -99, caughtT = -99, missT = -99;
+  let naughtyT = -99, downCount = 0; // 마지막으로 물건이 떨어진 때(아빠는 말썽 직후에만 쫓음)
   let onPhone = false, routineIdx = 0;
   const noises: { pos: THREE.Vector3; loud: number }[] = [];
   world.onNoise((pos, loud) => noises.push({ pos: pos.clone(), loud }));
@@ -362,6 +363,7 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
       if (!grace) seeMeter += dt / ((d < H.sight.nearDist ? H.sight.fillNear : H.sight.fillOpen) * (onPhone ? H.sight.phoneMul : 1) * H.stage.fill[st]);
     } else seeMeter = Math.max(0, seeMeter - dt * H.sight.drain);
     seeMeter = Math.min(seeMeter, 1.2);
+    { const n = world.propsDown().length; if (n > downCount) naughtyT = now; downCount = n; }
     for (const id of tripped) if (!world.propsDown().some((p) => p.id === id)) tripped.delete(id); // 치운 물건은 다음에 또 걸릴 수 있음
     if (now < H.start.calm) { seeMeter = 0; noises.length = 0; return; } // 시작 직후는 일과에 몰두
     const calm = mood === 'routine' || mood === 'hear' || mood === 'investigate' || mood === 'search' || mood === 'cleanup' || mood === 'giveup';
@@ -378,7 +380,7 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
       return;
     }
     if ((calm || mood === 'spot' || mood === 'chase') && mood !== 'cleanup' && safetyCheck(dt)) return; // 아빠는 쫓다가도 깨지는 것부터 치움
-    if (calm && seeMeter >= 1 && !grace) { spot(); return; }
+    if (calm && seeMeter >= 1 && !grace && now - naughtyT < H.sight.naughty) { spot(); return; } // 말썽 직후에만 쫓음(그냥 돌아다니는 고양이는 안 잡음)
     // 소리
     while (noises.length) {
       const n = noises.shift()!;
