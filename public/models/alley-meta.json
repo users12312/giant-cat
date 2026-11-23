@@ -1,14 +1,15 @@
 {
  "lm": {
   "file": "/models/alley-lm.webp",
-  "range": 1.9108,
+  "range": 2.0572,
   "size": 2048
  },
  "scale": 4.0,
+ "yaw": 3.141592653589793,
  "origin": [
-  3.625,
+  3.59,
   -0.12,
-  -4.2
+  4.2
  ],
  "length": 32.0,
  "road": 2.6,

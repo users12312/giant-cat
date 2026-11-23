@@ -99,7 +99,8 @@ async function main() {
       (window as unknown as { __human: unknown }).__human = human;
     }
     resize();
-    if (q.has('outro')) void import('./houseOutro').then((o) => { (window as unknown as { __outro: unknown }).__outro = o.playOutro({ renderer, scene, camera, room, meta, house: house!, onDone: () => console.log('[outro] done') }); }); // 끝 장면 바로 보기(늦게 불러옴)
+    const outro = () => void import('./houseOutro').then((o) => { (window as unknown as { __outro: unknown }).__outro = o.playOutro({ renderer, scene, camera, room, meta, house: house!, human: () => human, onDone: () => dispatchEvent(new Event('house-outro-done')) }); }); // 끝 장면(늦게 불러옴) — 끝 카드는 'house-outro-done' 을 듣고
+    house.onReachDoor(outro); if (q.has('outro')) outro(); // 4단계 고양이가 현관에 닿으면 · ?outro=1 이면 바로
   }
   const views = play ? null : createViews(meta, camera, canvas);
   const first = (q.get('view') as ViewName) || 'back';

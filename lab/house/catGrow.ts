@@ -45,7 +45,7 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
   const say = document.createElement('div'); say.className = 'hg-say';
   document.body.appendChild(say);
   // 현관문 앞 바닥에 옅은 빛 고리(4단계에만)
-  const D = HOUSE_SPOTS.growDoor;
+  const D = HOUSE_SPOTS.door; // 현관 방묘문 줄(집 담당 house_entry.py)
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.5, 40), new THREE.MeshBasicMaterial({ color: 0xffe38a, transparent: true, opacity: 0, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.set((D.x0 + D.x1) / 2, 0.006, D.z - 0.45); ring.visible = false;
   o.scene.add(ring);

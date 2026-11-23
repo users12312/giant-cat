@@ -25,7 +25,9 @@ def lights():
     sl = bpy.data.lights.new('sun', 'SUN'); sl.energy = SUN_POW; sl.color = HB.SUN_COL; sl.angle = math.radians(1.5)
     so = H.link(bpy.data.objects.new('sun', sl))
     so.rotation_mode = 'QUATERNION'
-    so.rotation_quaternion = HB.sun_dir().to_track_quat('-Z', 'Y')
+    d = HB.sun_dir()
+    from mathutils import Vector
+    so.rotation_quaternion = Vector((-d.x, -d.y, d.z)).to_track_quat('-Z', 'Y')  # 골목은 three 에서 180° 돌아 놓임(YAW) → 집 해와 같은 방향이 되게
 
 
 def main():
@@ -51,8 +53,8 @@ def main():
         rng = HB.save_lightmap(img, 'alley-lm')
     HB.export_glb([alley, lines], os.path.join(H.WORK, 'alley.glb'))
     d = E.DOOR
-    meta = dict(lm=dict(file='/models/alley-lm.webp', range=round(rng, 4), size=LM), scale=A.SCALE,
-                origin=[round((d['x0'] + d['x1']) / 2, 4), E.ENTRY['z'], -round(d['y'] + R.WALL, 4)],  # 골목 원점 = 현관문 바깥 문턱(three 좌표)
+    meta = dict(lm=dict(file='/models/alley-lm.webp', range=round(rng, 4), size=LM), scale=A.SCALE, yaw=math.pi,  # 골목 +y(앞) = three +z(현관 밖)
+                origin=[round((d['x0'] + d['x1']) / 2, 4), E.ENTRY['z'], -round(d['y'] - R.WALL, 4)],  # 골목 원점 = 현관문 바깥 문턱(three 좌표)
                 length=A.LEN, road=A.ROAD, sky=dict(top='#5f95d6', horizon='#d9e6ef'))
     with open(os.path.join(HB.PUB, 'alley-meta.json'), 'w', encoding='utf-8') as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)

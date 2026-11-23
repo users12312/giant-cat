@@ -7,5 +7,5 @@ cd "$(dirname "$0")/../.."
 B="/c/Program Files/Blender Foundation/Blender 5.2/blender.exe"
 python tools/blender/house_tex.py > /dev/null
 "$B" -b -t ${THREADS:-0} --python tools/blender/alley_bake.py -- "$@" | grep -E "TRIS|BAKED|SAVED|EXPORTED|META|Error|rror"
-npx -y gltfpack@0.24.0 -i _원본모델/house/alley.glb -o public/models/alley.glb -cc -kn -km -ke -vtf
+npx -y gltfpack@0.24.0 -i _원본모델/house/alley.glb -o public/models/alley.glb -cc -kn -km -ke -kv -vtf  # -kv: 라이트맵 UV(두 번째) 지키기
 ls -la public/models/alley*

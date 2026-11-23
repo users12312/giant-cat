@@ -289,6 +289,9 @@ def main():
     setup_cycles(SAMPLES)
     parts = R.build(LEAVES)
     lights()
+    import house_entry as EN  # 현관 센서등(켜짐): 작은 원판 빛
+    sl = bpy.data.lights.new('lamp_sensor', 'AREA'); sl.shape = 'DISK'; sl.size = 0.16; sl.energy = 3.0; sl.color = LAMP_COL
+    H.link(bpy.data.objects.new('lamp_sensor', sl)).location = (EN.SENSOR[0], EN.SENSOR[1], R.HT - 0.045)
     room = H.join(parts['baked'], 'room')
     H.tag(room, H.BAKED)
     npal = H.palettize([room], keep={'black', 'lamp'})  # 단색 재질 → 팔레트 한 장(그리기 횟수 줄이기)
@@ -312,12 +315,14 @@ def main():
 
 
 def entry_meta():
-    """현관(three 좌표): 바닥 사각형·높이 · 현관문(경첩 축·폭·높이, 바깥 = -z 로 열림) · 방묘문 경첩"""
+    """현관(three 좌표 z = -블렌더 y): 바닥 사각형(z0~z1)·높이 floor · 디딤 턱 zIn · 현관문(경첩·폭·높이·안쪽 면 z·바깥 면 out, open = 열 때 rotation.y 부호) · 방묘문"""
     import house_entry as E
     e, d, g = E.ENTRY, E.DOOR, E.GATE
-    return dict(x0=e['x0'], x1=e['x1'], z0=-(d['y'] + R.WALL), z1=-e['y0'], floor=e['z'],
-                door=dict(hinge=[d['x1'], e['z'], -(d['y'] + d['t'])], x0=d['x0'], x1=d['x1'], h=d['h'], z=-d['y']),
-                gate=dict(hinge=[g['x1'], 0, -g['y']], x0=g['x0']))
+    yo = d['y'] - R.WALL
+    zs = sorted([-e['y_in'], -yo])
+    return dict(x0=e['x0'], x1=e['x1'], z0=zs[0], z1=zs[1], floor=e['z'], zIn=-e['y_in'],
+                door=dict(hinge=[d['x1'], e['z'], -(d['y'] - d['t'])], x0=d['x0'], x1=d['x1'], h=d['h'], z=-d['y'], out=-yo, open=1),
+                gate=dict(hinge=[g['x1'], 0, -g['y']], x0=g['x0'], open=1))
 
 
 def write_meta(rng):

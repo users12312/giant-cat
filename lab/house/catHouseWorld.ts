@@ -38,12 +38,10 @@ export const HOUSE_SPOTS = {
   basket: { x: 4.425, z: 2.17, fill: 0.15 }, // 빨래 바구니(속 = 갠 빨래 윗면)
   fridgeTop: { x: 6.84, y: 1.85, z: 1.025 }, towerTop: { x: 1.92, y: 1.40, z: 1.97 }, bookcaseTop: { x: 2.5, y: 1.85, z: 2.25 },
   coffee: { x: 6.12, y: 0.90, z: -2.2 }, kettle: { x: 6.45, y: 0.90, z: -2.16 },
-  // 현관(11-24, tools/blender/house_entry.py): 3배 고양이가 여기(방묘문 앞, 반지름 reach 안)에 닿으면 끝 장면(houseOutro.playOutro) — 성장 담당 onReachDoor
-  //  방묘문(pet_gate)·현관문(front_door) = house-room.glb 마디 이름(원점 = 경첩, rotation.y 를 음수로 돌리면 열림). 현관 바닥은 한 단(12 cm) 낮음
-  door: { x: 3.625, z: -1.75, yaw: Math.PI, reach: 0.7, gate: 'pet_gate', node: 'front_door', door: { x0: 3.15, x1: 4.10, z: -4.0 } },
-  // 현관문(앞 벽, 닫힌 문 0.9 × 2.1 m, house_kitchen.py wall_things 방문): 4단계 고양이가 닿으면 끝 장면(catGrow → catHouse onReachDoor)
-  // (합칠 때 메인) 성장 판정 자리를 집 담당의 door 와 따로 둠 — 현관을 앞 벽으로 옮기면 door 하나로 합칠 것
-  growDoor: { x0: 3.05, x1: 3.95, z: 2.4 },
+  // 현관(11-24, tools/blender/house_entry.py): 앞 벽(+z) x 2.75~4.10 을 터서 붙인 한 단(12 cm) 낮은 타일 현관. 들어가는 곳에 방묘문(끝 장면 전까지 막힘 — 방 경계 z 2.4).
+  //  4단계 고양이 몸 앞끝이 x0~x1 · z 가까이(GR.door)에 오면 catGrow 'door' → catHouse onReachDoor → 끝 장면(houseOutro.playOutro).
+  //  spot = 끝 장면이 고양이를 세우는 자리 · frame = 현관문 구멍(안쪽 면 z) · gate/node = house-room.glb 마디 이름(원점 = 경첩, rotation.y 를 + 로 돌리면 열림)
+  door: { x0: 2.75, x1: 4.10, z: 2.4, spot: { x: 3.59, z: 1.75, yaw: 0 }, gate: 'pet_gate', node: 'front_door', frame: { x0: 3.12, x1: 4.06, z: 4.0 } },
 } as const;
 
 /** 식탁·주방(house_kitchen.py RUN_A·RUN_B·SINK·FRIDGE·PANTRY·TABLE·CHAIRS 등) */

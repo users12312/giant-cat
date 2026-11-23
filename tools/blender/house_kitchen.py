@@ -252,15 +252,15 @@ def wall_things(m):
     for (ln, ang) in ((0.09, 60), (0.12, -40)):
         a = math.radians(ang)
         out.append(rbox('clock_hand', (0.006, 0.004, ln), (CX + math.sin(a) * ln / 2, CY + 0.034, 1.85 + math.cos(a) * ln / 2), 0.0, 1, m['gap'], rot=(0, a, 0)))
-    # 방문: 0.9 × 2.1 m, 흰 문틀(문선) + 문짝 + 레버 손잡이
-    dx0, dx1, dh = 3.05, 3.95, 2.1
-    y = R.Y0
-    out += [rbox('door_casing_l', (0.06, 0.02, dh + 0.06), (dx0 - 0.03, y + 0.01, (dh + 0.06) / 2), 0.004, 1, m['white']),
-            rbox('door_casing_r', (0.06, 0.02, dh + 0.06), (dx1 + 0.03, y + 0.01, (dh + 0.06) / 2), 0.004, 1, m['white']),
-            rbox('door_casing_t', (dx1 - dx0 + 0.12, 0.02, 0.06), ((dx0 + dx1) / 2, y + 0.01, dh + 0.03), 0.004, 1, m['white']),
-            rbox('door_leaf', (dx1 - dx0 - 0.01, 0.04, dh - 0.01), ((dx0 + dx1) / 2, y + 0.012, (dh - 0.01) / 2), 0.004, 2, m['cab'])]
-    out.append(rbox('door_rose', (0.055, 0.012, 0.055), (dx1 - 0.08, y + 0.038, 1.0), 0.02, 3, m['steel']))
-    out.append(rbox('door_lever', (0.13, 0.022, 0.018), (dx1 - 0.13, y + 0.055, 1.0), 0.008, 2, m['steel']))
+    # 방문(11-24: 앞 벽 자리가 현관이 되어 뒤 벽으로): 0.9 × 2.1 m, 흰 문틀(문선) + 문짝 + 레버 손잡이
+    dx0, dx1, dh = 2.95, 3.85, 2.1
+    y = R.Y1
+    out += [rbox('door_casing_l', (0.06, 0.02, dh + 0.06), (dx0 - 0.03, y - 0.01, (dh + 0.06) / 2), 0.004, 1, m['white']),
+            rbox('door_casing_r', (0.06, 0.02, dh + 0.06), (dx1 + 0.03, y - 0.01, (dh + 0.06) / 2), 0.004, 1, m['white']),
+            rbox('door_casing_t', (dx1 - dx0 + 0.12, 0.02, 0.06), ((dx0 + dx1) / 2, y - 0.01, dh + 0.03), 0.004, 1, m['white']),
+            rbox('door_leaf', (dx1 - dx0 - 0.01, 0.04, dh - 0.01), ((dx0 + dx1) / 2, y - 0.012, (dh - 0.01) / 2), 0.004, 2, m['cab'])]
+    out.append(rbox('door_rose', (0.055, 0.012, 0.055), (dx0 + 0.08, y - 0.038, 1.0), 0.02, 3, m['steel']))
+    out.append(rbox('door_lever', (0.13, 0.022, 0.018), (dx0 + 0.13, y - 0.055, 1.0), 0.008, 2, m['steel']))
     return out
 
 
