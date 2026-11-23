@@ -32,7 +32,12 @@ export async function createCatHouse(o: CatHouseOpts) {
   // (임시) 큰 물건이 움직이는 몸이 되어 구운 방의 같은 가구(의자·식탁·TV·바구니·캣타워·책장·냉장고 문)를 숨김 — 집 담당이 방에서 빼고 다시 구우면 이 줄을 지움
   const screenMat = (o.room.group.getObjectByName('laptop_screen')?.getObjectsByProperty('isMesh', true)[0] as THREE.Mesh | undefined)?.material as THREE.Material | undefined;
   const bigOn = new URLSearchParams(location.search).get('big') !== '0'; // ?big=0 = 큰 물건 없이(견주기)
-  if (bigOn) { hideBaked(o.room.group, BIG.flatMap((b) => b.hide ?? [])); patchWall(o.room.group, { x0: -0.6, x1: 1.0, y0: 0.72, y1: 1.7, z: -2.375, from: 1.74 }); } // 벽걸이 TV 자국 덮기
+  if (bigOn) {
+    hideBaked(o.room.group, BIG.flatMap((b) => b.hide ?? []));
+    // 벽걸이 TV 자국(아트월, 빛은 위 벽에서) · 책장 뒤 벽(빛은 오른쪽 트인 벽에서) 덮기
+    patchWall(o.room.group, { x0: -0.6, x1: 1.0, y0: 0.72, y1: 1.7, z: -2.375, n: 1, from: (x, y) => [x, 1.74 + (1.7 - y) * 0.3] });
+    patchWall(o.room.group, { x0: 2.27, x1: 2.73, y0: 0.09, y1: 1.95, z: 2.4, n: -1, from: (x, y) => [2.75 + (2.73 - x) * 0.5, y] });
+  }
   // 빛 탐침 둘(거실장 쪽·소파 쪽): 움직이는 물건·고양이가 그 자리의 구운 빛을 입음
   const pStand = captureProbe(o.renderer, o.scene, new THREE.Vector3(0.2, 0.55, -1.6));
   const pSofa = captureProbe(o.renderer, o.scene, new THREE.Vector3(-0.3, 0.6, 1.2));

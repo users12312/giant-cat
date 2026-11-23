@@ -440,7 +440,7 @@ export function hideBaked(room: THREE.Object3D, boxes: [number, number, number, 
 
 /** (임시 — 다시 구우면 지움) 벽걸이 TV 를 숨기면 드러나는 아트월의 까만 구운 자국을 덮음: 아트월과 같은 재질로 판 하나를 2 mm 앞에 붙이고,
  *  바탕 그림(UV 0)은 그 자리 그대로, 빛(라이트맵 UV 1)은 자국 위 밝은 벽(from 부터)을 뒤집어 줄여 가져옴(위 가장자리가 이어짐 = TV 떼어 낸 자리처럼 옅은 네모) */
-export function patchWall(room: THREE.Object3D, r: { x0: number; x1: number; y0: number; y1: number; z: number; from: number }) {
+export function patchWall(room: THREE.Object3D, r: { x0: number; x1: number; y0: number; y1: number; z: number; n: 1 | -1; from(x: number, y: number): [number, number] }) {
   room.updateMatrixWorld(true);
   type Tri = { p: number[][]; uv: number[][]; uv1: number[][]; mat: THREE.Material };
   const tris: Tri[] = [];
@@ -475,12 +475,12 @@ export function patchWall(room: THREE.Object3D, r: { x0: number; x1: number; y0:
   let mat: THREE.Material | null = null;
   for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
     const x = r.x0 + (r.x1 - r.x0) * i / NX, y = r.y0 + (r.y1 - r.y0) * j / NY;
-    const s0 = sample(x, y), s1 = sample(x, r.from + (r.y1 - y) * 0.3);
+    const s0 = sample(x, y), s1 = sample(...r.from(x, y));
     if (!s0 || !s1) return null;
     mat ??= s0.mat;
-    P.push(x, y, r.z + 0.002); U.push(...s0.uv); U1.push(...s1.uv1);
+    P.push(x, y, r.z + 0.002 * r.n); U.push(...s0.uv); U1.push(...s1.uv1);
   }
-  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i; I.push(a, a + 1, a + NX + 2, a, a + NX + 2, a + NX + 1); }
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i; if (r.n > 0) I.push(a, a + 1, a + NX + 2, a, a + NX + 2, a + NX + 1); else I.push(a, a + NX + 2, a + 1, a, a + NX + 1, a + NX + 2); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(U1, 2));
   g.setIndex(I);

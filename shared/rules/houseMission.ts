@@ -53,7 +53,7 @@ export const HOUSE_MISSION_RULES = {
   // 아빠가 다시 세우러 오는 거리(m, 들고 갈 수 있는 것만) · 쓰러진 상자를 고양이가 지나가게 나누는 길이(m)
   // slide·slideT = 식탁을 칠 때 미는 빠르기(m/s)·시간(초, 점점 줄어듦) · screenV = 화면이 깨지는 부딪힘 빠르기(m/s, 물건은 2.4) · moved = 이만큼(m) 밀려나도 '넘어뜨림'으로 셈
   // fric = 큰 물건이 바닥·벽에 미끄러지는 마찰(몸 전체, 닿는 점 수로 나눠 씀)
-  big: { rock: 0.6, tip: 1.35, shove: 0.25, slide: 2.0, slideT: 0.45, slideFric: 0.03, screenV: 1.5, moved: 0.35, fric: 0.5, shards: { tv: 3, laptop: 2 } as Readonly<Record<string, number>>, robot: { secs: 14, speed: 0.24, turn: 110 },
+  big: { rock: 0.6, tip: 1.35, shove: 0.25, slide: 2.0, slideT: 0.45, slideFric: 0.03, screenV: 1.5, moved: 0.35, fric: 0.5, shards: { tv: 6, laptop: 3 } as Readonly<Record<string, number>>, robot: { secs: 14, speed: 0.24, turn: 110 },
     door: { open: -96, k: 30, damp: 5 }, carry: 0.25, chunk: 0.35 },
   maxAwake: 26, // 동시에 움직이는 물체 상한(폰). 넘으면 거의 멈춘 것부터 재움(넘어지는 중인 책은 안 재움)
   danger: 0.32, // 고양이가 깨지는 물건에서 이 거리(m) 안이면 아빠가 서둘러 와서 높은 곳으로 치움(안전장치)

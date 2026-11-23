@@ -138,7 +138,7 @@ def laptop(m, mvc):
     screen = place([scr], 'p_laptop_screen', (lx, ly, z))
     # 조각: 화면 면(가로 = 블렌더 y, 세로 = 기울어진 z) — 칸 좌표 (u, v) → 화면 앞(+x 쪽, 사용자)
     mtx = Matrix.Translation(sc - Vector((lx, ly, z))) @ Matrix.Rotation(th, 4, 'Y') @ Matrix.Rotation(math.pi / 2, 4, 'Z')
-    sh = shards(voronoi(0.283, 0.176, 7, 21, 0.0015), 'p_laptop', 0.0012, m['screen'], mtx)
+    sh = shards(voronoi(0.283, 0.176, 9, 21, 0.0015), 'p_laptop', 0.0012, m['screen'], mtx)
     _apply(mouse)
     vs = [mouse.matrix_world @ v.co for v in mouse.data.vertices]
     c = Vector([(min(v[i] for v in vs) + max(v[i] for v in vs)) / 2 for i in range(3)])
@@ -219,7 +219,7 @@ def tv(m, mvc):
     scr = rbox('tv_screen', (sw, 0.002, sh), (x, y - 0.0155, zc), 0.0, 1, glass)
     screen = place([scr], 'p_tv_screen', (x, y, z0))
     mtx = Matrix.Translation(Vector((0, -0.0155, zc - z0)))
-    sh_ = shards(voronoi(sw, sh, 10, 33, 0.003), 'p_tv', 0.003, glass, mtx)
+    sh_ = shards(voronoi(sw, sh, 22, 33, 0.003), 'p_tv', 0.003, glass, mtx)
     return [body, screen] + sh_
 
 

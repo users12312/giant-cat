@@ -16,6 +16,7 @@ const CSS = `
 .hm-list i{display:block;font-style:normal;font-size:11px;color:#8a6f58;margin-top:3px}
 .hm-list i:empty{display:none}
 .hm-list.pop{animation:hm-pop .5s}
+.hm-list.low{top:calc(92px + env(safe-area-inset-top))}
 @keyframes hm-pop{40%{transform:scale(1.1)}}
 body.clean .hm-list{display:none}
 `;
@@ -43,6 +44,7 @@ export function createMissions(player: CatPlayer, physics: HousePhysics, seat: {
       const last = s >= ST.length - 1;
       title.textContent = last ? '지금 넘어뜨릴 수 있는 것' : `${ST[s + 1].name}가 되면`;
       list.textContent = namesFor(last ? s : s + 1).join(' · ');
+      box.classList.toggle('low', last); // 거대 고양이: 가운데 위 '현관문으로 나가요!' 알림 밑으로 내림(폰에서 겹치지 않게)
       if (shownStage >= 0) { box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop'); }
       shownStage = s;
     }
