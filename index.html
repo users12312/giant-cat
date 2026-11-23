@@ -5,18 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#7d4f29" />
   <!-- 제목·설명은 site/site.config.json 의 homeTitle · description 과 같게 둔다(빌드 때 tools/build-site.mjs 가 그 값으로 덮어쓴다) -->
-  <title>거대 고양이 게임 빅캣 — 두 팀이 고양이를 키우는 3D 대결</title>
-  <meta name="description" content="거대 고양이게임 빅캣. 꼬마 광부가 되어 광석을 캐고 간식을 먹여 우리 팀 고양이를 12배로 키우는 8분 대결이에요." />
+  <title>거대 고양이 게임 빅캣 — 부술수록 커지는 아기 고양이</title>
+  <meta name="description" content="거대 고양이게임 빅캣. 쥐만 한 아기 고양이가 아파트 물건을 넘어뜨리며 거대 고양이로 커지는 3D 웹 게임이에요." />
   <!-- {{origin}} 은 빌드 때 tools/build-site.mjs 가 site/site.config.json 의 주소로 바꾼다 -->
   <link rel="canonical" href="{{origin}}/" />
   <meta property="og:type" content="website" /><meta property="og:site_name" content="빅캣" /><meta property="og:locale" content="ko_KR" />
-  <meta property="og:title" content="거대 고양이 게임 빅캣 — 두 팀이 고양이를 키우는 3D 대결" />
-  <meta property="og:description" content="거대 고양이게임 빅캣. 꼬마 광부가 되어 광석을 캐고 간식을 먹여 우리 팀 고양이를 12배로 키우는 8분 대결이에요." />
+  <meta property="og:title" content="거대 고양이 게임 빅캣 — 부술수록 커지는 아기 고양이" />
+  <meta property="og:description" content="거대 고양이게임 빅캣. 쥐만 한 아기 고양이가 아파트 물건을 넘어뜨리며 거대 고양이로 커지는 3D 웹 게임이에요." />
   <meta property="og:url" content="{{origin}}/" /><meta property="og:image" content="{{origin}}/site/img/og.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"빅캣","url":"{{origin}}/","inLanguage":"ko"},{"@type":"VideoGame","name":"빅캣","alternateName":["거대고양이게임","거대 고양이 웹게임"],"url":"{{origin}}/game.html","description":"두 팀이 한 마을에서 각자 거대 고양이를 키워, 먼저 12배로 키우거나 8분 뒤 더 크게 키운 팀이 이기는 3D 웹 게임","genre":["캐주얼","협동","대전"],"gamePlatform":["웹 브라우저","모바일 웹"],"playMode":"MultiPlayer","applicationCategory":"Game","operatingSystem":"Any","inLanguage":"ko","image":"{{origin}}/site/img/og.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"빅캣","url":"{{origin}}/","inLanguage":"ko"},{"@type":"VideoGame","name":"빅캣: 아기 고양이 되기","alternateName":["거대고양이게임","거대 고양이 웹게임"],"url":"{{origin}}/play/","description":"쥐만 한 아기 고양이가 되어 아파트의 물건을 넘어뜨리며 4단계로 커지고, 거대 고양이가 되면 현관문을 밀고 골목으로 나가는 3D 웹 게임","genre":["캐주얼","액션"],"gamePlatform":["웹 브라우저","모바일 웹"],"playMode":"SinglePlayer","applicationCategory":"Game","operatingSystem":"Any","inLanguage":"ko","image":"{{origin}}/site/img/og.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}},{"@type":"VideoGame","name":"빅캣 팀 대결","url":"{{origin}}/game.html","description":"두 팀이 한 마을에서 각자 거대 고양이를 키워, 먼저 12배로 키우거나 8분 뒤 더 크게 키운 팀이 이기는 3D 웹 게임","genre":["캐주얼","협동","대전"],"gamePlatform":["웹 브라우저","모바일 웹"],"playMode":"MultiPlayer","applicationCategory":"Game","operatingSystem":"Any","inLanguage":"ko","image":"{{origin}}/site/img/og.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}]}</script>
   <!-- 맨 위 한 화면은 실제 게임 화면 한 장 + 글자만. 3D·고양이 모델은 "시작하기" 뒤 game.html 에서 불러온다. 아래로 내리면 게임 소개 칸들 -->
-  <link rel="preload" as="image" href="/site/img/mascot.webp" type="image/webp" fetchpriority="high" />
+  <link rel="preload" as="image" href="/site/img/house-alley.webp" type="image/webp" fetchpriority="high" />
   <link rel="stylesheet" href="/src/start/start.css" />
   <link rel="stylesheet" href="/site/jua.css" /><link rel="stylesheet" href="/site/pretendard.css" /><link rel="stylesheet" href="/site/site.css" /><link rel="stylesheet" href="/site/home.css" />
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -26,16 +26,16 @@
 <body>
   <!-- ── 맨 위 한 화면: 실제 게임 화면 + 이름 간판 + 시작하기 (모양 src/start/start.css) -->
   <header class="hero">
-    <img class="art" src="/site/img/mascot.webp" width="736" height="900" fetchpriority="high" draggable="false"
-         alt="빅캣의 마스코트. 고양이 귀와 줄무늬 꼬리가 달린 크림색·주황색의 둥근 고양이" />
+    <img class="art shot" src="/site/img/house-alley.webp" width="600" height="1298" fetchpriority="high" draggable="false"
+         alt="거대 고양이가 되어 현관문을 밀고 나간 고양이가 빌라와 전봇대가 늘어선 거대한 골목을 올려다보는 게임 화면" />
     <div class="pitch">
-      <p class="eyebrow">거대 고양이 키우기 대결</p>
+      <p class="eyebrow">부술수록 커지는 고양이</p>
       <h1 class="brand sign">빅캣</h1>
-      <p class="tag">두 팀이 거대 고양이를 키우는 8분 대결</p>
-      <p class="blurb">광산에서 광석을 캐고, 간식을 사서, 우리 팀 고양이에게 먹여요. 고양이를 먼저 12배로 키우거나, 8분 뒤 더 크게 키운 팀이 이겨요.</p>
-      <ul class="chips"><li>한 판 8분</li><li>한 방 최대 16명</li><li>폰 · PC</li></ul>
-      <a id="start" class="start" href="/game.html">시작하기</a>
-      <div class="sub"><span>내 이름 <b id="nick">…</b></span><a class="more-link" href="#intro">게임 소개 ↓</a></div>
+      <p class="tag">쥐만 한 아기 고양이가 거대 고양이가 될 때까지</p>
+      <p class="blurb">거대한 아파트에서 물건을 넘어뜨릴수록 고양이가 커져요. 커지면 더 큰 가구를 쓰러뜨릴 수 있고, 거대 고양이가 되면 현관문을 밀고 바깥 골목으로 나가요.</p>
+      <ul class="chips"><li>한 판 6분</li><li>설치·가입 없음</li><li>폰 · PC</li></ul>
+      <a class="start" href="/play/">아기 고양이 되기</a>
+      <div class="sub"><a class="more-link" href="/game.html">팀 대결 게임도 있어요</a><a class="more-link" href="#intro">게임 소개 ↓</a></div>
     </div>
   </header>
 
@@ -43,38 +43,43 @@
   <header class="top"><div class="wrap">
     <a class="logo" href="/"><img src="/favicon-96.png" alt="" width="34" height="34" /><span class="sign">빅캣</span></a>
     <nav aria-label="주 메뉴"><a href="/guide/">게임 방법</a><a href="/notes/">고양이 상식</a><a href="/updates/">업데이트</a><a href="/about/">소개</a></nav>
-    <a class="play" href="/game.html">게임 시작</a>
+    <a class="play" href="/play/">게임 시작</a>
   </div></header>
 
   <main id="intro">
-    <!-- 0. 새 게임: 집고양이(시험판) — 입구 /play/ = lab/house.html 놀이 모드(vercel.json rewrite) -->
+    <!-- 0. 아기 고양이 되기 — 입구 /play/ = lab/house.html 놀이 모드(vercel.json rewrite). 숫자는 shared/rules/houseSize.ts · houseMission.ts -->
     <section class="band b-sky">
       <div class="wrap">
-        <p class="kick">새 게임 · 시험판</p>
-        <h2 class="ttl">쥐만 한 아기 고양이가 되어 거대한 집을 누벼요</h2>
-        <p class="say">어깨 높이 10cm쯤 되는 아기 고양이가 되어 32평 아파트의 거실과 주방을 돌아다니는 게임이에요. 고양이 눈높이에서는 식탁이 지붕처럼, 냉장고가 빌딩처럼 보여요. 의자를 딛고 식탁에 오르고, 선반의 책을 앞발로 쳐서 줄줄이 무너뜨리고, 커튼을 타고 올라가요. 소리를 들은 아빠 집사가 와서 고양이를 안아 방석에 옮겨 놓아요.</p>
+        <p class="kick">아기 고양이 되기</p>
+        <h2 class="ttl">넘어뜨릴수록 커지는 고양이</h2>
+        <p class="say">어깨 높이 10cm쯤 되는 아기 고양이로 32평 아파트의 거실과 주방을 돌아다녀요. 물건을 넘어뜨리고 깨뜨리면 위쪽 크기 게이지가 차고, 가득 차면 고양이가 쑥 커져요. 크기는 아기, 고양이, 큰 고양이, 거대 고양이 네 단계예요. 왼쪽 위에는 다음 크기가 되면 넘어뜨릴 수 있는 물건이 나와요.</p>
         <ol class="loop">
           <li>
-            <div class="phone"><img src="/site/img/house-kitchen.webp" alt="고양이 눈높이에서 올려다본 식탁과 의자, 그 뒤의 주방과 냉장고" loading="lazy" decoding="async" width="600" height="1298" /></div>
-            <h3>오른다</h3>
-            <p>바닥에서 의자, 식탁, 조리대를 거쳐 냉장고 위까지 올라갈 수 있어요.</p>
+            <div class="phone"><img src="/site/img/house-stage1.webp" alt="아기 고양이 눈높이에서 올려다본 식탁과 의자, 그 뒤의 주방과 냉장고" loading="lazy" decoding="async" width="600" height="1298" /></div>
+            <h3>아기</h3>
+            <p>머그, 펜, 마우스처럼 작은 물건만 밀어 떨어뜨릴 수 있어요. 식탁이 지붕처럼 보여요.</p>
           </li>
           <li>
-            <div class="phone"><img src="/site/img/house-shelf.webp" alt="벽 선반 위의 아기 고양이와 옆으로 쓰러지는 책들" loading="lazy" decoding="async" width="600" height="1298" /></div>
-            <h3>무너뜨린다</h3>
-            <p>긴 벽 선반의 책 한 권을 밀면 옆 책들이 줄줄이 쓰러져요.</p>
+            <div class="phone"><img src="/site/img/house-stage3.webp" alt="큰 고양이가 거실장 위 TV를 넘어뜨려 화면 조각이 바닥에 흩어진 모습" loading="lazy" decoding="async" width="600" height="1298" /></div>
+            <h3>큰 고양이</h3>
+            <p>의자와 빨래 바구니에 이어 TV, 스탠드, 캣타워까지 쓰러뜨려요.</p>
+          </li>
+          <li>
+            <div class="phone"><img src="/site/img/house-stage4.webp" alt="거대 고양이 뒤로 쓰러진 책장과 캣타워, 의자가 널린 거실" loading="lazy" decoding="async" width="600" height="1298" /></div>
+            <h3>거대 고양이</h3>
+            <p>식탁, 책장, 냉장고 문까지 움직여요. 그다음엔 현관으로 가요.</p>
           </li>
         </ol>
-        <p class="say">폰은 왼쪽 엄지로 걷고 오른쪽 아래 단추로 점프와 앞발을 써요. PC는 WASD로 걷고, 스페이스로 뛰어오르고, 클릭으로 앞발을 써요. <a class="play big" href="/play/">아기 고양이 되기</a></p>
+        <p class="say">작을 때는 소리를 들은 아빠 집사가 와서 고양이를 안아 방석에 옮겨 놓아요. 고양이가 커질수록 아빠는 버거워하다가 결국 도망가요. 폰은 왼쪽 엄지로 걷고 오른쪽 아래 단추로 점프와 앞발을 써요. PC는 WASD로 걷고, 스페이스로 뛰어오르고, 클릭으로 앞발을 써요. <a class="play big" href="/play/">아기 고양이 되기</a></p>
       </div>
     </section>
 
     <!-- 1. 한 바퀴 -->
     <section class="band b-cream">
       <div class="wrap">
-        <p class="kick">게임 소개</p>
-        <h2 class="ttl">빅캣은 어떤 거대 고양이 게임인가요?</h2>
-        <p class="say">빅캣은 꼬마 광부가 되어 <strong>거대 고양이</strong>를 먹여 키우는 3D 게임이에요. 내 캐릭터는 고양이 귀와 줄무늬 꼬리가 달린 둥근 모습이에요. 마을 서쪽 끝과 동쪽 끝 방석 위에 팀마다 작은 고양이가 한 마리씩 있어요. 광산에서 캔 광석으로 간식을 사서 먹이면 우리 팀 고양이가 조금씩 자라요. 할 일은 캐고, 사고, 먹이는 세 가지예요.</p>
+        <p class="kick">또 하나의 게임 · 팀 대결</p>
+        <h2 class="ttl">팀 대결은 어떤 거대 고양이 게임인가요?</h2>
+        <p class="say">팀 대결은 꼬마 광부가 되어 <strong>거대 고양이</strong>를 먹여 키우는 3D 게임이에요. 내 캐릭터는 고양이 귀와 줄무늬 꼬리가 달린 둥근 모습이에요. 마을 서쪽 끝과 동쪽 끝 방석 위에 팀마다 작은 고양이가 한 마리씩 있어요. 광산에서 캔 광석으로 간식을 사서 먹이면 우리 팀 고양이가 조금씩 자라요. 할 일은 캐고, 사고, 먹이는 세 가지예요.</p>
         <ol class="loop">
           <li>
             <div class="phone"><img src="/site/img/mine-diamond.webp" alt="굴 가장 안쪽 방에서 파랗게 빛나는 다이아 광석 앞에 선 내 캐릭터" loading="lazy" decoding="async" width="600" height="1298" /></div>
@@ -187,7 +192,7 @@
       <div class="wrap center">
         <h2 class="sign big">고양이가 기다려요</h2>
         <p>지금 이 브라우저에서 바로 시작해요.</p>
-        <a class="play big" href="/game.html">게임 시작</a>
+        <a class="play big" href="/play/">아기 고양이 되기</a> <a class="more-link" href="/game.html">팀 대결</a>
       </div>
     </section>
   </main>

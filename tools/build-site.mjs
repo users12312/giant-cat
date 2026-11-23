@@ -64,6 +64,8 @@ const toHtml = (md) => marked.parse(md).replace(/<p>(<figure>[\s\S]*?<\/figure>)
 const NAV = [['/guide/', '게임 방법'], ['/notes/', '고양이 상식'], ['/updates/', '업데이트'], ['/about/', '소개']];
 const FOOT = [['/about/', '소개'], ['/contact/', '문의'], ['/privacy/', '개인정보처리방침'], ['/terms/', '이용약관'], ['/credits.html', '만든 사람들']];
 const headExtra = () => [
+  CFG.gtmId && `<script async src="https://www.googletagmanager.com/gtm.js?id=${esc(CFG.gtmId)}"></script>
+<script>window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date());</script>`, // 구글 태그(방문 통계)
   CFG.googleVerify && `<meta name="google-site-verification" content="${esc(CFG.googleVerify)}" />`,
   CFG.naverVerify && `<meta name="naver-site-verification" content="${esc(CFG.naverVerify)}" />`,
   CFG.adsenseClient && `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(CFG.adsenseClient)}" crossorigin="anonymous"></script>`,
@@ -77,7 +79,7 @@ const crumbs = (trail) => ld({ '@context': 'https://schema.org', '@type': 'Bread
 const topBar = (active = '') => `<header class="top"><div class="wrap">
   <a class="logo" href="/"><img src="/favicon-96.png" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
   <nav aria-label="주 메뉴">${NAV.map(([u, n]) => `<a href="${u}"${active === u ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
-  <a class="play" href="/game.html">게임 시작</a>
+  <a class="play" href="/play/">게임 시작</a>
 </div></header>`;
 const footBar = () => `<footer class="foot"><div class="wrap">
   <a class="logo" href="/"><img src="/favicon-96.png" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
@@ -126,7 +128,7 @@ ${footBar()}
 
 const fmtDate = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : ''; };
 const card = (p) => `<a class="card" href="${p.url}">${p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy" decoding="async" />` : ''}<span class="card-b"><b>${esc(p.title)}</b><span>${esc(p.description)}</span>${p.section === 'notes' && p.date ? `<time datetime="${p.date}">${fmtDate(p.date)}</time>` : ''}</span></a>`;
-const playBox = `<aside class="cta"><p><b class="sign">읽었으면 해 볼 차례!</b>브라우저에서 바로 시작해요.</p><a class="play big" href="/game.html">게임 시작</a></aside>`;
+const playBox = `<aside class="cta"><p><b class="sign">읽었으면 해 볼 차례!</b>브라우저에서 바로 시작해요.</p><a class="play big" href="/play/">아기 고양이 되기</a></aside>`;
 
 function writeOut(url, html) {
   const file = join(OUT, url.endsWith('/') ? `${url}index.html` : url);

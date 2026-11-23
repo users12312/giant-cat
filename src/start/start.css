@@ -48,3 +48,5 @@
   .sub { justify-content: flex-start; font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .hero .art { animation: none; } }
+/* 맨 위 그림이 게임 화면(세로 폰 화면)일 때: 둥근 틀·그림자 */
+.hero .art.shot { border-radius: 26px; border: 4px solid #fff8ee; box-shadow: 0 14px 40px rgba(74, 42, 20, .28); animation: none; }
