@@ -145,8 +145,10 @@ if (what === 'pace' || what === 'all') {
     runs.push(r);
   }
   for (const r of runs) console.log('판', JSON.stringify(r));
-  const ok = runs.every((r) => r.at && r.at[1] && r.at[1] <= 75 && r.at[3] && r.at[3] >= 210 && r.at[3] <= 330); // 흉내 판은 사람보다 빠름(어디에 뭐가 있는지 앎·잡히는 시간은 1.15배로만) → 흉내 3분 반~5분 반 ≈ 사람 5~6분
-  check('단계 도달 시각(흉내 넷): 첫 쑥 75초 안 · 거대 고양이 3분 반~5분 반', ok, runs.map((r) => r.at));
+  // 흉내 판은 무작위(밀 쪽·헛손질)라 판마다 다름 → 가운데값으로 봄. 흉내는 사람보다 빠름(어디에 뭐가 있는지 앎·잡히는 시간은 1.15배로만) → 흉내 3분 반~5분 반 ≈ 사람 5~6분
+  const med = (k) => { const v = runs.map((r) => r.at?.[k] ?? 999).sort((a, b) => a - b); return (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2; };
+  const ok = med(1) <= 60 && med(3) >= 210 && med(3) <= 330 && runs.every((r) => r.at?.[3] && r.at[3] <= 360);
+  check(`단계 도달 시각(흉내 넷, 가운데값): 첫 쑥 ${med(1)}초(60 안) · 큰 고양이 ${med(2)}초 · 거대 ${med(3)}초(210~330) · 모두 6분 안`, ok, runs.map((r) => r.at));
   console.log(errs.join('\n') || 'no errors');
   await ctx.close();
 }
