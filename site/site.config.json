@@ -5,6 +5,14 @@
   "homeTitle": "거대 고양이 게임 빅캣 — 부술수록 커지는 아기 고양이",
   "description": "거대 고양이게임 빅캣. 쥐만 한 아기 고양이가 아파트 물건을 넘어뜨리며 거대 고양이로 커지는 3D 웹 게임이에요.",
   "operator": "빅캣 운영자",
+  "maker": "이유찬",
+  "classLine": "2026 웹페이지 만들기 수업",
+  "family": [
+    { "name": "원클릭에이아이", "url": "https://oneclickai.co.kr" },
+    { "name": "itcert-study.kr", "url": "https://itcert-study.kr" },
+    { "name": "pianote.kr", "url": "https://pianote.kr" },
+    { "name": "goblin-suriver.kr", "url": "https://www.goblin-suriver.kr/" }
+  ],
   "contactEmail": "dldbcks0605@gmail.com",
   "adsenseClient": "ca-pub-2159319633780486",
   "gtmId": "GTM-MKCX4NL4",
