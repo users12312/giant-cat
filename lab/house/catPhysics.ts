@@ -207,7 +207,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     it.pos.set(it.body.position.x, a.lowerBound.y, it.body.position.z);
     it.h = a.upperBound.y - a.lowerBound.y;
     it.r = Math.max(a.upperBound.x - a.lowerBound.x, a.upperBound.z - a.lowerBound.z) / 2;
-    if (it.big) { const y = big.aim(it, a.lowerBound.y, a.upperBound.y).y; it.pos.y = y; it.h = a.upperBound.y - y; } // 큰 물건: 앞발은 고양이 몸높이 쪽을 침
+    if (it.big) { const y = big.aim(it, a.lowerBound.y, a.upperBound.y).y; it.pos.set((a.lowerBound.x + a.upperBound.x) / 2, y, (a.lowerBound.z + a.upperBound.z) / 2); it.h = a.upperBound.y - y; } // 큰 물건: 상자 가운데, 앞발은 고양이 몸높이 쪽을 침
   }
 
   function shatter(it: Item) {

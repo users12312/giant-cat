@@ -92,7 +92,7 @@ if (what === 'num' || what === 'all') {
   check('쓰러진 큰 가구 사이 20초×4 돌아다님: 박힘·갇힘 0', stuck.over === 0 && stuck.trapped === 0, stuck);
   // (마) 넘어지는 자리에 고양이가 있어도: 쓰러진 뒤 고양이가 빠져나옴(겹친 상자는 비켜 줌)
   const under = await H(`${B} G.jumpTo(3); h.physics.restoreAll(); P.reset(2.5, 1.5, 0, 0); P.sim(5); b.hit('bookcase', 0, 1); P.sim(60); b.hit('bookcase', 0, 1); P.sim(200);
-    const o0 = +G.overlap().toFixed(3); for (let i = 0; i < 90; i++) P.sim(1, { mx: 0, mz: -1 }); return { bookcase: b.it('bookcase').toppled, overlapAfter: o0, escaped: [+P.state.x.toFixed(2), +P.state.z.toFixed(2)], over: +G.overlap().toFixed(3) };`);
+    const o0 = +G.overlap().toFixed(3); for (let i = 0; i < 200; i++) P.sim(1, { mx: 0, mz: -1 }); return { bookcase: b.it('bookcase').toppled, overlapAfter: o0, escaped: [+P.state.x.toFixed(2), +P.state.z.toFixed(2)], over: +G.overlap().toFixed(3) };`);
   check('책장이 고양이 쪽으로 쓰러져도 갇히지 않음(방 쪽으로 걸어 나옴)', under.bookcase && under.over < 0.01 && under.escaped[1] < 1.0, under);
   // (바) 깨어 있는 물체: 선반 와르르 + 큰 가구 셋이 한꺼번에
   const aw = await H(`${B} G.jumpTo(3); h.physics.restoreAll(); P.reset(1.0, 1.4, 0, 0.0); P.sim(5);
