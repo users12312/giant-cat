@@ -10,6 +10,7 @@ import { yawTo, type Mover, type Step, type Steps } from './humanSteps';
 import type { React } from './humanReact';
 import type { IconKind } from './humanIcons';
 import type { HumanWorld } from './humanBrain';
+import { makePickup } from './humanPickup';
 
 export interface Ctx {
   // (humanStage 도 이 Ctx 를 씀)
@@ -39,26 +40,20 @@ export function makeScenes(c: Ctx) {
     const st = { x: p.x + Math.sin(d) * dist, z: p.z + Math.cos(d) * dist };
     return nav.free(st) ? st : nearFree(p);
   }
-  /** 가슴께로 안기(두 손을 가슴 앞으로) */
-  function hug(w: number, t: number) {
-    const f = fwd(), sd = left();
-    const p = m.pos.clone().addScaledVector(f, 0.22).setY(1.1 + Math.sin(t * 3) * 0.015);
-    body.reach('L', p.clone().addScaledVector(sd, 0.06), m.pos.clone().addScaledVector(sd, 0.45).setY(0.85), w);
-    body.reach('R', p.clone().addScaledVector(sd, -0.06), m.pos.clone().addScaledVector(sd, -0.45).setY(0.85), w);
-  }
+  const Pk = makePickup(c); // 집어 들기·안기·내려놓기(humanPickup)
+  /** 가슴께로 안기: 고양이를 가슴 앞 안는 자리에 붙이고 두 손을 배 밑 받침점으로 */
+  const hug = (w: number, t: number) => Pk.carry(w, t);
   const unreach = () => S.call(() => { body.reach('L', null); body.reach('R', null); });
-  /** 허리 숙여 고양이를 받쳐 들고 일어남 */
-  const lift = (): Step => S.anim('Farm_Harvest', { from: H.clip.harvestT, rate: 0.9, fade: 0.15, at: [{ t: H.clip.harvestT + 0.02, fn: () => world.holdCat!(body.held) }], each: (ct) => ct > 2.1 });
 
   /** 잡은 뒤: 들어 올려 품에 안고 살랑(♥) → 방석으로 데려가 내려놓음(onCaught) → 작은 한숨 */
   function carryCat(after: () => void, heavy = false, pre?: Step[]): Step[] {
     c.icon('heart', 3.2);
     let t = 0;
     // heavy(1단계 고양이): 들어 올리며 허리가 뒤로 확 젖혀지고 한 번 휘청 → 천천히 나름
-    const steps: Step[] = [...(pre ?? [lift()]), S.anim('Walk_Carry_Loop', {
+    const steps: Step[] = [...(pre ?? Pk.lift(heavy, c.cat.y < H.grab.high)), S.anim('Walk_Carry_Loop', {
       secs: heavy ? 2.4 : 2.0, rate: 0.0001, fade: 0.45,
       each: (_c, dt) => {
-        t += dt; hug(Math.min(1, t / 0.5), t);
+        t += dt; hug(1, t); // 손은 처음부터 배 밑(들어 올릴 때 이미 받치고 있음)
         if (heavy) {
           body.lean(H.stage.heavyLean * Math.min(1, t / 0.35) + Math.sin(t * 7) * 3 * Math.max(0, 1 - t / 1.6));
           if (t > 0.35 && t < 0.9) { const s = Math.sin((t - 0.35) / 0.55 * Math.PI) * 0.35; m.pos.x += Math.cos(m.yaw) * s * dt; m.pos.z -= Math.sin(m.yaw) * s * dt; } // 옆으로 비틀
@@ -70,11 +65,12 @@ export function makeScenes(c: Ctx) {
     })];
     const bed = world.bed?.();
     if (bed) {
-      steps.push(S.go(standBy(bed, H.clip.harvestReach), { speed: heavy ? 'heavy' : 'carry', kind: 'carry', stop: 0.03, onTick: (dt) => { t += dt; hug(1, t); if (heavy) body.lean(H.stage.heavyLean * 0.7); body.lookAt(body.held.getWorldPosition(tmp), 0.6); return false; } }),
+      steps.push(S.go(standBy(bed, H.pickup.reach), { speed: heavy ? 'heavy' : 'carry', kind: 'carry', stop: 0.03, onTick: (dt) => { t += dt; hug(1, t); if (heavy) body.lean(H.stage.heavyLean * 0.7); body.lookAt(body.held.getWorldPosition(tmp), 0.6); return false; } }),
         S.turn(() => yawTo(m.pos, v2(bed))), unreach());
     }
+    const release = () => { world.holdCat!(null); world.onCaught(); };
     steps.push(
-      S.anim('Farm_Harvest', { rate: 1.1, fade: 0.3, at: [{ t: H.clip.harvestT, fn: () => { world.holdCat!(null); world.onCaught(); } }] }),
+      bed ? Pk.putDown(bed, release) : S.call(release), // 방석에 쭈그려 내려놓음
       S.anim('Idle_Loop', { secs: 1.1, fade: 0.4, at: [{ t: 0.1, fn: () => body.sigh() }] }),
       S.call(after),
     );
@@ -183,11 +179,11 @@ export function makeScenes(c: Ctx) {
     let t = 0;
     const steps: Step[] = [];
     if (hold) {
-      steps.push(S.go(standBy(at, H.clip.harvestReach), { speed: 'walk', stop: 0.03 }), S.turn(() => yawTo(m.pos, v2(at))),
-        S.anim('Farm_Harvest', { rate: 1.1, fade: 0.3, each: (ct) => ct >= H.clip.harvestT - 0.05 }), lift(), S.call(() => c.icon('heart', 2.5)));
+      steps.push(S.go(standBy(at, H.pickup.reach), { speed: 'walk', stop: 0.03 }), S.turn(() => yawTo(m.pos, v2(at))),
+        S.anim('Crouch_Idle_Loop', { secs: 0.5, fade: H.pickup.squat, each: (ct) => { Pk.hands(THREE.MathUtils.smoothstep(ct, 0.05, 0.45)); } }), ...Pk.lift(), S.call(() => c.icon('heart', 2.5)));
     }
     steps.push(...sitOnSofa({ speed: hold ? 'carry' : 'walk', onTick: hold ? (dt) => { t += dt; hug(1, t); return false; } : undefined }));
-    if (hold) steps.splice(steps.length - 1, 0, unreach(), S.call(() => body.holdAt(new THREE.Vector3(...H.evening.lap))));
+    if (hold) steps.splice(steps.length - 1, 0, unreach(), S.call(() => { body.holdAt(new THREE.Vector3(...H.evening.lap)); world.holdCat!(body.held, 'lap'); }));
     steps.push(S.anim('Sitting_Idle_Loop', {
       secs: 1e9, fade: 0.4,
       each: (_c, dt) => {
@@ -206,6 +202,6 @@ export function makeScenes(c: Ctx) {
   }
 
   let hugT = 0;
-  return { nearFree, standBy, carryCat, secure, sitOnSofa, giveUp, eveningCuddle, hugNow: () => { hugT += 1 / 60; hug(1, hugT); } };
+  return { nearFree, standBy, carryCat, secure, sitOnSofa, giveUp, eveningCuddle, pickup: Pk, hugNow: () => { hugT += 1 / 60; hug(1, hugT); } };
 }
 export type Scenes = ReturnType<typeof makeScenes>;

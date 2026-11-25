@@ -207,7 +207,8 @@ export async function createCatHouse(o: CatHouseOpts) {
     carryProp: (id, hand) => physics.carryProp(id, hand),
     // 아빠가 안아 나름: 고양이를 두 손 가운데에 붙임 → 방석에 내려놓음
     // 큰 고양이(3단계 이상)는 들어 올리지 않음(아빠 담당이 catStage() 로 단계별 반응을 붙이기 전까지 안전장치: 잡히면 방석에서 다시)
-    holdCat: (hand) => { if (hand && g.stage < 2) { wasHeld = true; p.hold(hand); } else if (!hand) p.hold(null); },
+    holdCat: (hand, pose) => { if (hand && g.stage < 2) { wasHeld = true; p.hold(hand, pose); } else if (!hand) p.hold(null); },
+    catHoldPoints: () => p.holdPoints(), // 배 밑 받침점(아빠 두 손 자리, lab/catmove/catHeld.ts)
     bed: () => new THREE.Vector3(CAT_BED.x, CAT_BED.h, CAT_BED.z),
     // 안전장치: 아빠가 깨지는 물건을 벽 쪽 바닥에 내려놓음 / 소파 자리 물건을 옮겨 놓음
     props: () => physics.allProps(),

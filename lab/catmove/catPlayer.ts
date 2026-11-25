@@ -17,6 +17,7 @@ import { createMeter } from './catMeter';
 import { createFootLock } from './catFootLock';
 import { createLean } from './catLean';
 import { createGait } from './catGait';
+import { createHeld } from './catHeld';
 import { gaitRate } from '../../shared/houseMove';
 
 const R = HR, PW = R.paw, C = R.clip, MV = R.move; // 모델 단위 길이 HR.unit 은 커지면 바뀌므로 그때그때 읽음
@@ -53,6 +54,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const feet = createFootLock(bones, world);
   const lean = createLean(cat.root, bones);
   const gait = createGait(cat.root, bones); // 걸음 살리기(다리 더 뻗기·몸·꼬리·찌그러짐)
+  const carried = createHeld(cat.root, bones); // 아빠 품에 안긴 자세(가로로 · 다리 늘어짐)
   const meter = createMeter(bones, world);
   const cam = createCatCam(camera, world);
   const sfx = createCatSfx();
@@ -62,6 +64,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
 
   let s: CatState = createCatState(o.start.x, o.start.z, o.start.yawDeg * Math.PI / 180, o.start.ground ?? 0);
   let growing = false; // 커지는 중(catGrow): 조작을 잠깐 멈추고 발 고정을 풂
+  let held: THREE.Object3D | null = null, heldPose: 'carry' | 'lap' = 'carry'; // 아빠 품에 안김(hold)
 
   // ---- 앞발 치기: 팔 끝 맞추기 + 맞는 순간 힘 ----
   const left = new THREE.Vector3(), fwd = new THREE.Vector3(), design = new THREE.Vector3(), delta = new THREE.Vector3();
@@ -154,8 +157,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     cat.root.updateMatrixWorld(true);
     gait.apply(s, dt);
     lean.apply(s, dt, s.mode === 'move' ? gaitRate(s.speed) : 0);
-    feet.apply(dt, s.mode === 'air' || s.mode === 'climb' || growing, s.mode === 'swipe' ? 'FL' : undefined, s.mode === 'turn' ? 2.2 : gait.hold(s) + lean.calm, s.mode === 'move' ? gait.lift : undefined); // 커지는 동안은 발 고정을 풂(발이 옛 자리에 붙들리지 않게)
-    if (s.mode !== 'climb') feet.tailClamp();
+    feet.apply(dt, s.mode === 'air' || s.mode === 'climb' || growing || !!held, s.mode === 'swipe' ? 'FL' : undefined, s.mode === 'turn' ? 2.2 : gait.hold(s) + lean.calm, s.mode === 'move' ? gait.lift : undefined); // 커지는 동안은 발 고정을 풂(발이 옛 자리에 붙들리지 않게)
+    if (s.mode !== 'climb' && !held) feet.tailClamp();
     eatPose();
     swipeStep();
   }
@@ -206,7 +209,6 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   reset();
 
   let acc = 0;
-  let held: THREE.Object3D | null = null;
   const script: (Partial<MoveInput> & { n: number; started?: boolean })[] = [];
   return {
     cat, cam, sfx, meter,
@@ -223,8 +225,15 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     reset,
     /** 화면마다: 실제 시간 dt 를 1/60 걸음으로 나눠 계산 + 카메라 */
     /** 아빠 품에 안김: 고양이를 이 물체(두 손 가운데) 자리에 붙이고 조작을 멈춤 / null 이면 놓음(부르는 쪽이 reset) */
-    hold(obj: THREE.Object3D | null) { held = obj; acc = 0; if (obj) { s.mode = 'loaf'; s.t = 0; s.speed = 0; } },
+    /** pose 'carry' = 몸을 가로질러 두 손에 얹힘(다리 늘어짐) · 'lap' = 무릎 위 식빵 */
+    hold(obj: THREE.Object3D | null, pose: 'carry' | 'lap' = 'carry') {
+      if (!obj || pose !== 'carry') carried.stop();
+      held = obj; heldPose = pose; acc = 0;
+      if (obj) { s.mode = pose === 'lap' ? 'loaf' : 'move'; s.t = 0; s.speed = 0; if (pose === 'carry') carried.start(s, obj); }
+    },
     get held() { return !!held; },
+    /** 배 밑 받침점 둘(앞 = 앞다리 뒤 가슴 밑 · 뒤 = 엉덩이 밑, 세계 좌표): 아빠 두 손이 여기에 */
+    holdPoints: () => carried.points(new THREE.Vector3(), new THREE.Vector3()),
     /** 커지는 중(lab/house/catGrow.ts가 매 화면): 모델을 지금 배율(HR.unit)로 맞추고 vis(늘어남 넘침)·sy(위아래 찌그러짐, 부피 그대로)를 얹음.
      *  on = 조작 잠깐 멈춤·발 고정 풂. 끝나면 setGrowing(false) 로 고른 크기 */
     setGrowing(on: boolean, vis = 1, sy = 1) {
@@ -236,12 +245,11 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     },
     get growing() { return growing; },
     update(dt: number) {
-      if (held) { // 안겨 가는 동안: 손 자리를 따라감(몸은 식빵 자세로 웅크림)
-        held.getWorldPosition(tmp);
-        s.x = tmp.x; s.z = tmp.z; s.y = s.ground = tmp.y - 0.04;
+      if (held) { // 안겨 가는 동안: 손 자리를 따라감(carry = 가로로 두 손에 얹혀 다리 늘어짐 · lap = 식빵)
         s.t += dt; s.restClock += dt;
         input.read();
-        applyPose(dt);
+        if (heldPose === 'carry') { lean.reset(); carried.place(s, held, dt, applyPose); } // 몸 휨(도는 빠르기)은 끔: 안긴 채 돌 때 등뼈 돌림이 쌓이지 않게
+        else { held.getWorldPosition(tmp); s.x = tmp.x; s.z = tmp.z; s.y = s.ground = tmp.y - 0.04; applyPose(dt); }
         this.camUpdate(dt);
         return;
       }

@@ -117,6 +117,11 @@ export const HOUSE_HUMAN = {
   //  radius·spots·check 막힌 곳(상자·바구니): 마지막 본 자리에서 이 거리 안의 숨을 곳을 가까운 순으로 최대 몇 곳 · 한 곳 들여다보는 시간(초) · reachIn 좁은 틈에 손 넣어 보는 시간(초)
   hunt: { reach: 1.15, chairTop: 1.6, under: 1.0, lookUp: 2.4, again: 12, chairReach: 0.8, seat: 0.45, hold: [0, 0.3, 0.42] as readonly [number, number, number],
     climb: 0.6, moved: 0.6, radius: 3.2, spots: 3, check: 1.7, reachIn: 1.3 },
+  // 고양이 집어 들기(11-26 ⑤-4, lab/house/humanPickup.ts, 수의사 안내: 한 손 앞다리 뒤 가슴 밑 · 한 손 엉덩이 밑 · 몸에 붙여 안기):
+  //  front·frontK 안는 자리 = 가슴 뼈(spine_03) 앞 front + frontK × 고양이 배율(m) · below 그 아래(m) · palm 손바닥을 배 밑보다 이만큼 아래 · arm 어깨에서 손바닥까지 팔이 닿는 길이(m, 고양이가 이보다 낮으면 그 높이까지 떠받침) ·
+  //  bend 쭈그린 채 상체를 앞으로 숙이는 각(도, 아기 고양이 배 밑까지 손이 닿게) · squat 쭈그려 앉기(동작 섞는 시간, 초) · reachSecs·hitT 잡기 시도 길이·손이 닿는 때(초) · reach 쭈그릴 때 발에서 고양이까지(m) · step 앉으며 다가가는 빠르기(m/s) ·
+  //  settle 잡고 쭈그린 채 받치는 시간 · lift·liftHeavy 일어나며 가슴께로 올리는 시간(1단계 고양이는 무거워 느리게) · follow 안은 자리 따라가는 빠르기(1/초) · downSecs 쭈그려 내려놓는 시간
+  pickup: { front: 0.12, frontK: 0.1, below: 0.08, palm: 0.012, arm: 0.55, bend: 58, squat: 0.32, reachSecs: 0.75, hitT: 0.45, reach: 0.3, step: 1.1, settle: 0.3, lift: 0.95, liftHeavy: 1.4, follow: 6, downSecs: 1.0 },
   // 아빠 경계도(0~1, 화면 위 아빠 얼굴 초록·노랑·빨강 = levels 경계): catch 한 번 잡을 때 오름 · loud 큰 소리(크기 loudFrom 이상) 하나에 × 소리 크기만큼 오름 ·
   //  quiet 마지막 큰 소리 뒤 이만큼(초) 조용하면 내려가기 시작 · decay 초당 내려감 · decayHidden 숨어 있으면 초당 ·
   //  효과(경계도 1 일 때): hear 듣는 거리 × (1 + 이만큼) · react 소리·눈 반응 시간 × (1 - 이만큼) · see 알아채는 빠르기 × (1 + 이만큼)

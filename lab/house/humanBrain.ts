@@ -38,7 +38,9 @@ export interface HumanWorld {
   /** (있으면) 항복 장면에서 소파에 털썩 드러누운 순간(고양이 승리). giveUp() 을 불렀을 때만 */
   onGiveUp?(): void;
   /** (있으면) 잡은 고양이를 안아 듦: 고양이를 이 손 자리(두 손 가운데)에 붙임 / null 이면 내려놓음. 내려놓은 뒤 onCaught */
-  holdCat?(hand: THREE.Object3D | null): void;
+  holdCat?(hand: THREE.Object3D | null, pose?: 'carry' | 'lap'): void;
+  /** (있으면) 안긴·안길 고양이 배 밑 받침점 둘(앞 = 가슴 밑 · 뒤 = 엉덩이 밑, 세계): 아빠 두 손이 여기에(humanPickup) */
+  catHoldPoints?(): readonly [THREE.Vector3, THREE.Vector3] | null;
   /** (있으면) 고양이 방석 자리: 안아서 여기로 데려가 내려놓음 */
   bed?(): THREE.Vector3;
   /** (있으면) 모든 물건(서 있는 것 포함). fragile = 깨지는 것, down = 떨어짐. 안전장치·소파 빈자리 고르기에 씀 */
@@ -190,41 +192,29 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
     })];
     step?.end?.(); step = null;
   }
+  /** 잡기: 바닥이면 쭈그려 앉으며 두 손을 배 밑으로(humanPickup.reachDown) · 탁자 높이면 허리 숙여 두 손을 뻗음. 손이 닿으면 잡음, 아니면 헛손질 */
   function grab() {
     mood = 'grab';
     const high = cat.y > H.grab.high;
-    const clip = high ? 'PickUp_Table' : 'Farm_Harvest';
-    const hitT = high ? H.clip.tableT : H.clip.harvestT, rate = high ? 1.5 : 1.9;
-    const from = high ? 0 : Math.max(0, hitT - 0.75);
-    let done = false;
-    const side = new THREE.Vector3();
-    const reachHands = (w: number) => {
-      side.set(Math.cos(m.yaw), 0, -Math.sin(m.yaw)); // 몸 왼쪽
-      const tL = cat.clone().addScaledVector(side, 0.07).setY(cat.y + 0.07), tR = cat.clone().addScaledVector(side, -0.07).setY(cat.y + 0.07);
-      const up = m.pos.clone().setY(1.0);
-      body.reach('L', tL, up.clone().addScaledVector(side, 0.6).setY(0.6), w);
-      body.reach('R', tR, up.clone().addScaledVector(side, -0.6).setY(0.6), w);
+    const hit = () => {
+      const hands = body.bones.palmL.getWorldPosition(new THREE.Vector3()).add(body.bones.palmR.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+      const near = Math.hypot(hands.x - cat.x, hands.z - cat.z) < H.grab.radius && Math.abs(hands.y - cat.y) < 0.6;
+      if (near && (!world.catHidden() || world.catHide?.()?.kind === 'box')) { caught(); return true; } // 상자·바구니 속은 꺼냄
+      missT = now; return false;
     };
-    plan = [S.anim(clip, {
-      rate, from, fade: 0.15,
+    let done = false;
+    const reach = high ? S.anim('PickUp_Table', {
+      rate: 1.5, fade: 0.15,
       each: (ct, dt) => {
         S.turnStep(yawTo(m.pos, v2(cat)), dt, H.move.turn * 1.2);
-        // 넘어지듯 앞으로 조금(손이 닿는 순간까지)
-        if (ct < hitT) { const s = Math.min(1.2 * dt, Math.max(0, Math.hypot(cat.x - m.pos.x, cat.z - m.pos.z) - H.clip.harvestReach)); m.pos.x += Math.sin(m.yaw) * s; m.pos.z += Math.cos(m.yaw) * s; }
-        const w = THREE.MathUtils.clamp(1 - Math.abs(ct - hitT) / 0.45, 0, 1);
-        reachHands(w);
+        Sc.pickup.hands(THREE.MathUtils.clamp(1 - Math.abs(ct - H.clip.tableT) / 0.45, 0, 1));
         body.lookAt(cat, 1);
-        if (!done && ct >= hitT) {
-          done = true;
-          const hands = body.bones.handL.getWorldPosition(new THREE.Vector3()).add(body.bones.handR.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
-          const near = Math.hypot(hands.x - cat.x, hands.z - cat.z) < H.grab.radius && Math.abs(hands.y - cat.y) < 0.6;
-          if (near && (!world.catHidden() || world.catHide?.()?.kind === 'box')) { caught(); return true; } // 상자·바구니 속은 꺼냄
-          missT = now;
-        }
+        if (!done && ct >= H.clip.tableT) { done = true; if (hit()) return true; }
         return false;
       },
       end: () => { body.reach('L', null); body.reach('R', null); },
-    }), S.call(() => {
+    }) : Sc.pickup.reachDown(hit);
+    plan = [reach, S.call(() => {
       if (mood !== 'grab') return;
       icon('angry', 1.3); // 헛손질: 숙인 채 굳었다가 허탈하게 고개 젓기 → 다시 쫓기
       plan = [...Rx.whiff(), S.call(chase)];
@@ -236,7 +226,7 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
     seeMeter = 0;
     alert.caught();
     catchAt = cat.clone();
-    if (world.holdCat) { setPlan('pet', Sc.carryCat(afterCatch, stage() === 1, onChair ? [S.call(() => world.holdCat!(body.held)), Hu.stepDown({ each: () => Sc.hugNow() })] : undefined)); return; }
+    if (world.holdCat) { setPlan('pet', Sc.carryCat(afterCatch, stage() === 1, onChair ? [S.call(() => Sc.pickup.attach()), Hu.stepDown({ each: () => Sc.hugNow() })] : undefined)); return; }
     if (world.onPet && Math.random() < H.react.petChance) {
       // 가끔은 혼내지 않고 쓰다듬기(관계감)
       world.onPet();
