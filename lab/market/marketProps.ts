@@ -1,0 +1,98 @@
+// 시장 미리보기: 움직이는 물건 18종(public/models/market-props.glb, tools/blender/market_props.py) 을 meta.props 자리에 놓음 — 종류마다 인스턴싱 한 번(그리기 18).
+// 밝기: 물건마다 '놓인 자리 둘레의 구운 빛'(라이트맵을 읽어 평균)을 인스턴스 색으로 → 구운 시장과 같은 빛. 면 방향으로 위는 밝게·아래는 어둡게(모양이 보이게).
+// 상자는 meta 의 색(c)을 곱함. 게임 규칙·물리는 없음(다음 담당).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { sampleLm, type Market, type MarketMeta } from './marketWorld';
+
+/** 줄인 값(정수) 속성을 실수로 펴고 마디 변환을 구움(인스턴싱은 원점 기준 모양이 필요) */
+function bakeGeo(m: THREE.Mesh) {
+  const src = m.geometry;
+  const g = new THREE.BufferGeometry();
+  const mat = m.matrixWorld, nm = new THREE.Matrix3().getNormalMatrix(mat);
+  const p = src.getAttribute('position'), n = src.getAttribute('normal'), c = src.getAttribute('color');
+  const P = new Float32Array(p.count * 3), N = new Float32Array(p.count * 3), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(mat); P.set([v.x, v.y, v.z], i * 3);
+    v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.set([v.x, v.y, v.z], i * 3);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  if (c) {
+    const C = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) C.set([c.getX(i), c.getY(i), c.getZ(i)], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  }
+  if (src.index) g.setIndex(Array.from(src.index.array as ArrayLike<number>));
+  g.computeBoundingBox();
+  return g;
+}
+
+function propMat() {
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying float vShade;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec3 nW = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+      vShade = mix(0.5, 1.0, nW.y * 0.5 + 0.5);`);
+    sh.fragmentShader = 'varying float vShade;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vShade;');
+  };
+  mat.customProgramCacheKey = () => 'mkprop';
+  return mat;
+}
+
+export interface MarketProps { group: THREE.Group; count: number; tris: number }
+
+export async function loadMarketProps(meta: MarketMeta, market: Market, base = '/models/'): Promise<MarketProps> {
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + 'market-props.glb');
+  gltf.scene.updateMatrixWorld(true);
+  const geos = new Map<string, THREE.BufferGeometry>();
+  gltf.scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    let name = '';
+    for (let p: THREE.Object3D | null = m; p && !name; p = p.parent) if (/^mp_/.test(p.name)) name = p.name.slice(3);
+    if (name) geos.set(name, bakeGeo(m));
+  });
+  market.group.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster();
+  const down = new THREE.Vector3(0, -1, 0);
+  const light = (x: number, y: number, z: number, r: number) => { // 둘레 네 점의 구운 빛 평균(물건 바로 밑은 제 그늘이라 피함)
+    const sum = new THREE.Color(0, 0, 0);
+    let n = 0;
+    for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
+      ray.set(new THREE.Vector3(x + dx, y + 0.3, z + dz), down); ray.far = 0.6;
+      const hit = ray.intersectObjects(market.baked, false)[0];
+      if (!hit?.uv1) continue;
+      sum.add(sampleLm(market.lms[(hit.object.userData.lm as 's' | 'n')], hit.uv1)); n++;
+    }
+    return n ? sum.multiplyScalar(1 / n) : new THREE.Color(0.5, 0.5, 0.5);
+  };
+  const group = new THREE.Group();
+  group.name = 'market_props';
+  const mat = propMat();
+  const byKind = new Map<string, MarketMeta['props']>();
+  for (const p of meta.props) { if (!byKind.has(p.m)) byKind.set(p.m, []); byKind.get(p.m)!.push(p); }
+  const q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4();
+  let tris = 0;
+  for (const [kind, list] of byKind) {
+    const g = geos.get(kind);
+    if (!g) { console.warn('[market] 모델 없음', kind); continue; }
+    const im = new THREE.InstancedMesh(g, mat, list.length);
+    im.name = 'mp_' + kind;
+    const bb = g.boundingBox!, r = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2 + 0.1;
+    list.forEach((p, i) => {
+      M.compose(new THREE.Vector3(p.p[0], p.p[1], p.p[2]), q.setFromAxisAngle(up, p.r), s);
+      im.setMatrixAt(i, M);
+      const c = light(p.p[0], p.p[1], p.p[2], r);
+      if (p.c) c.multiply(new THREE.Color(p.c));
+      im.setColorAt(i, c);
+    });
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere();
+    group.add(im);
+    tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3 * list.length;
+  }
+  return { group, count: meta.props.length, tris: Math.round(tris) };
+}
