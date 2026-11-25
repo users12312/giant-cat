@@ -57,13 +57,17 @@ const DOWN = `(() => { const h = window.__house, big = new Set(h.physics.items()
     const y0 = it('mug2').y; P.sim(1, { paw: true }); P.sim(150);
     out.assist = { mugDrop: +(y0 - it('mug2').y).toFixed(2), broken: it('mug2').broken };
     // (나) 협탁 위를 걸어 머그를 밀어 떨어뜨림
-    h.physics.restoreAll(); P.reset(-1.34, 1.91, 90, 0.505); P.sim(5);
-    P.sim(60, { mx: 1, mz: 0 }); P.sim(120); // 협탁 윗면 0.505 + 머그 반 높이 = 0.55 → 0.43 아래면 떨어진 것
-    out.bump = { mugY: +it('mug').y.toFixed(2) };
+    // 시작 자리를 ±2 cm 옮겨도 늘 떨어져야 함(11-26: 1 cm 차이로 머그가 튕겨 날거나 옆으로 빠지던 것)
+    out.bump = { mugY: [] };
+    for (const o of [0, -0.02, -0.01, 0.01, 0.02]) {
+      h.physics.restoreAll(); P.reset(-1.34 + o, 1.91 + o / 2, 90, 0.505); P.sim(5);
+      P.sim(60, { mx: 1, mz: 0 }); P.sim(120); // 협탁 윗면 0.505 + 머그 반 높이 = 0.55 → 0.43 아래면 떨어진 것
+      out.bump.mugY.push(+it('mug').y.toFixed(2));
+    }
     return out;
   });
   check('앞발 돕기: 비껴 있는 머그도 F 한 번에 떨어짐', r.assist.mugDrop > 0.1, r.assist);
-  check('몸으로 밀기: 협탁 위 머그가 밀려 떨어짐', r.bump.mugY < 0.43, r.bump);
+  check('몸으로 밀기: 협탁 위 머그가 밀려 떨어짐(시작 ±2 cm 다섯 번)', r.bump.mugY.every((y) => y < 0.43), r.bump);
   // (다) 실제 화면(PC): 아기가 의자(고양이 크기부터)로 걸어감 → 꿈쩍 않음 + '조금만 더 커지면…' 말풍선이 보임
   await page.evaluate(() => { const h = window.__house; h.manual = false; h.physics.restoreAll(); h.grow.reset(); h.player.reset(3.12, -0.4, 90, 0); });
   await page.waitForTimeout(600);
