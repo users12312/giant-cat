@@ -73,5 +73,11 @@ export const HOUSE_MISSION_RULES = {
   // 못 넘기는 물건: 닿거나 치면 wobble 초 동안 wobbleDeg 도 흔들림(같은 물건은 1초에 한 번)
   topple: { cone: 45, turn: 80, reach: 0.14, up: 0.17, down: 0.04, push: 1.9, lift: 0.55, at: 66, bump: 1.1, bumpMin: 0.35, bumpGap: 0.03, wobble: 0.5, wobbleDeg: 5 },
   maxAwake: 26, // 동시에 움직이는 물체 상한(폰). 넘으면 거의 멈춘 것부터 재움(넘어지는 중인 책은 안 재움)
+  // 깨지는 모습(⑥, lab/house/catShatter·catShatterFx.ts): 작은 깨지는 물건이 세게 부딪히면 미리 나눈 조각(물건마다 pieces 개, 와르르 때는 min 개까지 합침)으로 바뀌어 튐.
+  //  조각 물리는 잠깐만: 다 멈추거나 life 초가 지나면 한 덩어리로 굳힘(그리기 1번) · 동시에 튀는 조각 전체 상한 maxLive(넘으면 오래된 것부터 굳힘) ·
+  //  깨진 면 두께 rim(m, 유약 바른 것은 안쪽 흙색 크림) · 튀는 빠르기: 바깥으로 kick m/s · 위로 up[0]~up[1] m/s · 돌기 spin rad/s ·
+  //  닿는 순간 둥근 먼지 puffs 개(puffLife 초) · 물·흙 자국(spill: 물건 id → 'water'·'soil', 바닥에서 깨질 때만, 집 전체 maxStains 개까지, 아빠가 치우면 사라짐)
+  shatter: { pieces: 6, min: 3, maxLive: 24, life: 2.4, rim: 0.0045, kick: 0.6, up: [0.45, 1.0] as readonly number[], spin: 11, puffs: 8, puffLife: 0.5, maxStains: 6,
+    spill: { succulent: 'soil', plant: 'soil', budvase: 'water' } as Readonly<Record<string, 'water' | 'soil'>> },
   danger: 0.32, // 고양이가 깨지는 물건에서 이 거리(m) 안이면 아빠가 서둘러 와서 높은 곳으로 치움(안전장치)
 } as const;

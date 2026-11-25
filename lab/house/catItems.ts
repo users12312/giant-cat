@@ -120,18 +120,3 @@ function flatten(root: THREE.Object3D): THREE.Mesh | null {
   mesh.castShadow = false; mesh.receiveShadow = true;
   return mesh;
 }
-
-/** 미리 쪼갠 조각들: 조각마다 모양 가운데로 옮기고 그 자리(물건 좌표)를 position 에 */
-export function shardMeshes(model: ItemModel): THREE.Mesh[] {
-  return model.shards.map((src) => {
-    const geo = bakedGeometry(src); // 조각은 물건 원점 기준 자리 그대로
-    geo.computeBoundingBox();
-    const c = geo.boundingBox!.getCenter(new THREE.Vector3());
-    geo.translate(-c.x, -c.y, -c.z);
-    const mat = (src.material as THREE.Material).clone();
-    mat.side = THREE.DoubleSide;
-    const m = new THREE.Mesh(geo, mat);
-    m.position.copy(c);
-    return m;
-  });
-}

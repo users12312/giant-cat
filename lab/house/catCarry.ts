@@ -12,6 +12,7 @@ interface Ctx<T extends CarryItem> {
   items: T[]; w: CANNON.World; scene: THREE.Scene;
   big: { restore(it: T): void; step(it: T, dt: number): void };
   restore(it: T): void; surfaceUnder(x: number, z: number): number;
+  clearBreak?(id: string): void; // 작은 물건 조각·자국 치우기(catShatter)
 }
 
 export function makeCarry<T extends CarryItem>(c: Ctx<T>) {
@@ -25,6 +26,7 @@ export function makeCarry<T extends CarryItem>(c: Ctx<T>) {
         for (const s of it.shards) { c.w.removeBody(s.body); c.scene.remove(s.mesh); s.mesh.geometry.dispose(); }
         it.shards = [];
         if (it.rubble) { c.scene.remove(it.rubble); it.rubble.geometry.dispose(); it.rubble = null; }
+        c.clearBreak?.(id);
         if (!it.broken) c.w.removeBody(it.body);
         it.broken = true; // 물리에서 빠진 상태(목록·칠 대상에서 빠짐)
         it.mesh.visible = true; it.hand = hand;
