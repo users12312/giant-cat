@@ -16,7 +16,7 @@ const page = await ctx.newPage();
 const logs = [];
 page.on('pageerror', (e) => logs.push('[pageerror] ' + e.message));
 page.on('console', (m) => { if (m.type() === 'error') logs.push(m.text()); });
-await page.goto(`${base}/lab/house.html?play=1&stats=1`, { waitUntil: 'load' });
+await page.goto(`${base}/lab/house.html?play=1&stats=1&fs=0`, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__house && window.__human, null, { timeout: 90000 }).catch((e) => { console.log(logs.join('\n')); throw e; });
 const deg = (d) => ({ mx: Math.sin(d * Math.PI / 180), mz: Math.cos(d * Math.PI / 180) });
 const snapState = () => page.evaluate(() => {
@@ -27,9 +27,9 @@ const snapState = () => page.evaluate(() => {
 console.log('처음', JSON.stringify(await snapState()));
 await page.evaluate(() => window.__house.player.reset(0.1, -1.25, 180, 0));
 await page.evaluate((d) => window.__house.player.script([
-  { n: 20 }, { n: 1, jump: true }, { n: 90 }, { n: 70, ...d.e }, { n: 25 }, { n: 1, paw: true }, { n: 100 },
-  { n: 40, ...d.s }, { n: 1, jump: true }, { n: 80 }, { n: 200 },
-]), { e: deg(90), s: deg(0) });
+  { n: 20 }, { n: 1, jump: true, jumpHeld: true, ...d.f }, { n: 31, jumpHeld: true, ...d.f }, { n: 60 }, { n: 70, ...d.e }, { n: 25 }, { n: 1, paw: true }, { n: 100 },
+  { n: 40, ...d.s }, { n: 1, jump: true, jumpHeld: true, ...d.s }, { n: 31, jumpHeld: true, ...d.s }, { n: 50 }, { n: 200 },
+]), { e: deg(90), s: deg(0), f: deg(180) });
 let last = '', n = 0;
 const t0 = Date.now();
 while (Date.now() - t0 < 45000) {
