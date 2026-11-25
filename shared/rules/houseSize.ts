@@ -26,6 +26,15 @@ export const HOUSE_SIZE_RULES = {
     { name: '거대 고양이', scale: 3.0, walk: 1.4, run: 3.4, acc: 1.2, turn: 1.0, jump: 1.3, fwd: 0.9, climb: 1.5, maxUp: 1.2, reach: 1.7,
       cam: { dist: 2.9, min: 0.8, max: 3.8, height: 1.15, pitch: 19, pad: 0.09, fov: 58, fovTall: 70, near: 0.05, tallDist: 1.25, tallHeight: 1.12, wide: 20 } },
   ] as readonly SizeStage[],
+  // 안겨 가는 동안 카메라(11-26 검토 1순위 — 전엔 아빠 몸에 막혀 0.12 m 까지 당겨져 화면이 털·아빠 몸으로 꽉 참). lab/catmove/catCam.ts
+  //   아빠·고양이를 앞옆·조금 위에서 함께 담음: dist = 거리(m) · pitch = 내려다보는 각(도) · up = 보는 점을 안긴 고양이보다 이만큼 위(m) · toDad = 보는 점을 아빠 쪽으로 옮기는 몫 ·
+  //   ease = 그 구도로 옮겨 가는 빠르기(1/초) · back = 내려놓은 뒤 원래 카메라로 돌아오는 빠르기(1/초) · hands = 끌어서 돌린 뒤 이 초 동안은 스스로 자리를 고르지 않음 ·
+  //   every = 자리(벽·커튼에 안 막히는 방향) 다시 고르는 간격(초) · fov = 화면 각(도, 가로 화면)
+  carryCam: { dist: 1.45, pitch: 14, up: 0.12, toDad: 0.3, ease: 1.4, back: 1.6, hands: 3, every: 0.4, fov: 62 },
+  // 큰 몸이 벽·상부장에 붙어 카메라가 당겨질 때(검토 3순위 — 전엔 카메라가 몸속으로 들어가 털·머리 안쪽이 화면 가득).
+  //   from = 이 배율 이상(3·4단계)에서만 위로 올림 · lift = 당겨진 거리가 원하는 거리의 이 몫보다 짧으면 각을 올려 내려다봄(최대 liftMax 도, liftEase 빠르기) ·
+  //   카메라가 몸(캡슐)에서 몸높이의 fadeNear 몫 안으로 오면 몸을 반투명하게(가장 옅게 fadeMin)
+  nearCam: { from: 1.2, lift: 0.6, liftMax: 50, liftEase: 2.2, fadeNear: 0.5, fadeMin: 0.22 },
   // 1단계 가속·뛰기 가속·감속(m/s²). 단계마다 × acc. 11-26 사장님 '뛰기가 가볍다': 7·9·11(0.2초 만에 붙고 멈춤) → 뛰기까지 약 0.45초·멈추기 약 0.3초
   accel: 5, runAccel: 4.2, decel: 6.5,
   quick: [0.85, 2] as readonly [number, number], // 점프·앞발·돌기 동작 빠르기 = 1/√배율 을 이 범위로(작은 몸은 재빠름, 거대해도 너무 굼뜨지 않게)

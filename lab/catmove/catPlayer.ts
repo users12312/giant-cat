@@ -10,7 +10,8 @@ import { HouseWorld, surfaceAt, inside } from '../../shared/houseWorld';
 import type { PushTarget } from './catProps';
 import { createCatAnim } from './catAnim';
 import { createPawIk } from './catIk';
-import { createCatCam } from './catCam';
+import { createCatCam, CarryView } from './catCam';
+import { createFade } from './catFade';
 import { createCatInput } from './catInput';
 import { createCatSfx } from './catSfx';
 import { createMeter } from './catMeter';
@@ -57,6 +58,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const carried = createHeld(cat.root, bones); // 아빠 품에 안긴 자세(가로로 · 다리 늘어짐)
   const meter = createMeter(bones, world);
   const cam = createCatCam(camera, world);
+  const fade = createFade(cat.root); // 카메라가 몸에 너무 가까우면 반투명
+  const carryView: CarryView = { dad: new THREE.Vector3(), dadYaw: 0, catYaw: 0 }, cq = new THREE.Quaternion(), cv = new THREE.Vector3();
   const sfx = createCatSfx();
   const noiseFns: ((p: THREE.Vector3, loud: number, what: string) => void)[] = [];
   const eventFns: ((e: string, s: CatState) => void)[] = [];
@@ -212,6 +215,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const script: (Partial<MoveInput> & { n: number; started?: boolean })[] = [];
   return {
     cat, cam, sfx, meter,
+    /** 몸 반투명 정도(1 = 그대로, 시험용) */
+    get fadeAlpha() { return fade.alpha; },
     get state() { return s; },
     /** 고양이 발 자리(세상 좌표) */
     catPos: (out = new THREE.Vector3()) => out.set(s.x, s.y, s.z),
@@ -273,7 +278,14 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       // 공중: 뜬 높이 위로는 조금 늦게 따라감(콩 점프에 카메라가 출렁이지 않게, 높이 뛰면 따라 올라감), 떨어질 때는 내려감
       const camY = s.mode === 'climb' ? s.y + 0.08 : s.mode === 'air' && s.air ? Math.max(Math.min(s.y, s.air.g0), s.y - HR.air.jump * 0.3) : s.ground;
       if (s.mode === 'climb') cam.face(s.yaw, dt); // 벽에 붙으면 카메라가 천천히 고양이 뒤(방 쪽)로 돌아 몸이 보이게
-      cam.update(dt, s.x, camY, s.z);
+      let cv0: CarryView | null = null;
+      if (held && heldPose === 'carry') { // 안겨 가는 중: 아빠(손 자리의 부모 = 아빠 뿌리) 자리·보는 쪽을 카메라에
+        (held.parent ?? held).getWorldPosition(carryView.dad);
+        held.getWorldQuaternion(cq); cv.set(0, 0, 1).applyQuaternion(cq);
+        carryView.dadYaw = Math.atan2(cv.x, cv.z); carryView.catYaw = s.yaw; cv0 = carryView;
+      }
+      cam.update(dt, s.x, camY, s.z, cv0);
+      fade.update(camera.position, s, MV.height, MV.half + MV.radius * 0.5);
     },
     /** 시험용: 같은 입력으로 n 걸음 */
     sim(n: number, inp: Partial<MoveInput> = {}) {
