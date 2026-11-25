@@ -16,6 +16,7 @@ import { createRound, Round } from './catRound';
 import { createGrow, Grow, itemRule } from './catGrow';
 import { buildShelves } from './catShelf';
 import { buildMore } from './catMore';
+import { createMark } from './houseMark';
 import { createEat } from './catEat';
 import { RULES } from '../../shared/rules';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -75,6 +76,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   const shelf = buildShelves(o.scene, propsScene, models, envAt);
   const more = buildMore(o.scene, propsScene, models, envAt); // 11-26 주방·식탁·거실·선반 물건 더(BatchedMesh)
   buildHide(o.scene, propsScene, envAt); // 11-26 ⑤ 숨을 곳 소품(택배 상자·창가 선반)
+  const naughtyCbs: (() => void)[] = [];
   let player: CatPlayer | null = null;
   let round: Round | null = null;
   let grow: Grow | null = null;
@@ -91,7 +93,7 @@ export async function createCatHouse(o: CatHouseOpts) {
       else player.noiseProp(mat, v, at);
     },
     afterSync: () => { eat?.step(1 / 60); shelf.flush(); more.flush(); toppleStep(); },
-    onEvent: (kind, id, at) => round?.add(kind, at, id),
+    onEvent: (kind, id, at) => { round?.add(kind, at, id); for (const f of naughtyCbs) f(); },
     needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
     onLocked: (id, at) => grow?.locked(id, at),
     props: bigOn ? propsScene : undefined, screenMat, // 큰 물건 모델 · 노트북 화면
@@ -130,6 +132,14 @@ export async function createCatHouse(o: CatHouseOpts) {
     player.sfx.tap(); player.emitNoise(t.pos, 0.15, 'paw');
   }
   let aimed: object | null = null, aimId: string | null = null;
+  /** 지금 앞발로 칠 물건(서 있고 앞발 칠 수 있을 때, 앞쪽 ±cone 안 가장 가까운 것 · 붙박이 제외) */
+  function pawFocus() {
+    const s = player!.state;
+    if (!['move', 'stop', 'turn', 'sit', 'loaf'].includes(s.mode)) return null;
+    const k = catScale() / 0.4, D = Math.PI / 180;
+    const t = physics.pawPick(s.x, s.ground, s.z, s.yaw, HR.move.half, TP.reach * k, TP.down * k, TP.up * k, TP.cone * D);
+    return t && !physics.items().find((i) => i.id === t.id)?.locked ? t.id : null;
+  }
 
   player = await createCatPlayer({
     scene: o.scene, camera: o.camera, canvas: o.canvas, world, props: physics, model: o.catUrl, touchUi: o.touchUi,
@@ -163,6 +173,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     },
   });
   missions.attach(() => g.stage, () => round!.stats().biggest);
+  const mark = createMark(o.scene, physics, () => p.state, pawFocus, () => !p.held && !round?.over);
   eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts) => round?.ate(pts) }); // 떨어진 먹을 것 옆에서 F = 먹기 // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
   // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히
@@ -233,6 +244,8 @@ export async function createCatHouse(o: CatHouseOpts) {
 
   const api = {
     player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera, eat,
+    /** 물건이 떨어지거나 쓰러지거나 깨질 때마다(시작 안내가 사라짐) */
+    onNaughty(fn: () => void) { naughtyCbs.push(fn); },
     /** 4단계 고양이가 현관문에 닿음 → 끝 장면(메인이 붙임). 안 붙이면 지금은 항복 장면으로 이김 */
     onReachDoor(fn: () => void) { doorEnd = fn; },
     /** 움직이는 집사를 붙임: 몸 자리를 막힘 상자로(매 화면 옮김) · '몰래' 판정 */
@@ -256,6 +269,7 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (rd && !p.held) { p.state.x += rd.dx; p.state.z += rd.dz; }
       missions.update(dt);
       round!.update(dt);
+      mark.update(dt);
       if (humanBox) { // 집사 몸(다리·몸통) 둘레를 막음: 고양이가 사람을 뚫고 지나가지 않게
         const r = 0.17, hp = humanBox.root.position, b = humanBox.box;
         b.x0 = hp.x - r; b.x1 = hp.x + r; b.z0 = hp.z - r; b.z1 = hp.z + r;

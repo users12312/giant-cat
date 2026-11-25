@@ -3,6 +3,7 @@
 //          ?cat=0 · ?butler=0(빼고 보기) · ?probe=0(빛 탐침 끄기, 비교용)
 //          ?play=1 = 놀이: 내가 조작하는 고양이(lab/catmove/catPlayer) + 물리 물건 13개(catPhysics) — catHouse.ts. 집사 연결 house.human(HumanWorld)
 // 조립: houseRoom(구운 방) → houseActors(고양이·집사) → houseLight(빛 탐침·해·그림자) → houseView(시점·회전)
+import { loadStep, loadDone } from './houseLoad'; // 맨 먼저: fetch 를 감싸 받은 양을 셈
 import * as THREE from 'three';
 import { loadRoom, HouseMeta } from './houseRoom';
 import { captureProbe, applyEnv, makeSun, contactShadow } from './houseLight';
@@ -11,6 +12,7 @@ import { createViews, ViewName } from './houseView';
 import { createCatHouse, CatHouse } from './catHouse';
 import { createHuman, Human } from './human';
 import { HR } from '../../shared/houseScale';
+import { createTip } from './houseTip';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -48,6 +50,7 @@ async function main() {
     q.get('butler') === '0' || play ? null : loadButler(meta), // 놀이에서는 움직이는 집사(human.ts)
   ]);
   scene.add(room.group);
+  loadStep(0.5);
 
   // 빛 탐침: 고양이 자리·집사 자리에서 방을 찍어 환경맵으로(고양이·집사는 아직 안 넣은 상태)
   const catAt = new THREE.Vector3(meta.cat.pos[0], 0.22, meta.cat.pos[2]);
@@ -61,6 +64,7 @@ async function main() {
   if (q.get('probe') !== '0') {
     for (const m of room.dyn) applyEnv(m, pCat.env);
   }
+  loadStep(0.6);
   const sun = makeSun(meta, scene);
   if (q.get('dbg') === 'nocatch') sun.catcher.visible = false;
   if (q.get('dbg') === 'lm') room.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial; if (m?.lightMap) { m.map = null; m.color.set(0xffffff); m.needsUpdate = true; } });
@@ -92,6 +96,7 @@ async function main() {
       touchUi: matchMedia('(pointer: coarse)').matches || q.get('device') === 'touch',
     });
     (window as unknown as { __house: unknown }).__house = house;
+    loadStep(0.8);
     if (q.get('butler') !== '0') { // 움직이는 집사: 일과 → 소리 듣고 옴 → 보면 쫓음 → 잡으면 방석으로 → 물건 치움
       human = await createHuman(scene, room, house.human, { env: pBut.env });
       house.attachHuman(human);
@@ -103,6 +108,7 @@ async function main() {
       (window as unknown as { __human: unknown }).__human = human;
     }
     resize();
+    createTip(house); // 시작 뒤 한 줄 안내(첫 말썽에 사라짐)
     // 끝 장면(4단계 고양이가 현관에 닿으면 · ?outro=1 이면 바로): 판 시계 멈춤 → 골목 장면(늦게 불러옴) → 이김 카드(아빠 항복 장면 없이) · [한 판 더] = 되돌림
     let outroH: { stop(): void } | null = null;
     const outro = () => { if (outroH) return; house!.round.freeze(true); void import('./houseOutro').then((o) => { outroH = o.playOutro({ renderer, scene, camera, room, meta, house: house!, human: () => human, onDone: () => { dispatchEvent(new Event('house-outro-done')); house!.round.winQuiet(); } }); (window as unknown as { __outro: unknown }).__outro = outroH; }); };
@@ -113,6 +119,7 @@ async function main() {
   const first = (q.get('view') as ViewName) || 'back';
   resize();
   views?.go(first in meta.views ? first : 'back', true);
+  loadStep(0.95);
 
   // 단추: 시점 3개 + 톤 매핑
   const names: [ViewName, string][] = ([['eye', '고양이 눈높이'], ['back', '고양이 뒤'], ['kitchen', '주방'], ['room', '집 전체'], ['top', '위에서']] as [ViewName, string][]).filter(([n]) => n in meta.views);
@@ -150,6 +157,7 @@ async function main() {
     cat?.update(dt);
     butler?.update(dt);
     renderer.render(scene, camera);
+    if (frames === 2) loadDone(); // 두 화면을 그린 뒤 로딩 화면을 치움
     if (++frames === 30) report(t0, { 방: room.group, 고양이: cat?.root ?? house?.player.cat.root, 집사: butler?.root });
     if (play && q.get('stats') === '1' && house && frames % 15 === 0) {
       const r = renderer.info.render, s = house.player.state;

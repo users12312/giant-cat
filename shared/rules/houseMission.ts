@@ -72,6 +72,9 @@ export const HOUSE_MISSION_RULES = {
   // 몸으로 밀기: 걷거나 뛰다 몸 앞이 작은 물건에 닿아 있는 동안 물건을 가는 쪽으로 bump × 내 빠르기(최소 bumpMin m/s)까지 밀어 냄(bumpGap 초마다 다시 봄)
   // 못 넘기는 물건: 닿거나 치면 wobble 초 동안 wobbleDeg 도 흔들림(같은 물건은 1초에 한 번)
   topple: { cone: 45, turn: 80, reach: 0.14, up: 0.17, down: 0.04, push: 1.9, lift: 0.55, at: 66, bump: 1.1, bumpMin: 0.35, bumpGap: 0.03, wobble: 0.5, wobbleDeg: 5 },
+  // 넘어뜨릴 수 있는 물건 표시(lab/house/houseMark.ts): 가까이(range m, 아기 기준 · 고양이 배율에 비례) · 밑이 발보다 up m 이하(배율 비례)인 움직일 수 있는 물건에 빛 판(최대 max 개 = 그리기 max 번) ·
+  //  scale·hotScale = 물건 크기의 몇 배 · minSize = 가장 작은 지름 m · alpha·hotAlpha = 짙기(앞발로 칠 물건이 hot) · colors = 깨지는 것(fragile) / 그 밖(plain)
+  mark: { range: 1.6, up: 1.1, max: 6, scale: 1.7, hotScale: 2.2, minSize: 0.1, alpha: 0.85, hotAlpha: 1, colors: { plain: 0xfff0a8, fragile: 0x7fcfff } },
   maxAwake: 26, // 동시에 움직이는 물체 상한(폰). 넘으면 거의 멈춘 것부터 재움(넘어지는 중인 책은 안 재움)
   // 깨지는 모습(⑥, lab/house/catShatter·catShatterFx.ts): 작은 깨지는 물건이 세게 부딪히면 미리 나눈 조각(물건마다 pieces 개, 와르르 때는 min 개까지 합침)으로 바뀌어 튐.
   //  조각 물리는 잠깐만: 다 멈추거나 life 초가 지나면 한 덩어리로 굳힘(그리기 1번) · 동시에 튀는 조각 전체 상한 maxLive(넘으면 오래된 것부터 굳힘) ·

@@ -19,9 +19,20 @@
     #info { position: fixed; left: 10px; top: 10px; font: 12px ui-monospace, monospace; color: #3b322b; background: rgba(255, 250, 242, 0.8); padding: 4px 8px; border-radius: 8px; pointer-events: none; }
     #info:empty { display: none; }
     body.clean #bar, body.clean #info, body.play #bar { display: none; }
+    #load { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center;
+      background: #fbf4e8; color: #4a2f17; transition: opacity .6s; pointer-events: none; word-break: keep-all; }
+    #load.off { opacity: 0; }
+    body.clean #load { display: none; }
+    #load h1 { margin: 0; font: 400 clamp(30px, 6vw, 44px)/1.2 'Jua', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: #5a3417; letter-spacing: .02em; }
+    .ld-bar { width: min(72vw, 360px); height: 14px; border-radius: 999px; background: #ecd9b8; overflow: hidden; box-shadow: inset 0 1px 3px rgba(90, 52, 23, .18); }
+    .ld-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #f2b544, #f08a3c); transition: width .25s ease-out; }
+    .ld-pct { font: 400 18px/1 'Jua', 'Malgun Gothic', sans-serif; color: #c9692a; font-variant-numeric: tabular-nums; }
+    .ld-help { margin: 6px 0 0; font: 500 14px/1.6 system-ui, 'Malgun Gothic', sans-serif; color: #8b6f55; }
   </style>
 </head>
 <body>
+  <div id="load"><h1>아기 고양이 되기</h1><div class="ld-bar"><i></i></div><div class="ld-pct">0%</div><p class="ld-help"></p></div>
+  <script>document.querySelector('.ld-help').textContent = matchMedia('(pointer: coarse)').matches ? '왼쪽 조이스틱으로 걷고, 오른쪽 점프·앞발 단추를 눌러요' : 'WASD 로 걷고, 스페이스로 점프, 클릭(F)으로 앞발';</script>
   <canvas id="c"></canvas>
   <div id="info"></div>
   <div id="bar"></div>
