@@ -41,14 +41,21 @@ export interface BigCtx {
 /** 깨진 조각이 다 멈추면 한 덩어리(그리기 1번)로 합치고 물리 몸을 뺌 — 와르르 뒤 그리기 호출이 조각 수만큼 늘지 않게. 합쳤으면 그 덩어리 */
 export function settleShards(list: { body: CANNON.Body; mesh: THREE.Mesh }[], w: CANNON.World, scene: THREE.Scene) {
   if (list.length < 2 || list.some((s) => s.body.sleepState !== CANNON.Body.SLEEPING)) return null;
-  const geos = list.map((s) => { s.mesh.updateMatrixWorld(); return s.mesh.geometry.clone().applyMatrix4(s.mesh.matrixWorld); });
-  const g = mergeGeometries(geos, false);
-  if (!g) return null;
-  const m = new THREE.Mesh(g, list[0].mesh.material);
-  m.receiveShadow = true;
-  scene.add(m);
-  for (const s of list) { w.removeBody(s.body); scene.remove(s.mesh); s.mesh.geometry.dispose(); if (s.mesh.material !== m.material) (s.mesh.material as THREE.Material).dispose(); }
-  for (const x of geos) x.dispose();
+  // 재질·꼭짓점 정보가 같은 조각끼리 한 덩어리(다육이 화분 = 무늬 없는 화분 + 꼭짓점 색 잎처럼 섞이면 둘로) — 둘째부터는 첫 덩어리의 자식
+  const groups = new Map<string, typeof list>();
+  for (const s of list) { const k = (s.mesh.material as THREE.Material).name + '|' + Object.keys(s.mesh.geometry.attributes).sort().join(','); groups.set(k, [...(groups.get(k) ?? []), s]); }
+  let m: THREE.Mesh | null = null;
+  for (const part of groups.values()) {
+    const geos = part.map((s) => { s.mesh.updateMatrixWorld(); return s.mesh.geometry.clone().applyMatrix4(s.mesh.matrixWorld); });
+    const g = mergeGeometries(geos, false);
+    for (const x of geos) x.dispose();
+    if (!g) return null;
+    const mm = new THREE.Mesh(g, part[0].mesh.material);
+    mm.receiveShadow = true;
+    if (m) m.add(mm); else { m = mm; scene.add(mm); }
+  }
+  const keep = new Set<THREE.Material>(); m!.traverse((o) => keep.add((o as THREE.Mesh).material as THREE.Material));
+  for (const s of list) { w.removeBody(s.body); scene.remove(s.mesh); s.mesh.geometry.dispose(); if (!keep.has(s.mesh.material as THREE.Material)) (s.mesh.material as THREE.Material).dispose(); }
   return m;
 }
 
