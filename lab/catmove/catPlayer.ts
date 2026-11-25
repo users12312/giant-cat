@@ -16,7 +16,8 @@ import { createCatSfx } from './catSfx';
 import { createMeter } from './catMeter';
 import { createFootLock } from './catFootLock';
 import { createLean } from './catLean';
-import { walkClipSpeed, runClipSpeed, runWeight } from '../../shared/houseMove';
+import { createGait } from './catGait';
+import { gaitRate } from '../../shared/houseMove';
 
 const R = HR, PW = R.paw, C = R.clip, MV = R.move; // 모델 단위 길이 HR.unit 은 커지면 바뀌므로 그때그때 읽음
 export const STEP = 1 / 60;
@@ -51,6 +52,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const ik = createPawIk(bones);
   const feet = createFootLock(bones, world);
   const lean = createLean(cat.root, bones);
+  const gait = createGait(cat.root, bones); // 걸음 살리기(다리 더 뻗기·몸·꼬리·찌그러짐)
   const meter = createMeter(bones, world);
   const cam = createCatCam(camera, world);
   const sfx = createCatSfx();
@@ -128,21 +130,22 @@ export async function createCatPlayer(o: CatPlayerOpts) {
 
   function applyPose(dt: number) {
     cat.root.position.set(s.x, s.y, s.z);
+    if (!growing) gait.scale(R.unit / kUnit); // 착지·세게 멈춤 찌그러짐(커지는 동안은 catGrow 가 배율을 맡음)
     if (s.mode === 'climb' && !anim.hasClimb()) cat.root.rotation.set(-Math.PI / 2 * 0.94, s.yaw, 0, 'YXZ'); // 대역: 걷기 동작을 세움(진짜 동작은 몸이 이미 서 있음)
     else cat.root.rotation.set(lean.pitch, s.yaw, lean.roll, 'YXZ'); // 도는 쪽으로 기울고 가속 때 앞으로 쏠림(catLean)
     lookStep();
     anim.apply(s, dt);
     cat.root.updateMatrixWorld(true);
-    const rw = runWeight(s.speed), rate = s.speed / (walkClipSpeed() * (1 - rw) + runClipSpeed() * rw);
-    lean.apply(s, dt, rate);
-    feet.apply(dt, s.mode === 'air' || s.mode === 'climb' || growing, s.mode === 'swipe' ? 'FL' : undefined, s.mode === 'turn' ? 2.2 : 1 + lean.calm); // 커지는 동안은 발 고정을 풂(발이 옛 자리에 붙들리지 않게)
+    gait.apply(s, dt);
+    lean.apply(s, dt, s.mode === 'move' ? gaitRate(s.speed) : 0);
+    feet.apply(dt, s.mode === 'air' || s.mode === 'climb' || growing, s.mode === 'swipe' ? 'FL' : undefined, s.mode === 'turn' ? 2.2 : gait.hold(s) + lean.calm, s.mode === 'move' ? gait.lift : undefined); // 커지는 동안은 발 고정을 풂(발이 옛 자리에 붙들리지 않게)
     if (s.mode !== 'climb') feet.tailClamp();
     swipeStep();
   }
 
   /** 계산 한 걸음(1/60초): 조작 → 물건 → 자세 → 앞발 → 점검 */
   function simStep(inp: MoveInput) {
-    const was = s.mode;
+    const was = s.mode, vy0 = s.air ? s.air.vy : 0; // 착지 찌그러짐 = 닿기 직전 아래로 빠르기
     stepCat(s, inp, world, STEP, props.targets());
     if (s.mode === 'swipe' && was !== 'swipe') swish = false;
     props.setCat?.(s.x, s.y, s.z, s.yaw, STEP, s.mode !== 'swipe'); // 앞발 치는 동안은 몸이 물건을 붙잡지 않게
@@ -154,6 +157,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       if (e.startsWith('land:')) {
         const drop = Number(e.slice(5));
         sfx.land(drop);
+        gait.land(vy0);
         noise(tmp.set(s.x, s.y, s.z), (0.1 + Math.max(0, drop) * 0.35) * Math.min(2.5, Math.sqrt(catScale() / 0.4)), 'land'); // 큰 몸은 쿵(집사가 더 잘 들음)
         meter.land(drop, s.ground, 0);
       }
@@ -175,7 +179,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
 
   function reset(x = o.start.x, z = o.start.z, yawDeg = o.start.yawDeg, ground = o.start.ground ?? 0) {
     s = createCatState(x, z, yawDeg * Math.PI / 180, ground);
-    feet.reset(); anim.reset(); lean.reset(); meter.forget(); // 점검 표(meter)는 부르는 쪽이 지움
+    feet.reset(); anim.reset(); lean.reset(); gait.reset(); meter.forget(); // 점검 표(meter)는 부르는 쪽이 지움
     cam.reset(x, ground, z, s.yaw);
     applyPose(0);
   }

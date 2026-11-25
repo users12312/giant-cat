@@ -49,17 +49,21 @@ export function createFootLock(bones: Map<string, THREE.Bone>, world: HouseWorld
       }
     },
     reset() { for (const l of legs) { l.on = false; l.off.set(0, 0, 0); } },
-    /** 자세가 정해진 뒤 매 걸음. skip = 이번에 고정하지 않을 다리(앞발 치는 중 FL), air = 공중(모두 풂) */
-    apply(dt: number, air: boolean, skip?: string, loose = 1) {
+    /** 자세가 정해진 뒤 매 걸음. skip = 이번에 고정하지 않을 다리(앞발 치는 중 FL), air = 공중(모두 풂)
+     *  lift = 걸음 살리기(catGait)가 몸을 올린 높이(m) — 0 이 아니면(걷기·뛰기) 디딘 발을 높이까지 바닥에 붙잡음(몸이 뜨고 낮아져도 발은 바닥) */
+    apply(dt: number, air: boolean, skip?: string, loose = 1, lift?: number) {
+      const pin = lift !== undefined;
       for (const l of legs) {
         if (!l.ik) continue;
         l.ik.ball(p);
-        const g = surfaceAt(world, p.x, p.z, p.y + 0.02);
-        const planted = !air && l.k !== skip && p.y - g < l.rest * HR.unit + 0.006;
+        const g = surfaceAt(world, p.x, p.z, p.y + 0.02 - (pin ? Math.max(0, lift) : 0));
+        const restY = l.rest * HR.unit;
+        const planted = !air && l.k !== skip && p.y - g - (pin ? Math.max(0, lift) : 0) < restY + (pin ? 0.006 * Math.max(1, catScale() / 0.8) : 0.006);
         if (planted) {
-          if (!l.on) { l.on = true; l.at.set(p.x, 0, p.z).addScaledVector(l.off.setY(0), 1); }
+          if (!l.on) { l.on = true; l.at.set(p.x, 0, p.z).addScaledVector(d.copy(l.off).setY(0), 1); }
           d.set(l.at.x - p.x, 0, l.at.z - p.z);
           if (d.length() > maxOff() * loose) { d.setLength(maxOff() * loose); l.at.set(p.x + d.x, 0, p.z + d.z); }
+          if (pin) d.y = THREE.MathUtils.clamp(g + restY - p.y, -maxOff(), maxOff()); // 높이: 바닥에 붙임(위아래 모두)
           l.off.copy(d);
         } else {
           l.on = false;

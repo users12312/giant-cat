@@ -41,6 +41,15 @@ export const runClipSpeed = () => C.runStride * R.unit * C.fps / C.runFrames;
 /** 걷기 ↔ 뛰기 섞는 비율(속도로). 동작 섞기(catAnim)와 발 위상(아래)이 같은 값을 씀 */
 export const runWeight = (v: number) => smooth((v - MV.walk * 1.02) / (MV.run * 0.65 - MV.walk * 1.02));
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+/** 다리 한 바퀴 빠르기(1초에 몇 바퀴) = 속도 / 보폭, 단 눈에 읽히는 상한(RULES.houseSize.gait walkHz·runHz × 배율^hzExp).
+ *  상한을 넘는 몫은 다리를 더 뻗어(catGait) 받고 남는 것은 발이 조금 미끄러짐(전에는 아기가 1초에 10~13바퀴라 다리가 안 보였음) */
+export function gaitHz(v: number) {
+  const G = RULES.houseSize.gait, rw = runWeight(v);
+  const stride = (C.walkStride * (1 - rw) + C.runStride * rw) * R.unit;
+  return Math.min(v / stride, (G.walkHz * (1 - rw) + G.runHz * rw) * Math.pow(catScale() / RULES.houseSize.at, G.hzExp));
+}
+/** 걷기·뛰기 동작 재생 빠르기(동작 그대로 = 1) */
+export const gaitRate = (v: number) => { const rw = runWeight(v); return gaitHz(v) * (C.walkFrames * (1 - rw) + C.runFrames * rw) / C.fps; };
 
 /** 멈추기 동작 f 프레임까지 뿌리가 간 거리(m) */
 export function stopDist(f: number) {
@@ -216,11 +225,9 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
         setMode(s, 'air');
         break;
       }
-      // 동작 위상 = 간 거리(발이 안 미끄러짐). 아주 작은 몸이 빨리 달리면 재생 빠르기 상한(maxRate)에서 멈춤
+      // 동작 위상 = 간 거리(발이 안 미끄러짐). 작은 몸이 빨리 가면 읽히는 빠르기 상한(gaitHz)에서 멈춤
       // 걷기·뛰기는 한 위상을 같이 씀(둘 다 0 = 왼뒷발 디딤) → 섞는 동안 발 박자가 안 어긋남. 한 바퀴 거리는 섞는 비율만큼 사이 값
-      const cap = RULES.houseSize.maxRate * C.fps, rw = runWeight(s.speed);
-      const stride = (C.walkStride * (1 - rw) + C.runStride * rw) * R.unit, frames = C.walkFrames * (1 - rw) + C.runFrames * rw;
-      s.walkPhase = s.runPhase = (s.walkPhase + Math.min(s.speed / stride, cap / frames) * dt) % 1;
+      s.walkPhase = s.runPhase = (s.walkPhase + gaitHz(s.speed) * dt) % 1;
       if (stopping) {
         const side = crossed(ph0, s.walkPhase);
         if (side) {

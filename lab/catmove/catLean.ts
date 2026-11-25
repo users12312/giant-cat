@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { CatState } from '../../shared/houseMove';
+import { runWeight } from '../../shared/houseMove';
 import { rotateWorld } from './catIk';
 
 const L = RULES.houseSize.lean, D2R = Math.PI / 180;
@@ -36,7 +37,7 @@ export function createLean(root: THREE.Object3D, bones: Map<string, THREE.Bone>)
       roll = follow(roll, THREE.MathUtils.clamp(-lat * L.roll, -L.rollMax * D2R, L.rollMax * D2R), L.tau, dt);
       bend = follow(bend, ground ? THREE.MathUtils.clamp(w * L.bend, -L.bendMax * D2R, L.bendMax * D2R) : 0, L.tau, dt);
       // ② 속도가 붙으면 앞으로(머리 쪽이 아래로), 줄면 뒤로 살짝
-      pitch = follow(pitch, s.mode === 'move' ? THREE.MathUtils.clamp(acc * L.pitch, -L.pitchMax * D2R, L.pitchMax * D2R) : 0, L.tau * 1.5, dt);
+      pitch = follow(pitch, s.mode === 'move' ? THREE.MathUtils.clamp(acc * L.pitch, -L.pitchMax * D2R, L.pitchMax * D2R) + RULES.houseSize.gait.runLean * D2R * runWeight(s.speed) : 0, L.tau * 1.5, dt); // + 뛸 때 늘 조금 숙임
       if (Math.abs(bend) > 1e-4) {
         for (const [n, k] of BEND) {
           const b = bones.get(n); if (!b) continue;

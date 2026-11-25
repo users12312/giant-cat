@@ -26,7 +26,8 @@ export const HOUSE_SIZE_RULES = {
     { name: '거대 고양이', scale: 3.0, walk: 1.4, run: 3.4, acc: 1.2, turn: 1.0, jump: 1.3, fwd: 0.9, climb: 1.5, maxUp: 1.2, reach: 1.7,
       cam: { dist: 2.9, min: 0.8, max: 3.8, height: 1.15, pitch: 19, pad: 0.09, fov: 58, fovTall: 70, near: 0.05, tallDist: 1.25, tallHeight: 1.12, wide: 20 } },
   ] as readonly SizeStage[],
-  accel: 7, runAccel: 9, decel: 11, // 1단계 가속·뛰기 가속·감속(m/s²): 확 붙고 짧게 멈춤. 단계마다 × acc
+  // 1단계 가속·뛰기 가속·감속(m/s²). 단계마다 × acc. 11-26 사장님 '뛰기가 가볍다': 7·9·11(0.2초 만에 붙고 멈춤) → 뛰기까지 약 0.45초·멈추기 약 0.3초
+  accel: 5, runAccel: 4.2, decel: 6.5,
   quick: [0.85, 2] as readonly [number, number], // 점프·앞발·돌기 동작 빠르기 = 1/√배율 을 이 범위로(작은 몸은 재빠름, 거대해도 너무 굼뜨지 않게)
   climbMax: 1.2, // 이 배율보다 크면 벽·커튼에 매달리지 않음(큰 몸이 천장을 뚫음 · 3·4단계는 안 오름)
   // 커지는 순간(lab/house/catGrow.ts): 걸리는 시간(초) · 몸 늘어남 넘침(배율 몫) · 통통 찌그러짐 크기 · 찌그러짐 반 바퀴 수 ·
@@ -58,7 +59,15 @@ export const HOUSE_SIZE_RULES = {
   },
   // 살아 있는 몸(lab/catmove/catLean.ts): 도는 쪽으로 기울기(옆 힘 1 m/s² 당 라디안, 최대 도) · 몸 휨(도는 빠르기 1 rad/s 당, 최대 도) ·
   // 가속 때 앞으로 쏠림(1 m/s² 당, 최대 도) · 따라가는 늦음(초) · 빠른 걸음 몸통·머리 잔떨림 거르기(재생 빠르기 1 당 초, 최대)
-  lean: { roll: 0.02, rollMax: 10, bend: 0.07, bendMax: 16, pitch: 0.012, pitchMax: 6, tau: 0.08, calm: 0.008, calmMax: 0.06, calmFrom: 3 },
+  lean: { roll: 0.026, rollMax: 12, bend: 0.07, bendMax: 16, pitch: 0.012, pitchMax: 6, tau: 0.08, calm: 0.008, calmMax: 0.06, calmFrom: 3 },
   stopRate: 3.5, // 멈추기 동작 재생 빠르기 상한(빠르면 발 놀림이 한 프레임에 몰려 미끄러져 보임): 그 아래로 줄인 뒤 멈춤
-  maxRate: 7.5, // 걷기·뛰기 동작 재생 빠르기 상한(이보다 빠르면 한 바퀴가 4프레임 아래라 다리가 깜빡여 보임 → 대신 보폭이 아주 조금 미끄러짐)
+  // 걸음 살리기(lab/catmove/catGait.ts · 11-26 사장님 '걸음이 거의 안 보이고 뛰기가 가볍다').
+  // 원인: 아기는 몸길이 0.2 m 에 걷기 0.8·뛰기 1.9 m/s 인데 동작 보폭은 0.08·0.15 m → 다리가 1초에 10~13바퀴(화면 60장에 4~6장)라 깜빡이기만 하고 안 보였음.
+  // walkHz·runHz = 다리 한 바퀴 빠르기 상한(1초에 몇 바퀴, 1단계) × (배율/at)^hzExp(클수록 느긋). 모자란 보폭은 다리를 더 뻗고(reach·lift) 발 고정이 받음(조금 미끄러짐)
+  // reach = 발이 앞뒤로 가는 폭 배수 · lift = 드는 발 높이 배수 · flex = 뛸 때 등 굽혔다 펴기(도, 다리 모였을 때 둥글게) ·
+  // bound = 뛸 때 다리 모인 순간 몸이 뜨는 높이(모델 단위) · crouch = 뛸 때 몸 낮춤(모델 단위) · roll = 걸을 때 어깨·골반 좌우 흔들림(도) · sway = 골반 좌우 비틀기(도) ·
+  // steady = 머리를 수평으로 지키는 몫(0~1, 진짜 고양이는 몸이 흔들려도 머리는 거의 그대로) · tail = 꼬리 흔들림(도, 걷기 · 뛰면 반) · tailUp = 뛸 때 꼬리 아래위 물결(도) ·
+  // holdWalk·holdRun = 디딘 발을 더 오래 붙잡는 몫(발 고정 6.5 cm×배율 에 1+이만큼 · 다리가 뒤로 쭉 뻗으며 밀어냄) · runLean = 뛸 때 앞으로 숙임(도) · squash = 착지 찌그러짐(몫, 높이 hard 에서 이만큼) · brake = 세게 멈출 때 찌그러짐(몫) · spring·damp = 찌그러짐 되돌아오는 용수철(Hz·감쇠)
+  gait: { walkHz: 4.5, runHz: 5.5, hzExp: -0.3, reach: 1.5, lift: 1.6, flex: 11, bound: 0.05, crouch: 0.05, roll: 6, sway: 4, steady: 0.8, tail: 12, tailUp: 8,
+    holdWalk: 1, holdRun: 1.5, runLean: 3, squash: 0.2, brake: 0.14, spring: 5, damp: 0.45 },
 } as const;
