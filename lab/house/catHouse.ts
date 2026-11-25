@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
 import { catScale, HR } from '../../shared/houseScale';
-import { houseWorld, CAT_BED, HIDES, TRAY, CAT_START } from './catHouseWorld';
+import { houseWorld, CAT_BED, TRAY, CAT_START, hideAt } from './catHouseWorld';
+import { buildHide } from './catHide';
 import { createHousePhysics } from './catPhysics';
 import { loadItemModels } from './catItems';
 import { hideBaked, patchWall } from './catBigRoom';
@@ -73,6 +74,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   const { models, scene: propsScene } = await loadItemModels();
   const shelf = buildShelves(o.scene, propsScene, models, envAt);
   const more = buildMore(o.scene, propsScene, models, envAt); // 11-26 주방·식탁·거실·선반 물건 더(BatchedMesh)
+  buildHide(o.scene, propsScene, envAt); // 11-26 ⑤ 숨을 곳 소품(택배 상자·창가 선반)
   let player: CatPlayer | null = null;
   let round: Round | null = null;
   let grow: Grow | null = null;
@@ -192,14 +194,13 @@ export async function createCatHouse(o: CatHouseOpts) {
     catPos: () => p.catPos(),
     catStage: () => g.stage, // 0 아기 · 1 고양이 · 2 큰 고양이 · 3 거대 고양이(RULES.houseSize.stages)
     onReachDoor: (cb) => { doorCbs.push(cb); },
-    // 커튼 뒤(창가, 걷힌 칸 밖)에 바짝 붙어 있으면 숨은 것
-    // 숨음: 창가 커튼 뒤에 바짝 붙음 · 식탁 밑 · 빨래 바구니 안 · 냉장고 옆 틈 · 또는 고양이 방석 위(안전한 내 자리 — 잡혀 와서 바로 또 잡히지 않게)
+    // 숨음: 숨는 곳(catHouseWorld HIDES — 식탁 밑·빨래 바구니·냉장고 옆 틈·택배 상자·소파 옆 틈·소파 끝 구석·커튼 뒤) · 또는 고양이 방석 위(안전한 내 자리 — 잡혀 와서 바로 또 잡히지 않게)
     catHidden: () => {
       const s = p.state;
       if (Math.hypot(s.x - CAT_BED.x, s.z - CAT_BED.z) < CAT_BED.r && s.ground > 0.03) return true;
-      if (s.mode !== 'climb' && HIDES.some((h) => s.x > h.x0 && s.x < h.x1 && s.z > h.z0 && s.z < h.z1 && s.ground < h.maxY)) return true; // 식탁 밑·빨래 바구니 안·냉장고 옆 틈
-      return s.mode !== 'climb' && s.x < -2.48 && s.ground < 0.05 && ((s.z > -1.95 && s.z < -0.55) || (s.z > 1.2 && s.z < 2.0));
+      return s.mode !== 'climb' && !p.held && !!hideAt(s.x, s.z, s.ground);
     },
+    catHide: () => { const s = p.state, h = s.mode !== 'climb' && !p.held ? hideAt(s.x, s.z, s.ground) : null; return h ? { name: h.name, kind: h.kind } : null; },
     propsDown: () => physics.propsDown(),
     restoreProp: (id) => { physics.restoreProp(id); round?.cleaned(); },
     carryProp: (id, hand) => physics.carryProp(id, hand),

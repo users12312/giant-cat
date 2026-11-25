@@ -405,6 +405,8 @@ def build():
     import house_props_more  # 11-26 더 많은 물건(접시·컵·그릇·생선·과자·시리얼·잡지·화분·냄비)
     more, more_sh = house_props_more.build(dict(finish=finish, shatter=shatter, sphere=sphere, paint=paint, mix=mix, mat_vc=mat_vc))
     props += more; shards += more_sh
+    import house_props_hide  # 11-26 ⑤ 숨을 곳 소품(택배 상자·창가 선반, 움직이지 않음)
+    extra += house_props_hide.build(dict(finish=finish, paint=paint, mat_vc=mat_vc))
     total = sum(tris(o) for o in props)
     print('TRIS props', total, 'shards', sum(tris(o) for o in shards))
     bpy.ops.object.select_all(action='DESELECT')

@@ -25,12 +25,39 @@ export const CAT_START = { yaw: 53 }; // 스툴이 고양이 몸에 가리지 �
 /** 방 전체(three): 거실 x -2.7~2.7 + 식탁·주방 x 2.7~7.3 */
 export const HOUSE_BOUNDS = { x0: -2.7, x1: 7.3, z0: -2.4, z1: 2.4, ceil: 2.35 };
 
-/** 숨는 곳(three, 바닥 사각형 + 그 안에서 발 높이 상한): 집사가 못 봄 → 가까이 오면 쭈그려 들여다봄 */
-export const HIDES = [
-  { name: 'underTable', x0: 3.78, x1: 4.52, z0: -1.42, z1: -0.08, maxY: 0.05 },
-  { name: 'basket', x0: 4.17, x1: 4.68, z0: 2.0, z1: 2.34, maxY: 0.2 },
-  { name: 'fridgeGap', x0: 6.45, x1: 7.3, z0: 1.48, z1: 1.6, maxY: 0.05 },
+/** 숨을 곳 소품(11-26 ⑤, tools/blender/house_props_hide.py — 치수 같게, 움직이지 않음, 그림은 catHide.ts).
+ *  BOX = 뜯어 둔 택배 상자(거실장 오른쪽 끝과 에어컨 사이 벽 앞, 위가 열림 — 뛰어 들어감) · PERCH = 창가 벽 선반(통창 왼쪽 끝 옆 벽, 커튼·벽 타기로 오름) */
+export const BOX = { x: 1.70, z: -2.19, L: 0.44, D: 0.34, H: 0.28, t: 0.008 };
+export const PERCH = { x0: -2.70, x1: -2.38, z0: 2.01, z1: 2.39, y0: 1.236, top: 1.285 };
+
+/** 숨는 곳 종류(실제 고양이가 숨는 곳 조사 docs/기록/조사-고양이-숨는곳.md): 아빠 반응이 다름(lab/house/humanHunt.ts)
+ *  narrow = 좁은 틈(쭈그려 들여다보고 손을 넣어 보지만 못 꺼냄) · under = 밑(식탁 밑, 의자에 막혀 못 꺼냄) · box = 막힌 곳(어디 숨었는지 모름 — 근처 숨을 곳을 하나씩 뒤짐, 찾으면 꺼냄)
+ *  behind = 커튼 뒤(들여다봄). 높은 곳은 상자가 아니라 발 높이로 가름(HOUSE_HUMAN.hunt.reach) */
+export type HideKind = 'narrow' | 'under' | 'box' | 'behind';
+/** 숨는 곳(three, 바닥 사각형 + 그 안에서 발 높이 상한): 집사가 못 봄 */
+export const HIDES: { name: string; label: string; kind: HideKind; x0: number; x1: number; z0: number; z1: number; maxY: number }[] = [
+  { name: 'underTable', label: '식탁 밑', kind: 'under', x0: 3.78, x1: 4.52, z0: -1.42, z1: -0.08, maxY: 0.05 },
+  { name: 'basket', label: '빨래 바구니', kind: 'box', x0: 4.17, x1: 4.68, z0: 2.0, z1: 2.34, maxY: 0.2 },
+  { name: 'fridgeGap', label: '냉장고 옆 틈', kind: 'narrow', x0: 6.45, x1: 7.3, z0: 1.48, z1: 1.6, maxY: 0.05 },
+  { name: 'box', label: '택배 상자', kind: 'box', x0: BOX.x - BOX.L / 2 + BOX.t, x1: BOX.x + BOX.L / 2 - BOX.t, z0: BOX.z - BOX.D / 2 + BOX.t, z1: BOX.z + BOX.D / 2 - BOX.t, maxY: 0.05 },
+  { name: 'sofaGap', label: '소파·캣타워 사이 틈', kind: 'narrow', x0: 1.55, x1: 1.71, z0: 1.5, z1: 2.4, maxY: 0.05 },
+  { name: 'sofaCorner', label: '소파 끝 구석(협탁 뒤)', kind: 'narrow', x0: -1.46, x1: -0.85, z0: 2.1, z1: 2.4, maxY: 0.05 },
+  { name: 'curtainA', label: '커튼 뒤', kind: 'behind', x0: -2.7, x1: -2.48, z0: -1.95, z1: -0.55, maxY: 0.05 },
+  { name: 'curtainB', label: '커튼 뒤', kind: 'behind', x0: -2.7, x1: -2.48, z0: 1.2, z1: 2.0, maxY: 0.05 },
 ];
+/** (x, z, 발 높이) 가 숨는 곳 안이면 그 곳 */
+export const hideAt = (x: number, z: number, y: number) => HIDES.find((h) => x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1 && y < h.maxY) ?? null;
+
+/** 숨을 곳 소품의 막힘 상자(고양이·집사 길 같이): 상자 바닥·벽 넷(위는 열림) · 창가 선반 판(방석 윗면까지) */
+export function hideProps(): Solid[] {
+  const b = BOX, x0 = b.x - b.L / 2, x1 = b.x + b.L / 2, z0 = b.z - b.D / 2, z1 = b.z + b.D / 2;
+  return [
+    B('boxFloor', x0, x1, z0, z1, 0, b.t),
+    B('boxWall', x0, x1, z0, z0 + b.t, 0, b.H), B('boxWall', x0, x1, z1 - b.t, z1, 0, b.H),
+    B('boxWall', x0, x0 + b.t, z0, z1, 0, b.H), B('boxWall', x1 - b.t, x1, z0, z1, 0, b.H),
+    B('perch', PERCH.x0, PERCH.x1, PERCH.z0, PERCH.z1, PERCH.y0, PERCH.top),
+  ];
+}
 
 /** 다음 단계('재택근무하는 아빠의 관심 끌기')에서 쓸 자리·물체 이름(three 좌표). 물체 이름 = house-room.glb 마디 이름 · 물리 물건 id */
 export const HOUSE_SPOTS = {
@@ -129,7 +156,7 @@ export function houseWorld(withButler: boolean): HouseWorld {
     R('catBed', CAT_BED.x, CAT_BED.z, CAT_BED.r, 0, CAT_BED.h),
     B('lowTable', TRAY.x0, TRAY.x1, TRAY.z0, TRAY.z1, 0, TRAY.h),
     ...SHELVES.map((s) => B('shelf', s.x0, s.x1, SHELF_Z[0], SHELF_Z[1], s.top - 0.03, s.top)),
-    ...kitchen(), ...more(),
+    ...kitchen(), ...more(), ...hideProps(),
   ];
   // 견본의 앉은 집사(소파 오른쪽): 사람 몸 자리는 못 올라감. 집사 담당이 움직이는 집사로 바꾸면 이 줄은 뺀다
   if (withButler) solids.push(B('butler', 0.52, 1.04, 1.45, 2.1, 0.42, 1.35));

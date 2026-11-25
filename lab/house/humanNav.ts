@@ -4,7 +4,7 @@
 // 11-23 LDK: 방이 식탁·주방까지(x 7.3) 넓어짐 — 새 가구는 고양이 상자표(catHouseWorld kitchen·more)를 그대로 씀(같은 숫자를 두 번 적지 않게).
 import { segHit, type Solid } from '../../shared/houseWorld';
 import { HOUSE_HUMAN } from '../../shared/rules/house';
-import { HOUSE_BOUNDS, kitchen, more } from './catHouseWorld';
+import { HOUSE_BOUNDS, kitchen, more, hideProps } from './catHouseWorld';
 
 /** 집 크기(three 좌표, m): 거실 + 식탁 + 주방 */
 export const ROOM = { x0: HOUSE_BOUNDS.x0, x1: HOUSE_BOUNDS.x1, z0: HOUSE_BOUNDS.z0, z1: HOUSE_BOUNDS.z1 };
@@ -27,7 +27,7 @@ export const SOLIDS: Solid[] = [
   R('leaves', -2.2, -2.05, 0.42, 0.5, 1.3),
   S('curtain', -2.70, -2.55, -1.93, -0.55, 0, 2.35),
   S('curtain', -2.70, -2.55, 1.20, 1.98, 0, 2.35),
-  ...kitchen(), ...more(),
+  ...kitchen(), ...more(), ...hideProps(),
 ];
 
 export interface V2 { x: number; z: number }
