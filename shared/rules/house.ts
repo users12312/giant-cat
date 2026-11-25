@@ -102,9 +102,10 @@ export const HOUSE_HUMAN = {
   //  chase 쫓기 걸음(빠르기 이름) · heavyLean 1단계 안아 들 때 뒤로 젖힘(도) · lift 2단계 '들어 보기' 시작 거리 · liftAgain 다시 들어 보기까지(초, 그 사이엔 막으며 뒷걸음만) · backoff 2단계 다가오면 뒷걸음 시작 거리
   //  backStep 뒷걸음 거리 · hide 3단계 숨는 자리(주방 조리대 뒤 구석 · 냉장고 옆) · hideSecs 웅크려 있는 시간 · again 같은 반응 다시까지(초)
   stage: {
-    size: [0.4, 0.8, 1.6, 3.0] as readonly number[], sight: [1, 1.2, 1.6, 2.2] as readonly number[], fill: [1, 0.8, 0.5, 0.3] as readonly number[],
-    hear: [1, 1.3, 1.8, 2.5] as readonly number[], grab: [0.95, 1.05, 0, 0] as readonly number[],
-    chase: ['chase', 'hurry', 'walk', 'walk'] as readonly ('chase' | 'hurry' | 'walk')[],
+    // 아기(0)는 쉽게(11-26 사장님 '1단계인 만큼 더 쉽게'): 덜 멀리 보고(0.85) · 늦게 알아채고(fill 0.65) · 쫓기는 서두름(1.0 m/s) · 더 가까이 와야 잡기 시작(0.8)
+    size: [0.4, 0.8, 1.6, 3.0] as readonly number[], sight: [0.85, 1.2, 1.6, 2.2] as readonly number[], fill: [0.65, 0.8, 0.5, 0.3] as readonly number[],
+    hear: [1, 1.3, 1.8, 2.5] as readonly number[], grab: [0.8, 1.05, 0, 0] as readonly number[],
+    chase: ['hurry', 'hurry', 'walk', 'walk'] as readonly ('chase' | 'hurry' | 'walk')[],
     heavyLean: -14, lift: 1.15, liftAgain: 25, backoff: 1.4, backStep: 0.75,
     hide: [[6.42, 1.5], [6.1, -0.2]] as readonly (readonly [number, number])[], hideSecs: 9, again: 5,
   },
