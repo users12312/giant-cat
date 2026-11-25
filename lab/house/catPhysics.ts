@@ -13,6 +13,7 @@ import type { PropHost } from '../catmove/catPlayer';
 import { ITEMS, ItemSpec, ItemMat, ItemModel, itemMesh, shardMeshes } from './catItems';
 import { BIG, takeOver } from './catBigItems';
 import { createBig, BigState, settleShards } from './catBig';
+import { calmCat, slideFlat } from './catSlide';
 
 const MAT: Record<ItemMat, { f: number; e: number }> = {
   ceramic: { f: 0.4, e: 0.22 }, plastic: { f: 0.45, e: 0.28 }, paper: { f: 0.6, e: 0.08 }, soft: { f: 0.9, e: 0.02 },
@@ -29,7 +30,7 @@ interface Item extends PushTarget {
   need: number; locked: boolean; solid: Solid | null; // 필요 크기(0~3) · 지금 너무 작아 꿈쩍 않음 · 그동안 고양이를 막는 상자
   big?: BigState; // 큰 물건(catBig)
   rubble?: THREE.Mesh | null; // 멈춘 조각을 합친 덩어리
-  wob: number; wobX: number; wobZ: number; wobAt: number; bumpAt: number; catAt: number; // 못 넘기는 물건 흔들림(남은 초·민 쪽·시작 시각) · 몸으로 민 시각 · 고양이 몸에 닿은 시각
+  wob: number; wobX: number; wobZ: number; wobAt: number; bumpAt: number; catAt: number; flat?: boolean; // 못 넘기는 물건 흔들림(남은 초·민 쪽·시작 시각) · 몸으로 민 시각 · 고양이 몸에 닿은 시각
 }
 
 export interface PhysicsOpts {
@@ -62,7 +63,12 @@ export function createHousePhysics(o: PhysicsOpts) {
     mats[k] = new CANNON.Material(k);
     w.addContactMaterial(new CANNON.ContactMaterial(mats[k], staticMat, { friction: MAT[k].f, restitution: MAT[k].e }));
   }
+  // 넓고 납작한 것(접시·컵받침): 받침과 마찰 0(엔진 마찰이 바로 붙잡아 버림) — 미끄럼 마찰은 catSlide slideFlat
+  const flatMat = new CANNON.Material('flat');
+  for (const m of [staticMat, ...Object.values(mats)]) w.addContactMaterial(new CANNON.ContactMaterial(flatMat, m, { friction: 0, restitution: 0.2 }));
+  w.addContactMaterial(new CANNON.ContactMaterial(flatMat, flatMat, { friction: 0, restitution: 0.2 }));
   const wallMat = new CANNON.Material('wall'); // 방 네 벽(큰 물건은 미끄러지게 — catBig)
+  w.addContactMaterial(new CANNON.ContactMaterial(flatMat, wallMat, { friction: 0, restitution: 0.2 }));
   const addStatic = (shape: CANNON.Shape, x: number, y: number, z: number, q?: CANNON.Quaternion, m = staticMat) => {
     const b = new CANNON.Body({ mass: 0, material: m, collisionFilterGroup: G_STATIC, collisionFilterMask: G_ITEM | G_SHARD });
     b.addShape(shape); b.position.set(x, y, z); if (q) b.quaternion.copy(q);
@@ -85,6 +91,7 @@ export function createHousePhysics(o: PhysicsOpts) {
   // 고양이 몸: 앞·가운데·뒤 공 셋 + 머리(키네마틱, 물건만 밂)
   const catMat = new CANNON.Material('cat');
   for (const k of Object.keys(MAT) as ItemMat[]) w.addContactMaterial(new CANNON.ContactMaterial(mats[k], catMat, { friction: 0, restitution: 0.1 })); // 몸에 걸려 붙잡히지 않게
+  w.addContactMaterial(new CANNON.ContactMaterial(flatMat, catMat, { friction: 0, restitution: 0.1 }));
   const cat = new CANNON.Body({ type: CANNON.Body.KINEMATIC, mass: 0, material: catMat, collisionFilterGroup: G_CAT, collisionFilterMask: G_ITEM | G_SHARD });
   const MV = HR.move;
   let catK = 0;
@@ -106,19 +113,6 @@ export function createHousePhysics(o: PhysicsOpts) {
   const breakQueue: Item[] = [];
   let clock = 0;
 
-  /** 키네마틱 고양이 몸이 작은 물건을 받침과 사이에 끼우면 물리 엔진이 물건을 튕겨 날림(1 cm 차이로 날거나 안 날거나) →
-   *  이번 걸음에 고양이에 닿은 물건은 고양이 빠르기 근처까지만 · 위로는 살짝만(미는 힘은 bump 가 닿아 있는 동안 계속 줌) */
-  function calmCat() {
-    const cv = Math.hypot(cat.velocity.x, cat.velocity.z), lim = Math.max(0.6 * Math.sqrt(catScale() / 0.4), cv * 1.6 + 0.3), up = 0.5 * Math.sqrt(catScale() / 0.4);
-    for (const it of items) {
-      if (it.catAt !== clock || it.big || it.broken) continue;
-      const v = it.body.velocity, h = Math.hypot(v.x, v.z);
-      if (h > lim) { v.x *= lim / h; v.z *= lim / h; }
-      if (v.y > up) v.y = up;
-      if (it.body.angularVelocity.length() > 14) it.body.angularVelocity.scale(14 / it.body.angularVelocity.length(), it.body.angularVelocity);
-    }
-  }
-
   const catFoot = { x: 0, y: 0, z: 0 };
   const big = createBig({
     w, scene: o.scene, world: o.world, props: o.props ?? new THREE.Object3D(), staticMat, wallMat, shardMat: mats.ceramic,
@@ -131,13 +125,15 @@ export function createHousePhysics(o: PhysicsOpts) {
     const spec: ItemSpec = { id: b.id, label: b.label, shape: { kind: 'box', x: 0.1, y: 0.1, z: 0.1 }, mass: b.mass, mat: b.mat, breakable: !!b.screen, at: [b.at[0], b.at[1], b.at[2]] };
     addItem(spec, m.body, m.mesh, undefined, m.state);
   }
+  for (const m of new Set(w.bodies.map((b) => b.material).filter((m) => m?.name.startsWith('big:')))) w.addContactMaterial(new CANNON.ContactMaterial(flatMat, m!, { friction: 0, restitution: 0.2 })); // 식탁 위 접시도
   for (const spec of [...ITEMS, ...(o.extra ?? [])]) {
     const s = spec.shape;
-    const shape = s.kind === 'cyl' ? new CANNON.Cylinder(s.r, s.r, s.h, 12) : s.kind === 'box' ? new CANNON.Box(new CANNON.Vec3(s.x / 2, s.y / 2, s.z / 2)) : new CANNON.Sphere(s.r);
+    const flat = s.kind === 'cyl' && s.h < s.r; // 납작한 원기둥(접시·그릇 아래·컵받침)은 물리 엔진이 옆면으로 잘못 받쳐 멈춤 → 납작한 상자로
+    const shape = flat ? new CANNON.Box(new CANNON.Vec3(s.r * 0.9, s.h / 2, s.r * 0.9)) : s.kind === 'cyl' ? new CANNON.Cylinder(s.r, s.r, s.h, 12) : s.kind === 'box' ? new CANNON.Box(new CANNON.Vec3(s.x / 2, s.y / 2, s.z / 2)) : new CANNON.Sphere(s.r);
     const half = s.kind === 'cyl' ? s.h / 2 : s.kind === 'box' ? s.y / 2 : s.r;
     const ground = spec.y ?? surfaceUnder(spec.at[0], spec.at[1]);
     const body = new CANNON.Body({
-      mass: spec.mass, material: mats[spec.mat], collisionFilterGroup: G_ITEM, collisionFilterMask: G_ITEM | G_STATIC | G_CAT | G_SHARD,
+      mass: spec.mass, material: flat ? flatMat : mats[spec.mat], collisionFilterGroup: G_ITEM, collisionFilterMask: G_ITEM | G_STATIC | G_CAT | G_SHARD,
       linearDamping: 0.05, angularDamping: spec.shape.kind === 'ball' ? 0.45 : 0.25, allowSleep: true, sleepSpeedLimit: 0.06, sleepTimeLimit: 0.5,
     });
     body.addShape(shape);
@@ -156,7 +152,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     const pos = new THREE.Vector3();
     const it: Item = {
       id: spec.id, kind: spec.mat, spec, body, mesh, home: body.position.clone(), homeQ: body.quaternion.clone(), broken: false, shards: [], lastSound: -1, mat, model, hand: null, fell: false, toppled: false,
-      pos, r: 0.05, h: 0.05, need: o.needOf?.(spec.id) ?? 0, locked: false, solid: null, big: bigState, wob: 0, wobX: 0, wobZ: 1, wobAt: -9, bumpAt: -9, catAt: -9,
+      pos, r: 0.05, h: 0.05, need: o.needOf?.(spec.id) ?? 0, locked: false, solid: null, big: bigState, wob: 0, wobX: 0, wobZ: 1, wobAt: -9, bumpAt: -9, catAt: -9, flat: spec.shape.kind === 'cyl' && spec.shape.h < spec.shape.r,
       get resting() { return !it.broken && (body.sleepState !== CANNON.Body.AWAKE || body.velocity.length() < 0.08); },
       push(dv: THREE.Vector3) {
         if (it.locked) { wobble(it, dv.x, dv.z); o.onLocked?.(it.id, it.pos); return; } // 너무 커서 꿈쩍 않음(살짝 흔들리기만)
@@ -168,7 +164,10 @@ export function createHousePhysics(o: PhysicsOpts) {
         if (it.h > it.r * 1.6 && hz > 0.01) { // 키 큰 것(세운 책·액자·꽃병): 윗부분을 밀어 넘어지게 = 도미노
           body.velocity.x -= dv.x * k * 0.6; body.velocity.z -= dv.z * k * 0.6; // 미끄러짐은 줄이고
           body.applyImpulse(new CANNON.Vec3(dv.x * k * spec.mass * 0.6, 0, dv.z * k * spec.mass * 0.6), new CANNON.Vec3(0, it.h * 0.42, 0));
-        } else body.angularVelocity.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6);
+        } else { // 구르며 밀려남. 넓은 것(접시·그릇·화분)은 덜 기울임: 테두리가 받침에 박혀 그 자리에 멈추지 않게
+          const tilt = it.h < it.r * 0.8 ? 0 : 6 * Math.min(1, 0.045 / it.r);
+          body.angularVelocity.set((Math.random() - 0.5) * tilt, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * tilt);
+        }
       },
     };
     body.addEventListener('collide', (e: { body: CANNON.Body; contact: CANNON.ContactEquation }) => {
@@ -244,7 +243,10 @@ export function createHousePhysics(o: PhysicsOpts) {
     const p = it.body.position, v = it.body.velocity;
     const q = new THREE.Quaternion(it.body.quaternion.x, it.body.quaternion.y, it.body.quaternion.z, it.body.quaternion.w);
     const env = o.envAt(p.x, p.z);
-    for (const m of shardMeshes(it.model!)) {
+    // 조각 수: 이미 깨어 있는 작은 것이 많으면(와르르) 줄임 — 깨어 있는 몸 상한(maxAwake)을 넘지 않게, 그래도 셋은
+    const awakeSmall = w.bodies.filter((b) => b.type === CANNON.Body.DYNAMIC && b.sleepState === CANNON.Body.AWAKE && !big.isBig(b)).length;
+    const all = shardMeshes(it.model!), n = Math.max(3, Math.min(all.length, RULES.houseMission.maxAwake - 4 - awakeSmall));
+    for (const m of all.slice(0, n)) {
       const sm = m.material as THREE.MeshStandardMaterial;
       if (env && sm.isMeshStandardMaterial) sm.envMap = env;
       const off = m.position.clone().applyQuaternion(q);
@@ -293,14 +295,14 @@ export function createHousePhysics(o: PhysicsOpts) {
     step(dt: number) {
       clock += dt;
       w.step(dt);
-      calmCat();
+      calmCat(items, cat, clock); slideFlat(items, dt);
       while (breakQueue.length) shatter(breakQueue.shift()!);
       domino();
       // 깨어 있는 것이 너무 많으면 느린 것부터 재움
       const awake = w.bodies.filter((b) => b.type === CANNON.Body.DYNAMIC && b.sleepState === CANNON.Body.AWAKE && !big.isBig(b)); // 큰 물건은 재우지 않음(넘어가는 중에 얼면 안 됨)
       const cap = RULES.houseMission.maxAwake;
       if (awake.length > cap) { // 거의 멈춘 것부터(빠르게 움직이거나 도는 것은 그대로 = 도미노가 중간에 얼지 않음)
-        const slow = awake.filter((b) => b.velocity.lengthSquared() + b.angularVelocity.lengthSquared() * 0.01 < 0.04)
+        const slow = awake.filter((b) => b.velocity.lengthSquared() + b.angularVelocity.lengthSquared() * 0.01 < 0.09)
           .sort((a, b) => a.velocity.lengthSquared() - b.velocity.lengthSquared());
         for (const b of slow.slice(0, awake.length - cap)) b.sleep();
       }

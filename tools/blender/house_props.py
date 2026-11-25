@@ -402,6 +402,9 @@ def build():
     shards = []
     for ob, n, seed in ((props[0], 7, 1), (props[1], 7, 2), (props[5], 6, 3), (props[6], 6, 4), (props[13], 7, 5)):
         shards += shatter(ob, n, seed)
+    import house_props_more  # 11-26 더 많은 물건(접시·컵·그릇·생선·과자·시리얼·잡지·화분·냄비)
+    more, more_sh = house_props_more.build(dict(finish=finish, shatter=shatter, sphere=sphere, paint=paint, mix=mix, mat_vc=mat_vc))
+    props += more; shards += more_sh
     total = sum(tris(o) for o in props)
     print('TRIS props', total, 'shards', sum(tris(o) for o in shards))
     bpy.ops.object.select_all(action='DESELECT')

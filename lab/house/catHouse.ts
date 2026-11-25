@@ -14,6 +14,7 @@ import { createMissions } from './catMission';
 import { createRound, Round } from './catRound';
 import { createGrow, Grow, itemRule } from './catGrow';
 import { buildShelves } from './catShelf';
+import { buildMore } from './catMore';
 import { RULES } from '../../shared/rules';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
@@ -70,12 +71,13 @@ export async function createCatHouse(o: CatHouseOpts) {
   for (const id of ['mug', 'remote']) { const n = o.room.group.getObjectByName(id); if (n) n.visible = false; }
   const { models, scene: propsScene } = await loadItemModels();
   const shelf = buildShelves(o.scene, propsScene, models, envAt);
+  const more = buildMore(o.scene, propsScene, models, envAt); // 11-26 주방·식탁·거실·선반 물건 더(BatchedMesh)
   let player: CatPlayer | null = null;
   let round: Round | null = null;
   let grow: Grow | null = null;
   let sndT = 0;
   const physics = createHousePhysics({
-    scene: o.scene, world, models, envAt, extra: shelf.items,
+    scene: o.scene, world, models, envAt, extra: [...shelf.items, ...more.items],
     rugAt: (x, z) => x > -0.95 && x < 1.45 && z > 0.15 && z < 1.75,
     onImpact: (mat, v, at) => {
       if (!player) return;
@@ -84,13 +86,13 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (mat === 'shatter') { player.sfx.impact('shatter', v); player.emitNoise(at, 0.9, 'shatter'); }
       else player.noiseProp(mat, v, at);
     },
-    afterSync: () => { shelf.flush(); toppleStep(); },
+    afterSync: () => { shelf.flush(); more.flush(); toppleStep(); },
     onEvent: (kind, id, at) => round?.add(kind, at, id),
     needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
     onLocked: (id, at) => grow?.locked(id, at),
     props: bigOn ? propsScene : undefined, screenMat, // 큰 물건 모델 · 노트북 화면
   });
-  shelf.flush();
+  shelf.flush(); more.flush();
 
   // ---- 넘어뜨리기 손맛(RULES.houseMission.topple): 물리 한 걸음마다(시험 도구가 걸음을 직접 돌려도 같이) ----
   const TP = RULES.houseMission.topple;

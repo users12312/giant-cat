@@ -36,11 +36,18 @@ export const HOUSE_MISSION_RULES = {
     mug: { need: 0, pts: 1 }, mug2: { need: 0, pts: 0.4 }, // mug2 = 방석 앞 스툴의 첫 머그(처음 5초 안에 깨도 단계가 바로 넘어가지 않게 게이지 1/3쯤)
     mug3: { need: 0, pts: 1.2 }, // 머그(식탁 아빠 머그는 조금 더)
     remote: { need: 0, pts: 0.6 }, coaster: { need: 0, pts: 0.3 }, phone: { need: 0, pts: 0.8 }, pen: { need: 0, pts: 0.3 }, mouse: { need: 0, pts: 0.6 },
-    tangerine: { need: 0, pts: 0.5 }, apple: { need: 0, pts: 0.5 }, yarn: { need: 0, pts: 0.5 },
+    tangerine: { need: 0, pts: 0.5, eat: 1.5 }, apple: { need: 0, pts: 0.5, eat: 1.5 }, yarn: { need: 0, pts: 0.5 },
     succulent: { need: 0, pts: 1 }, budvase: { need: 0, pts: 1 }, book: { need: 0, pts: 0.8 }, tissue: { need: 0, pts: 0.8 },
     cushion: { need: 1, pts: 2 }, // 방석 쿠션(30 cm): 아기에겐 너무 큼
     'shelf:book': { need: 0, pts: 0.4 }, 'shelf:candle': { need: 0, pts: 0.5 }, 'shelf:bird': { need: 0, pts: 0.5 }, 'shelf:vase': { need: 0, pts: 1 },
     'shelf:frame': { need: 1, pts: 1.5 }, // 액자
+    // ---- 11-26 더 많은 물건(lab/house/catMore.ts MORE): 주방 조리대 · 식탁 · 거실 · 선반. eat = 떨어진 걸 먹으면 크기 게이지에 바로 더하는 양(아래 eat) ----
+    plate1: { need: 0, pts: 0.8 }, plate2: { need: 0, pts: 0.8 }, plate3: { need: 0, pts: 0.8 }, // 접시(깨짐)
+    cup1: { need: 0, pts: 0.7 }, cup2: { need: 0, pts: 0.7 }, cup3: { need: 0, pts: 0.7 }, cup4: { need: 0, pts: 0.9 }, // 컵(깨짐, cup4 = 높은 선반)
+    fish1: { need: 0, pts: 0.4, eat: 3 }, fish2: { need: 0, pts: 0.4, eat: 3 }, snack1: { need: 0, pts: 0.5, eat: 2.5 }, snack2: { need: 0, pts: 0.5, eat: 2.5 },
+    apple2: { need: 0, pts: 0.5, eat: 1.5 }, tangerine2: { need: 0, pts: 0.5, eat: 1.5 }, remote2: { need: 0, pts: 0.6 }, magazine1: { need: 0, pts: 0.5 }, magazine2: { need: 0, pts: 0.5 },
+    cereal: { need: 1, pts: 2 }, bowl: { need: 1, pts: 2 }, cushion2: { need: 1, pts: 2 }, plant: { need: 1, pts: 2.5 }, // 고양이 크기부터(시리얼 상자·과일 그릇·쿠션·선반 화분)
+    pot: { need: 2, pts: 3 }, // 냄비(무거움): 큰 고양이부터
     // ---- 큰 물건(catBigItems.ts): 2단계 고양이 = 의자·노트북·바구니·로봇 / 3단계 큰 고양이 = TV·스탠드·캣타워 / 4단계 거대 = 식탁·책장·냉장고 문 ----
     chair1: { need: 1, pts: 8, hits: 1 }, chair2: { need: 1, pts: 8, hits: 1 }, chair3: { need: 1, pts: 8, hits: 1 }, chair4: { need: 1, pts: 8, hits: 1 },
     laptop: { need: 1, pts: 1.6, hits: 1 }, // 떨어지면 1.6 + 화면 깨지면 8 × 1.6
@@ -48,7 +55,10 @@ export const HOUSE_MISSION_RULES = {
     tv: { need: 2, pts: 3.3, hits: 1 }, // 넘어지면 3.3 + 화면 깨지면 8 × 3.3
     lamp: { need: 2, pts: 15, hits: 1 }, catTower: { need: 2, pts: 20, hits: 2 },
     table: { need: 3, pts: 30, hits: 1 }, bookcase: { need: 3, pts: 40, hits: 2 }, fridgeDoor: { need: 3, pts: 25, hits: 1 }, // 거대 고양이: 게이지는 다 찼으니 마무리 재미
-  } as Readonly<Record<string, { need: number; pts: number; hits?: number }>>,
+  } as Readonly<Record<string, { need: number; pts: number; hits?: number; eat?: number }>>,
+  // 먹기(lab/house/catEat.ts): 떨어진(제자리보다 drop m 아래) 먹을 것(items eat) 옆에서 F·클릭·[앞발] → 앞발 대신 고개 숙여 먹음.
+  //  몸 앞끝에서 reach(아기 기준 m, 배율 비례) 안 · 발 높이 ±dy · 앞쪽 ±cone 도 · secs 초 동안 멈춰 먹고 bite 초에 물건이 사라짐 · 게이지 += eat × (1 + stage × perStage)
+  eat: { reach: 0.16, dy: 0.08, cone: 70, secs: 0.9, bite: 0.5, drop: 0.1, perStage: 0.5 },
   // 큰 물건 쓰러짐(lab/house/catBig.ts): 칠 때 넘어지는 데 꼭 필요한 돌림 빠르기의 몇 배(흔들림 = 1 아래라 제자리로, 넘어감 = 1 넘음) · 같이 미는 빠르기(m/s) ·
   // 깨질 때 떨어져 나가는 화면 조각 수 · 로봇청소기(깨어 있는 시간 초·빠르기 m/s·막히면 도는 각 도) · 냉장고 문(열리는 각 도·용수철 세기·감쇠) ·
   // 아빠가 다시 세우러 오는 거리(m, 들고 갈 수 있는 것만) · 쓰러진 상자를 고양이가 지나가게 나누는 길이(m)
