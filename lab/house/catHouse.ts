@@ -15,6 +15,7 @@ import { createRound, Round } from './catRound';
 import { createGrow, Grow, itemRule } from './catGrow';
 import { buildShelves } from './catShelf';
 import { buildMore } from './catMore';
+import { createEat } from './catEat';
 import { RULES } from '../../shared/rules';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
@@ -76,6 +77,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   let round: Round | null = null;
   let grow: Grow | null = null;
   let sndT = 0;
+  let eat: ReturnType<typeof createEat> | null = null;
   const physics = createHousePhysics({
     scene: o.scene, world, models, envAt, extra: [...shelf.items, ...more.items],
     rugAt: (x, z) => x > -0.95 && x < 1.45 && z > 0.15 && z < 1.75,
@@ -86,7 +88,7 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (mat === 'shatter') { player.sfx.impact('shatter', v); player.emitNoise(at, 0.9, 'shatter'); }
       else player.noiseProp(mat, v, at);
     },
-    afterSync: () => { shelf.flush(); more.flush(); toppleStep(); },
+    afterSync: () => { eat?.step(1 / 60); shelf.flush(); more.flush(); toppleStep(); },
     onEvent: (kind, id, at) => round?.add(kind, at, id),
     needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
     onLocked: (id, at) => grow?.locked(id, at),
@@ -157,7 +159,8 @@ export async function createCatHouse(o: CatHouseOpts) {
       setTimeout(() => { api.peek = { x: 0.45, y: 0.62, z: 1.75, d: 2.5, yaw: 0, pitch: 0.24 }; fade.style.opacity = '0'; }, 260);
     },
   });
-  missions.attach(() => g.stage, () => round!.stats().biggest); // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
+  missions.attach(() => g.stage, () => round!.stats().biggest);
+  eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts) => round?.ate(pts) }); // 떨어진 먹을 것 옆에서 F = 먹기 // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
   // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히
   // (11-23 LDK: 옛 오른쪽 벽이 트였으므로 식탁 쪽 뒤 벽 아래 — 벽시계 밑)
@@ -224,7 +227,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   };
 
   const api = {
-    player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera,
+    player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera, eat,
     /** 4단계 고양이가 현관문에 닿음 → 끝 장면(메인이 붙임). 안 붙이면 지금은 항복 장면으로 이김 */
     onReachDoor(fn: () => void) { doorEnd = fn; },
     /** 움직이는 집사를 붙임: 몸 자리를 막힘 상자로(매 화면 옮김) · '몰래' 판정 */

@@ -30,7 +30,7 @@ interface Item extends PushTarget {
   need: number; locked: boolean; solid: Solid | null; // 필요 크기(0~3) · 지금 너무 작아 꿈쩍 않음 · 그동안 고양이를 막는 상자
   big?: BigState; // 큰 물건(catBig)
   rubble?: THREE.Mesh | null; // 멈춘 조각을 합친 덩어리
-  wob: number; wobX: number; wobZ: number; wobAt: number; bumpAt: number; catAt: number; flat?: boolean; // 못 넘기는 물건 흔들림(남은 초·민 쪽·시작 시각) · 몸으로 민 시각 · 고양이 몸에 닿은 시각
+  wob: number; wobX: number; wobZ: number; wobAt: number; bumpAt: number; catAt: number; flat?: boolean; eaten?: boolean; // 못 넘기는 물건 흔들림(남은 초·민 쪽·시작 시각) · 몸으로 민 시각 · 고양이 몸에 닿은 시각
 }
 
 export interface PhysicsOpts {
@@ -272,7 +272,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     for (const s of it.shards) { w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); (s.mesh.material as THREE.Material).dispose(); }
     it.shards = [];
     if (it.rubble) { o.scene.remove(it.rubble); it.rubble.geometry.dispose(); (it.rubble.material as THREE.Material).dispose(); it.rubble = null; }
-    if (it.broken) { w.addBody(it.body); it.broken = false; it.mesh.visible = true; }
+    if (it.broken) { w.addBody(it.body); it.broken = false; it.eaten = false; it.mesh.visible = true; it.mesh.scale.set(1, 1, 1); }
     if (it.big) big.restore(it);
     it.body.position.copy(it.home); it.body.quaternion.copy(it.homeQ);
     it.body.velocity.setZero(); it.body.angularVelocity.setZero();
@@ -391,7 +391,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     },
     /** 제자리에서 벗어난 물건(떨어짐·밀림·깨짐) */
     propsDown() {
-      return items.filter((i) => !i.hand && (i.big ? big.down(i) : i.broken || i.body.position.distanceTo(i.home) > 0.08)) // 큰 물건은 아빠가 들 수 있는 것만
+      return items.filter((i) => !i.hand && !i.eaten && (i.big ? big.down(i) : i.broken || i.body.position.distanceTo(i.home) > 0.08)) // 큰 물건은 아빠가 들 수 있는 것만
         .map((i) => ({ id: i.id, pos: new THREE.Vector3(i.body.position.x, i.body.position.y, i.body.position.z), home: new THREE.Vector3(i.home.x, i.home.y, i.home.z) }));
     },
     /** 집사가 주워 들고 감(hand = 손 뼈) / null 이면 제자리에 내려놓음. 깨진 것은 조각을 치우고 온전한 것을 들고 감(새 것으로 바꿔 놓는 셈) */
@@ -426,6 +426,14 @@ export function createHousePhysics(o: PhysicsOpts) {
     allProps: () => items.filter((i) => !i.hand).map((i) => ({ id: i.id, pos: new THREE.Vector3(i.pos.x, i.pos.y, i.pos.z), fragile: !!i.spec.breakable && !i.big, down: i.broken || i.body.position.distanceTo(i.home) > 0.08 })),
     brokenCount: () => items.filter((i) => i.broken && !i.hand).length,
     restoreAll() { for (const it of items) restore(it); },
+    /** 먹기(catEat): k > 0 = 그만큼 작게(오물오물) · k <= 0 = 먹어 없앰(몸을 빼고 숨김, 아빠가 치울 것에서도 빠짐 — 한 판 새로 시작하면 돌아옴) */
+    eat(id: string, k: number) {
+      const it = items.find((i) => i.id === id && !i.broken && !i.hand && !i.big);
+      if (!it) return false;
+      if (k > 0) { it.mesh.scale.setScalar(k); return true; }
+      it.broken = it.eaten = true; it.mesh.visible = false; it.mesh.scale.set(1, 1, 1); w.removeBody(it.body);
+      return true;
+    },
     /** 고양이 크기 단계(0~3): 필요 크기가 더 큰 물건은 붙박이(움직이지 않는 몸 + 고양이를 막는 상자), 닿는 단계가 되면 풀어 줌. 몸 크기도 다시 맞춤 */
     setStage(stage: number) {
       catShapes();
@@ -467,7 +475,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     fallen: () => items.filter((i) => i.big && i.toppled && !i.hand).flatMap((i) => { const f = big.footprint(i); return f ? [{ id: i.id, ...f }] : []; }),
     /** 로봇청소기에 올라탄 고양이가 따라갈 거리(catHouse 가 매 화면) */
     ride: (x: number, y: number, z: number) => big.ride(items, x, y, z),
-    items: () => items.map((i) => ({ id: i.id, label: i.spec.label, big: !!i.big, cracked: !!i.big?.cracked, locked: i.locked, toppled: i.toppled, mass: i.spec.mass, broken: i.broken && !i.hand, x: i.body.position.x, y: i.body.position.y, z: i.body.position.z, awake: i.body.sleepState === CANNON.Body.AWAKE, v: +i.body.velocity.length().toFixed(2), up: +(1 - 2 * (i.body.quaternion.x ** 2 + i.body.quaternion.z ** 2)).toFixed(2), w: +i.body.angularVelocity.length().toFixed(1) })),
+    items: () => items.map((i) => ({ id: i.id, label: i.spec.label, big: !!i.big, cracked: !!i.big?.cracked, locked: i.locked, toppled: i.toppled, mass: i.spec.mass, broken: i.broken && !i.hand && !i.eaten, eaten: !!i.eaten, x: i.body.position.x, y: i.body.position.y, z: i.body.position.z, awake: i.body.sleepState === CANNON.Body.AWAKE, v: +i.body.velocity.length().toFixed(2), up: +(1 - 2 * (i.body.quaternion.x ** 2 + i.body.quaternion.z ** 2)).toFixed(2), w: +i.body.angularVelocity.length().toFixed(1) })),
   };
   const asHost: PropHost = host;
   void asHost;

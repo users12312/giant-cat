@@ -152,6 +152,14 @@ export function createRound(h: RoundHooks) {
       bar.classList.remove('hot'); void bar.offsetWidth; bar.classList.add('hot');
       show();
     },
+    /** 떨어진 먹을 것을 먹음(catEat): 크기 게이지에 바로 더함(연쇄와 따로) + '냠!' */
+    ate(pts: number) {
+      if (over) return;
+      G.add(pts);
+      popUp('냠!');
+      bar.classList.remove('hot'); void bar.offsetWidth; bar.classList.add('hot');
+      show();
+    },
     /** 아빠가 하나 치움(크기 게이지는 줄지 않음) */
     cleaned() { /* 크기는 아빠가 치워도 그대로 */ },
     /** 이김(아빠가 스스로 드러누움 · 시험) */

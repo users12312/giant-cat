@@ -97,10 +97,10 @@ export function buildMore(scene: THREE.Scene, props: THREE.Object3D, models: Rec
     scene.add(bm);
     batches.set(key, { bm, geoId, list });
   }
-  const m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+  const m4 = new THREE.Matrix4();
   function flush() {
     for (const b of batches.values()) for (const x of b.list) {
-      b.bm.setMatrixAt(x.id, m4.compose(x.proxy.position, x.proxy.quaternion, one));
+      b.bm.setMatrixAt(x.id, m4.compose(x.proxy.position, x.proxy.quaternion, x.proxy.scale)); // scale = 먹는 동안 작아짐(catEat)
       b.bm.setVisibleAt(x.id, x.proxy.visible);
     }
   }
