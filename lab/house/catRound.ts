@@ -47,12 +47,25 @@ const CSS = `
   font:800 13px system-ui,"Malgun Gothic",sans-serif;box-shadow:0 2px 8px rgba(60,40,20,.2);pointer-events:none;display:none;white-space:nowrap}
 .hr-hint.on{display:block;animation:hr-glow 1.4s infinite}
 body.clean .hr-top,body.clean .hr-hint{display:none}
+.hr-dad{width:24px;height:24px;flex:none;display:block}
+.hr-dad.up{animation:hr-bump .5s}
+@keyframes hr-bump{40%{transform:scale(1.35)}}
+.hr-time.held{color:#d24c3c;animation:hr-glow .7s infinite}
 `;
+/** 아빠 경계도 얼굴(0 초록 웃음 · 1 노랑 무표정 · 2 빨강 찡그림 + 눈썹) */
+const DAD = ['#8cc58a', '#f2c14e', '#e5674f'].map((bg, i) => `<svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="12" fill="${bg}"/>` +
+  '<circle cx="12" cy="13" r="7.6" fill="#f6d9bb"/><path d="M4.6 11.6a7.6 7.2 0 0 1 14.8 0c-2.2-2.6-4.6-3.4-7.4-3.4s-5.2.8-7.4 3.4z" fill="#4a3a30"/>' +
+  '<circle cx="9.3" cy="13.2" r="1" fill="#3b322b"/><circle cx="14.7" cy="13.2" r="1" fill="#3b322b"/>' +
+  [`<path d="M9.4 16.2q2.6 2 5.2 0" stroke="#3b322b" stroke-width="1.2" fill="none" stroke-linecap="round"/>`,
+    `<path d="M9.6 16.8h4.8" stroke="#3b322b" stroke-width="1.2" stroke-linecap="round"/>`,
+    `<path d="M9.4 17.4q2.6-2 5.2 0M8 11.4l2.6 1M16 11.4l-2.6 1" stroke="#3b322b" stroke-width="1.2" fill="none" stroke-linecap="round"/>`][i] + '</svg>');
 
 export interface RoundHooks {
   player: CatPlayer;
   /** 아빠 기분(없으면 null) · 아빠 항복 장면(없으면 대역) */
   mood(): string | null;
+  /** (있으면) 아빠 경계도 단계 0 초록 · 1 노랑 · 2 빨강 — 화면 위 아빠 얼굴 */
+  alert?(): number;
   giveUp(): boolean;
   /** 아빠가 고양이를 안고 TV 보는 마무리(없으면 대역 글) */
   cuddle(): boolean;
@@ -69,7 +82,7 @@ export interface RoundHooks {
 export function createRound(h: RoundHooks) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const top = document.createElement('div'); top.className = 'hr-top';
-  top.innerHTML = '<span>크기</span><b class="hr-stg"></b><span class="hr-pips">' + ST.map(() => '<i></i>').join('') + '</span><div class="hr-bar"><i></i></div><span class="hr-time">6:00</span>';
+  top.innerHTML = '<span>크기</span><b class="hr-stg"></b><span class="hr-pips">' + ST.map(() => '<i></i>').join('') + '</span><div class="hr-bar"><i></i></div><span class="hr-time">6:00</span><span class="hr-dad" title="아빠 경계"></span>';
   const pop = document.createElement('div'); pop.className = 'hr-pop';
   const hint = document.createElement('div'); hint.className = 'hr-hint'; hint.textContent = '현관문으로 나가요!'; // 4단계: 갈 곳 알림(문 앞 바닥 빛 고리와 같이)
   const fade = document.createElement('div'); fade.className = 'hr-fade';
@@ -77,6 +90,8 @@ export function createRound(h: RoundHooks) {
   card.innerHTML = '<div><h2></h2><p class="sub"></p><table></table><button>한 판 더</button></div>';
   document.body.append(top, pop, hint, fade, card);
   const fill = top.querySelector('.hr-bar i') as HTMLElement, bar = top.querySelector('.hr-bar') as HTMLElement, clock = top.querySelector('.hr-time') as HTMLElement;
+  const dad = top.querySelector('.hr-dad') as HTMLElement;
+  let dadLv = -1;
   const stg = top.querySelector('.hr-stg') as HTMLElement, pips = [...top.querySelectorAll('.hr-pips i')] as HTMLElement[];
   const G = h.grow;
 
@@ -92,6 +107,10 @@ export function createRound(h: RoundHooks) {
     const left = Math.max(0, RR.day - t);
     clock.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     clock.classList.toggle('low', left < 30);
+    clock.classList.toggle('held', h.player.held); // 아빠 품에 안겨 있는 동안에도 시계는 흐름(그 시간을 잃음)
+    const lv = h.alert?.() ?? -1;
+    dad.style.display = lv < 0 ? 'none' : '';
+    if (lv >= 0 && lv !== dadLv) { if (lv > dadLv && dadLv >= 0) { dad.classList.remove('up'); void dad.offsetWidth; dad.classList.add('up'); } dadLv = lv; dad.innerHTML = DAD[lv]; }
   }
   function popUp(text: string) {
     pop.textContent = text;

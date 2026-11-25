@@ -109,4 +109,19 @@ export const HOUSE_HUMAN = {
     hide: [[6.42, 1.5], [6.1, -0.2]] as readonly (readonly [number, number])[], hideSecs: 9, again: 5,
   },
   routine: { sit: [14, 22] as readonly [number, number], window: [5, 8] as readonly [number, number] }, // 소파에서 폰 · 창가에 서 있기(초, 범위)
+  // 숨은 고양이 찾기(11-26 ⑤, lab/house/humanHunt.ts). 높은 곳은 발 높이로 가름:
+  //  reach 서서 손이 닿는 고양이 발 높이(이보다 높으면 '높은 곳': 멈춰 올려다봄) · chairTop 의자를 딛고 닿는 높이(넘으면 포기 — 냉장고·책장 위) ·
+  //  under 높은 고양이와 바닥 거리가 이 안이면 멈춰 올려다봄 · lookUp 올려다보며 기다리는 시간(초, 그새 내려오면 다시 쫓음) · again 높은 곳에서 포기한 뒤 높은 고양이를 다시 쫓기까지(초) ·
+  //  chairReach 의자 놓을 자리에서 고양이까지 이보다 멀면 의자 없이 포기 · seat 의자 앉는 면 높이(딛고 섬) · hold 의자를 들 때 자리(뿌리 기준 x 옆·y 위·z 앞, 바닥 가운데) ·
+  //  climb 의자에 오르내리는 시간(초) · moved 의자 가지러 간 사이 고양이가 이만큼(m) 넘게 옮기면 그만둠 ·
+  //  radius·spots·check 막힌 곳(상자·바구니): 마지막 본 자리에서 이 거리 안의 숨을 곳을 가까운 순으로 최대 몇 곳 · 한 곳 들여다보는 시간(초) · reachIn 좁은 틈에 손 넣어 보는 시간(초)
+  hunt: { reach: 1.15, chairTop: 1.6, under: 1.0, lookUp: 2.4, again: 12, chairReach: 0.8, seat: 0.45, hold: [0, 0.3, 0.42] as readonly [number, number, number],
+    climb: 0.6, moved: 0.6, radius: 3.2, spots: 3, check: 1.7, reachIn: 1.3 },
+  // 아빠 경계도(0~1, 화면 위 아빠 얼굴 초록·노랑·빨강 = levels 경계): catch 한 번 잡을 때 오름 · loud 큰 소리(크기 loudFrom 이상) 하나에 × 소리 크기만큼 오름 ·
+  //  quiet 마지막 큰 소리 뒤 이만큼(초) 조용하면 내려가기 시작 · decay 초당 내려감 · decayHidden 숨어 있으면 초당 ·
+  //  효과(경계도 1 일 때): hear 듣는 거리 × (1 + 이만큼) · react 소리·눈 반응 시간 × (1 - 이만큼) · see 알아채는 빠르기 × (1 + 이만큼)
+  //  secure 잡은 뒤 근처 물건을 닫힌 수납장에 치워 넣는 개수(초록·노랑·빨강) · near 잡은 자리에서 이 거리(m) 안 물건만 · stow 넣는 수납장 앞 자리(x, z, 바라보는 쪽 도: 거실장 문 둘·주방 하부장 둘·키큰장)
+  alert: { catch: 0.34, loud: 0.12, loudFrom: 0.45, quiet: 5, decay: 0.012, decayHidden: 0.03, levels: [0.34, 0.67] as readonly number[],
+    hear: 0.7, react: 0.5, see: 0.8, secure: [1, 2, 3] as readonly number[], near: 2.6,
+    stow: [[-0.4, -1.72, 180], [0.85, -1.72, 180], [5.2, -1.5, 180], [6.4, -0.1, 90], [6.42, 2.0, 90]] as readonly (readonly [number, number, number])[] },
 } as const;

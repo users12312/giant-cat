@@ -141,11 +141,12 @@ export async function createCatHouse(o: CatHouseOpts) {
   const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: CAT_START.yaw };
   const g = grow = createGrow({ player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => !!round?.over });
   const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] }, () => {}); // 옛 말썽은 판정만(게이지 = 넘어뜨린 물건만, 계획 v4)
-  type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void } };
+  type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void; alertLevel?: () => number } };
   let humanRef: HumanRef | null = null;
   round = createRound({
     player: p,
     mood: () => humanRef?.mood() ?? null,
+    alert: () => humanRef?.brain?.alertLevel?.() ?? -1, // 화면 위 아빠 얼굴(경계도)
     giveUp: () => { const g = humanRef?.brain?.giveUp; if (g) { g(); return true; } return false; },
     cuddle: () => { const c = humanRef?.brain?.eveningCuddle; if (c) { c(p.catPos()); return true; } return false; }, // 아빠가 고양이를 안고 소파에서 TV
     grow: g, labelOf: (id) => physics.labelOf(id), massOf: (id) => physics.items().find((i) => i.id === id)?.mass,
@@ -211,6 +212,8 @@ export async function createCatHouse(o: CatHouseOpts) {
     // 안전장치: 아빠가 깨지는 물건을 벽 쪽 바닥에 내려놓음 / 소파 자리 물건을 옮겨 놓음
     props: () => physics.allProps(),
     moveProp: (id, pos) => physics.secureProp(id, pos),
+    chairs: () => physics.items().filter((i) => i.id.startsWith('chair') && !i.toppled && !i.broken).map((i) => ({ id: i.id, pos: new THREE.Vector3(i.x, 0, i.z) })),
+    stowProp: (id) => physics.stowProp(id),
     safeSpot: () => SAFE[safeN++ % SAFE.length].clone(),
     onGiveUp: () => round?.forceWin(), // 집사 쪽 '스스로 드러눕기'가 빠질 때까지: 드러누우면 가득 찬 것으로
     onNoise: (cb) => { noiseCbs.push(cb); },

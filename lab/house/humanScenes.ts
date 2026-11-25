@@ -51,11 +51,11 @@ export function makeScenes(c: Ctx) {
   const lift = (): Step => S.anim('Farm_Harvest', { from: H.clip.harvestT, rate: 0.9, fade: 0.15, at: [{ t: H.clip.harvestT + 0.02, fn: () => world.holdCat!(body.held) }], each: (ct) => ct > 2.1 });
 
   /** 잡은 뒤: 들어 올려 품에 안고 살랑(♥) → 방석으로 데려가 내려놓음(onCaught) → 작은 한숨 */
-  function carryCat(after: () => void, heavy = false): Step[] {
+  function carryCat(after: () => void, heavy = false, pre?: Step[]): Step[] {
     c.icon('heart', 3.2);
     let t = 0;
     // heavy(1단계 고양이): 들어 올리며 허리가 뒤로 확 젖혀지고 한 번 휘청 → 천천히 나름
-    const steps: Step[] = [lift(), S.anim('Walk_Carry_Loop', {
+    const steps: Step[] = [...(pre ?? [lift()]), S.anim('Walk_Carry_Loop', {
       secs: heavy ? 2.4 : 2.0, rate: 0.0001, fade: 0.45,
       each: (_c, dt) => {
         t += dt; hug(Math.min(1, t / 0.5), t);
@@ -205,6 +205,7 @@ export function makeScenes(c: Ctx) {
     return steps;
   }
 
-  return { nearFree, standBy, carryCat, secure, sitOnSofa, giveUp, eveningCuddle };
+  let hugT = 0;
+  return { nearFree, standBy, carryCat, secure, sitOnSofa, giveUp, eveningCuddle, hugNow: () => { hugT += 1 / 60; hug(1, hugT); } };
 }
 export type Scenes = ReturnType<typeof makeScenes>;

@@ -14,6 +14,7 @@ import { ITEMS, ItemSpec, ItemMat, ItemModel, itemMesh, shardMeshes } from './ca
 import { BIG, takeOver } from './catBigItems';
 import { createBig, BigState, settleShards } from './catBig';
 import { calmCat, slideFlat } from './catSlide';
+import { makeCarry } from './catCarry';
 
 const MAT: Record<ItemMat, { f: number; e: number }> = {
   ceramic: { f: 0.4, e: 0.22 }, plastic: { f: 0.45, e: 0.28 }, paper: { f: 0.6, e: 0.08 }, soft: { f: 0.9, e: 0.02 },
@@ -281,6 +282,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     if (it.big) big.step(it, 0);
   }
 
+  const carry = makeCarry<Item>({ items, w, scene: o.scene, big, restore, surfaceUnder });
   const lastCat = new CANNON.Vec3();
   let catInit = false;
   const host = {
@@ -394,26 +396,7 @@ export function createHousePhysics(o: PhysicsOpts) {
       return items.filter((i) => !i.hand && !i.eaten && (i.big ? big.down(i) : i.broken || i.body.position.distanceTo(i.home) > 0.08)) // 큰 물건은 아빠가 들 수 있는 것만
         .map((i) => ({ id: i.id, pos: new THREE.Vector3(i.body.position.x, i.body.position.y, i.body.position.z), home: new THREE.Vector3(i.home.x, i.home.y, i.home.z) }));
     },
-    /** 집사가 주워 들고 감(hand = 손 뼈) / null 이면 제자리에 내려놓음. 깨진 것은 조각을 치우고 온전한 것을 들고 감(새 것으로 바꿔 놓는 셈) */
-    carryProp(id: string, hand: THREE.Object3D | null) {
-      const it = items.find((i) => i.id === id); if (!it) return;
-      if (hand) {
-        for (const s of it.shards) { w.removeBody(s.body); o.scene.remove(s.mesh); s.mesh.geometry.dispose(); }
-        it.shards = [];
-        if (it.rubble) { o.scene.remove(it.rubble); it.rubble.geometry.dispose(); it.rubble = null; }
-        if (!it.broken) w.removeBody(it.body);
-        it.broken = true; // 물리에서 빠진 상태(목록·칠 대상에서 빠짐)
-        it.mesh.visible = true; it.hand = hand;
-        if (it.big) { big.restore(it); it.mesh.quaternion.set(it.homeQ.x, it.homeQ.y, it.homeQ.z, it.homeQ.w); big.step(it, 0); } // 바로 세워 듦(막힘 상자는 비움)
-      } else { it.hand = null; restore(it); }
-    },
-    restoreProp(id: string) { const it = items.find((i) => i.id === id); if (it) restore(it); },
-    /** 안전장치: 아빠가 물건을 높은 곳(at)으로 옮김 → 그 자리가 새 제자리 */
-    secureProp(id: string, at: THREE.Vector3) {
-      const it = items.find((i) => i.id === id); if (!it) return;
-      it.home.set(at.x, at.y + (it.home.y - surfaceUnder(it.home.x, it.home.z)), at.z);
-      restore(it);
-    },
+    ...carry, // 집사가 들고 감·제자리·안전장치·치워 넣기(catCarry.ts)
     /** 고양이 가까이 깨지는 물건(제자리에 그대로 있는 것) */
     nearBreakable(x: number, y: number, z: number, r: number) {
       for (const it of items) {
@@ -423,9 +406,9 @@ export function createHousePhysics(o: PhysicsOpts) {
       return null;
     },
     /** 모든 물건(안전장치·빈자리 고르기용): 깨지는 것 · 떨어진 것 */
-    allProps: () => items.filter((i) => !i.hand).map((i) => ({ id: i.id, pos: new THREE.Vector3(i.pos.x, i.pos.y, i.pos.z), fragile: !!i.spec.breakable && !i.big, down: i.broken || i.body.position.distanceTo(i.home) > 0.08 })),
+    allProps: () => items.filter((i) => !i.hand && !i.eaten).map((i) => ({ id: i.id, pos: new THREE.Vector3(i.pos.x, i.pos.y, i.pos.z), fragile: !!i.spec.breakable && !i.big, big: !!i.big, down: i.broken || i.body.position.distanceTo(i.home) > 0.08 })),
     brokenCount: () => items.filter((i) => i.broken && !i.hand).length,
-    restoreAll() { for (const it of items) restore(it); },
+    restoreAll() { carry.resetHomes(); for (const it of items) restore(it); },
     /** 먹기(catEat): k > 0 = 그만큼 작게(오물오물) · k <= 0 = 먹어 없앰(몸을 빼고 숨김, 아빠가 치울 것에서도 빠짐 — 한 판 새로 시작하면 돌아옴) */
     eat(id: string, k: number) {
       const it = items.find((i) => i.id === id && !i.broken && !i.hand && !i.big);
