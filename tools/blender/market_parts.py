@@ -164,7 +164,7 @@ def sign(m, out, xf, f, y0, y1, kind):
 
 
 def awning(m, out, xf, f, y0, y1, band):
-    """천막 차양: 벽(2.42) → 바깥 끝(2.2) 기울어진 판 + 앞 드림(0.18) + 받침 팔 둘. 띠 그림(mk_awning) 의 band 번째 띠"""
+    """천막 차양: 벽(2.42) → 바깥 끝(2.2) 기울어진 판(두께 3.5 cm) + 바깥 끝 쇠 막대. 띠 그림(mk_awning) 의 band 번째 띠"""
     L = AWN['out']
     zi, zo = AWN['z_in'], AWN['z_out']
     x1 = xf + f * L
@@ -185,17 +185,7 @@ def awning(m, out, xf, f, y0, y1, band):
         p = b.data.vertices[l.vertex_index].co
         uvb.data[li].uv = (p.y / 1.0, v0 + (v1 - v0) * abs(p.x - xf) / L)
     out += [a, b]
-    # 앞 드림(물결 없이 곧게, 같은 띠 색)
-    fr = [(x1, y0, zo), (x1, y1, zo), (x1, y1, zo - 0.18), (x1, y0, zo - 0.18)]
-    outer = fr if f < 0 else list(reversed(fr))   # fr 순서 = -x 를 봄
-    inner_ = [(x1 - f * 0.01, p[1], p[2]) for p in reversed(outer)]
-    for pts in (outer, inner_):
-        q = quad('awn_f', pts, m['awning'])
-        uvf = q.data.uv_layers.new(name='UVMap')
-        for li, l in enumerate(q.data.loops):
-            p = q.data.vertices[l.vertex_index].co
-            uvf.data[li].uv = (p.y / 1.0, v0 + (v1 - v0) * (0.85 + 0.15 * (zo - p.z) / 0.18))
-        out.append(q)
+    # (11-26) 앞 드림(세로 18 cm 천)은 뺌: ×3 카메라 높이(약 2.0~2.2 m)와 겹쳐, 카메라가 그 면 위에 서면 화면을 가르는 세로 줄로 보였음
     B(out, 'awn_bar', (0.03, y1 - y0, 0.03), (x1 - f * 0.02, (y0 + y1) / 2, zo - 0.01), m['ss_dk'])
 
 

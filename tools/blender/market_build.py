@@ -79,7 +79,17 @@ def walls(m, out, ref):
     wq('jamb', (MAIN[1], S0), (MAIN[1], 0.0), 0, ENTRY[2], m['concrete'], 1.5)
     q = quad('lintel', [(MAIN[0], 0.0, ENTRY[2]), (MAIN[0], S0, ENTRY[2]), (MAIN[1], S0, ENTRY[2]), (MAIN[1], 0.0, ENTRY[2])], m['concrete'])
     box_uv(q, 1.5); out.append(q)
-    # 남쪽 바깥 앞면(-y 를 봄): 아래 1.1 m 벽돌, 위 미장, 처마 위 박공 앞까지
+    front(m, out)
+    ref.append(quad('front_back', [(0, 0.0, 0), (0, 0.0, EAVE + 0.6), (W, 0.0, EAVE + 0.6), (W, 0.0, 0)], m['block']))  # (빛만) 남벽 두께 안
+
+
+def front(m, out):
+    """남쪽 바깥 앞면(-y 를 봄): 아래 1.1 m 벽돌, 위 미장, 처마 위 박공 앞까지 + 입구 위 큰 간판(그림 기호 다섯, 글자 없음).
+    끝 장면 세트(market_end_build.py)도 같은 앞면을 씀"""
+    def wq(name, a, b, z0, z1, mm, tile=2.0):
+        q = quad(name, [(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1)], mm)
+        box_uv(q, tile); out.append(q)
+        return q
     for (x0, x1) in ((-0.0, MAIN[0]), (MAIN[1], W)):
         wq('front_b', (x0, 0.0), (x1, 0.0), 0, 1.1, m['brick'])
         wq('front_p', (x0, 0.0), (x1, 0.0), 1.1, EAVE + 0.5, m['plaster'])
@@ -99,7 +109,6 @@ def walls(m, out, ref):
             o.scale = (o.scale[0] * sc, o.scale[1] * sc, o.scale[2] * sc)
             o.location = (y_ - v.y * sc, -0.36 - v.x * sc, EAVE + 1.18 + v.z * sc)   # (x,y) → (-y, x): +x 판 → -y 판
             o.rotation_euler.z += -math.pi / 2
-    ref.append(quad('front_back', [(0, 0.0, 0), (0, 0.0, EAVE + 0.6), (W, 0.0, EAVE + 0.6), (W, 0.0, 0)], m['block']))  # (빛만) 남벽 두께 안
 
 
 def stalls(m, out, ref, props, lights):
