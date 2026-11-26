@@ -70,6 +70,20 @@ export const HOUSE_MARKET_RULES = {
     grab: [0.8, 0.95, 1.1, 0] as readonly number[], lift: 1.15, backoff: 1.4, backStep: 0.75, under: 1.0, pickReach: 0.3,
     pair: 0, shoo: { secs: 1.3, reach: 2.0, hop: 2.0, out: 1.3 }, carry: 3.0, lose: 0.1, wriggle: 2, home: 10, lod: 3.5, lodTris: 2200, hide: 17,
     intro: { at: 3.5, near: 10, latest: 12, secs: 1.6 },
+    // 손 도구로 쫓아내기(11-26 사장님 '상인에게 맞는 걸 쥐어주고 내쫓기' — 때리지 않음, lab/market/merchantTools.ts · 모델 tools/blender/market_tools.py):
+    //  tool: 상인마다 도구 · secs 동작 길이 · hit 이 비율에서 고양이가 놀람 · reach 이 안(m, 상인 발 → 고양이)이면 놀라 물러남 · out 물러나는 거리(m) · hop 위로 튀는 빠르기(m/s)
+    //   (생선 물바가지 = 물을 떠서 휙 뿌림 · 떡 부채 = 세게 부쳐 바람 · 순찰 빗자루 = 바닥을 쓸어 밂). 잡기(grab)는 그대로 — 이건 잡기 전·못 잡을 때만
+    //  calm: 쫓지 않을 때(말썽 없음) 가게 둘레에서 서성이는 고양이를 쫓아냄 — 상인과 near m 안 · 가게 앞(좌판)에서 stall m 안 · 고양이 발 높이 up m 아래(좌판 위 포함) ·
+    //   notice 초 동안 보이면 · 같은 상인은 cool 초에 한 번(같은 자리에 가둬 두지 않게)
+    //  wet: 물 자국(secs 초 동안 옅어져 사라짐, 반지름 r m, 한꺼번에 max 개)
+    tool: {
+      fish: { kind: 'dipper', secs: 1.5, hit: 0.47, reach: 2.6, out: 1.3, hop: 2.1 },
+      tteok: { kind: 'fan', secs: 1.7, hit: 0.36, reach: 2.3, out: 1.1, hop: 1.2 },
+      patrol: { kind: 'broom', secs: 1.8, hit: 0.42, reach: 2.0, out: 1.1, hop: 1.5 },
+    } as Readonly<Record<string, { kind: 'dipper' | 'fan' | 'broom'; secs: number; hit: number; reach: number; out: number; hop: number }>>,
+    calm: { near: 1.9, stall: 2.6, up: 1.1, notice: 0.6, cool: 6 },
+    wet: { secs: 9, r: 0.34, max: 4 },
+    toolFar: 8, // 카메라에서 이보다 먼 상인의 도구는 안 그림(세상 삼각형 5만 — 도구 셋 약 3.4천)
     hides: [
       { name: 'gapW', kind: 'narrow', x0: 3.9, x1: 8.0, z0: -3.85, z1: -3.05 }, { name: 'gapC', kind: 'narrow', x0: 15.0, x1: 19.0, z0: -21.85, z1: -21.05 },
       { name: 'gapE', kind: 'narrow', x0: 25.0, x1: 29.7, z0: -3.85, z1: -3.05 }, { name: 'dock', kind: 'behind', x0: 0.3, x1: 2.7, z0: -4.2, z1: -0.3 },

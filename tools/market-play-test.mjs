@@ -3,12 +3,18 @@
 // 말썽 가득 → 'market-mischief-full' 신호 → 끝 장면(지금은 천창 아래 → 지붕 위 → 결과 카드) · 카드(이름 D·할 일 A) · 성능(PC: 초당 화면·그리기·세상 삼각형·깨어 있는 물체) · 콘솔 오류 0.
 // 사진(PC 1600×900 · 폰 390×844) → shots/market-play/.  숫자는 고정 걸음 1/60초(api.manual = true · api.sim), 끝 장면·성능·사진은 실제 시간.
 // 상인(npc: 말썽 뒤 쫓음·혼자서도 안아 듦(실제 크기)·뿌리치기(어른 14번)·잡히면 입구+게이지·숨으면/높은 곳 포기·어른도 끝까지 잡음·소개 장면·길찾기) · 거실 → 시장(flow: 현관 탈출 → 골목 → 시장).
-// 사용: BASE=http://localhost:5231 node tools/market-play-test.mjs [num|npc|flow|perf|shots|all]   (기본 all · 주소에 ?fs=0 을 붙임)
+// 사용: BASE=http://localhost:5231 node tools/market-play-test.mjs [num|npc|flow|perf|shots|npcshots|toolshots|all]   (기본 all · 주소에 ?fs=0 을 붙임)
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 const base = process.env.BASE || 'http://localhost:5231';
 const what = process.argv[2] ?? 'all';
 const OUT = 'shots/market-play';
+// 손 도구 시험·사진 자리: [상인, 상인 x, z, yaw, 고양이 x, z, 카메라 옆 돌림(라디안), 사진 찍을 고정 걸음들]
+const TOOL_SET = [
+  ['fish', 10.1, -13.3, -90, 11.45, -12.7, 0.45, [72, 90, 102, 150]],
+  ['tteok', 12.7, -25.8, 90, 11.3, -25.2, -0.45, [60, 70, 80, 150]],
+  ['patrol', 15.2, -11.5, 0, 15.0, -10.1, 0.45, [50, 60, 72, 150]],
+];
 mkdirSync(OUT, { recursive: true }); mkdirSync('shots/market-npc', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let fails = 0;
@@ -180,6 +186,23 @@ if (what === 'npc' || what === 'all') {
         const out = {}; for (const k in moods) out[k] = [...moods[k]]; return { moods: out, air, holder: N.holder(), held: m.player.held, caught: N.caughtCount, at: [+m.player.state.x.toFixed(2), +m.player.state.z.toFixed(2)] }; },
     };`);
   const NN = (code, ...a) => M(`const n = window.__n, N = m.npc, P = m.player, G = m.grow, V = P.cat.root.position.constructor; ${code}`, ...a);
+  // 0) 손 도구로 쫓아내기(11-26, merchantTools): 생선 물바가지 · 떡 부채 · 순찰 빗자루 — 고양이가 놀라 물러남(잡지 않음) · 끼지 않고 바로 다시 걸음
+  for (const [id, mx, mz, myaw, cx, cz] of TOOL_SET) {
+    const r = await NN(`n.reset(); for (const x of ['fish', 'tteok', 'patrol']) if (x !== a[0]) n.put(x, ...(x === 'patrol' ? [22.0, -12.0, 0] : x === 'fish' ? [10.1, -13.3, -90] : [12.7, -25.8, 90]));
+      n.put(a[0], a[1], a[2], a[3]); P.reset(a[4], a[5], Math.atan2(a[1] - a[4], a[2] - a[5]) * 180 / Math.PI, 0); m.sim(4);
+      const s0 = N.toolInfo().startled, x0 = P.state.x, z0 = P.state.z; N.testShoo(a[0]);
+      const r1 = n.run(200); const s1 = N.toolInfo(); const away = Math.hypot(P.state.x - a[1], P.state.z - a[2]) - Math.hypot(x0 - a[1], z0 - a[2]);
+      let ov = 0; const x1 = P.state.x, z1 = P.state.z, ex = x1 - a[1], ez = z1 - a[2], el = Math.hypot(ex, ez) || 1; for (let i = 0; i < 70; i++) { m.sim(1, { mx: ex / el, mz: ez / el }); ov = Math.max(ov, G.overlap()); }
+      return { startled: s1.startled - s0, away: +away.toFixed(2), mode: P.state.mode, moved: +Math.hypot(P.state.x - x1, P.state.z - z1).toFixed(2), ov: +(ov * 100).toFixed(1), held: r1.held, moods: r1.moods[a[0]], fx: s1.fx, kind: s1.list.find((x) => x.id === a[0]).kind };`, id, mx, mz, myaw, cx, cz);
+    check(`도구 쫓아내기 ${id}(${r.kind}): 놀라 물러남 · 잡지 않음 · 끼지 않고 다시 걸음`, r.startled === 1 && r.away > 0.4 && !r.held && r.mode !== 'air' && r.moved > 0.2 && r.ov < 1 && (id !== 'fish' || r.fx.wets > 0), r);
+  }
+  // 쫓지 않을 때: 생선 좌판 앞에서 서성이면(말썽 없음) 도구로 쫓아냄 · 같은 상인은 cool 초에 한 번(가두지 않음) · 쫓기(spot/chase)로 번지지 않음
+  const cs = await NN(`n.reset(); n.put('patrol', 22.0, -12.0, 0); n.put('tteok', 12.7, -25.8, 90); window.__market.npc.byId('fish').h.brain.forceRoutine(0); P.reset(9.3, -12.7, 90, 0.91); m.sim(3);
+    const t0 = N.toolInfo().startled; let near = 0; for (let k = 0; k < 10; k++) { const r = n.run(60, null, () => { const dx = 9.35 - P.state.x, dz = -12.8 - P.state.z, l = Math.hypot(dx, dz); return l > 0.15 ? { mx: dx / l * 0.5, mz: dz / l * 0.5 } : {}; }); }
+    const ti = N.toolInfo(); return { startled: ti.startled - t0, shoos: ti.list.find((x) => x.id === 'fish').shoos, fishMood: n.B('fish').mood() };`);
+  check('쫓지 않을 때도 좌판 앞에서 서성이면 물바가지로 쫓아냄 · 10초에 2번 이하(가두지 않음)', cs.shoos >= 1 && cs.shoos <= 2 && cs.startled >= 1, cs);
+  const dr = await NN('N.dropTools(); m.sim(30); const a1 = N.toolInfo().list.every((x) => x.dropped); n.reset(); m.sim(2); return { a1, a2: N.toolInfo().list.every((x) => !x.dropped) };');
+  check('빅캣용 dropTools: 도구 떨어뜨림 → [한 판 더] reset 에 되돌림', dr.a1 && dr.a2, dr);
   // 1) 가만히 있는 고양이는 안 쫓음 → 물건이 떨어진 뒤(말썽) 본 고양이를 쫓음
   const q1 = await NN('n.reset(); n.put("patrol", 11.6, -26.6, 0); P.reset(11.6, -12.2, 270, 0); return n.run(180);');
   const q2 = await NN('m.physics.byId("fishchunk0").push(new V(2.2, 0.8, 0)); return n.run(360, () => ["chase", "shoo", "grab"].includes(n.B("fish").mood()) && false);');
@@ -243,6 +266,34 @@ if (what === 'flow' || what === 'all') {
   check(`${kind} 콘솔 오류 0(넘어가기)`, errs.length === 0, errs.slice(0, 5));
   allErrs.push(...errs);
   await ctx.close();
+  }
+}
+
+// ---- 손 도구 사진(PC 1600×900 · 폰 390×844) → shots/market-tools/: 평소 쥔 모습 · 쫓아내는 가운데 · 뒤(물 자국·물러난 고양이) ----
+if (what === 'toolshots') {
+  mkdirSync('shots/market-tools', { recursive: true });
+  for (const kind of (process.env.KIND ? [process.env.KIND] : ['pc', 'phone'])) {
+    const { ctx, page, errs, M } = await open(kind);
+    const shot = (n) => page.screenshot({ path: `shots/market-tools/${kind}-${n}.png` });
+    for (let i = 0; i < 60 && !(await M('return m.npc.introDone;')); i++) await page.waitForTimeout(250);
+    await page.waitForTimeout(2500);
+    for (const [id, mx, mz, myaw, cx, cz, side, frames] of TOOL_SET) {
+      if (process.env.TOOL && process.env.TOOL !== id) continue;
+      await M(`m.manual = true; m.npcSim = true; const N = m.npc, P = m.player, B = (x) => N.byId(x).h.brain; m.physics.restoreAll(); m.grow.jumpTo(0); N.reset(); for (const x of N.list) x.h.brain.skipCalm();
+        const put = (x, px, pz, yw) => { const b = B(x); b.mover.pos.set(px, 0, pz); b.mover.yaw = yw * Math.PI / 180; b.mover.v = 0; b.perform([b.steps.wait(0.2)]); };
+        for (const x of ['fish', 'tteok', 'patrol']) if (x !== a[0]) put(x, ...(x === 'patrol' ? [22.0, -12.0, 0] : x === 'fish' ? [10.1, -13.3, -90] : [12.7, -25.8, 90]));
+        put(a[0], a[1], a[2], a[3]);
+        const fy = Math.atan2(a[1] - a[4], a[2] - a[5]); P.reset(a[4], a[5], fy * 180 / Math.PI, 0); P.cam.reset(a[4], 0, a[5], fy + a[6]); m.sim(40);`, id, mx, mz, myaw, cx, cz, side);
+      await page.waitForTimeout(500);
+      await shot(`${id}-0-idle`);
+      await M('m.npc.testShoo(a[0]);', id);
+      let done = 0;
+      for (const [k, f] of (process.env.DENSE ? Array.from({ length: 16 }, (_, i) => 24 + i * 6) : frames).entries()) { await M('m.sim(a[0]);', f - done); done = f; await page.waitForTimeout(250); await shot(`${id}-${k + 1}`); }
+    }
+    await M('m.npcSim = false; m.manual = false;');
+    check(`도구 사진 ${kind} 콘솔 오류 0`, errs.length === 0, errs.slice(0, 5));
+    allErrs.push(...errs);
+    await ctx.close();
   }
 }
 
