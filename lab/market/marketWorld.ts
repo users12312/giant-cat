@@ -1,32 +1,36 @@
 // 시장 미리보기: 구운 시장 불러오기(public/models/market.glb + market-lm-s/n.webp + market-meta.json, 만들기 tools/blender/build_market.sh).
-// 거실(lab/house/houseRoom.ts)과 같은 방식: 굽힌 면 = MeshBasic(바탕색 × 구운 빛, UV 1). 남·북 두 덩어리가 라이트맵을 한 장씩.
+// 거실(lab/house/houseRoom.ts)과 같은 방식: 굽힌 면 = MeshBasic(바탕색 × 구운 빛, UV 1). 밖(o)·남(s)·북(n) 세 덩어리가 라이트맵을 한 장씩(v2: 밖은 햇빛 범위가 커서 따로).
 // 반투명 지붕 판(panel) = 빛 안 받는 밝은 면 · 천창 유리(glass) = 옅은 유리 + 반사 · 바닥·타일만 반질한 반사(환경 큐브).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 export interface MarketMeta {
-  lm: Record<'s' | 'n', { file: string; range: number; size: number }>;
+  lm: Record<Half, { file: string; range: number; size: number }>;
   split: number; exposure: number;
   sun: { dir: number[]; color: number[]; power: number };
   sky: { color: number[]; power: number };
-  panel: { color: number[]; power: number };
+  panel: { color: number[]; power: number; seen?: number };
   bulb: { color: number[] };
   size: { x0: number; x1: number; z0: number; z1: number; eave: number };
   sky_hole: { x0: number; x1: number; z0: number; z1: number; y: number };
   bulbs: number[][];
   props: { m: string; p: number[]; r: number; c?: string }[];
+  /** 움직이지 않는 진열 장식(얼음 위 생선·소쿠리 과일·쌓은 양배추…), q = three 사원수 [x,y,z,w] */
+  deco?: { m: string; p: number[]; r: number; q?: number[] }[];
   spots: Record<string, { pos: number[]; yaw: number; cam?: { dist?: number; pitch?: number } }>;
 }
+
+export type Half = 's' | 'n' | 'o';
 
 /** 라이트맵 한 장: 그림 + 읽기용 화소(물건 밝기 재기) + 범위 */
 export interface Lightmap { tex: THREE.Texture; px: Uint8ClampedArray; w: number; h: number; range: number }
 
 export interface Market {
   group: THREE.Group;
-  /** 구운 면(물건 밝기 재기 · 빛 탐침에 씀). userData.lm = 's' | 'n' */
+  /** 구운 면(물건 밝기 재기 · 빛 탐침에 씀). userData.lm = 's' | 'n' | 'o' */
   baked: THREE.Mesh[];
-  lms: Record<'s' | 'n', Lightmap>;
+  lms: Partial<Record<Half, Lightmap>>;
   setEnv(cube: THREE.Texture): void;
 }
 
@@ -65,8 +69,10 @@ export function sampleLm(lm: Lightmap, uv: THREE.Vector2) {
 
 export async function loadMarket(meta: MarketMeta, base = '/models/'): Promise<Market> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [gltf, lmS, lmN] = await Promise.all([loader.loadAsync(base + 'market.glb'), loadLm(meta.lm.s), loadLm(meta.lm.n)]);
-  const lms = { s: lmS, n: lmN };
+  const keys = (Object.keys(meta.lm) as Half[]);
+  const [gltf, ...maps] = await Promise.all([loader.loadAsync(base + 'market.glb'), ...keys.map((k) => loadLm(meta.lm[k]))]);
+  const lms: Partial<Record<Half, Lightmap>> = {};
+  keys.forEach((k, i) => { lms[k] = maps[i]; });
   const group = new THREE.Group();
   group.name = 'market';
   group.add(gltf.scene);
@@ -78,14 +84,17 @@ export async function loadMarket(meta: MarketMeta, base = '/models/'): Promise<M
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const std = m.material as THREE.MeshStandardMaterial;
-    let kind: string | undefined, half: 's' | 'n' | undefined;
+    let kind: string | undefined, half: Half | undefined;
     for (let p: THREE.Object3D | null = m; p; p = p.parent) {
       kind ??= p.userData.house;
       if (!half && /market_s/.test(p.name)) half = 's';
       if (!half && /market_n/.test(p.name)) half = 'n';
+      if (!half && /market_o/.test(p.name)) half = 'o';
     }
     if (kind === 'panel') { // 반투명 지붕 판(골진 폴리카보네이트): 하늘빛이 판을 지나 퍼진 밝기 + 골 무늬
-      m.material = new THREE.MeshBasicMaterial({ map: ribTex(), color: new THREE.Color(pc[0], pc[1], pc[2]).multiplyScalar(meta.panel.power * 0.42) });
+      m.material = new THREE.MeshBasicMaterial({ map: ribTex(), color: new THREE.Color(pc[0], pc[1], pc[2]).multiplyScalar(meta.panel.seen ?? meta.panel.power * 0.42) });
+    } else if (kind === 'frost') { // (v2) 광장 높은 창 띠 = 젖빛 유리: 밖 지붕 위가 비쳐 보이지 않게 불투명, 하늘빛 도는 회색(하얗게 날아가지 않게)
+      m.material = new THREE.MeshBasicMaterial({ map: ribTex(), color: new THREE.Color(0.16, 0.18, 0.2) });
     } else if (kind === 'glass') {
       const g = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide });
       envUsers.push(addGloss(g, { k: 0.8, lod: 0.5 }, true));
@@ -93,11 +102,11 @@ export async function loadMarket(meta: MarketMeta, base = '/models/'): Promise<M
     } else if (std.name === 'lamp') { // 매단 전구: 빛 안 받는 밝은 면
       const b = meta.bulb.color;
       m.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(b[0], b[1], b[2]).multiplyScalar(2.4) });
-    } else if (kind === 'baked' && half) {
+    } else if (kind === 'baked' && half && lms[half]) {
       if (std.name === 'pal' && std.map) {
         std.map.magFilter = THREE.NearestFilter; std.map.minFilter = THREE.NearestFilter; std.map.generateMipmaps = false; std.map.needsUpdate = true;
       }
-      const lm = lms[half];
+      const lm = lms[half]!;
       const mat = new THREE.MeshBasicMaterial({ map: std.map, color: std.color, lightMap: lm.tex, lightMapIntensity: lm.range * Math.PI });
       mat.name = std.name;
       const g = GLOSS[std.name];
@@ -110,7 +119,7 @@ export async function loadMarket(meta: MarketMeta, base = '/models/'): Promise<M
   });
 
   // 하늘(입구·천창·하역장 너머): 위는 파랗게, 지평선 쪽은 옅게
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), skyMat());
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 16, 8), skyMat());
   sky.name = 'sky'; sky.renderOrder = -1;
   group.add(sky);
 

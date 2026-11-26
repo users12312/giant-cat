@@ -14,28 +14,58 @@ def put(props, name, x, y, z, yaw=0.0, tint=None):
     props.append(dict(m=name, p=(round(x, 3), round(y, 3), round(z, 3)), r=round(yaw, 3), **({'c': tint} if tint else {})))
 
 
+def deco(props, name, x, y, z, yaw=0.0, e=None):
+    """(v2) 움직이지 않는 진열 장식(market_deco 모델) 자리: d=1 → meta.deco. e = 블렌더 오일러(기울임 있을 때)"""
+    props.append(dict(m=name, p=(round(x, 3), round(y, 3), round(z, 3)), r=round(yaw, 3), d=1, **({'e': [round(a, 4) for a in e]} if e else {})))
+
+
+def tray_fruit(props, x, y, z, kind, rnd, yaw=0.0):
+    """소쿠리 하나 + 열매 5개(아래 4 + 위 1) — 한국 과일 가게의 '한 소쿠리' 진열"""
+    deco(props, 'd_tray', x, y, z, rnd.uniform(0, 1))
+    r = 0.038
+    for k in range(4):
+        a = yaw + k * math.pi / 2 + rnd.uniform(-0.15, 0.15)
+        deco(props, kind, x + math.cos(a) * r, y + math.sin(a) * r, z + 0.012, rnd.uniform(0, 6.3))
+    deco(props, kind, x + rnd.uniform(-0.01, 0.01), y + rnd.uniform(-0.01, 0.01), z + 0.055, rnd.uniform(0, 6.3))
+
+
+def pyramid(props, kind, x, y, z, n, step, lift, rnd, rot=0.0):
+    """n × n 바닥에서 한 단씩 줄여 쌓은 더미(양배추 등)"""
+    ca, sa = math.cos(rot), math.sin(rot)
+    for lv in range(n):
+        m_ = n - lv
+        for i in range(m_):
+            for j in range(m_):
+                lx, ly = (i - (m_ - 1) / 2) * step, (j - (m_ - 1) / 2) * step
+                deco(props, kind, x + lx * ca - ly * sa + rnd.uniform(-0.01, 0.01), y + lx * sa + ly * ca + rnd.uniform(-0.01, 0.01), z + lv * lift, rnd.uniform(0, 6.3))
+
+
 def fruit(m, out, props, lights, xf, f, y0, y1, d, seed):
     rnd = random.Random(seed)
     X = lambda t: xf - f * t
     O = lambda t: xf + f * t
     P.inner(m, out, xf, f, y0, y1, d)
-    table(m, out, X(0.3), O(0.85), y0 + 0.25, y1 - 0.25, TABLE_H, top='grass')
+    table(m, out, X(0.3), O(0.85), y0 + 0.25, y1 - 0.25, TABLE_H, top='ply')
     w = y1 - y0
-    for k, kind in enumerate(('orange', 'apple', 'orange')):
-        yc = y0 + 0.35 + (w - 0.7) * (k + 0.5) / 3
-        pile(m, out, O(0.28), yc, TABLE_H, 0.33, min(0.36, (w - 0.75) / 6), 0.17, kind, seed=seed + k)
-        B(out, 'tag', (0.01, 0.12, 0.08), (O(0.82), yc, TABLE_H + 0.06), m['icon'], rot=(0, f * 0.3, 0))   # 값 표(빈 카드, 글자 없음)
+    # (v2) 그림 더미 대신 낱개: 앞줄 = 소쿠리 6개(귤·사과 번갈아), 뒷줄 = 쌓은 더미 둘(귤 · 사과)
+    nb = 6
+    for k in range(nb):
+        yc = y0 + 0.4 + (w - 0.8) * (k + 0.5) / nb
+        tray_fruit(props, O(0.52), yc, TABLE_H, 'd_orange' if k % 3 != 1 else 'd_apple', rnd)
+    pyramid(props, 'd_apple' if seed % 2 else 'd_orange', O(0.05), y0 + 0.4 + (w - 0.8) * 0.25, TABLE_H, 3, 0.075, 0.055, rnd, rot=0.1)
+    for k in range(2):
+        B(out, 'tag', (0.01, 0.12, 0.08), (O(0.82), y0 + 0.6 + k * (w - 1.2), TABLE_H + 0.06), m['icon'], rot=(0, f * 0.3, 0))   # 값 표(빈 카드, 글자 없음)
     for k in range(4):
-        put(props, 'tangerine', O(0.6 + 0.06 * (k % 2)), y0 + 0.45 + k * 0.12, TABLE_H, rnd.uniform(0, 6))
+        put(props, 'tangerine', O(0.77), y0 + 0.45 + k * 0.1, TABLE_H, rnd.uniform(0, 6))
     for k in range(3):
-        put(props, 'apple', O(0.62), y1 - 0.45 - k * 0.12, TABLE_H, rnd.uniform(0, 6))
-    put(props, 'basket', O(0.0), (y0 + y1) / 2, TABLE_H, 0.3)
+        put(props, 'apple', O(0.77), y1 - 0.45 - k * 0.1, TABLE_H, rnd.uniform(0, 6))
+    put(props, 'basket', O(-0.2), (y0 + y1) / 2, TABLE_H, 0.3)
     put(props, 'crate', O(1.15), y0 + 0.4, 0.0, 0.1, CRATE_TINT[0])
     put(props, 'crate', O(1.15), y0 + 0.4, 0.25, 0.05, CRATE_TINT[3])
     put(props, 'crate', O(1.2), y0 + 0.9, 0.0, -0.2, CRATE_TINT[1])
     crates(m, out, X(d - 0.35), (y0 + y1) / 2, 0.0, 1, max(1, int((w - 0.6) / 0.41)), 3, seed % 4, rot=0.0)
     for k in range(2):  # 안쪽 상자 위 종이 상자
-        B(out, 'box', (0.5, 0.35, 0.3), (X(d - 0.35), y0 + 0.5 + k * 0.6, 0.9), m['card'], 0.01)
+        B(out, 'box', (0.5, 0.35, 0.3), (X(d - 0.35), y0 + 0.5 + k * 0.6, 0.9), m['card'])
     for t in (0.33, 0.67):
         lights.append(bulb(m, out, X(0.6), y0 + w * t))
 
@@ -46,10 +76,17 @@ def veg(m, out, props, lights, xf, f, y0, y1, d, seed):
     O = lambda t: xf + f * t
     P.inner(m, out, xf, f, y0, y1, d)
     w = y1 - y0
-    table(m, out, X(0.2), O(0.9), y0 + 0.25, y1 - 0.25, 0.6)
-    for k, kind in enumerate(('leafy', 'radish', 'cabbage')):
-        yc = y0 + 0.35 + (w - 0.7) * (k + 0.5) / 3
-        pile(m, out, O(0.33), yc, 0.6, 0.34, min(0.36, (w - 0.75) / 6), 0.2, kind, seed=seed + k)
+    table(m, out, X(0.2), O(0.9), y0 + 0.25, y1 - 0.25, 0.6, top='ply')
+    # (v2) 그림 더미 대신 낱개: 시금치 단 = 비스듬히 겹쳐 누움, 양배추 = 쌓음, 무 = 가지런히 두 단
+    yl = y0 + 0.35 + (w - 0.7) * 0.5 / 3
+    for k in range(7):
+        deco(props, 'd_greens', O(0.3 + (k % 2) * 0.06), yl - 0.24 + k * 0.08, 0.6 + (k % 2) * 0.02, (0 if f > 0 else math.pi) + rnd.uniform(-0.25, 0.25))   # 뿌리(-x) 가 가게 안쪽
+    yr = y0 + 0.35 + (w - 0.7) * 1.5 / 3
+    for lv in range(2):
+        for k in range(5 - lv):
+            deco(props, 'd_radish', O(0.3), yr - 0.2 + (k + lv * 0.5) * 0.085, 0.6 + lv * 0.07, rnd.uniform(-0.06, 0.06))
+    yc = y0 + 0.35 + (w - 0.7) * 2.5 / 3
+    pyramid(props, 'd_cabbage', O(0.33), yc, 0.6, 3, 0.15, 0.11, rnd)
     for k in range(2):
         put(props, 'scallion', O(0.72), y0 + 0.5 + k * 0.14, 0.6, rnd.uniform(-0.2, 0.2))
         put(props, 'radish', O(0.75), (y0 + y1) / 2 + k * 0.1, 0.6, math.pi / 2 + rnd.uniform(-0.3, 0.3))
@@ -70,9 +107,19 @@ def fish(m, out, props, lights, xf, f, y0, y1, d, seed, rich=True):
     w = y1 - y0
     B(out, 'mat', (d - 0.1, w - 0.2, 0.012), (X(d / 2), (y0 + y1) / 2, 0.006), m['rubber'])
     table(m, out, X(0.35), O(0.75), y0 + 0.3, y1 - 0.3, TABLE_H, top='ss', legs='ss')
-    ice = B(out, 'ice', (1.0, w - 0.7, 0.09), (O(0.2), (y0 + y1) / 2, TABLE_H + 0.04), m['fishice'], 0.02, rot=(0, f * math.radians(7), 0))
+    tilt = f * math.radians(7)
+    ice = B(out, 'ice', (1.0, w - 0.7, 0.09), (O(0.2), (y0 + y1) / 2, TABLE_H + 0.04), m['fishice'], 0.02, rot=(0, tilt, 0))
     bpy.context.view_layer.update()
-    plane_uv(ice, (O(0.7), y0, 0), (0, 2.0, 0), (-f * 1.0, 0, 0))   # 생선 그림: 머리가 길 쪽
+    plane_uv(ice, (O(0.7), y0, 0), (0, 1.6, 0), (-f * 0.8, 0, 0))   # 잘게 부순 얼음
+    # (v2) 얼음 위 고등어(낱개 모델): 머리가 길 쪽, 얼음 기울기대로 눕힘. 앞줄은 촘촘히, 뒷줄은 듬성(rich 가 아니면 앞줄만)
+    zt = lambda u: TABLE_H + 0.04 + 0.045 - u * math.tan(math.radians(7))   # 얼음 윗면 높이(u = 길 쪽으로 간 거리)
+    for row, (u, step) in enumerate(((0.38, 0.2), (-0.12, 0.3)) if rich else ((0.32, 0.26),)):
+        n_ = int((w - 0.9) / step)
+        for k in range(n_):
+            yy = y0 + 0.45 + (w - 0.9) * (k + 0.5) / n_ + rnd.uniform(-0.02, 0.02)
+            yaw = (0.0 if f > 0 else math.pi) + (0.35 if (k + row) % 2 else -0.3) + rnd.uniform(-0.08, 0.08)   # 머리(-x) 가 길 쪽
+            yaw += math.pi
+            deco(props, 'd_fish', O(0.2 + u), yy, zt(u) - 0.004, e=(0, tilt, yaw))   # e 는 ZYX 순서(돌린 뒤 기울임)
     for k in range(4):  # 스티로폼 상자 쌓기(옆 칸막이 쪽)
         B(out, 'styro', (0.6, 0.4, 0.15), (X(0.9), y0 + 0.3, 0.075 + k * 0.152), m['styro'], rot=(0, 0, math.pi / 2))
     rack(m, out, X(0.15), X(0.7), y1 - 0.62, y1 - 0.12, 3, 1.5)   # 건어물 선반(높이 길 1.5)
@@ -80,19 +127,20 @@ def fish(m, out, props, lights, xf, f, y0, y1, d, seed, rich=True):
         for j in range(2):
             B(out, 'dried', (0.2, 0.18, 0.1), (X(0.3 + j * 0.25), y1 - 0.37, 1.5 * (k + 1) / 3 + 0.05), m['dried'])
     B(out, 'sink', (0.6, 1.0, 0.85), (X(d - 0.35), (y0 + y1) / 2, 0.425), m['ss'], 0.01)
-    hose = lathe('hose', [(0.16, 0.0), (0.2, 0.0), (0.2, 0.04), (0.16, 0.04)], (0, 0, 0), 14, m['hose'])
+    hose = lathe('hose', [(0.16, 0.0), (0.2, 0.0), (0.2, 0.04), (0.16, 0.04)], (0, 0, 0), 10, m['hose'])
     hose.rotation_euler = (0, math.radians(90 * f), 0); hose.location = (X(d - 0.03), y1 - 0.5, 1.3)
     out.append(hose)
     if rich:
         put(props, 'fishbox', O(1.15), y0 + 0.45, 0.0, 0.1)
         put(props, 'fishbox', O(1.12), y0 + 0.5, 0.15, -0.05)
-        put(props, 'mackerel', O(0.35), y1 - 0.55, TABLE_H + 0.09, 0.2)
-        put(props, 'fishchunk', O(0.5), y0 + 0.55, TABLE_H + 0.09, 0.4)
+        put(props, 'mackerel', O(0.33), y1 - 0.55, zt(0.13), math.pi / 2 + 0.1)   # 두 줄 사이 틈(먹을 것)
+        put(props, 'fishchunk', O(0.33), y0 + 0.55, zt(0.13), 0.4)
         put(props, 'bucket', O(1.1), y1 - 0.4, 0.0)
     put(props, 'fishbox', O(1.2), y1 - 0.9, 0.0, rnd.uniform(-0.2, 0.2))
-    put(props, 'mackerel', O(0.42), (y0 + y1) / 2, TABLE_H + 0.09, -0.3)
-    put(props, 'mackerel', O(0.4), (y0 + y1) / 2 + 0.25, TABLE_H + 0.09, 0.1)
-    put(props, 'fishchunk', O(0.55), (y0 + y1) / 2 - 0.3, TABLE_H + 0.09, 1.2)
+    gu = 0.13 if rich else -0.1   # (v2) 얼음 위 진열 줄과 안 겹치는 틈
+    put(props, 'mackerel', O(0.2 + gu), (y0 + y1) / 2, zt(gu), math.pi / 2 - 0.15)
+    put(props, 'mackerel', O(0.2 + gu), (y0 + y1) / 2 + 0.42, zt(gu), math.pi / 2 + 0.1)
+    put(props, 'fishchunk', O(0.2 + gu), (y0 + y1) / 2 - 0.3, zt(gu), 1.2)
     for t in (0.33, 0.67):
         lights.append(bulb(m, out, X(0.6), y0 + w * t))
 
@@ -130,16 +178,16 @@ def tteok(m, out, props, lights, xf, f, y0, y1, d, seed):
     cols = ('tteok_w', 'tteok_p', 'tteok_g', 'grain_y')
     for k in range(int((w - 0.9) / 0.45)):
         yc = y0 + 0.55 + k * 0.45
-        B(out, 'tray', (0.4, 0.32, 0.02), (O(-0.12), yc, 0.85), m['ss'], 0.005)
+        B(out, 'tray', (0.4, 0.32, 0.02), (O(-0.12), yc, 0.85), m['ss'])
         for i in range(3):
-            B(out, 'tk', (0.11, 0.08, 0.04), (O(-0.24 + i * 0.12), yc, 0.88), m[cols[(k + i) % 4]], 0.012)
+            B(out, 'tk', (0.11, 0.08, 0.04), (O(-0.24 + i * 0.12), yc, 0.88), m[cols[(k + i) % 4]])
     for k in range(3):
         put(props, 'tteok', O(0.3), y0 + 0.6 + k * 0.5, 0.84, 0.0)
     table(m, out, X(d - 0.2), X(d - 0.8), y0 + 0.3, y1 - 0.3, 0.75, top='wood')
     put(props, 'siru', X(d - 0.5), y0 + 0.7, 0.75)
     put(props, 'siru', X(d - 0.5), y1 - 0.7, 0.75)
     for k in range(3):  # 쌓아 둔 시루(구움)
-        out.append(lathe('siru_s', [(0.0, 0.0), (0.15, 0.0), (0.2, 0.18), (0.21, 0.28), (0.0, 0.28)], (X(d - 0.5), (y0 + y1) / 2, 0.75 + k * 0.27), 14, m['basin']))
+        out.append(lathe('siru_s', [(0.15, 0.0), (0.2, 0.18), (0.21, 0.28)], (X(d - 0.5), (y0 + y1) / 2, 0.75 + k * 0.27), 10, m['basin']))
     lights.append(bulb(m, out, X(0.6), (y0 + y1) / 2))
 
 
@@ -150,18 +198,18 @@ def bowls(m, out, props, lights, xf, f, y0, y1, d, seed):
     P.inner(m, out, xf, f, y0, y1, d)
     w = y1 - y0
     for k in range(5):  # 대야 탑(0.4)
-        out.append(lathe('basin_s', [(0.0, 0.0), (0.24, 0.0), (0.3, 0.18), (0.31, 0.2), (0.0, 0.2)], (O(1.0), y0 + 0.5, k * 0.05), 14, m['basin']))
+        out.append(lathe('basin_s', [(0.24, 0.0), (0.3, 0.18), (0.31, 0.2)], (O(1.0), y0 + 0.5, k * 0.05), 10, m['basin']))
     table(m, out, X(0.2), O(0.75), y0 + 1.0, y1 - 0.3, TABLE_H)
     for k in range(int((w - 1.3) / 0.25)):
         yc = y0 + 1.15 + k * 0.25
-        out.append(lathe('bowl_s', [(0.0, 0.0), (0.05, 0.0), (0.075, 0.12), (0.0, 0.12)], (O(0.1 + 0.25 * (k % 2)), yc, TABLE_H), 8, m['ss']))
+        out.append(lathe('bowl_s', [(0.05, 0.0), (0.075, 0.12)], (O(0.1 + 0.25 * (k % 2)), yc, TABLE_H), 7, m['ss']))
     rack(m, out, X(0.1), X(0.6), y1 - 0.6, y1 - 0.1, 3, 1.5)   # 쇠 선반(높이 길 1.5)
     for side in (y0 + 0.4, y1 - 0.4):  # 벽 선반 4단 + 그릇
         rack(m, out, X(d - 0.05), X(d - 0.45), side - 0.3, side + 0.3, 4, 1.8)
         for k in range(4):
             z = 1.8 * (k + 1) / 4 - 0.45
             for j in range(2):
-                out.append(lathe('bowl_s', [(0.0, 0.0), (0.06, 0.0), (0.09, 0.1), (0.0, 0.1)], (X(d - 0.25), side - 0.13 + j * 0.26, z), 8, m['ss' if k % 2 else 'cream']))
+                out.append(lathe('bowl_s', [(0.06, 0.0), (0.09, 0.1)], (X(d - 0.25), side - 0.13 + j * 0.26, z), 7, m['ss' if k % 2 else 'cream']))
     for k in range(3):
         put(props, 'bowls', O(0.45), y0 + 1.3 + k * 0.4, TABLE_H, 0.0)
     put(props, 'basin', O(1.1), y1 - 0.5, 0.0)
@@ -183,7 +231,7 @@ def clutter(m, out, xf, f, y0, y1, seed):
         B(out, 'box', (0.45, 0.35, 0.3), (O(0.32), yc + 0.05, 0.5), m['card'], 0.01, rot=(0, 0, rnd.uniform(-0.3, 0.3)))
     elif k == 2:
         for j in range(3):
-            out.append(lathe('basin_s', [(0.0, 0.0), (0.24, 0.0), (0.3, 0.18), (0.31, 0.2), (0.0, 0.2)], (O(0.4), yc, j * 0.05), 16, m['basin' if j else 'blue']))
+            out.append(lathe('basin_s', [(0.24, 0.0), (0.3, 0.18), (0.31, 0.2)], (O(0.4), yc, j * 0.05), 10, m['basin' if j else 'blue']))
     else:
         for j in range(4):
             B(out, 'styro', (0.6, 0.4, 0.15), (O(0.25), yc, 0.075 + j * 0.152), m['styro'], rot=(0, 0, math.pi / 2))
@@ -194,6 +242,8 @@ def endwall(m, out, x0, x1, y, g, seed):
     rnd = random.Random(seed)
     Y = lambda d: y + g * d
     w = x1 - x0
+    B(out, 'wain', (w - 0.02, 0.012, 1.1), ((x0 + x1) / 2, Y(0.006), 0.55), m['paint'], uv=2.0)   # (v2) 아래 칠한 띠
+    B(out, 'wain_rim', (w, 0.03, 0.04), ((x0 + x1) / 2, Y(0.015), 1.1), m['steel_dk'])
     xs = [x0 + 0.5 + w * t for t in (0.12, 0.42, 0.72)]
     kinds = rnd.sample(['vend', 'tap', 'board', 'meter', 'ext'], 3)
     for x, k in zip(xs, kinds):
@@ -205,7 +255,7 @@ def endwall(m, out, x0, x1, y, g, seed):
         elif k == 'tap':
             B(out, 'pipe_v', (0.04, 0.04, 1.0), (x, Y(0.04), 0.5), m['pipe'])
             B(out, 'tap', (0.04, 0.14, 0.04), (x, Y(0.11), 0.95), m['ss'])
-            out.append(lathe('basin_s', [(0.0, 0.0), (0.24, 0.0), (0.3, 0.18), (0.31, 0.2), (0.0, 0.2)], (x, Y(0.35), 0.0), 14, m['blue']))
+            out.append(lathe('basin_s', [(0.24, 0.0), (0.3, 0.18), (0.31, 0.2)], (x, Y(0.35), 0.0), 10, m['blue']))
         elif k == 'board':
             B(out, 'cork', (0.9, 0.03, 0.6), (x, Y(0.02), 1.5), m['card'])
             for j in range(4):

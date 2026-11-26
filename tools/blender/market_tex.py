@@ -4,7 +4,7 @@
 # 사용: python tools/blender/market_tex.py   (build_market.sh 가 부름). 글자·상표 없음.
 import os
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SRC = os.path.join(ROOT, '_원본모델', 'house', 'dl', 'ph')
@@ -33,13 +33,13 @@ def detail(a, contrast):
     return 1.0 + (L - 1.0) * contrast
 
 
-def fbm(n, octaves=5, seed=0, m=None):
+def fbm(n, octaves=5, seed=0, m=None, base=4):
     r = np.random.default_rng(seed)
     m = m or n
     acc = np.zeros((n, m), np.float32)
     amp, tot = 1.0, 0.0
     for o in range(octaves):
-        s = 4 * 2 ** o
+        s = base * 2 ** o
         g = r.normal(0, 1, (s, s)).astype(np.float32)
         g = np.asarray(Image.fromarray(g).resize((m, n), Image.BICUBIC), np.float32)
         acc += g * amp; tot += amp; amp *= 0.5
@@ -52,21 +52,29 @@ def save(a, name, q=88):
 
 
 # 1) 시장 바닥: 따뜻한 회색 콘크리트(오래 닦인 결) + 3 m 마다 줄눈 + 물 얼룩. 한 장 = 3 m
+#    (v2) 점무늬가 시끄럽지 않게: 사진 결은 흐리게·약하게, 대신 큰 닳음·물 자국(낮은 주파수)과 가는 금
 n = 1024
-co = load('concrete_floor_01')
-d = detail(co, 0.28)
-stain = fbm(n, 6, 51) * 0.06 + fbm(n, 3, 52) * 0.05
-F = hexc('#a49d92')[None, None, :] * (d + stain)[..., None]
-F[:3, :] *= 0.72; F[:, :3] *= 0.72       # 줄눈(한 장 끝)
+co = np.asarray(Image.fromarray((load('concrete_floor_01') * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6)), np.float32) / 255.0
+d = detail(co, 0.13)
+wear = fbm(n, 3, 53) * 0.07 + fbm(n, 5, 51) * 0.035          # 큰 닳음(밝고 어두운 넓은 얼룩)
+wet = np.clip(fbm(n, 4, 52) * 2.2 - 0.55, 0, 1) * 0.07         # 물 자국(가끔 짙게)
+F = hexc('#9e978b')[None, None, :] * (d + wear - wet)[..., None]
+rr = np.random.default_rng(54)
+for _ in range(14):                                            # 가는 금(짧은 꺾인 선)
+    x, y = rr.uniform(0, n, 2); a = rr.uniform(0, np.pi)
+    for k in range(int(rr.uniform(40, 160))):
+        a += rr.normal(0, 0.25); x = (x + np.cos(a)) % n; y = (y + np.sin(a)) % n
+        F[int(y), int(x)] *= 0.78
+F[:3, :] *= 0.7; F[:, :3] *= 0.7       # 줄눈(한 장 끝)
 F[-2:, :] *= 0.8; F[:, -2:] *= 0.8
-save(F, 'mk_floor.jpg', 86)
+save(F, 'mk_floor.jpg', 84)
 
 # 2) 천막 띠 그림(차양 4색을 한 장에 가로 띠로): 띠마다 세로 줄무늬 · 단색. v = 띠 번호(0 위 → 3 아래), u 는 1 m 반복
 #    0 파랑·흰 줄(생선) · 1 테라코타 단색(과일) · 2 초록·크림 줄(채소) · 3 크림 단색(곡물·떡)
 W, Hb = 512, 128
 lin_ = detail(load('rough_linen', 512), 1.0)
 bands = []
-specs = [('#3f6f9a', '#e9e4d8', 6), ('#c06a45', None, 0), ('#5e8a52', '#e6dcc3', 5), ('#dccfb2', None, 0)]
+specs = [('#4a6c88', '#e4dfd3', 6), ('#a8664c', None, 0), ('#5f7d58', '#ddd5c0', 5), ('#d2c7ad', None, 0)]   # (v2) 채도 낮춤
 xx = np.arange(W)[None, :].repeat(Hb, 0)
 for k, (a, b, nstr) in enumerate(specs):
     col = np.empty((Hb, W, 3), np.float32); col[:] = hexc(a)
@@ -100,8 +108,35 @@ T[g] = hexc('#b7b2a8')
 save(T, 'mk_tile.jpg', 86)
 
 # 5) 나무 판(평상·좌판·말통): 오래 쓴 소나무 판, 판 폭 15 cm. 한 장 = 1 m
-pl = load('plank_flooring_02')
-save(hexc('#ad8458')[None, None, :] * detail(pl, 0.8)[..., None], 'mk_wood.jpg', 86)   # 결(밝기)만 — 원래 색의 분홍기를 뺌
+#    (v2) 옹이 점이 많던 바닥재 사진 대신 고른 나뭇결(wood_table_001 의 결만) + 15 cm 판 이음 + 판마다 다른 밝기·닳은 가장자리
+wt = load('wood_table_001')
+Wd = hexc('#a48262')[None, None, :] * detail(wt, 0.45)[..., None]
+xx_ = np.arange(1024)[None, :].repeat(1024, 0)
+plank = (xx_ // 154)
+Wd *= np.random.default_rng(97).uniform(0.9, 1.06, 8)[plank % 8][..., None]
+edge = np.minimum(xx_ % 154, 153 - xx_ % 154)
+Wd[edge < 2] *= 0.55
+Wd[(edge >= 2) & (edge < 6)] *= 0.9
+Wd *= (1 - 0.08 * np.clip(fbm(1024, 4, 98, base=6) * 2, 0, 1))[..., None]
+save(Wd, 'mk_wood.jpg', 86)
+
+# 5b) 좌판 합판(v2: 원색 초록 판 대신): 밝은 합판 결 + 가장자리·물 닿은 곳 짙은 얼룩 + 칼자국. 한 장 = 1.2 m
+ov = load('oak_veneer_01')
+ply = hexc('#b49a76')[None, None, :] * detail(ov, 0.55)[..., None]
+stain = np.clip(fbm(1024, 4, 95, base=8) * 2.0 - 0.3, 0, 1)
+ply = ply * (1 - 0.12 * stain[..., None])
+ply[:6] *= 0.75; ply[-6:] *= 0.75   # 판 이음
+rr = np.random.default_rng(96)
+for _ in range(60):
+    x, y, L, a = rr.uniform(0, 1024), rr.uniform(0, 1024), rr.uniform(10, 50), rr.uniform(0, np.pi)
+    for t in np.linspace(0, L, int(L)):
+        ply[int(y + np.sin(a) * t) % 1024, int(x + np.cos(a) * t) % 1024] *= 0.8
+save(ply, 'mk_ply.jpg', 86)
+
+# 5c) 밖(아스팔트·벽돌)은 거실·골목 그림을 작게(받는 양 줄이기)
+for src_, dst_, sz in (('asphalt.jpg', 'mk_asphalt.jpg', 512), ('brick_kr.jpg', 'mk_brick.jpg', 512)):
+    Image.open(os.path.join(OUT, src_)).convert('RGB').resize((sz, sz), Image.LANCZOS).save(os.path.join(OUT, dst_), quality=82)
+    print('TEX', dst_)
 
 # 6) 지붕 밑 골 철판(데크): 옅은 회백색 · 골 20 cm 마다 그늘 줄. 한 장 = 2 m(u = 골 방향 가로)
 n = 512
@@ -118,19 +153,45 @@ yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
 row = (yy // 97).astype(int)
 bx = (xx + (row % 2) * 100) % 200
 joint = (bx < 3) | ((yy % 97) < 3)
-B = hexc('#e2d8c6')[None, None, :] * dd[..., None]
-B[joint] *= 0.9
+B = hexc('#ddd3c0')[None, None, :] * dd[..., None]
+B[joint] *= 0.86
+# (v2) 밋밋함 덜기: 세로로 흘러내린 물때(가로로 좁고 세로로 긴 잡음) + 넓은 때 + 블록마다 칠 얼룩
+rr = np.random.default_rng(73)
+streak = np.zeros((n, n), np.float32)
+for _ in range(70):                       # 세로 물때 줄: 폭 3~14 px, 위에서 아래로 길이 제각각, 점점 옅어짐
+    x0, w_, L = int(rr.uniform(0, n)), int(rr.uniform(3, 14)), rr.uniform(0.15, 0.9) * n
+    y0 = rr.uniform(0, 0.4) * n
+    ys = np.arange(n, dtype=np.float32)
+    prof = np.clip(1 - (ys - y0) / L, 0, 1) * (ys >= y0) * rr.uniform(0.3, 1.0)
+    for dx in range(w_):
+        streak[:, (x0 + dx) % n] = np.maximum(streak[:, (x0 + dx) % n], prof * (1 - abs(dx - w_ / 2) / (w_ / 2 + 1)))
+streak *= 1 + fbm(n, 4, 78, base=16) * 0.5
+streak = np.asarray(Image.fromarray((np.clip(streak, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(4)), np.float32) / 255 * 1.4
+grime = np.clip(fbm(n, 3, 74) * 1.5 + 0.1, 0, 1)
+bid = (row * 31 + ((xx + (row % 2) * 100) // 200).astype(int) * 13) % 97
+blk = np.random.default_rng(75).uniform(0.965, 1.025, 97)[bid]
+B = B * blk[..., None] * (1 - 0.1 * streak[..., None] - 0.07 * grime[..., None])
+B = B * (1 - 0.06 * streak[..., None]) + hexc('#7d6e58') * 0.04 * streak[..., None]
 save(B, 'mk_block.jpg', 86)
+
+# 7b) 벽 아래 칠한 띠(허리 높이 1.1 m 까지, 옛 시장 벽처럼 짙은 초록회색 페인트): 칠 벗겨진 자리·발길에 닿은 때. 한 장 = 2 m
+pt = detail(bw, 0.6)
+chip = np.clip(fbm(n, 4, 76, base=48) * 3.2 - 2.0, 0, 1)                    # 벗겨진 자리(밑 시멘트)
+P_ = hexc('#76817a')[None, None, :] * pt[..., None] * (1 + fbm(n, 4, 77)[..., None] * 0.06)
+P_ = P_ * (1 - chip[..., None]) + hexc('#c9bfae') * dd[..., None] * chip[..., None]
+P_ *= (1 - 0.18 * np.clip((yy / n - 0.55) * 2.2, 0, 1))[..., None] # 그림 아래쪽(바닥 가까이) = 발길 때
+save(P_, 'mk_paint.jpg', 86)
 
 # 8) 플라스틱 상자 옆면(격자 구멍): 흰 바탕(색은 팔레트 대신 재질 띠 — 4색 띠 한 장, 위부터 빨강·파랑·초록·노랑). 한 장 = 상자 옆 0.6 m
 W, Hb = 256, 64
 bands = []
-for k, c in enumerate(('#b8433a', '#3e6b9c', '#4e8a4f', '#d6a63a')):
+for k, c in enumerate(('#a5493f', '#46698e', '#56805a', '#c49c4a')):   # (v2) 채도 낮춤
     a = np.empty((Hb, W, 3), np.float32); a[:] = hexc(c)
     y, x = np.mgrid[0:Hb, 0:W]
     hole = ((x % 21) > 6) & ((x % 21) < 17) & ((y % 21) > 6) & ((y % 21) < 17) & (y > 8) & (y < Hb - 8)
     a[hole] *= 0.35
     a[(y < 6) | (y > Hb - 6)] *= 1.08
+    a *= (1 + fbm(Hb, 3, 90 + k, W)[..., None] * 0.07)   # (v2) 긁힘·바램
     bands.append(a)
 save(np.concatenate(bands, 0), 'mk_crate.jpg', 90)
 
@@ -235,32 +296,13 @@ for k in range(8):
         c[:] = hexc('#3a2418'); balls(c, rr, 1400, 7, 9, [hexc('#8a5a3a'), hexc('#7a4c30'), hexc('#9a6a44')], spec=0.15)
     r_, k_ = divmod(k, 4)
     heap[r_ * CELL:(r_ + 1) * CELL, k_ * CELL:(k_ + 1) * CELL] = c
-save(heap, 'mk_heap.jpg', 88)
+heap_ = Image.fromarray((np.clip(heap, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((1024, 512), Image.LANCZOS)   # (v2) 곡식·잎만 남아 작게
+heap_.save(os.path.join(OUT, 'mk_heap.jpg'), quality=86); print('TEX mk_heap.jpg')
 
-# 10) 얼음 위 생선 그림(mk_fishice.jpg, 1024 × 512 = 가로 1.6 m(반복) × 세로 0.8 m): 잘게 부순 얼음 + 고등어 두 줄(머리가 아래 = 길 쪽)
-FI = np.zeros((512, 1024, 3), np.float32)
-ice = fbm(512, 6, 77, 1024)
-FI[:] = hexc('#d9e6ec') * (1 + ice[..., None] * 0.12)
+# 10) 얼음(mk_fishice.jpg 512 × 256 = 1.6 × 0.8 m): (v2) 생선은 그림 대신 모델(인스턴싱)로 올리므로 잘게 부순 얼음만
+FI = np.zeros((256, 512, 3), np.float32)
+ice = fbm(256, 6, 77, 512)
+FI[:] = hexc('#d4e1e8') * (1 + ice[..., None] * 0.12)
 rr = np.random.default_rng(31)
-balls(FI, rr, 700, 6, 12, [hexc('#e3ecf0'), hexc('#d3e0e7'), hexc('#eef3f6')], spec=0.08, elong=1.4, soft=0.7)    # 얼음 알갱이
-for row, cy in enumerate((150, 360)):
-    for k in range(7):
-        cx = 70 + k * 146 + row * 60
-        X, Y = np.meshgrid(np.arange(1024) - cx, np.arange(512) - cy)
-        ang = 0.3 if (k + row) % 2 else -0.25
-        u = (X * np.sin(ang) + Y * np.cos(ang)) / 118.0    # 몸 길이 방향(세로)
-        v = (X * np.cos(ang) - Y * np.sin(ang)) / 30.0
-        body = (u * u + v * v * (1 + 0.6 * np.clip(-u, 0, 1))) < 1
-        tail = (u < -0.95) & (u > -1.3) & (np.abs(v) < (-u - 0.9) * 2.2)
-        side = np.clip(v, -1, 1)
-        back = hexc('#2f4a52') * (0.85 + 0.3 * (np.sin(u * 30 + v * 4) > 0.3))[..., None]
-        belly = hexc('#c9ced2')
-        t_ = np.clip((side + 0.2) * 1.6, 0, 1)[..., None]
-        col = back * t_ + belly * (1 - t_)
-        sh = 0.6 + 0.4 * np.sqrt(np.clip(1 - v * v, 0, 1))[..., None]
-        col = col * sh + 0.25 * (np.clip(1 - np.abs(v + 0.35) * 4, 0, 1) ** 3)[..., None]
-        FI[body] = col[body]
-        FI[tail] = hexc('#3b5560')
-        eye = ((u - 0.78) ** 2 * 900 + (v + 0.1) ** 2 * 60) < 1
-        FI[eye] = hexc('#1d2226')
-save(FI, 'mk_fishice.jpg', 88)
+balls(FI, rr, 1800, 3, 6, [hexc('#e3ecf0'), hexc('#cfdce4'), hexc('#eef3f6'), hexc('#c2d3dc')], spec=0.05, elong=1.8, soft=0.75)    # 얼음 알갱이
+save(FI, 'mk_fishice.jpg', 86)

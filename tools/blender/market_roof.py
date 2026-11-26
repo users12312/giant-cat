@@ -27,7 +27,7 @@ def flat(m, out, panels, x0, x1, y0, y1, z=EAVE, strip=None):
         panels.append(p)
 
 
-def lantern(m, out, panels, xa, xb, ya, yb, zr, gable_s=False, gable_n=False, bays=3.2):
+def lantern(m, out, panels, glass, xa, xb, ya, yb, zr, gable_s=False, gable_n=False, bays=3.2):
     """박공 채광 지붕: 처마(EAVE, xa·xb) → 용마루(zr, 가운데). 트러스 = 철골 보(4.0) + 서까래 둘 + 왕대공 + 빗대 둘.
     반투명 판은 경사면마다 한 장, 밑에 골(가는 철) 줄. gable_s/n = 그 끝을 박공벽으로 막음"""
     xc = (xa + xb) / 2
@@ -52,12 +52,21 @@ def lantern(m, out, panels, xa, xb, ya, yb, zr, gable_s=False, gable_n=False, ba
         for k in range(1, 4):  # 골(도리): 경사면에 3줄
             t = k / 4
             B(out, 'purlin', (0.06, yb - ya - 0.1, 0.08), (xc + s * sp / 2 * (1 - t), (ya + yb) / 2, EAVE + (zr - EAVE) * t - 0.09), m['steel'])
-        # 반투명 판(경사면 한 장, 아래를 봄)
+        # 반투명 판(아래를 봄): (v2) 칸(bay)마다 가운데 한 장은 맑은 판 → 해가 곧게 들어 바닥·천막에 또렷한 햇빛 자리(굽기 땐 없음, three 에선 유리)
         e, r = (xc + s * sp / 2, EAVE), (xc, zr)
-        pts = [(e[0], ya, e[1]), (e[0], yb, e[1]), (r[0], yb, r[1]), (r[0], ya, r[1])]
-        p = quad('panel', [pts[1], pts[0], pts[3], pts[2]] if s > 0 else pts, m['deck'])  # 아래·안쪽을 봄
-        box_uv(p, 1.0, rot90=True)   # 골(물결)이 처마 → 용마루 방향
-        panels.append(p)
+        edges = []
+        for a_, b_ in zip(ys, ys[1:]):
+            L_ = b_ - a_
+            edges += [(a_, a_ + L_ * 0.38, False), (a_ + L_ * 0.38, a_ + L_ * 0.62, True), (a_ + L_ * 0.62, b_, False)]
+        edges[0] = (ya, edges[0][1], False); edges[-1] = (edges[-1][0], yb, False)
+        for (q0, q1, clear) in edges:
+            pts = [(e[0], q0, e[1]), (e[0], q1, e[1]), (r[0], q1, r[1]), (r[0], q0, r[1])]
+            p = quad('glass_roof' if clear else 'panel', [pts[1], pts[0], pts[3], pts[2]] if s > 0 else pts, m['deck'])  # 아래·안쪽을 봄
+            if clear:
+                glass.append(p)
+            else:
+                box_uv(p, 1.0, rot90=True)   # 골(물결)이 처마 → 용마루 방향
+                panels.append(p)
     for (yy, on, sgn) in ((ya, gable_s, 1), (yb, gable_n, -1)):
         if not on:
             continue
@@ -75,16 +84,16 @@ def lantern(m, out, panels, xa, xb, ya, yb, zr, gable_s=False, gable_n=False, ba
         out.append(g2)
 
 
-def plaza_box(m, out, panels, glass, x0, x1, y0, y1, zt, sky):
+def plaza_box(m, out, panels, glass, x0, x1, y0, y1, zt, sky, frost):
     """광장 위 높은 천창 상자: 둘레 벽(처마 4.2 → zt) 아래 띠는 막힌 벽, 위 띠는 반투명 판 · 지붕 데크 + 가운데 천창 구멍 sky=(x0,x1,y0,y1) · 유리 6장(3×2) 틀"""
     band = EAVE + 0.5
     sides = (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0)))
     for (a, b) in sides:  # 안쪽을 보는 면(반시계로 돌며 왼쪽 = 안)
         w = quad('pbox', [(b[0], b[1], EAVE), (a[0], a[1], EAVE), (a[0], a[1], band), (b[0], b[1], band)], m['block'])
         box_uv(w, 2.0); out.append(w)
-        p = quad('panel', [(b[0], b[1], band), (a[0], a[1], band), (a[0], a[1], zt - 0.25), (b[0], b[1], zt - 0.25)], m['deck'])
+        p = quad('frost', [(b[0], b[1], band), (a[0], a[1], band), (a[0], a[1], zt - 0.25), (b[0], b[1], zt - 0.25)], m['deck'])
         box_uv(p, 1.0, rot90=True)
-        panels.append(p)
+        frost.append(p)   # (v2) 높은 창 띠 = 젖빛 유리(굽기 땐 없음 → 해가 광장에 비스듬히 듦. three 에선 밖 지붕이 비치지 않게 거의 불투명)
         w2 = quad('pbox', [(b[0], b[1], zt - 0.25), (a[0], a[1], zt - 0.25), (a[0], a[1], zt), (b[0], b[1], zt)], m['steel_dk'])
         out.append(w2)
         L = math.dist(a, b)

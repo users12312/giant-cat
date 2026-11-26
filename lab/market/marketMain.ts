@@ -138,7 +138,7 @@ async function main() {
     if (++frames === 30) report(t0, { 시장: market.group, 물건: props.group, 고양이: cat?.root });
     if (q.get('stats') === '1' && frames % 15 === 0) {
       const r = renderer.info.render;
-      info.textContent = `삼각형 ${r.triangles} · 그리기 ${r.calls} · 물건 ${props.count}개(${props.tris}삼각형)`;
+      info.textContent = `삼각형 ${r.triangles} · 그리기 ${r.calls} · 물건 ${props.count}개(${props.tris}삼각형) · 진열 ${props.decoTris}삼각형`;
     }
   });
   addEventListener('resize', resize);

@@ -21,6 +21,7 @@ PLAZA = (9.0, 20.0, 6.6, 14.4)
 SKY = (9.8, 16.6, 7.1, 12.1)  # 천창(약 6.8 × 5 m) — 해(높이 55°, 남남서)가 광장 바닥 북쪽 반에 떨어지게 서쪽·남쪽으로 당김
 ENTRY = (9.0, 14.0, 4.0)      # 입구 x·높이
 DOCK = (IN0, 2.7, S0, 4.2)    # 하역장(서 뒷골목 남쪽 끝, 지붕 없음)
+WAIN = 1.1                    # (v2) 벽 아래 칠한 띠 높이
 
 # 점포 줄: (이름, 앞면 x, 바라보는 쪽, 깊이, [(y0, y1, 종류)]) — 종류: fruit·veg·fish·fish2·grain·tteok·bowl = 열림, X:<기호> = 닫힘(간판 기호), x = 닫힘(간판 없음, 뒤쪽)
 RUNS = [
@@ -51,8 +52,9 @@ def floor(m, out):
     for x in (MAIN[0] + 1.45, MAIN[1] - 1.45, SIDE[0] + 1.45, SIDE[1] - 1.45):
         for (y0, y1) in ((S0 + 0.6, PLAZA[2] - 0.1), (CROSS[1] + 0.1, 27.0)):
             B(out, 'gutter', (0.16, y1 - y0, 0.006), (x, (y0 + y1) / 2, 0.003), m['gutter'])
-            for k in range(int((y1 - y0) / 1.0)):
-                B(out, 'grate', (0.17, 0.03, 0.004), (x, y0 + 0.5 + k * 1.0, 0.008), m['pipe'])
+            for k in range(int((y1 - y0) / 1.0)):   # 쇠 덮개 살(윗면만, 삼각형 아끼기)
+                yy = y0 + 0.5 + k * 1.0
+                out.append(quad('grate', [(x - 0.085, yy - 0.015, 0.009), (x + 0.085, yy - 0.015, 0.009), (x + 0.085, yy + 0.015, 0.009), (x - 0.085, yy + 0.015, 0.009)], m['pipe']))
 
 
 def walls(m, out, ref):
@@ -62,11 +64,15 @@ def walls(m, out, ref):
         box_uv(q, tile); out.append(q)
         return q
     # 면 방향 = (b - a) 를 위에서 보아 시계 방향으로 90° 돌린 쪽: +x 는 a→b 가 +y, +y 는 -x, -y 는 +x
-    wq('wall_w', (IN0, S0), (IN0, N1), 0, EAVE, m['block'])          # 서벽(+x 를 봄)
-    wq('wall_e', (IN1, N1), (IN1, S0), 0, EAVE, m['block'])          # 동벽(-x)
-    wq('wall_n', (IN0, N1), (IN1, N1), 0, EAVE, m['block'])          # 북벽(-y)
+    def wall(name, a, b):   # (v2) 아래 1.1 m 는 칠한 띠(옛 시장 벽), 위는 크림 블록
+        wq(name + '_lo', a, b, 0, WAIN, m['paint'])
+        B(out, 'wain_rim', (abs(b[0] - a[0]) + 0.02, abs(b[1] - a[1]) + 0.02, 0.04), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, WAIN), m['steel_dk'])
+        wq(name, a, b, WAIN, EAVE, m['block'])
+    wall('wall_w', (IN0, S0), (IN0, N1))          # 서벽(+x 를 봄)
+    wall('wall_e', (IN1, N1), (IN1, S0))          # 동벽(-x)
+    wall('wall_n', (IN0, N1), (IN1, N1))          # 북벽(-y)
     for (x0, x1) in ((IN0, DOCK[1]), (SIDE[0], SIDE[1]), (30.7, IN1)):
-        wq('wall_s', (x1, S0), (x0, S0), 0, EAVE, m['block'])        # 남벽 안(+y)
+        wall('wall_s', (x1, S0), (x0, S0))        # 남벽 안(+y)
     wq('wall_s_top', (MAIN[1], S0), (MAIN[0], S0), ENTRY[2], EAVE, m['block'])
     # 입구 옆 두께(문틀)
     wq('jamb', (MAIN[0], 0.0), (MAIN[0], S0), 0, ENTRY[2], m['concrete'], 1.5)
@@ -122,11 +128,11 @@ def stalls(m, out, ref, props, lights):
         S.endwall(m, out, x0, x1, y + g * 0.06, g, 40 + i)
 
 
-def roof(m, out, ref, panels, glass):
-    RF.lantern(m, out, panels, MAIN[0], MAIN[1], S0, PLAZA[2], 5.8, gable_s=True)
-    RF.lantern(m, out, panels, MAIN[0], MAIN[1], PLAZA[3], N1, 5.8, gable_n=True)
-    RF.lantern(m, out, panels, SIDE[0], SIDE[1], S0, N1, 5.4, gable_s=True, gable_n=True)
-    RF.plaza_box(m, out, panels, glass, PLAZA[0], PLAZA[1], PLAZA[2], PLAZA[3], 6.0, SKY)
+def roof(m, out, ref, panels, glass, frost):
+    RF.lantern(m, out, panels, glass, MAIN[0], MAIN[1], S0, PLAZA[2], 5.8, gable_s=True)
+    RF.lantern(m, out, panels, glass, MAIN[0], MAIN[1], PLAZA[3], N1, 5.8, gable_n=True)
+    RF.lantern(m, out, panels, glass, SIDE[0], SIDE[1], S0, N1, 5.4, gable_s=True, gable_n=True)
+    RF.plaza_box(m, out, panels, glass, PLAZA[0], PLAZA[1], PLAZA[2], PLAZA[3], 6.0, SKY, frost)
     # 평지붕: 가로길(큰길·옆길·광장 빼고) · 뒷골목 셋 · 하역장은 지붕 없음
     for (x0, x1) in ((IN0, MAIN[0]), (MAIN[1], SIDE[0]), (SIDE[1], IN1)):
         RF.flat(m, out, panels, x0, x1, CROSS[0], CROSS[1], strip=('x', 1.0))
@@ -230,11 +236,11 @@ def outside(m, out):
 
 def build():
     m = P.M()
-    out, ref, panels, glass, props, lights = [], [], [], [], [], []
+    out, ref, panels, glass, props, lights, frost = [], [], [], [], [], [], []
     floor(m, out)
     walls(m, out, ref)
     stalls(m, out, ref, props, lights)
-    roof(m, out, ref, panels, glass)
+    roof(m, out, ref, panels, glass, frost)
     dock(m, out, props)
     plaza(m, out, props, lights)
     flags(m, out)
@@ -252,4 +258,4 @@ def build():
     for o in out + ref:
         if o.name.startswith('floor'):
             box_uv(o, 3.0)
-    return dict(baked=out, ref=ref, panels=panels, glass=glass, props=props, lights=lights, mats=m)
+    return dict(baked=out, ref=ref, panels=panels, glass=glass, frost=frost, props=props, lights=lights, mats=m)

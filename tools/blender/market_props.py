@@ -92,9 +92,8 @@ def crate():
         p.append(bx('cw', (t, W, Hh - 0.03), (s * (L / 2 - t / 2), 0, (Hh - 0.03) / 2), d))
         p.append(bx('cr', (L, 0.03, 0.035), (0, s * (W / 2 - 0.012), Hh - 0.0175), c))
         p.append(bx('cr', (0.03, W, 0.035), (s * (L / 2 - 0.012), 0, Hh - 0.0175), c))
-        for k in range(3):
+        for k in (1,):   # (v2) 세로 살은 가운데 하나만(삼각형 아끼기)
             p.append(bx('cs', (0.02, 0.022, Hh - 0.04), (-L / 2 + L * (k + 1) / 4, s * (W / 2 - 0.005), (Hh - 0.04) / 2 + 0.005), c))
-        p.append(bx('cs', (0.022, 0.02, Hh - 0.04), (s * (L / 2 - 0.005), 0, (Hh - 0.04) / 2 + 0.005), c))
     return finish(p, 'mp_crate', 0.5)
 
 
@@ -316,6 +315,10 @@ def build():
         for o in set(bpy.data.objects) - before - {out[n]}:   # 합칠 때 빠진 조각(없어야 함) 지우기
             bpy.data.objects.remove(o, do_unlink=True)
     print('TRIS props one each', sum(tris(o) for o in out.values()))
+    import market_deco as MD   # (v2) 진열 장식(움직이지 않음, meta.deco)
+    MD.build(out)
+    for n in MD.NAMES:
+        print('PROP %-12s tris %4d' % (n, tris(out[n])))
     return out
 
 

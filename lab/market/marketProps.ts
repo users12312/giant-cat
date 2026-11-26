@@ -1,10 +1,11 @@
 // 시장 미리보기: 움직이는 물건 18종(public/models/market-props.glb, tools/blender/market_props.py) 을 meta.props 자리에 놓음 — 종류마다 인스턴싱 한 번(그리기 18).
 // 밝기: 물건마다 '놓인 자리 둘레의 구운 빛'(라이트맵을 읽어 평균)을 인스턴스 색으로 → 구운 시장과 같은 빛. 면 방향으로 위는 밝게·아래는 어둡게(모양이 보이게).
 // 상자는 meta 의 색(c)을 곱함. 게임 규칙·물리는 없음(다음 담당).
+// (v2) meta.deco = 움직이지 않는 진열(얼음 위 생선·소쿠리 과일·쌓은 양배추·무, 모델 mp_d_*) — 같은 방식으로 종류마다 인스턴싱, 빛은 0.4 m 칸마다 한 번 재서 나눠 씀.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { sampleLm, type Market, type MarketMeta } from './marketWorld';
+import { sampleLm, type Half, type Market, type MarketMeta } from './marketWorld';
 
 /** 줄인 값(정수) 속성을 실수로 펴고 마디 변환을 구움(인스턴싱은 원점 기준 모양이 필요) */
 function bakeGeo(m: THREE.Mesh) {
@@ -41,7 +42,7 @@ function propMat() {
   return mat;
 }
 
-export interface MarketProps { group: THREE.Group; count: number; tris: number }
+export interface MarketProps { group: THREE.Group; count: number; tris: number; decoTris: number }
 
 export async function loadMarketProps(meta: MarketMeta, market: Market, base = '/models/'): Promise<MarketProps> {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + 'market-props.glb');
@@ -64,17 +65,27 @@ export async function loadMarketProps(meta: MarketMeta, market: Market, base = '
       ray.set(new THREE.Vector3(x + dx, y + 0.3, z + dz), down); ray.far = 0.6;
       const hit = ray.intersectObjects(market.baked, false)[0];
       if (!hit?.uv1) continue;
-      sum.add(sampleLm(market.lms[(hit.object.userData.lm as 's' | 'n')], hit.uv1)); n++;
+      const lm = market.lms[hit.object.userData.lm as Half];
+      if (!lm) continue;
+      sum.add(sampleLm(lm, hit.uv1)); n++;
     }
     return n ? sum.multiplyScalar(1 / n) : new THREE.Color(0.5, 0.5, 0.5);
   };
   const group = new THREE.Group();
   group.name = 'market_props';
   const mat = propMat();
-  const byKind = new Map<string, MarketMeta['props']>();
-  for (const p of meta.props) { if (!byKind.has(p.m)) byKind.set(p.m, []); byKind.get(p.m)!.push(p); }
+  type Item = MarketMeta['props'][number] & { q?: number[] };
+  const byKind = new Map<string, Item[]>();
+  for (const p of [...meta.props, ...(meta.deco ?? [])]) { if (!byKind.has(p.m)) byKind.set(p.m, []); byKind.get(p.m)!.push(p); }
+  const cache = new Map<string, THREE.Color>();
+  const lightAt = (x: number, y: number, z: number, r: number, share: boolean) => { // 진열 장식은 0.4 m 칸마다 한 번만 잼(수백 개라)
+    if (!share) return light(x, y, z, r);
+    const key = `${Math.round(x / 0.4)},${Math.round(y / 0.4)},${Math.round(z / 0.4)}`;
+    if (!cache.has(key)) cache.set(key, light(x, y, z, 0.35));
+    return cache.get(key)!.clone();
+  };
   const q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4();
-  let tris = 0;
+  let tris = 0, decoTris = 0;
   for (const [kind, list] of byKind) {
     const g = geos.get(kind);
     if (!g) { console.warn('[market] 모델 없음', kind); continue; }
@@ -82,9 +93,10 @@ export async function loadMarketProps(meta: MarketMeta, market: Market, base = '
     im.name = 'mp_' + kind;
     const bb = g.boundingBox!, r = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2 + 0.1;
     list.forEach((p, i) => {
-      M.compose(new THREE.Vector3(p.p[0], p.p[1], p.p[2]), q.setFromAxisAngle(up, p.r), s);
+      if (p.q) q.set(p.q[0], p.q[1], p.q[2], p.q[3]); else q.setFromAxisAngle(up, p.r);
+      M.compose(new THREE.Vector3(p.p[0], p.p[1], p.p[2]), q, s);
       im.setMatrixAt(i, M);
-      const c = light(p.p[0], p.p[1], p.p[2], r);
+      const c = lightAt(p.p[0], p.p[1], p.p[2], r, kind.startsWith('d_'));
       if (p.c) c.multiply(new THREE.Color(p.c));
       im.setColorAt(i, c);
     });
@@ -92,7 +104,8 @@ export async function loadMarketProps(meta: MarketMeta, market: Market, base = '
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
     group.add(im);
-    tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3 * list.length;
+    const t = (g.index ? g.index.count : g.getAttribute('position').count) / 3 * list.length;
+    if (kind.startsWith('d_')) decoTris += t; else tris += t;
   }
-  return { group, count: meta.props.length, tris: Math.round(tris) };
+  return { group, count: meta.props.length, tris: Math.round(tris), decoTris: Math.round(decoTris) };
 }

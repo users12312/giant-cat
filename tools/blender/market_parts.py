@@ -21,21 +21,22 @@ def M():
         tile=mat('mk_tile', tex='mk_tile.jpg', rough=0.3), shutter=mat('mk_shutter', tex='mk_shutter.jpg', rough=0.5),
         wood=mat('mk_wood', tex='mk_wood.jpg', rough=0.7), deck=mat('mk_deck', tex='mk_deck.jpg', rough=0.6),
         awning=mat('mk_awning', tex='mk_awning.jpg', rough=0.8), crate=mat('mk_crate', tex='mk_crate.jpg', rough=0.5),
-        brick=mat('brick', tex='brick_kr.jpg', rough=0.9), asphalt=mat('asphalt', tex='asphalt.jpg', rough=0.95),
+        brick=mat('mk_brick', tex='mk_brick.jpg', rough=0.9), asphalt=mat('mk_asphalt', tex='mk_asphalt.jpg', rough=0.95),
+        ply=mat('mk_ply', tex='mk_ply.jpg', rough=0.7), paint=mat('mk_paint', tex='mk_paint.jpg', rough=0.8),
         concrete=mat('concrete', tex='concrete.jpg', rough=0.9), plaster=mat('plaster', tex='plaster.jpg', rough=0.9),
         steel=c('steel', '#5b6d6c', 0.5), steel_dk=c('steel_dk', '#3e4849', 0.5), ss=c('ss', '#b8bcbd', 0.35), ss_dk=c('ss_dk', '#8d9294', 0.4),
         styro=c('styro', '#efeeea', 0.8), ice=c('ice', '#d4e2e8', 0.2), grass=c('grass', '#6c9450', 0.9), rubber=c('rubber', '#2d2f31', 0.8),
-        icon=c('icon', '#f5f1e8', 0.6), s_blue=c('s_blue', '#3e6e98'), s_red=c('s_red', '#b8523e'), s_green=c('s_green', '#5b8a4e'),
-        s_cream=c('s_cream', '#efe4cc'), s_yel=c('s_yel', '#e0b04a'), s_teal=c('s_teal', '#4f8f8a'), s_pink=c('s_pink', '#d98f8a'),
+        icon=c('icon', '#ebe6db', 0.6), s_blue=c('s_blue', '#4a6a85'), s_red=c('s_red', '#a35a48'), s_green=c('s_green', '#617d58'),
+        s_cream=c('s_cream', '#e2d8c2'), s_yel=c('s_yel', '#c9a65e'), s_teal=c('s_teal', '#5a807c'), s_pink=c('s_pink', '#c99590'),   # (v2) 채도 낮춤
         orange=c('orange', '#e3842a', 0.5), apple=c('apple_r', '#a8342c', 0.4), veg=c('veg', '#6f9a48', 0.7), veg_dk=c('veg_dk', '#4e7a3a', 0.7),
         radish=c('radish', '#ece9dc', 0.5), cabbage=c('cabbage', '#b9d18f', 0.6), grain=c('grain', '#e9dfc4', 0.9), grain_y=c('grain_y', '#d9b45a', 0.9),
         bean=c('bean', '#8a5a3a', 0.8), redbean=c('redbean', '#7a2f2a', 0.8), fish=c('fish', '#b9c0c4', 0.3), fish_bk=c('fish_bk', '#3b5560', 0.4),
         dried=c('dried', '#b08a58', 0.8), tteok_p=c('tteok_p', '#e7b3b8', 0.8), tteok_g=c('tteok_g', '#a8c48a', 0.8), tteok_w=c('tteok_w', '#f3efe6', 0.8),
         pipe=c('pipe', '#9a9c9a', 0.5), cord=c('cord', '#262626', 0.6), fridge=c('fridge', '#e9e8e4', 0.4), glass_dk=c('glass_dk', '#2f3a40', 0.15),
-        card=c('card', '#b08a5c', 0.9), hose=c('hose', '#3e7a4f', 0.6), blue=c('bucket_b', '#4d79a6', 0.5), basin=c('basin_r', '#a8392f', 0.7),
+        card=c('card', '#b08a5c', 0.9), hose=c('hose', '#3e7a4f', 0.6), blue=c('bucket_b', '#4f7394', 0.5), basin=c('basin_r', '#9e4136', 0.7),
         gutter=c('gutter', '#77736b', 0.6), sack=c('sack', '#e6dcc6', 0.95), sack_g=c('sack_g', '#5f8a52', 0.9), pallet=c('pallet', '#a48460', 0.8),
-        door=c('door', '#7d8a8a', 0.5), cream=c('cream', '#e8e0cf', 0.8), flag1=c('flag1', '#d26b4e'), flag2=c('flag2', '#e0b04a'),
-        flag3=c('flag3', '#4f8f8a'), flag4=c('flag4', '#efe4cc'),
+        door=c('door', '#7d8a8a', 0.5), cream=c('cream', '#e0d8c6', 0.8), flag1=c('flag1', '#b86a52'), flag2=c('flag2', '#c9a65e'),
+        flag3=c('flag3', '#5a807c'), flag4=c('flag4', '#e2d8c2'), tarp=c('tarp', '#4f6f8f', 0.8), ss_old=c('ss_old', '#a3a5a2', 0.45),
         lamp=mat('lamp', '#fff1d8', rough=0.4),
         heap=mat('mk_heap', tex='mk_heap.jpg', rough=0.6), fishice=mat('mk_fishice', tex='mk_fishice.jpg', rough=0.3),
     )
@@ -67,16 +68,16 @@ def icon(m, out, kind, x, y, z, f):
     """간판 그림 기호 하나(약 0.26 m): fish · fruit · veg · grain · tteok · bowl · tool(닫힌 가게)"""
     ic = m['icon']
     if kind == 'fish':
-        disc(out, 'ic', 0.13, (x, y, z), f, ic, sy=1.0, sz=0.45, seg=14)
+        disc(out, 'ic', 0.13, (x, y, z), f, ic, sy=1.0, sz=0.45, seg=10)
         B(out, 'ic', (0.012, 0.09, 0.09), (x + f * 0.006, y - 0.15 * f, z), ic, rot=(math.radians(45), 0, 0))
         disc(out, 'ic', 0.016, (x + f * 0.004, y + 0.07 * f, z + 0.015), f, m['fish_bk'], seg=6)
     elif kind == 'fruit':
-        disc(out, 'ic', 0.1, (x, y, z - 0.01), f, m['apple'], seg=14)
-        disc(out, 'ic', 0.05, (x + f * 0.004, y + 0.05, z + 0.1), f, m['veg'], sy=1.0, sz=0.5, seg=10)
+        disc(out, 'ic', 0.1, (x, y, z - 0.01), f, m['apple'], seg=10)
+        disc(out, 'ic', 0.05, (x + f * 0.004, y + 0.05, z + 0.1), f, m['veg'], sy=1.0, sz=0.5, seg=6)
     elif kind == 'veg':
         for dy, dz in ((-0.05, 0.06), (0.0, 0.09), (0.05, 0.06)):
-            disc(out, 'ic', 0.06, (x, y + dy, z + dz), f, m['veg'], sy=0.5, sz=1.0, seg=10)
-        disc(out, 'ic', 0.07, (x + f * 0.004, y, z - 0.05), f, ic, seg=14)
+            disc(out, 'ic', 0.06, (x, y + dy, z + dz), f, m['veg'], sy=0.5, sz=1.0, seg=6)
+        disc(out, 'ic', 0.07, (x + f * 0.004, y, z - 0.05), f, ic, seg=9)
     elif kind == 'grain':
         B(out, 'ic', (0.012, 0.2, 0.22), (x, y, z), ic, 0.004)
         B(out, 'ic', (0.014, 0.2, 0.04), (x + f * 0.003, y, z - 0.02), m['s_green'])
@@ -91,7 +92,7 @@ def icon(m, out, kind, x, y, z, f):
         o = H.mesh_from_bm('ic', bm); H.setmat(o, ic); out.append(o)
     else:  # tool: 열쇠 모양 대신 둥근 점 셋(닫힌 가게는 수수하게)
         for dy in (-0.08, 0.0, 0.08):
-            disc(out, 'ic', 0.03, (x, y + dy, z), f, ic, seg=10)
+            disc(out, 'ic', 0.03, (x, y + dy, z), f, ic, seg=6)
 
 
 SIGN_COL = dict(fish='s_blue', fruit='s_red', veg='s_green', grain='s_cream', tteok='s_pink', bowl='s_teal', tool='s_cream')
@@ -155,7 +156,7 @@ def upper(m, out, xf, f, y0, y1, closed, kind):
 def sign(m, out, xf, f, y0, y1, kind):
     """간판(윗면 3.0 = 높이 길) + 아래 흰 띠 + 그림 기호(폭 0.9 m 마다 하나)"""
     sd, w, yc = SIGN_D, y1 - y0, (y0 + y1) / 2
-    B(out, 'sign', (sd, w - 0.16, SIGN_Z[1] - SIGN_Z[0]), (xf + f * sd / 2, yc, sum(SIGN_Z) / 2), m[SIGN_COL[kind]], 0.015, 1)
+    B(out, 'sign', (sd, w - 0.16, SIGN_Z[1] - SIGN_Z[0]), (xf + f * sd / 2, yc, sum(SIGN_Z) / 2), m[SIGN_COL[kind]])
     B(out, 'sign_edge', (0.02, w - 0.16, 0.03), (xf + f * (sd + 0.005), yc, SIGN_Z[0] + 0.035), m['icon'])
     n_ic = max(1, int((w - 0.4) // 0.9))
     for k in range(n_ic):
@@ -212,9 +213,9 @@ def inner(m, out, xf, f, y0, y1, depth, wall='block'):
     yA = y0 + 0.35 + (seed % 5) * 0.08
     B(out, 'wshelf', (0.3, 1.0, 0.03), (xb + f * 0.15, yA + 0.5, 1.75), m['wood'], uv=1.0)
     for k in range(2):
-        B(out, 'wbox', (0.26, 0.3, 0.22), (xb + f * 0.15, yA + 0.25 + k * 0.42, 1.88), m['card' if k else 'styro'], 0.005)
+        B(out, 'wbox', (0.26, 0.3, 0.22), (xb + f * 0.15, yA + 0.25 + k * 0.42, 1.88), m['card' if k else 'styro'])
     if y1 - y0 > 2.6:
-        hb = lathe('hbask', [(0.0, 0.0), (0.12, 0.0), (0.17, 0.12), (0.0, 0.12)], (0, 0, 0), 10, m['basin'])
+        hb = lathe('hbask', [(0.12, 0.0), (0.17, 0.12)], (0, 0, 0), 8, m['basin'])
         hb.rotation_euler = (0, math.radians(90 * f), 0); hb.location = (xb + f * 0.01, y1 - 0.45, 1.6)
         out.append(hb)
         B(out, 'board', (0.015, 0.36, 0.5), (xb + f * 0.008, y1 - 1.05, 1.55), m['cream'])
@@ -226,7 +227,7 @@ def bulb(m, out, x, y, z=2.12):
     """천장에 매단 전구(전선 + 갓 없는 둥근 전구). 반환 = 빛 자리"""
     B(out, 'cord', (0.01, 0.01, OPEN_H - z - 0.04), (x, y, (OPEN_H + z) / 2 + 0.02), m['cord'])
     B(out, 'sock', (0.035, 0.035, 0.05), (x, y, z + 0.06), m['cord'])
-    out.append(H.ellipsoid('bulb', (0.045, 0.045, 0.05), (x, y, z - 0.05), m['lamp'], seg=8, rings=5))
+    out.append(H.ellipsoid('bulb', (0.045, 0.045, 0.05), (x, y, z - 0.05), m['lamp'], seg=6, rings=4))
     return (x, y, z)
 
 
@@ -307,7 +308,7 @@ def sacks(m, out, x, y, z, nx, ny, nz, rot=0.0):
 def table(m, out, x0, x1, y0, y1, h, top='wood', legs='ss_dk'):
     """좌판(윗판 + 다리 넷 + 가로대)"""
     xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
-    B(out, 'tbl', (abs(x1 - x0), abs(y1 - y0), 0.04), (xc, yc, h - 0.02), m[top], 0.008, uv=1.0 if top == 'wood' else None)
+    B(out, 'tbl', (abs(x1 - x0), abs(y1 - y0), 0.04), (xc, yc, h - 0.02), m[top], uv=1.2 if top in ('wood', 'ply') else None)
     for xx in (min(x0, x1) + 0.05, max(x0, x1) - 0.05):
         for yy in (min(y0, y1) + 0.05, max(y0, y1) - 0.05):
             B(out, 'leg', (0.04, 0.04, h - 0.04), (xx, yy, (h - 0.04) / 2), m[legs])
