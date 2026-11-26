@@ -1,19 +1,20 @@
 // 상인 손 도구 효과(11-26, merchantTools.ts 가 부름): 물방울(물바가지) · 바닥 물 자국(옅어져 사라짐) · 바람 덩이(부채) · 먼지(빗자루) · 짧은 소리(코드 합성, 사람 목소리 없음).
-//  물방울·덩이는 인스턴싱 한 번씩(그리기 2번) · 물 자국은 매끈한 둥근 얼룩(lab/house/catShatterFx 와 같은 결: 반투명·반질) 최대 RULES …merchant.wet.max 개.
-//  저폴리·툰: 물방울은 날아가는 쪽으로 늘어난 작은 방울, 바람·먼지는 커졌다 작아지는 둥근 덩이(반투명 없음).
+//  물방울·바람 알갱이·먼지는 인스턴싱 한 번씩 · 물 자국은 매끈한 둥근 얼룩(lab/house/catShatterFx 와 같은 결: 반투명·반질) 최대 RULES …merchant.wet.max 개.
+//  물: 바가지에서 0.1초 동안 이어 나오는 가는 물줄기(날아가는 쪽으로 길게 늘인 작은 반투명 방울, 반짝임) → 바닥에 닿으면 바로 사라지며 작은 물 고리 몇 개 + 물 자국.
+//  먼지(빗자루·부채 바람이 닿은 바닥): 납작하고 흐린 흙빛 덩이가 낮게 퍼지며 옅어짐(덩이마다 투명도 — aFade).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RULES } from '../../shared/rules';
 
-const WET = RULES.houseMarket.merchant.wet, G = 9.81, MAXD = 80, MAXP = 60;
-interface Drop { p: THREE.Vector3; v: THREE.Vector3; s: number; floor: number }
+const WET = RULES.houseMarket.merchant.wet, G = 9.81, MAXD = 120, MAXP = 40, MAXU = 40, RINGS = 8;
+interface Drop { p: THREE.Vector3; v: THREE.Vector3; s: number; floor: number; t: number; wait: number }
 interface Puff { p: THREE.Vector3; v: THREE.Vector3; s: number; t: number; life: number; c: THREE.Color }
 interface Wet { mesh: THREE.Mesh; t: number }
 
 export function createMerchantFx(scene: THREE.Scene, envAt: (x: number, z: number) => THREE.Texture | null, floorAt: (x: number, z: number, y: number) => number) {
   // 물방울: 방울 하나(늘이는 건 행렬로)
   const dGeo = new THREE.IcosahedronGeometry(1, 1);
-  const dMat = new THREE.MeshStandardMaterial({ color: 0xc4e6f4, roughness: 0.06, metalness: 0, emissive: 0x4f7f96, emissiveIntensity: 0.55, envMapIntensity: 1.8 });
+  const dMat = new THREE.MeshStandardMaterial({ color: 0xeef8fc, roughness: 0.02, metalness: 0, emissive: 0x9cc6d8, emissiveIntensity: 0.22, envMapIntensity: 2.4, transparent: true, opacity: 0.55, depthWrite: false });
   const dIm = new THREE.InstancedMesh(dGeo, dMat, MAXD);
   dIm.count = 0; dIm.visible = false; dIm.frustumCulled = false;
   // 덩이(바람·먼지)
@@ -22,8 +23,22 @@ export function createMerchantFx(scene: THREE.Scene, envAt: (x: number, z: numbe
   const pIm = new THREE.InstancedMesh(pGeo, pMat, MAXP);
   pIm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 3), 3);
   pIm.count = 0; pIm.visible = false; pIm.frustumCulled = false;
-  scene.add(dIm, pIm);
-  const drops: Drop[] = [], puffs: Puff[] = [], wets: Wet[] = [];
+  // 먼지: 납작한 흙빛 덩이, 덩이마다 옅어짐(aFade 를 셰이더에서 곱함)
+  const uGeo = new THREE.IcosahedronGeometry(1, 1);
+  const fade = new THREE.InstancedBufferAttribute(new Float32Array(MAXU), 1);
+  uGeo.setAttribute('aFade', fade);
+  const uMat = new THREE.MeshStandardMaterial({ color: 0xc2ad8c, roughness: 1, metalness: 0, transparent: true, opacity: 0.36, emissive: 0x3a3022, emissiveIntensity: 0.6, depthWrite: false, envMapIntensity: 1 });
+  uMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float aFade;\nvarying float vFade;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = aFade;');
+    sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a *= vFade;');
+  };
+  const uIm = new THREE.InstancedMesh(uGeo, uMat, MAXU);
+  uIm.count = 0; uIm.visible = false; uIm.frustumCulled = false; uIm.renderOrder = 2;
+  // 물 고리: 바닥에 닿은 방울 몇 개만 — 얇은 흰 고리가 퍼지며 사라짐(0.28초)
+  const rGeo = new THREE.RingGeometry(0.72, 1, 20).rotateX(-Math.PI / 2);
+  const rings = Array.from({ length: RINGS }, () => { const r = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({ color: 0xf2fbff, transparent: true, opacity: 0, depthWrite: false })); r.visible = false; r.renderOrder = 3; scene.add(r); return { r, t: 0, s: 0 }; });
+  scene.add(dIm, pIm, uIm);
+  const drops: Drop[] = [], puffs: Puff[] = [], dusts: Puff[] = [], wets: Wet[] = [];
   // 바람 결(부채): 끝이 가는 흰 곡선 그림(만화 바람 줄) — 늘 카메라를 보는 Sprite, 부채에서 고양이 쪽으로 날며 커졌다 옅어짐(한꺼번에 최대 6)
   const arcTex = windArcTexture();
   const arcs: { sp: THREE.Sprite; v: THREE.Vector3; t: number; life: number; s: number }[] = [];
@@ -37,16 +52,16 @@ export function createMerchantFx(scene: THREE.Scene, envAt: (x: number, z: numbe
   }
 
   /** 물 뿌림: from(바가지 입) → to(고양이 쪽 바닥) 로 n 방울이 포물선 · 떨어질 곳에 물 자국 */
-  function splash(from: THREE.Vector3, to: THREE.Vector3, n = 56) {
+  function splash(from: THREE.Vector3, to: THREE.Vector3, n = 90) {
     env(from.x, from.z);
     const d = Math.hypot(to.x - from.x, to.z - from.z) || 1, hx = (to.x - from.x) / d, hz = (to.z - from.z) / d;
-    const T = 0.42, sx = -hz, sz = hx;
-    for (let i = 0; i < n; i++) {
+    const T = 0.4, sx = -hz, sz = hx;
+    for (let i = 0; i < n; i++) { // 0.1초 동안 이어 나오는 물줄기: 먼저 나온 것이 멀리, 옆으로는 좁게(얇은 부채꼴 막)
       if (drops.length >= MAXD) drops.shift();
-      const k = 0.5 + Math.random() * 0.7, side = (Math.random() - 0.5) * d / T * 0.5;
-      const vh = d / T * k, vy = (to.y - from.y + 0.5 * G * T * T) / T * (0.8 + Math.random() * 0.35);
-      drops.push({ p: from.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.06)),
-        v: new THREE.Vector3(hx * vh + sx * side, vy, hz * vh + sz * side), s: 0.007 + Math.random() * Math.random() * 0.02, floor: to.y });
+      const u = i / n, k = 1.05 - u * 0.45 + (Math.random() - 0.5) * 0.18, side = (Math.random() - 0.5) * d / T * 0.28 * (0.5 + u);
+      const vh = d / T * k, vy = (to.y - from.y + 0.5 * G * T * T) / T * (0.92 + (Math.random() - 0.5) * 0.16);
+      drops.push({ p: from.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.03, (Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.03)),
+        v: new THREE.Vector3(hx * vh + sx * side, vy, hz * vh + sz * side), s: 0.0035 + Math.random() * Math.random() * 0.007, floor: to.y, t: 0, wait: u * 0.1 });
     }
     for (const [f, k, dl] of [[0.85, 1.0, 0.9], [0.5, 0.55, 0.6]]) {
       const x = from.x + hx * d * f, z = from.z + hz * d * f;
@@ -55,6 +70,10 @@ export function createMerchantFx(scene: THREE.Scene, envAt: (x: number, z: numbe
     sound.splash();
   }
 
+  function ring(x: number, y: number, z: number) {
+    const r = rings.find((x) => !x.r.visible) ?? rings[Math.floor(Math.random() * RINGS)];
+    r.r.position.set(x, y + 0.006, z); r.t = 0; r.s = 0.035 + Math.random() * 0.03; r.r.visible = true; r.r.scale.setScalar(0.001);
+  }
   /** 바닥 물 자국(delay 초 뒤 번짐 → secs 초 동안 옅어짐) */
   function wet(x: number, y: number, z: number, k: number, delay: number) {
     while (wets.length >= WET.max * 2) drop(wets[0]);
@@ -101,19 +120,23 @@ export function createMerchantFx(scene: THREE.Scene, envAt: (x: number, z: numbe
     sound.whoosh();
   }
   /** 바람이 닿은 자리: 바닥 먼지가 바깥으로 흩어짐(부채) */
+  function dust(p: THREE.Vector3, v: THREE.Vector3, s: number, life: number) {
+    env(p.x, p.z);
+    if (uMat.envMap !== dMat.envMap) { uMat.envMap = dMat.envMap; uMat.needsUpdate = true; }
+    if (dusts.length >= MAXU) dusts.shift();
+    dusts.push({ p: p.clone(), v: v.clone(), s, t: 0, life, c: DUST });
+  }
   function blowAt(at: THREE.Vector3, d: THREE.Vector3) {
-    for (let i = 0; i < 6; i++) {
-      const a = Math.atan2(d.z, d.x) + (Math.random() - 0.5) * 1.6, sp = 1.0 + Math.random() * 0.9;
-      puff(at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.01, (Math.random() - 0.5) * 0.3)), new THREE.Vector3(Math.cos(a) * sp, 0.12 + Math.random() * 0.2, Math.sin(a) * sp), 0.011 + Math.random() * 0.008, 0.4 + Math.random() * 0.2, DUST);
+    for (let i = 0; i < 5; i++) {
+      const a = Math.atan2(d.z, d.x) + (Math.random() - 0.5) * 1.4, sp = 0.7 + Math.random() * 0.6;
+      dust(at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.015, (Math.random() - 0.5) * 0.25)), new THREE.Vector3(Math.cos(a) * sp, 0.04, Math.sin(a) * sp), 0.05 + Math.random() * 0.03, 0.7 + Math.random() * 0.3);
     }
   }
   /** 빗자루 먼지: 쓸리는 자리(at)에서 dir 쪽으로 낮게 */
   function sweepDust(at: THREE.Vector3, d: THREE.Vector3) {
-    for (let i = 0; i < 2; i++) {
-      const sp = 0.9 + Math.random() * 0.9;
-      puff(at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.24, 0.01, (Math.random() - 0.5) * 0.24)),
-        new THREE.Vector3(d.x * sp + (Math.random() - 0.5) * 0.4, 0.15 + Math.random() * 0.25, d.z * sp + (Math.random() - 0.5) * 0.4), 0.012 + Math.random() * 0.01, 0.45 + Math.random() * 0.25, DUST);
-    }
+    const sp = 0.6 + Math.random() * 0.5;
+    dust(at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.2, 0.015, (Math.random() - 0.5) * 0.2)),
+      new THREE.Vector3(d.x * sp + (Math.random() - 0.5) * 0.25, 0.05 + Math.random() * 0.05, d.z * sp + (Math.random() - 0.5) * 0.25), 0.055 + Math.random() * 0.035, 0.8 + Math.random() * 0.35);
   }
 
   return {
@@ -125,10 +148,15 @@ export function createMerchantFx(scene: THREE.Scene, envAt: (x: number, z: numbe
       let n = 0;
       for (let i = 0; i < drops.length; i++) {
         const d = drops[i];
+        if (d.wait > 0) { d.wait -= dt; continue; }
+        d.t += dt;
         d.v.y -= G * dt; d.p.addScaledVector(d.v, dt);
         const fl = floorAt(d.p.x, d.p.z, d.p.y);
-        if (d.p.y <= Math.max(fl, d.floor - 0.4)) { drops.splice(i, 1); i--; continue; }
-        const sp = d.v.length(), st = 1 + Math.min(3.2, sp * 0.5);
+        if (d.p.y <= Math.max(fl, d.floor - 0.4) || d.t > 0.7) { // 닿으면 바로 사라짐 · 몇 개는 작은 물 고리
+          if (d.t <= 0.7 && Math.random() < 0.12) ring(d.p.x, Math.max(fl, d.floor - 0.4), d.p.z);
+          drops.splice(i, 1); i--; continue;
+        }
+        const sp = d.v.length(), st = 2 + Math.min(7, sp * 1.4); // 날아가는 쪽으로 가늘고 길게
         q.setFromUnitVectors(up, dir.copy(d.v).divideScalar(sp || 1));
         m4.compose(d.p, q, sc.set(d.s, d.s * st, d.s));
         dIm.setMatrixAt(n++, m4);
@@ -149,6 +177,29 @@ export function createMerchantFx(scene: THREE.Scene, envAt: (x: number, z: numbe
         pIm.setMatrixAt(n, m4); pIm.setColorAt(n, p.c); n++;
       }
       pIm.count = n; pIm.visible = n > 0;
+      // 먼지: 낮게 퍼지며 납작하게 커지고 옅어짐
+      let nu = 0;
+      for (let i = 0; i < dusts.length; i++) {
+        const p = dusts[i];
+        p.t += dt;
+        if (p.t >= p.life) { dusts.splice(i, 1); i--; continue; }
+        p.v.multiplyScalar(Math.exp(-2.6 * dt)); p.p.addScaledVector(p.v, dt);
+        const fl = floorAt(p.p.x, p.p.z, p.p.y + 0.05);
+        const u = p.t / p.life, k = p.s * (0.55 + u * 1.1);
+        p.p.y = Math.max(p.p.y, fl + k * 0.25);
+        m4.compose(p.p, q.identity(), sc.set(k, k * 0.42, k));
+        uIm.setMatrixAt(nu, m4); fade.setX(nu, Math.min(1, p.t / 0.12) * (1 - u) ** 1.4); nu++;
+      }
+      uIm.count = nu; uIm.visible = nu > 0;
+      if (nu) { uIm.instanceMatrix.needsUpdate = true; fade.needsUpdate = true; }
+      for (const r of rings) { // 물 고리
+        if (!r.r.visible) continue;
+        r.t += dt;
+        const u = r.t / 0.28;
+        if (u >= 1) { r.r.visible = false; continue; }
+        r.r.scale.setScalar(r.s * (0.3 + 0.7 * Math.sqrt(u)));
+        (r.r.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - u);
+      }
       if (n) { pIm.instanceMatrix.needsUpdate = true; if (pIm.instanceColor) pIm.instanceColor.needsUpdate = true; }
       for (let i = 0; i < arcs.length; i++) { // 바람 결
         const a = arcs[i];
@@ -170,8 +221,8 @@ export function createMerchantFx(scene: THREE.Scene, envAt: (x: number, z: numbe
       }
     },
     /** [한 판 더] · 빅캣: 다 치움 */
-    clear() { drops.length = 0; puffs.length = 0; for (const a of arcs) a.sp.visible = false; arcs.length = 0; for (const w of wets.slice()) drop(w); dIm.count = pIm.count = 0; dIm.visible = pIm.visible = false; },
-    info: () => ({ drops: drops.length, puffs: puffs.length, wets: wets.filter((w) => w.t >= 0).length }),
+    clear() { drops.length = 0; puffs.length = 0; dusts.length = 0; uIm.count = 0; uIm.visible = false; for (const r of rings) r.r.visible = false; for (const a of arcs) a.sp.visible = false; arcs.length = 0; for (const w of wets.slice()) drop(w); dIm.count = pIm.count = 0; dIm.visible = pIm.visible = false; },
+    info: () => ({ drops: drops.length, puffs: puffs.length + dusts.length, wets: wets.filter((w) => w.t >= 0).length }),
   };
 }
 export type MerchantFx = ReturnType<typeof createMerchantFx>;
