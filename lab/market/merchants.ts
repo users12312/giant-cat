@@ -24,6 +24,7 @@ import { merchantSolids, merchantRoutine, swingSteps, hideAt, type MerchantDef }
 import { dressBody, lodBody, lightBody, loadPersonLod } from './merchantLook';
 import { loadMerchantTools, createTool, toolSteps, type Tool, type ToolRule } from './merchantTools';
 import { createMerchantFx } from './merchantFx';
+import { stamp } from '../../src/ui/stamps';
 
 const MC = RULES.houseMarket.merchant, D2R = Math.PI / 180, G = 9.81, CALM = MC.calm;
 const BUSY = new Set(['grab', 'pet', 'stow', 'cleanup', 'peek', 'chair', 'escaped']); // 손이 바쁜 때(도구 숨김 · 바가지는 좌판)
@@ -99,6 +100,7 @@ export async function createMerchants(o: MerchantsOpts) {
       if (r && !arcClear(s.x, s.z, s.ground, (x - s.x) / T, vy, (z - s.z) / T, T)) continue; // 뛰는 길에 선반·기둥이 있으면 다른 쪽
       p.breakFree((x - s.x) / T, vy, (z - s.z) / T, r ? 0.25 : 0.2);
       p.sfx.nope();
+      if (r?.kind === 'dipper') stamp('m_wet'); // 말썽 도장: 물바가지에 놀람
       startled++; lastJump = { from: [+s.x.toFixed(2), +s.z.toFixed(2), +s.ground.toFixed(2)], to: [+x.toFixed(2), +z.toFixed(2), +y.toFixed(2)], turn };
       return true;
     }
@@ -172,7 +174,7 @@ export async function createMerchants(o: MerchantsOpts) {
   }
 
   // 뿌리치기(거실 catEscape 그대로): 안겨 가는 동안 연타 → 옆으로 뛰어내림
-  const escape = createEscape({ player: p, world: w, camera: o.camera, dad: () => held?.h ?? null, stage: () => MC.wriggle, over: o.paused, onFree: () => { held = null; claim = null; freeT = t; } });
+  const escape = createEscape({ player: p, world: w, camera: o.camera, dad: () => held?.h ?? null, stage: () => MC.wriggle, over: o.paused, onFree: () => { held = null; claim = null; freeT = t; stamp('m_free'); } });
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 1.1);
 
   /** 카메라 → 고양이 사이(카메라 쪽 9할)를 가리거나 카메라에 너무 가까운 상인 */

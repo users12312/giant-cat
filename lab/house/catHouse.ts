@@ -24,6 +24,7 @@ import { createEscape } from './catEscape';
 import { createTopple } from './catTopple';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
+import { stamp } from '../../src/ui/stamps';
 import type { HouseMeta, Room } from './houseRoom';
 
 /** 집사 모듈(lab/house/human*.ts)이 받는 세상 — 모양은 humanBrain.ts 의 HumanWorld 하나만(여기서 구현) */
@@ -212,7 +213,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   };
 
   // 뿌리치기: 안겨 가는 동안 연타 → 빠져나와 옆으로 뛰어내림(방석에 내려놓는 '잡힘'이 아니므로 wasHeld 를 지움)
-  const escape = createEscape({ player: p, world, camera: o.camera, dad: () => humanRef, stage: () => g.stage, over: () => !!round?.over, onFree: () => { wasHeld = false; } });
+  const escape = createEscape({ player: p, world, camera: o.camera, dad: () => humanRef, stage: () => g.stage, over: () => !!round?.over, onFree: () => { wasHeld = false; stamp('h_free'); } });
   const api = {
     player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera, eat, escape,
     /** 물건이 떨어지거나 쓰러지거나 깨질 때마다(시작 안내가 사라짐) */
@@ -254,6 +255,8 @@ export async function createCatHouse(o: CatHouseOpts) {
         o.camera.lookAt(k.x, k.y, k.z);
       }
       const s = p.state;
+      if (s.mode === 'climb') stamp('h_climb'); // 말썽 도장(src/ui/stamps.ts): 벽·커튼 타기 · 식탁 밑 · 택배 상자
+      else if (!p.held) { const hd = hideAt(s.x, s.z, s.ground)?.name; if (hd === 'underTable') stamp('h_table'); else if (hd === 'box') stamp('h_box'); }
       blob.position.set(s.x, s.ground + 0.003, s.z);
       blob.rotation.z = s.yaw + Math.PI / 2;
       const ks = catScale(), k = s.mode === 'air' ? Math.max(0.25, 1 - (s.y - s.ground) * 2 / Math.max(1, ks / 0.4)) : 1;

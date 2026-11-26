@@ -5,6 +5,7 @@
 //   처음 받는 양을 늘리지 않게 시장이 뜬 뒤 뒤에서 받음(약 1.3 MB). 끝 장면 동안 입구 밖 판(market_o)은 세트가 대신하고, 카메라가 광장 지붕 위로 오르면 시장 안 물건(인스턴싱)·북쪽 반을 숨김(삼각형·그리기 아낌).
 //   세트를 아직 못 받았으면 예전 방식(시장 면 양면 · 처마 덮개 · 땅 판)으로.
 // 천창 유리·틀(구운 면의 삼각형)을 숨김. [한 판 더] 면 reset() 으로 모두 되돌림. 숫자 shared/rules/houseMarket.ts end·sky.
+// 11-26 엔딩 다시: 솟은 뒤(rules marketEnding.win.hopAt)부터는 endWin(setWin)이 고양이·카메라를 잡음 — 폴짝·한 바퀴·올려다봄·잠·거실 꿈 → 결과 카드. skip() = 누르면 건너뛰기.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -12,6 +13,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RULES } from '../../shared/rules';
 import { catScale } from '../../shared/houseScale';
 import type { CatPlayer } from '../catmove/catPlayer';
+import type { WinEnd } from './endWin';
 
 const E = RULES.houseMarket.end, SK = RULES.houseMarket.sky;
 /** 천창 구멍(블렌더 market_build SKY → three) */
@@ -155,8 +157,9 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
     r.group.visible = true;
     requestAnimationFrame(() => requestAnimationFrame(() => { if (!on) r.group.visible = false; }));
   }), 2500);
-  const hidden: THREE.Object3D[] = [];
-  const hide = (ob: THREE.Object3D | undefined) => { if (ob && ob.visible) { ob.visible = false; hidden.push(ob); } };
+  const hidden: THREE.Object3D[] = [], insideObs: THREE.Object3D[] = []; // insideObs = 지붕 위로 오르며 숨긴 시장 안(꿈 엔딩 '내려다보기' 컷에서 잠깐 다시 보임)
+  const hide = (ob: THREE.Object3D | undefined, keep?: THREE.Object3D[]) => { if (ob && ob.visible) { ob.visible = false; hidden.push(ob); keep?.push(ob); } };
+  let win: WinEnd | null = null; // 이김 엔딩 뒷부분(endWin: 폴짝·한 바퀴·올려다봄·잠·꿈) — 없으면 예전처럼 card 초 뒤 결과 카드
   // (세트가 없을 때) 지붕 위에서 볼 땅(시장 둘레 넓은 판, 끝 장면에만)
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshBasicMaterial({ color: 0x8d8a82 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(17, -0.06, -15); ground.visible = false;
@@ -219,7 +222,9 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
     o.daylight(new THREE.Vector3(cx, 9, cz + 3)); // 지붕 위에서 본 하늘·지붕 빛 → 고양이가 밖에서 밝게
     if (set) set.group.visible = false; // 시장 안에 있는 동안은 안 그림(삼각형 아낌)
     yaw0 = s.yaw;
+    win?.begin();
   }
+  function breakGlass() { if (burst) return; burst = true; for (const g of glass) g.visible = false; hideFrame(); }
 
   return {
     get active() { return on; },
@@ -231,26 +236,28 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
       if (!on) return;
       t += dt;
       const s = p.state;
-      // 1) 천창 가운데로 미끄러지며 ×scale 로 쑥
-      const ug = Math.min(1, t / E.grow), eg = ease(ug);
-      s.x = start.x + (cx - start.x) * eg; s.z = start.z + (cz - start.z) * eg;
-      const kv = Math.pow(E.scale / k0, eg); // 보이는 배율(지금 배율의 몇 배)
-      const sq = 1 + 0.1 * Math.sin(Math.PI * 3 * ug) * (1 - ug);
-      p.setGrowing(true, kv, sq);
-      // 2) 위로 솟아 유리를 뚫음
-      const ur = Math.max(0, Math.min(1, (t - E.grow) / E.riseSecs)), er = 1 - Math.pow(1 - ur, 3);
-      if (ur > 0 && !burst) { burst = true; for (const g of glass) g.visible = false; hideFrame(); o.burst(); }
-      p.cat.root.position.set(s.x, s.ground + E.rise * er, s.z);
-      // 3) 카메라: 지금 자리 → 지붕 위(뒤쪽 위에서 내려다봄)
-      const uc = Math.min(1, t / E.camSecs), ec = ease(uc);
-      const a = yaw0 + 0.6; // 고양이 얼굴 앞 비스듬히(몸은 돌리지 않음 — 커지는 동안 돌리면 등뼈 돌림이 쌓임)
-      const tall = camera.aspect < 1, back = E.camBack * (tall ? 1.55 : 1); // 세로 화면: 가로가 좁아 얼굴이 잘림 → 더 멀리·조금 위에서, 보는 점을 머리 쪽으로
-      tmp.set(cx + Math.sin(a) * back, E.camUp + (tall ? 1.6 : 0), cz + Math.cos(a) * back);
-      camera.position.lerpVectors(from, tmp, ec);
-      look.set(cx + (tall ? Math.sin(yaw0) * 1.1 : 0), s.ground + E.rise * er + E.look - (tall ? 1.3 : 0), cz + (tall ? Math.cos(yaw0) * 1.1 : 0));
-      tmp.lerpVectors(fromLook, look, ec);
-      camera.lookAt(tmp);
-      if (camera.far < 300) { camera.far = 400; camera.updateProjectionMatrix(); }
+      if (!win?.update(dt, t)) { // 솟기(이김 엔딩 뒷부분이 카메라·고양이를 잡기 전까지)
+        // 1) 천창 가운데로 미끄러지며 ×scale 로 쑥
+        const ug = Math.min(1, t / E.grow), eg = ease(ug);
+        s.x = start.x + (cx - start.x) * eg; s.z = start.z + (cz - start.z) * eg;
+        const kv = Math.pow(E.scale / k0, eg); // 보이는 배율(지금 배율의 몇 배)
+        const sq = 1 + 0.1 * Math.sin(Math.PI * 3 * ug) * (1 - ug);
+        p.setGrowing(true, kv, sq);
+        // 2) 위로 솟아 유리를 뚫음
+        const ur = Math.max(0, Math.min(1, (t - E.grow) / E.riseSecs)), er = 1 - Math.pow(1 - ur, 3);
+        if (ur > 0 && !burst) { breakGlass(); o.burst(); }
+        p.cat.root.position.set(s.x, s.ground + E.rise * er, s.z);
+        // 3) 카메라: 지금 자리 → 지붕 위(뒤쪽 위에서 내려다봄)
+        const uc = Math.min(1, t / E.camSecs), ec = ease(uc);
+        const a = yaw0 + 0.6; // 고양이 얼굴 앞 비스듬히(몸은 돌리지 않음 — 커지는 동안 돌리면 등뼈 돌림이 쌓임)
+        const tall = camera.aspect < 1, back = E.camBack * (tall ? 1.55 : 1); // 세로 화면: 가로가 좁아 얼굴이 잘림 → 더 멀리·조금 위에서, 보는 점을 머리 쪽으로
+        tmp.set(cx + Math.sin(a) * back, E.camUp + (tall ? 1.6 : 0), cz + Math.cos(a) * back);
+        camera.position.lerpVectors(from, tmp, ec);
+        look.set(cx + (tall ? Math.sin(yaw0) * 1.1 : 0), s.ground + E.rise * er + E.look - (tall ? 1.3 : 0), cz + (tall ? Math.cos(yaw0) * 1.1 : 0));
+        tmp.lerpVectors(fromLook, look, ec);
+        camera.lookAt(tmp);
+      }
+      if (camera.far < 300 && !win?.dreaming) { camera.far = 400; camera.updateProjectionMatrix(); }
       if (set) {
         set.sky.position.copy(camera.position);
         if (!set.group.visible && camera.position.y > EAVE_UP) { // 처마 위로 오름: 세트를 켜고 입구 밖 판(market_o)은 세트가 대신함
@@ -259,16 +266,30 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
         }
         if (!outside && camera.position.y > ROOF) { // 지붕 위로 오름: 시장 안 물건(인스턴싱)·북쪽 반(천창으로 안 보임)은 숨김(삼각형 약 3.3만·그리기 약 30 아낌)
           outside = true;
-          for (const c of o.scene.children) if (/^mi_/.test(c.name) || c.name === 'market_props') hide(c);
-          o.market.traverse((m) => { if (/market_n|market_panels/.test(m.name)) hide(m); });
+          for (const c of o.scene.children) if (/^mi_/.test(c.name) || c.name === 'market_props') hide(c, insideObs);
+          o.market.traverse((m) => { if (/market_n|market_panels/.test(m.name)) hide(m, insideObs); });
         }
       }
-      if (!carded && t >= E.card) { carded = true; o.done(); }
+      if (!win && !carded && t >= E.card) { carded = true; o.done(); }
     },
     begin,
+    /** 이김 엔딩 뒷부분을 붙임(marketPlay — 상인이 만들어진 뒤) */
+    setWin(w: WinEnd) { win = w; },
+    /** 폴짝부터 고양이를 엔딩이 움직임(marketPlay 가 조작 걸음을 쉼) */
+    get ownsCat() { return on && !!win?.ownsCat; },
+    /** 천창 구멍 아래 시장 안을 다시 보임/숨김(내려다보기 컷) */
+    showInside(show: boolean) { for (const ob of insideObs) ob.visible = show; },
+    /** 건너뛰기(누르면): 유리는 깬 채로 엔딩 마지막 모습 → 결과 카드 */
+    skip() {
+      if (!on) return;
+      if (!win) { if (!carded) { carded = true; o.done(); } return; }
+      breakGlass(); t = Math.max(t, RULES.marketEnding.win.hopAt);
+      win.skip();
+    },
     /** [한 판 더]: 되돌림 */
     reset() {
-      on = false; t = 0;
+      win?.reset();
+      on = false; t = 0; insideObs.length = 0;
       for (const g of glass) g.visible = true;
       for (const [m, sd] of sides) { m.side = sd; m.needsUpdate = true; }
       sides.clear();

@@ -43,6 +43,7 @@ export async function bootMarket(o: BootOpts) {
   const api = await createMarketPlay({ renderer, scene, camera, canvas, meta, market, props, catUrl, touchUi: touch, from: o.from, npc: q.get('npc') !== '0' });
   // 말썽 가득 → 빅캣 20초(lab/market/bigcat.ts) → 천창 끝 장면 · `?bigcat=0` = 예전처럼 바로 천창 끝(시험 tools/market-play-test.mjs)
   const big = createBigcat({ api, scene, market, props });
+  // 엔딩(11-26 lab/market/endWin·endFail): 시험 손잡이 window.__ending(marketPlay) — 상태·건너뛰기·이동장/낮잠 바로 보기
   if (q.get('bigcat') !== '0') api.setFull(() => big.start());
   api.bigLen = () => big.len(); api.bigCount = () => big.count();
   api.onRestart = () => big.reset();
@@ -63,7 +64,7 @@ export async function bootMarket(o: BootOpts) {
     const dt = Math.min(clock.getDelta(), 0.05);
     api.update(dt);
     big.update(dt); // 빅캣: 부서짐·먼지·흔들림(카메라를 조작 뒤에 흔듦)
-    renderer.render(scene, camera);
+    renderer.render(api.view ?? scene, camera); // 이김 엔딩 꿈(거실) 동안은 그 장면(lab/market/endWin.ts)
     if (++frames === 30) report(renderer, o.info, q, t0, { 시장: market.group, 진열: props.group, 고양이: api.player.cat.root });
     if (q.get('stats') === '1' && frames % 15 === 0) {
       const r = renderer.info.render;

@@ -151,6 +151,8 @@ if (what === 'num' || what === 'all') {
   await page.waitForTimeout(2600);
   const e1 = await M('return m.end.info();');
   await page.waitForTimeout(4600);
+  await M('window.__ending.skip();'); // 11-26 엔딩이 길어짐(한 바퀴·올려다봄·잠·꿈): 누르기 건너뛰기와 같게 → 지붕 위에서 바로 결과 카드
+  await page.waitForTimeout(300);
   const e2 = await M('return { end: m.end.info(), over: m.round.over, cards: m.round.cards() };');
   check('말썽 가득: 신호 한 번 · (기본) 천창 끝 켜짐 · 위 띠 "광장 천창 아래로" 보임', hint.hint && hint.sig === 1 && hint.sky && hint.maxed, hint);
   check('천창 아래 빛 고리로 걸어가면 끝 장면 시작', e1.on, e1);

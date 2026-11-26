@@ -16,6 +16,7 @@ import { createBreaker } from './bigcatBreak';
 import { createDust, createBigSfx, createBigHud } from './bigcatFx';
 import { createFlee } from './bigcatFlee';
 import { createOverhead, createFloorPatches } from './bigcatScene';
+import { stamp } from '../../src/ui/stamps';
 
 const BC = RULES.bigCat, MR = RULES.houseMarket, SH = BC.shake;
 type Phase = 'idle' | 'wait' | 'grow' | 'rage' | 'run' | 'end';
@@ -55,6 +56,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
 
   function begin() {
     phase = 'grow'; t = 0; did = true; moved = false; k0 = catScale();
+    stamp('bigcat'); // 말썽 도장(src/ui/stamps.ts)
     api.round.freeze(true);
     hud.start(BC.grow.flash); sfx.rumble(BC.grow.rumble);
     trauma = SH.grow;
@@ -176,6 +178,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
         if (t < BC.cam.back) pullCam(dt, 1 - ease(t / BC.cam.back));
         smashStep();
         hud.set(BC.secs - t, breaker.broken);
+        if (breaker.broken >= RULES.marketEnding.bigStamp) stamp('big');
         if (t >= BC.secs) { phase = 'run'; runT = 0; hud.go(true); }
       } else if (phase === 'run') {
         smashStep();

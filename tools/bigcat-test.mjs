@@ -75,7 +75,11 @@ async function run(kind) {
   await page.waitForFunction(() => window.__market.end.active, null, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(2200);
   await page.screenshot({ path: `${OUT}/${kind}-08-roof.png` });
-  await page.waitForFunction(() => window.__market.round.over, null, { timeout: 10000 }).catch(() => {});
+  for (let i = 0; i < 14; i++) { // 11-26 엔딩: 한 바퀴·올려다봄·잠·거실 꿈(약 30초) — 4초마다 한 장
+    if (await page.evaluate(() => window.__market.round.over)) break;
+    await page.waitForTimeout(4000);
+    await page.screenshot({ path: `${OUT}/${kind}-end-${String(i).padStart(2, '0')}.png` });
+  }
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/${kind}-09-card.png` });
   const end = await page.evaluate(() => ({ over: window.__market.round.over, card: window.__market.round.cards().card, len: document.querySelector('.mk-len')?.textContent ?? '', info: window.__bigcat.info(), w: window.__bcw, caught: window.__market.npc?.caughtCount ?? 0 }));

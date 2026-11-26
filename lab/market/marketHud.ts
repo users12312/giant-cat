@@ -3,9 +3,12 @@
 // 끝: 말썽 게이지가 가득('max') → '가득' 신호(marketPlay.setFull — 다음 담당 빅캣 20초) · 지금 기본은 광장 천창 아래로(빛 고리 · 위 띠) → marketEnd 가 장면 뒤 win() ·
 // 시간이 다 되면 lose()(결과 카드만). 숫자 shared/rules/houseMarket.ts round·cards. 그림 기호만(글자 간판·상표 없음), 글은 쉬운 말 짧게.
 // 결과 카드에 몸길이 비교(아기 → 어른 → 빅캣 자리는 다음 담당: bigLen) · 거실에서 이어 왔으면(from) 거실 결과 한 줄 · 상인에게 잡힌 횟수.
+// 11-26 엔딩: 끝 종류 win(지붕 → 꿈) · lose(시간 끝 = 낮잠 엔딩 뒤, timeUp) · carrier(상인에게 catchMax 번 = 이동장 엔딩 뒤) — 카드에 등급·새 도장·[도장 n/30](marketCard).
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { Grow } from '../house/catGrow';
+import { stamp } from '../../src/ui/stamps';
+import { CARD_CSS, fillCard, type EndKind } from './marketCard';
 
 const MR = RULES.houseMarket, RR = MR.round, ST = MR.stages;
 type Kind = 'fall' | 'topple' | 'break' | 'mission';
@@ -74,10 +77,12 @@ export interface MarketRoundHooks {
   bigCount?(): number | null;
   /** 위 띠 '광장 천창 아래로' 를 보일 때(기본 천창 끝 장면을 기다리는 동안만 — setFull 로 끝을 바꿔 끼우면 안 보임) */
   skyHint?(): boolean;
+  /** 시간이 다 됨: 낮잠 엔딩(장면 뒤 lose()). 없으면 바로 카드 */
+  timeUp?(): void;
 }
 
 export function createMarketRound(h: MarketRoundHooks) {
-  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const st = document.createElement('style'); st.textContent = CSS + CARD_CSS; document.head.appendChild(st);
   const top = document.createElement('div'); top.className = 'mk-top';
   top.innerHTML = '<span>말썽</span><div class="mk-bar"><i></i></div><b class="mk-stg"></b><span class="mk-time">5:00</span>';
   const pop = document.createElement('div'); pop.className = 'mk-pop';
@@ -87,12 +92,13 @@ export function createMarketRound(h: MarketRoundHooks) {
   todo.innerHTML = `<b>${ICON.fish}</b><b>${ICON.crates}</b><b>${ICON.sky}</b>`;
   const slots = [...todo.querySelectorAll('b')] as HTMLElement[];
   const card = document.createElement('div'); card.className = 'mk-card';
-  card.innerHTML = '<div><h2></h2><p class="sub"></p><div class="mk-len"></div><table></table><button>한 판 더</button></div>';
+  card.innerHTML = '<div><b class="mk-grade"></b><h2></h2><p class="sub"></p><div class="mk-len"></div><table></table><div class="mk-new"></div>' +
+    '<div class="mk-btns"><button>한 판 더</button><button class="mk-stampbtn">도장</button></div></div>';
   document.body.append(top, pop, hint, name, todo, card);
   const fill = top.querySelector('.mk-bar i') as HTMLElement, bar = top.querySelector('.mk-bar') as HTMLElement, clock = top.querySelector('.mk-time') as HTMLElement;
   const stg = top.querySelector('.mk-stg') as HTMLElement;
   const G = h.grow;
-  let t = 0, over: 'win' | 'lose' | null = null, frozen = false, maxT = -1;
+  let t = 0, over: EndKind | null = null, frozen = false, maxT = -1, grade: ReturnType<typeof fillCard> | null = null;
   let chain = 0, chainT = -99, best = 0, broken = 0, ate = 0, caughtN = 0;
   const done = [false, false, false];
   const timers: number[] = [];
@@ -121,7 +127,7 @@ export function createMarketRound(h: MarketRoundHooks) {
     timers.push(window.setTimeout(() => { todo.classList.remove('small'); todo.classList.add('on'); }, C.gap * 1000));
     timers.push(window.setTimeout(() => todo.classList.add('small'), (C.gap + C.big) * 1000));
   }
-  function end(kind: 'win' | 'lose') {
+  function end(kind: EndKind) {
     if (over) return;
     over = kind;
     if (kind === 'win') mark(2);
@@ -134,14 +140,20 @@ export function createMarketRound(h: MarketRoundHooks) {
     const big = h.bigLen?.(); if (big) lens.push(['빅캣', big]); // 빅캣 20초(다음 담당)가 붙으면
     const most = Math.max(...lens.map((l) => l[1]));
     (card.querySelector('.mk-len') as HTMLElement).innerHTML = lens.map(([a, m]) => `<span>${a}</span><b style="width:${Math.max(3, m / most * 100).toFixed(0)}%"></b><em>${m < 1 ? Math.round(m * 100) + ' cm' : m.toFixed(1) + ' m'}</em>`).join('');
-    (card.querySelector('h2') as HTMLElement).textContent = kind === 'win' ? '지붕을 뚫었어요!' : '시장 구경 끝';
-    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'win' ? '시장 지붕 위로 동네가 다 보여요.' : '해가 졌어요. 다음엔 말썽 게이지를 가득 채워 봐요.';
+    const TITLE: Record<EndKind, [string, string]> = {
+      win: ['지붕을 뚫었어요!', '동네를 내려다보다 쿨쿨 잠들었어요. 꿈이었을까요?'],
+      lose: ['시장 한복판에서 낮잠', '해가 기울었어요. 다음엔 말썽 게이지를 가득 채워 봐요.'],
+      carrier: ['이동장에 쏙!', `상인에게 ${caughtN}번 잡혔어요. 다음엔 점포 틈에 숨어 봐요.`],
+    };
+    (card.querySelector('h2') as HTMLElement).textContent = TITLE[kind][0];
+    (card.querySelector('.sub') as HTMLElement).textContent = TITLE[kind][1];
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+    grade = fillCard(card, { kind, total: G.total, big: h.bigCount?.() ?? null, caught: caughtN, t, secs: RR.secs }); // 등급·새 도장·[도장 n/30]
     card.classList.add('on'); h.sfx.done(); hint.classList.remove('on');
   }
   (card.querySelector('button') as HTMLButtonElement).onclick = () => {
     card.classList.remove('on');
-    t = 0; over = null; frozen = false; chain = 0; chainT = -99; best = 0; broken = 0; ate = 0; maxT = -1; caughtN = 0;
+    t = 0; over = null; frozen = false; chain = 0; chainT = -99; best = 0; broken = 0; ate = 0; maxT = -1; caughtN = 0; grade = null;
     done.fill(false); for (const s of slots) s.classList.remove('done');
     h.restart(); show(); intro();
   };
@@ -162,7 +174,8 @@ export function createMarketRound(h: MarketRoundHooks) {
       if (t - chainT <= RR.chainWindow) chain++; else chain = 1;
       chainT = t; best = Math.max(best, chain);
       G.add(G.points(kind, id) * Math.min(RR.chainMax, 1 + RR.chainBonus * (chain - 1)));
-      if (id && /crate/.test(id) && kind !== 'break') mark(1);
+      if (id && /crate/.test(id) && kind !== 'break') { mark(1); stamp('m_crate'); }
+      if (id && kind === 'break' && /bowls|siru/.test(id)) stamp('m_bowls');
       if (chain >= 2) popUp(`+${chain}`);
       bar.classList.remove('hot'); void bar.offsetWidth; bar.classList.add('hot');
       show();
@@ -172,21 +185,32 @@ export function createMarketRound(h: MarketRoundHooks) {
       if (over) return;
       ate++;
       G.add(pts);
-      if (/fish|mackerel/.test(id)) mark(0);
+      if (/fish|mackerel/.test(id)) { mark(0); stamp('m_fish'); }
       popUp('냠!');
       show();
     },
     /** 상인에게 잡혀 입구로 옮겨짐(게이지는 merchants 가 깎음) */
-    caught() { if (over) return; caughtN++; popUp('잡혔다! 입구로'); show(); },
+    caught() { if (over) return; caughtN++; stamp('m_caught'); popUp(caughtN >= RULES.marketEnding.catchMax ? '잡혔다!' : '잡혔다! 입구로'); show(); },
+    /** 상인에게 잡힌 횟수(이동장 엔딩 판정) */
+    get caughtCount() { return caughtN; },
     /** 끝 장면 동안 시계 멈춤 */
     freeze(on: boolean) { frozen = on; show(); },
     win() { end('win'); },
+    /** 낮잠 엔딩 뒤(시간 끝) 결과 카드 */
+    lose() { end('lose'); },
+    /** 이동장 엔딩 뒤 결과 카드 */
+    carrier() { end('carrier'); },
+    /** 시험용: 결과 카드 등급·점수·새 도장 */
+    grade: () => grade,
     /** 매 화면: 시간 · 말썽 가득 뒤 endWait 초 = 끝 장면을 부르라고 알림(true) */
     update(dt: number) {
       if (over || frozen) return false;
       t += dt;
       show();
-      if (t >= RR.secs) { end('lose'); return false; }
+      if (t >= RR.secs) { // 시간 끝: 낮잠 엔딩(장면 뒤 lose) · 장면이 없으면 바로 카드
+        if (h.timeUp) { frozen = true; h.timeUp(); } else end('lose');
+        return false;
+      }
       return maxT >= 0 && t - maxT >= RR.endWait;
     },
     stats: () => ({ t: +t.toFixed(1), over, chain, best, broken, ate, caught: caughtN, done: [...done], stage: G.stage, ratio: +G.ratio.toFixed(3), total: +G.total.toFixed(3), maxed: G.maxed, from: !!h.from }),

@@ -8,6 +8,7 @@ import { HOUSE_SIZE_RULES } from './rules/houseSize';
 import { HOUSE_MISSION_RULES } from './rules/houseMission';
 import { HOUSE_MARKET_RULES } from './rules/houseMarket';
 import { BIG_CAT_RULES } from './rules/bigCat';
+import { MARKET_ENDING_RULES } from './rules/marketEnding';
 const EMOTE_COOLDOWN_SEC = 1.5; // 감정 표현 사이 최소 간격. 폰 단추 막기(emote)와 서버 검사(net.emoteSec)가 같은 값을 쓴다
 
 export const RULES = {
@@ -448,6 +449,7 @@ export const RULES = {
   houseMission: HOUSE_MISSION_RULES, // 거실 놀이 오늘의 말썽 목록 → shared/rules/houseMission.ts
   houseMarket: HOUSE_MARKET_RULES, // 시장 1차 판(실제 크기 어른 · 말썽 게이지 · 물건 점수 · 상인 · 끝 장면) → shared/rules/houseMarket.ts
   bigCat: BIG_CAT_RULES, // 빅캣 20초(시장 가득 → 거대해져 광장·큰길을 부숨 → 천창 끝) → shared/rules/bigCat.ts
+  marketEnding: MARKET_ENDING_RULES, // 시장 끝(이김 꿈·이동장·낮잠 엔딩 · 등급 · 도장) → shared/rules/marketEnding.ts
   houseSize: HOUSE_SIZE_RULES, // 작은 고양이 배율·속도·카메라 → shared/rules/houseSize.ts (적용 shared/houseScale.ts)
 } as const;
 

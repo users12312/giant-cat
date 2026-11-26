@@ -6,8 +6,18 @@ import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { CatPlayer } from '../catmove/catPlayer';
 import { itemRule, type Grow } from './catGrow';
+import { stamp } from '../../src/ui/stamps';
 
 const RR = RULES.houseMission.round;
+/** 말썽 도장(src/ui/stamps.ts): 물건 사건 → 도장 id */
+function stampOf(kind: Kind, id?: string) {
+  if (kind === 'fall' || kind === 'break') stamp('h_fall');
+  if (!id) return;
+  if (kind === 'break' && /^(mug|cup)/.test(id)) stamp('h_cup');
+  if (kind === 'break' && /plant|succulent/.test(id)) stamp('h_plant');
+  if (id === 'tv' && kind !== 'mission') stamp('h_tv');
+  if (id === 'laptop' && kind !== 'mission') stamp('h_laptop');
+}
 type Kind = 'fall' | 'topple' | 'break' | 'mission';
 const CSS = `
 .hr-top span{white-space:nowrap}
@@ -128,6 +138,7 @@ export function createRound(h: RoundHooks) {
       const real = h.giveUp();
       setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, real ? 4500 : 1500); // 0.5초 넘어가기 + 드러눕는 모습 약 4초
     } else {
+      stamp('h_night'); // 하루 끝: 아빠 품에서 TV
       const real = h.cuddle();
       if (!real) { fade.textContent = '저녁이 됐어요.\n아빠 품에 안겨 TV를 봐요.'; fade.style.whiteSpace = 'pre-line'; fade.classList.add('on'); }
       setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, real ? 7000 : 2600); // 아빠가 고양이를 안고 소파에 앉기까지
@@ -146,7 +157,8 @@ export function createRound(h: RoundHooks) {
       top.classList.remove('grow'); void top.offsetWidth; top.classList.add('grow');
       popUp(`쑥! ${G.name(stage + 1)}`);
     }
-    if (e === 'max' && !over) { popUp('말썽 가득!'); for (const f of fullFns) f(); }
+    if (e === 'stage' && stage >= RULES.houseSize.stages.length - 1) stamp('h_adult');
+    if (e === 'max' && !over) { popUp('말썽 가득!'); stamp('h_full'); for (const f of fullFns) f(); }
     show();
   });
   show();
@@ -160,6 +172,7 @@ export function createRound(h: RoundHooks) {
       if (t - chainT <= RR.chainWindow) chain++; else chain = 1;
       chainT = t;
       best = Math.max(best, chain);
+      stampOf(kind, id); if (chain >= 5) stamp('h_chain5');
       G.add(G.points(kind, id) * Math.min(RR.chainMax, 1 + RR.chainBonus * (chain - 1)));
       if (id && kind !== 'mission') { const r = itemRule(id), v = h.massOf?.(id) ?? r.pts * (1 + r.need); if (v > biggest.pts) biggest = { pts: v, label: h.labelOf?.(id) ?? id }; }
       if (chain >= 2) popUp(`+${chain}`);
@@ -169,6 +182,7 @@ export function createRound(h: RoundHooks) {
     /** 떨어진 먹을 것을 먹음(catEat): 말썽 게이지에 바로 더함(연쇄와 따로) + '냠!' */
     ate(pts: number) {
       if (over) return;
+      stamp('h_eat');
       G.add(pts);
       popUp('냠!');
       bar.classList.remove('hot'); void bar.offsetWidth; bar.classList.add('hot');
@@ -177,7 +191,7 @@ export function createRound(h: RoundHooks) {
     /** 아빠가 하나 치움(말썽 게이지는 줄지 않음) */
     cleaned() { /* 게이지는 아빠가 치워도 그대로 */ },
     /** 잡혀 방석으로 옮겨짐: 말썽 게이지가 지금 구간의 frac 만큼 깎임(rules houseMission.grow.lose) */
-    lost(frac: number) { if (over) return 0; caughtN++; const d = G.lose(frac); if (d > 0) popUp('잡혔다!'); show(); return d; },
+    lost(frac: number) { if (over) return 0; caughtN++; stamp('h_caught'); const d = G.lose(frac); if (d > 0) popUp('잡혔다!'); show(); return d; },
     /** 말썽 게이지 가득(catGrow 'max'): 현관 탈출 장면을 붙임(catHouse) */
     onFull(fn: () => void) { fullFns.push(fn); },
     /** 이김(아빠가 스스로 드러누움 · 시험) */
