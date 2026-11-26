@@ -209,6 +209,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
       carrier: () => { if (!ending() && !round!.over) { round!.freeze(true); fail!.begin('carrier'); } },
       nap: () => { if (!ending() && !round!.over) round!.skipTo(MR.round.secs); },
       info: () => ({ win: win!.info(), fail: fail!.info(), end: end.info(), view: !!view, over: round!.over, grade: round!.grade() }),
+      perf: () => win!.perf(), // 이김 엔딩 단계마다 가장 많은 삼각형·그리기(world = 고양이 뺀 세상)
     },
   });
   round.intro();

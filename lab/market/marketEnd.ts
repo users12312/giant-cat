@@ -155,9 +155,14 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
     // 받자마자 두 화면만 켜서 그림 준비(셰이더 만들기)를 미리 끝냄 — 끝 장면 첫 화면이 멈칫하면 연출 시간이 밀림. 시장 안에선 지붕·벽에 가려 안 보임
     r.group.traverse((m) => { m.frustumCulled = false; });
     r.group.visible = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (!on) r.group.visible = false; }));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      r.group.traverse((m) => { if (m.name !== 'market_end_wires') m.frustumCulled = true; }); // 준비 끝: 화면 밖 동네는 다시 안 그림(엔딩 2차 — 끄고 두면 동네 전체를 늘 그림)
+      if (!on) r.group.visible = false;
+    }));
   }), 2500);
-  const hidden: THREE.Object3D[] = [], insideObs: THREE.Object3D[] = []; // insideObs = 지붕 위로 오르며 숨긴 시장 안(꿈 엔딩 '내려다보기' 컷에서 잠깐 다시 보임)
+  // insideObs = 지붕 위로 오르며 숨긴 광장 물건(꿈 엔딩 '내려다보기' 컷에서 잠깐 다시 보임 — 북쪽 반·지붕 판은 그 컷에도 안 보여 계속 숨김)
+  // junk = 빅캣 부서진 조각(늘 그리는 덩어리): 지붕 위에선 숨기고 내려다보기 컷에서만 보임 · 되돌리기는 빅캣 reset 이 함(여기선 안 켬)
+  const hidden: THREE.Object3D[] = [], insideObs: THREE.Object3D[] = [], junk: THREE.Object3D[] = [];
   const hide = (ob: THREE.Object3D | undefined, keep?: THREE.Object3D[]) => { if (ob && ob.visible) { ob.visible = false; hidden.push(ob); keep?.push(ob); } };
   let win: WinEnd | null = null; // 이김 엔딩 뒷부분(endWin: 폴짝·한 바퀴·올려다봄·잠·꿈) — 없으면 예전처럼 card 초 뒤 결과 카드
   // (세트가 없을 때) 지붕 위에서 볼 땅(시장 둘레 넓은 판, 끝 장면에만)
@@ -260,14 +265,15 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
       if (camera.far < 300 && !win?.dreaming) { camera.far = 400; camera.updateProjectionMatrix(); }
       if (set) {
         set.sky.position.copy(camera.position);
-        if (!set.group.visible && camera.position.y > EAVE_UP) { // 처마 위로 오름: 세트를 켜고 입구 밖 판(market_o)은 세트가 대신함
+        if (!outside && !set.group.visible && camera.position.y > EAVE_UP) { // (지붕 위로 나간 뒤엔 showInside 가 켜고 끔) // 처마 위로 오름: 세트를 켜고 입구 밖 판(market_o)은 세트가 대신함
           set.group.visible = true;
           o.market.traverse((m) => { if (/market_o/.test(m.name)) hide(m); });
         }
         if (!outside && camera.position.y > ROOF) { // 지붕 위로 오름: 시장 안 물건(인스턴싱)·북쪽 반(천창으로 안 보임)은 숨김(삼각형 약 3.3만·그리기 약 30 아낌)
           outside = true;
           for (const c of o.scene.children) if (/^mi_/.test(c.name) || c.name === 'market_props') hide(c, insideObs);
-          o.market.traverse((m) => { if (/market_n|market_panels/.test(m.name)) hide(m, insideObs); });
+          o.market.traverse((m) => { if (/market_n|market_panels/.test(m.name)) hide(m); });
+          for (const c of o.scene.children) if (c.name === 'bigcat_debris' && c.visible) { c.visible = false; junk.push(c); }
         }
       }
       if (!win && !carded && t >= E.card) { carded = true; o.done(); }
@@ -278,7 +284,11 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
     /** 폴짝부터 고양이를 엔딩이 움직임(marketPlay 가 조작 걸음을 쉼) */
     get ownsCat() { return on && !!win?.ownsCat; },
     /** 천창 구멍 아래 시장 안을 다시 보임/숨김(내려다보기 컷) */
-    showInside(show: boolean) { for (const ob of insideObs) ob.visible = show; },
+    showInside(show: boolean) {
+      for (const ob of insideObs) ob.visible = show;
+      for (const ob of junk) ob.visible = show;
+      if (set && outside) set.group.visible = !show; // 구멍 속에서 내려다보는 동안 동네는 화면 밖 → 안 그림
+    },
     /** 건너뛰기(누르면): 유리는 깬 채로 엔딩 마지막 모습 → 결과 카드 */
     skip() {
       if (!on) return;
@@ -289,7 +299,7 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
     /** [한 판 더]: 되돌림 */
     reset() {
       win?.reset();
-      on = false; t = 0; insideObs.length = 0;
+      on = false; t = 0; insideObs.length = 0; junk.length = 0;
       for (const g of glass) g.visible = true;
       for (const [m, sd] of sides) { m.side = sd; m.needsUpdate = true; }
       sides.clear();

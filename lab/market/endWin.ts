@@ -11,7 +11,7 @@ import type { CatPlayer } from '../catmove/catPlayer';
 import { createCatPoser, createCrowd, napPose, cineOn, onSkip, type Pose } from './endPose';
 import { createDream, freeGpu, prefetchDream, type Dream } from './endDream';
 
-const W = RULES.marketEnding.win, DR = RULES.marketEnding.dream, E = RULES.houseMarket.end, D2R = Math.PI / 180;
+const W = RULES.marketEnding.win, CS = W.crowdShot, DR = RULES.marketEnding.dream, E = RULES.houseMarket.end, D2R = Math.PI / 180;
 const sm = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 type Phase = 'rise' | 'hop' | 'orbit' | 'crowd' | 'nap' | 'dark' | 'dream' | 'card';
@@ -36,7 +36,10 @@ export function createWinEnd(o: WinOpts) {
   const C = new THREE.Vector3(), from = new THREE.Vector3(), look = new THREE.Vector3(), look0 = new THREE.Vector3(), tv = new THREE.Vector3();
   const napLen = W.yawn + W.lie + W.curl, fadeAt = napLen + W.rest * 0.3, napEnd = fadeAt + W.fade + 0.1;
   let on = false, phase: Phase = 'rise', pt = 0, yaw0 = 0, e0 = 1, a0 = 0, r0 = 0, h0 = 0, faded = false, run = 0;
-  let dream: Dream | null = null, offSkip: (() => void) | null = null;
+  let dream: Dream | null = null, offSkip: (() => void) | null = null, crowdFov = 0;
+  let perf: Record<string, { tris: number; calls: number }> = {};
+  let catTris = 0;
+  p.cat.root.traverse((m) => { const g = (m as THREE.Mesh).isMesh ? (m as THREE.Mesh).geometry : null; if (g) catTris += (g.index ? g.index.count : (g.getAttribute('position')?.count ?? 0)) / 3; });
   const kv = () => E.scale / catScale(); // 보이는 배율(지금 배율의 몇 배) — marketEnd 솟기 끝과 같게
 
   function go(ph: Phase) { phase = ph; pt = 0; }
@@ -44,6 +47,29 @@ export function createWinEnd(o: WinOpts) {
   function card() { offSkip?.(); offSkip = null; go('card'); o.done(); }
   function pose(list: Pose[], dt: number) { poser.apply(list, dt); }
   function place(x: number, y: number, z: number, yaw: number) { p.cat.root.position.set(x, y, z); p.cat.root.rotation.set(0, yaw, 0); }
+  /** 내려다보기 카메라: 가까운 상인(crowdShot.hero) 얼굴 앞 위, 구멍 속 유리 밑에서 그 상인을 겨눔 · 시야를 좁힘(끝나면 되돌림) */
+  function crowdCam(u: number) {
+    const h = W.crowdAt[CS.hero] ?? W.crowdAt[0], a = h[2] * D2R;
+    cam.position.set(h[0] + Math.sin(a) * CS.front, CS.up - CS.drop * sm(u / W.crowd), h[1] + Math.cos(a) * CS.front);
+    look.set(h[0], CS.head, h[1]); cam.lookAt(look);
+    if (!crowdFov) crowdFov = cam.fov;
+    const f = cam.aspect < 1 ? CS.fov[1] : CS.fov[0];
+    if (cam.fov !== f) { cam.fov = f; cam.updateProjectionMatrix(); }
+  }
+  function endCrowd() {
+    o.showInside(false); p.cat.setLookTarget(null);
+    if (crowdFov) { cam.fov = crowdFov; cam.updateProjectionMatrix(); crowdFov = 0; }
+  }
+  /** 시험용: 단계마다 가장 많은 삼각형·그리기(지난 화면 값) */
+  function measurePerf() {
+    const r = o.renderer.info.render, m = perf[phase] ??= { tris: 0, calls: 0 };
+    m.tris = Math.max(m.tris, r.triangles); m.calls = Math.max(m.calls, r.calls);
+  }
+  function perfInfo() {
+    const out: Record<string, { tris: number; world: number; calls: number }> = {};
+    for (const [k, v] of Object.entries(perf)) out[k] = { tris: v.tris, world: Math.max(0, Math.round(v.tris - (k === 'dark' ? 0 : catTris))), calls: v.calls };
+    return { catTris: Math.round(catTris), phases: out };
+  }
   /** 하품·눕기 동안 옆 카메라(u = 0~1) */
   function sideCam(u: number) {
     const a = spotYaw + W.side.yaw * D2R, d = W.side.dist[0] + (W.side.dist[1] - W.side.dist[0]) * sm(u);
@@ -88,7 +114,7 @@ export function createWinEnd(o: WinOpts) {
     /** 폴짝부터 고양이를 이 파일이 움직임(조작 쉼) */
     get ownsCat() { return on && phase !== 'rise'; },
     begin() {
-      run++; on = true; go('rise'); faded = false; dream = null;
+      run++; on = true; go('rise'); faded = false; dream = null; perf = {};
       e0 = o.renderer.toneMappingExposure;
       fade.style.transition = 'none'; fade.style.opacity = '0';
       void prefetchDream(); // 꿈 파일을 미리 받음(브라우저 캐시 — 거실에서 왔으면 이미 있음)
@@ -98,6 +124,7 @@ export function createWinEnd(o: WinOpts) {
     /** 매 화면(marketEnd 가 부름): t = 끝 장면 시작부터 초. true = 카메라를 이 파일이 잡음 */
     update(dt: number, t: number) {
       if (!on) return false;
+      measurePerf();
       if (phase === 'rise') { if (t < W.hopAt) return false; from.copy(p.cat.root.position); yaw0 = p.cat.root.rotation.y; cam.getWorldDirection(look0).multiplyScalar(6).add(cam.position); go('hop'); }
       pt += dt;
       const k = kv();
@@ -123,14 +150,13 @@ export function createWinEnd(o: WinOpts) {
         pose([['jump_land', Math.min(pt, poser.dur('jump_land') - 0.01), 1 - wl], ['idle', pt, wl]], dt);
         p.cat.setLookTarget(cam.position, true);
         if (u >= 1) { o.showInside(true); o.crowd.stand(W.crowdAt); go('crowd'); }
-      } else if (phase === 'crowd') { // 천창 구멍으로 내려다봄: 시장 사람들이 고개 들어 올려다봄
-        const c = W.crowdCam, l = W.crowdLook;
-        cam.position.set(c[0], c[1] - 0.25 * sm(pt / W.crowd), c[2]); cam.lookAt(l[0], l[1], l[2]);
-        tv.set(spot.x - 1.6, spot.y + 2.2, spot.z - 1.2); // 구멍 가 지붕 위 고양이 쪽
-        o.crowd.update(dt, tv, 14 * sm(pt / 0.8));
+      } else if (phase === 'crowd') { // 천창 구멍 속에서 가까운 상인 하나를 겨눠 내려다봄: 상인들이 고개 들어 렌즈(지붕 위 고양이 쪽)를 올려다봄
+        crowdCam(pt);
+        tv.copy(cam.position).setY(cam.position.y + 0.3);
+        o.crowd.update(dt, tv, CS.lean * sm(pt / 0.8));
         pose([['idle', pt + W.orbit, 1]], dt);
-        p.cat.setLookTarget(tv.set(l[0], l[1], l[2]), true); // 고양이도 구멍 아래를 내려다봄
-        if (pt >= W.crowd) { o.showInside(false); p.cat.setLookTarget(null); go('nap'); }
+        p.cat.setLookTarget(look, true); // 고양이도 구멍 아래를 내려다봄
+        if (pt >= W.crowd) { endCrowd(); go('nap'); }
       } else if (phase === 'nap') { // 하품 → 엎드려 몸 말고 잠 · 노을이 어두워짐
         sideCam(Math.min(1, pt / napEnd));
         const n = napPose(pt, W.yawn, W.lie, W.curl, W.orbit);
@@ -147,7 +173,7 @@ export function createWinEnd(o: WinOpts) {
       if (!on || phase === 'card') return;
       if (phase === 'dream') { dream?.finish(); return; }
       if (phase === 'dark') { run++; backToRoof(); return; } // 꿈 띄우는 중: 그만두고 지붕 위로
-      o.showInside(false); o.crowd.release();
+      endCrowd(); o.crowd.release();
       p.setGrowing(true, kv(), 1); place(spot.x, spot.y, spot.z, spotYaw); sideCam(1);
       pose([['sleep', 0, 1]], 0); p.cat.setShape('eyes_closed', 1);
       o.renderer.toneMappingExposure = e0 * W.dusk;
@@ -165,10 +191,13 @@ export function createWinEnd(o: WinOpts) {
       if (p.cat.root.parent !== o.scene) o.scene.add(p.cat.root);
       if (on) o.renderer.toneMappingExposure = e0;
       poser.release(); o.crowd.release();
+      if (crowdFov) { cam.fov = crowdFov; cam.updateProjectionMatrix(); crowdFov = 0; }
       fade.style.transition = 'none'; fade.style.opacity = '0';
       on = false; go('rise');
     },
-    info: () => ({ on, phase, pt: +pt.toFixed(2), dream: dream?.info() ?? null, exposure: +o.renderer.toneMappingExposure.toFixed(3) }),
+    info: () => ({ on, phase, pt: +pt.toFixed(2), dream: dream?.info() ?? null, exposure: +o.renderer.toneMappingExposure.toFixed(3), perf: perfInfo() }),
+    /** 시험 손잡이(__ending.perf): 단계마다 가장 많은 삼각형·그리기 + 고양이 삼각형(세상 = 삼각형 − 고양이) */
+    perf: perfInfo,
   };
 }
 export type WinEnd = ReturnType<typeof createWinEnd>;
