@@ -21,7 +21,7 @@ export function createRun(body: HumanBody) {
   const bones = ok ? legs.flatMap((l) => [l.thigh!, l.calf!, l.foot!]) : [];
   const base = bones.map((b) => b.quaternion.clone()), wrote = bones.map((b) => b.quaternion.clone());
   const X = new THREE.Vector3(), F = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-  const a = new THREE.Vector3(), b2 = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
+  const a = new THREE.Vector3(), b2 = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
   let live = false, w = 0, armW = 0, yBase = 0, yWrote = NaN, perRate: number = R.perRate, rateUsed = 1, bob = 0;
   const prev = { i: -1, z: 0, ok: false };
 
@@ -68,7 +68,7 @@ export function createRun(body: HumanBody) {
         const t2 = t * (t > 0 ? R.hipF : R.hipB);
         rot(l.thigh!, -(t2 - t) * w);
         const hip = l.thigh!.getWorldPosition(a), knee = l.calf!.getWorldPosition(b2), ank = l.foot!.getWorldPosition(c);
-        const k = sag(knee.clone().sub(hip)) - sag(ank.sub(knee));
+        const k = sag(d.subVectors(knee, hip)) - sag(ank.sub(knee)); // d = 임시(매 화면 clone 안 함)
         const k2 = clamp(k * R.knee, Math.min(k, R.kneeMax * D2R), R.kneeMax * D2R);
         rot(l.calf!, (k2 - k) * w);
         setWorld(l.foot!, l.fq);

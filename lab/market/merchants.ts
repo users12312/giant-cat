@@ -114,16 +114,27 @@ export async function createMerchants(o: MerchantsOpts) {
     }
     return true;
   }
-  /** 잡혀서 내려놓임 → 어두워졌다 입구에서 + 게이지 깎임 */
+  /** 잡혀서 내려놓임 → 어두워졌다 입구에서 + 게이지 깎임. 그 0.42초 사이 엔딩이 시작되거나 [한 판 더]면 취소(gen·caughtTimer) */
+  let caughtTimer = 0, gen = 0;
   function caught() {
-    if (busy) return;
+    if (busy || o.paused()) return;
     busy = true; held = null; claim = null; caughtN++;
     fade.style.opacity = '1';
-    setTimeout(() => {
+    const g0 = gen;
+    caughtTimer = window.setTimeout(() => {
+      caughtTimer = 0;
+      if (g0 !== gen) return;
+      fade.style.opacity = '0'; busy = false;
+      if (o.paused()) { caughtN--; return; } // 그 사이 엔딩(낮잠 등)이 시작됨: 고양이는 엔딩이 맡음 — 옮기지도 깎지도 않음
       p.hold(null); p.reset(o.start.x, o.start.z, o.start.yaw, 0);
       o.grow.lose(MC.lose); o.onCaught?.();
-      fade.style.opacity = '0'; busy = false;
     }, 420);
+  }
+  /** 잡힘 뒤 어둠·옮기기를 취소(엔딩 시작·[한 판 더]) */
+  function cancelCaught() {
+    gen++;
+    if (caughtTimer) { clearTimeout(caughtTimer); caughtN = Math.max(0, caughtN - 1); } // 셈하지 않음(결과 카드 횟수는 marketHud 가 셈)
+    caughtTimer = 0; busy = false; fade.style.opacity = '0';
   }
 
   for (const def of MC.list) {
@@ -213,6 +224,8 @@ export async function createMerchants(o: MerchantsOpts) {
     /** 시험·끝 장면: 지금 고양이를 안고 있는 상인 id */
     holder: () => held?.def.id ?? null,
     get caughtCount() { return caughtN; },
+    /** 잡힘 뒤 어둠(0.42초) 중: 빅캣 시작을 미룸(bigcat.ts) */
+    get busy() { return busy; },
     get introDone() { return introDone; },
     byId: (id: string) => list.find((x) => x.def.id === id)!,
     /** 장치 C 동안 카메라가 잠깐 생선 상인 쪽을 봄: 볼 곳 · 무게(0~1), 아니면 null */
@@ -225,7 +238,7 @@ export async function createMerchants(o: MerchantsOpts) {
     },
     /** 매 화면(또는 시험 고정 걸음) */
     update(dt: number) {
-      if (o.paused()) return;
+      if (o.paused()) { if (busy) cancelCaught(); return; } // 엔딩이 시작되면 잡힘 어둠·옮기기 취소
       t += dt;
       cat.copy(p.catPos());
       o.camera.updateMatrixWorld(); pm.multiplyMatrices(o.camera.projectionMatrix, o.camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
@@ -258,6 +271,7 @@ export async function createMerchants(o: MerchantsOpts) {
     },
     /** [한 판 더]: 제자리·일과 처음부터 */
     reset() {
+      cancelCaught();
       held = null; claim = null; freeT = -99; t = 0; introDone = false; caughtN = 0; tip.classList.remove('on');
       fx.clear();
       for (const me of list) {

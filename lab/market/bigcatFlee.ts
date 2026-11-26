@@ -18,12 +18,13 @@ export function createFlee(api: MarketPlay) {
   const list: One[] = [];
   const runs = new WeakMap<Human, MerchantRun>(); // 몸마다 하나(한 판 더 때도 다시 씀)
   const hp = new THREE.Vector3(), tv = new THREE.Vector3(), cat = new THREE.Vector3();
+  const sv = new THREE.Vector3(), fv = new THREE.Vector3(), pole = new THREE.Vector3(); // 매 화면 새로 만들지 않게(reach 는 값을 복사함)
 
   function hands(o: One, w: number) { // 머리 감싸기(두 손을 머리 옆으로)
-    const b = o.h.body, m = o.h.brain.mover, s = new THREE.Vector3(Math.cos(m.yaw), 0, -Math.sin(m.yaw)), f = new THREE.Vector3(Math.sin(m.yaw), 0, Math.cos(m.yaw));
+    const b = o.h.body, m = o.h.brain.mover, s = sv.set(Math.cos(m.yaw), 0, -Math.sin(m.yaw)), f = fv.set(Math.sin(m.yaw), 0, Math.cos(m.yaw));
     b.headPos(hp);
-    b.reach('L', tv.copy(hp).addScaledVector(f, 0.1).addScaledVector(s, 0.12).setY(hp.y - 0.06), hp.clone().addScaledVector(s, 0.45).setY(hp.y - 0.45), w);
-    b.reach('R', tv.copy(hp).addScaledVector(f, 0.1).addScaledVector(s, -0.12).setY(hp.y - 0.06), hp.clone().addScaledVector(s, -0.45).setY(hp.y - 0.45), w);
+    b.reach('L', tv.copy(hp).addScaledVector(f, 0.1).addScaledVector(s, 0.12).setY(hp.y - 0.06), pole.copy(hp).addScaledVector(s, 0.45).setY(hp.y - 0.45), w);
+    b.reach('R', tv.copy(hp).addScaledVector(f, 0.1).addScaledVector(s, -0.12).setY(hp.y - 0.06), pole.copy(hp).addScaledVector(s, -0.45).setY(hp.y - 0.45), w);
   }
 
   return {

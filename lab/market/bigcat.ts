@@ -150,6 +150,8 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
   return {
     get phase() { return phase; },
     get active() { return phase !== 'idle'; },
+    /** 커지기 시작한 뒤(기다림 빼고): 이때는 실패 엔딩을 시작하지 않음(marketPlay bigOn) */
+    get running() { return phase !== 'idle' && phase !== 'wait'; },
     /** marketPlay.setFull 이 부름: 안겨 있으면 내려온 뒤 시작 */
     start() { if (phase === 'idle') phase = 'wait'; },
     /** 결과 카드 몸길이(m): 빅캣을 했으면 */
@@ -159,7 +161,10 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
     /** 매 화면(api.update 뒤, 그리기 전): 흔들림은 카메라 자리에 더함(다음 화면에 카메라가 다시 계산) */
     update(dt: number) {
       clock += dt;
-      if (phase === 'wait' && !p.held && !api.end.active && !api.round.over) begin();
+      if (phase === 'wait') { // 엔딩은 하나만: 실패 엔딩(낮잠·이동장)이 먼저 시작됐으면 빅캣 취소 · 잡힘 어둠(0.42초) 중이면 끝날 때까지 기다림
+        if (api.fail.active || api.round.over) phase = 'idle';
+        else if (!p.held && !api.end.active && !api.npc?.busy) begin();
+      }
       if (phase === 'grow') {
         t += dt;
         const GC = BC.cam;

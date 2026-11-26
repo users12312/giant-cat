@@ -45,7 +45,7 @@ export async function bootMarket(o: BootOpts) {
   const big = createBigcat({ api, scene, market, props });
   // 엔딩(11-26 lab/market/endWin·endFail): 시험 손잡이 window.__ending(marketPlay) — 상태·건너뛰기·이동장/낮잠 바로 보기
   if (q.get('bigcat') !== '0') api.setFull(() => big.start());
-  api.bigLen = () => big.len(); api.bigCount = () => big.count();
+  api.bigLen = () => big.len(); api.bigCount = () => big.count(); api.bigOn = () => big.running; // 엔딩은 하나만(빅캣 ↔ 실패 엔딩)
   api.onRestart = () => big.reset();
   Object.assign(window as unknown as Record<string, unknown>, { __market: api, __marketR: renderer, __bigcat: big }); // 시험 도구(tools/market-play-test.mjs · bigcat-test.mjs)
   const resize = () => {

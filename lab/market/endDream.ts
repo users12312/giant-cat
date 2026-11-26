@@ -5,6 +5,7 @@
 // 2차(11-27): 컷 1 = 소파 정면 약간 위(아빠는 화면 옆에서 허리 위로) · 컷 2 = 얼굴·담요 가까이 · 컷 3 = 넓게(소파·고양이·앞쪽 화분, 아빠는 나감).
 //  세로 화면은 카메라를 뒤로 + 담을 폭으로 시야를 정함 · 담요 = 고양이 몸을 재어 덮음(endBlanket) · 결과 카드가 뜨면 글은 카드와 안 겹치는 자리로.
 // freeGpu = 장면의 GPU 자원(모양·재질·그림)만 놓음 — 물체·자료는 남기므로 다시 그리면 저절로 다시 올라감([한 판 더] 때 시장이 그대로 돌아옴).
+//  시장은 재질(셰이더)을 남기고 그림·모양만 놓음 → 꿈이 끝나 결과 카드가 뜬 동안 그림을 한 장씩 다시 올림(endWin) — [한 판 더] 첫 화면 멈춤 줄임.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RULES } from '../../shared/rules';
@@ -36,8 +37,9 @@ export function prefetchDream() {
   return pre;
 }
 
-/** 장면의 GPU 자원만 놓음(keep 아래와 그려 만든 그림 = 렌더 타깃은 그대로) */
-export function freeGpu(scene: THREE.Object3D, keep?: THREE.Object3D | null) {
+/** 장면의 GPU 자원만 놓음(keep 아래와 그려 만든 그림 = 렌더 타깃은 그대로). 놓은 그림 목록을 돌려줌(나중에 나눠 다시 올리기용).
+ *  keepMats = 재질(셰이더)은 둠: 다시 쓸 장면(시장)은 [한 판 더] 때 셰이더를 다시 짜느라 멈추지 않게 — 셰이더는 작고, 큰 것(그림·모양)만 놓음 */
+export function freeGpu(scene: THREE.Object3D, keep?: THREE.Object3D | null, keepMats = false) {
   const tex = new Set<THREE.Texture>();
   const walk = (o: THREE.Object3D) => {
     if (o === keep) return;
@@ -46,12 +48,13 @@ export function freeGpu(scene: THREE.Object3D, keep?: THREE.Object3D | null) {
     const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
     for (const mt of mats) {
       for (const v of Object.values(mt)) if ((v as THREE.Texture)?.isTexture && !(v as { isRenderTargetTexture?: boolean }).isRenderTargetTexture) tex.add(v as THREE.Texture); // 빛 탐침(그려 만든 그림)은 다시 못 올리므로 둠
-      mt.dispose();
+      if (!keepMats) mt.dispose();
     }
     for (const c of o.children) walk(c);
   };
   walk(scene);
   for (const t of tex) t.dispose();
+  return [...tex];
 }
 
 export interface Dream { scene: THREE.Scene; update(dt: number): void; finish(): void; readonly done: boolean; dispose(): void; info(): object }

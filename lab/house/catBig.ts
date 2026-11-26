@@ -302,11 +302,21 @@ export function createBig(o: BigCtx) {
     if (b.spec.kind === 'slide' && under(it)) return; // 식탁 밑에 숨어 다리를 스친 것 = 밀지 않음(떨림·'탁' 소리·아빠 부름 없음)
     tip(it, dv);
   }
-  /** 고양이가 식탁 윗판 아래(다리 사이)에 있나 */
+  /** 고양이가 식탁 윗판 아래(다리 사이)에 있나: 고양이 자리를 식탁 몸 기준으로 돌려 실제 윗판 범위로 봄(비스듬히 밀려도 세계축 상자 모서리는 빼고) */
+  const uq = new THREE.Quaternion(), uv = new THREE.Vector3();
   function under(it: BigItem) {
-    const c = o.cat(), A = it.body.aabb;
-    it.body.updateAABB();
-    return c.x > A.lowerBound.x && c.x < A.upperBound.x && c.z > A.lowerBound.z && c.z < A.upperBound.z && c.y < A.upperBound.y - 0.15;
+    const c = o.cat(), body = it.body, A = body.aabb;
+    body.updateAABB();
+    if (c.y >= A.upperBound.y - 0.15) return false;
+    const q = body.quaternion;
+    uq.set(q.x, q.y, q.z, q.w).invert();
+    uv.set(c.x - body.position.x, 0, c.z - body.position.z).applyQuaternion(uq);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of it.big!.parts) {
+      x0 = Math.min(x0, p.c.x - p.he.x); x1 = Math.max(x1, p.c.x + p.he.x);
+      z0 = Math.min(z0, p.c.z - p.he.z); z1 = Math.max(z1, p.c.z + p.he.z);
+    }
+    return uv.x > x0 && uv.x < x1 && uv.z > z0 && uv.z < z1;
   }
   /** 문 열림·로봇 깨움 = 한 판에 한 번 '넘어뜨림'으로 셈 */
   function score(it: BigItem) {

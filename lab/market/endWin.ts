@@ -37,6 +37,7 @@ export function createWinEnd(o: WinOpts) {
   const napLen = W.yawn + W.lie + W.curl, fadeAt = napLen + W.rest * 0.3, napEnd = fadeAt + W.fade + 0.1;
   let on = false, phase: Phase = 'rise', pt = 0, yaw0 = 0, e0 = 1, a0 = 0, r0 = 0, h0 = 0, faded = false, run = 0;
   let dream: Dream | null = null, offSkip: (() => void) | null = null, crowdFov = 0;
+  let freed: THREE.Texture[] = []; // 꿈 동안 놓은 시장 그림: 결과 카드 동안 한 장씩 다시 올림([한 판 더] 첫 화면 멈춤 줄임)
   let perf: Record<string, { tris: number; calls: number }> = {};
   let catTris = 0;
   p.cat.root.traverse((m) => { const g = (m as THREE.Mesh).isMesh ? (m as THREE.Mesh).geometry : null; if (g) catTris += (g.index ? g.index.count : (g.getAttribute('position')?.count ?? 0)) / 3; });
@@ -82,7 +83,7 @@ export function createWinEnd(o: WinOpts) {
   async function toDream() {
     const my = run;
     o.setView(blank);
-    freeGpu(o.scene, p.cat.root);
+    freed = freeGpu(o.scene, p.cat.root, true); // 재질(셰이더)은 둠 — 다시 짜느라 멈추지 않게
     p.setGrowing(true, RULES.houseSize.stages[0].scale / catScale(), 1); // 처음(아기) 크기
     let timer = 0;
     try {
@@ -165,7 +166,10 @@ export function createWinEnd(o: WinOpts) {
         if (!faded && pt >= fadeAt) { faded = true; fade.style.transition = `opacity ${W.fade}s ease-in`; fade.style.opacity = '1'; }
         if (pt >= napEnd) { go('dark'); void toDream(); }
       } else if (phase === 'dream') dream?.update(dt);
-      else if (phase === 'card') { if (dream) dream.update(dt); else { pose([['sleep', pt, 1]], dt); p.cat.setShape('eyes_closed', 1); } }
+      else if (phase === 'card') {
+        if (dream) dream.update(dt); else { pose([['sleep', pt, 1]], dt); p.cat.setShape('eyes_closed', 1); }
+        if (freed.length && dream?.done) o.renderer.initTexture(freed.pop()!); // 꿈이 끝난 뒤(받기·탐침 다 끝남) 한 화면에 한 장씩
+      }
       return true;
     },
     /** 건너뛰기: 마지막 모습으로 바로 결과 카드(꿈 중이면 꿈 마지막 컷) */
@@ -193,6 +197,7 @@ export function createWinEnd(o: WinOpts) {
       poser.release(); o.crowd.release();
       if (crowdFov) { cam.fov = crowdFov; cam.updateProjectionMatrix(); crowdFov = 0; }
       fade.style.transition = 'none'; fade.style.opacity = '0';
+      freed = []; // 남은 그림은 시장을 그릴 때 저절로 올라감
       on = false; go('rise');
     },
     info: () => ({ on, phase, pt: +pt.toFixed(2), dream: dream?.info() ?? null, exposure: +o.renderer.toneMappingExposure.toFixed(3), perf: perfInfo() }),

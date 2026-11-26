@@ -108,7 +108,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
   round = createMarketRound({
     bigLen: () => api.bigLen(), bigCount: () => api.bigCount(), // 빅캣 20초(lab/market/bigcat.ts)를 했으면 결과 카드 몸길이에 '빅캣'
     grow: g, sfx: p.sfx, chime: () => sfx.chime(), tick: () => sfx.tick(), labelOf: (id) => physics.labelOf(id), from: o.from ?? null, skyHint: () => skyOn && !end.active,
-    timeUp: () => { if (fail) fail.begin('nap'); else round?.lose(); }, // 시간 끝 = 낮잠 엔딩
+    timeUp: () => { if (api.bigOn()) return; if (fail) fail.begin('nap'); else round?.lose(); }, // 시간 끝 = 낮잠 엔딩(빅캣 중엔 시계가 멈춰 안 옴 — 그래도 한 번 더 막음)
     restart: () => {
       api.onRestart(); // 빅캣 되돌리기(먼저: 단계 표·막힘 상자를 시장 것으로)
       end.reset(); fail?.reset(); physics.restoreAll(); g.reset(); skyOn = false; p.hold(null); p.reset(S.x, S.z, S.yaw, 0); mw.focus(S.x, S.z, true); npc?.reset();
@@ -123,7 +123,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
     onCaught: () => { // 잡혀 입구로 · catchMax 번째면 이동장 엔딩(어둠이 걷히며 바로)
       const r = round!;
       r.caught();
-      if (fail && !r.over && !ending() && r.caughtCount >= RULES.marketEnding.catchMax) { r.freeze(true); fail.begin('carrier'); }
+      if (fail && !r.over && !ending() && !api.bigOn() && r.caughtCount >= RULES.marketEnding.catchMax) { r.freeze(true); fail.begin('carrier'); } // 빅캣이 이미 커지는 중이면 안 함(엔딩은 하나만)
     },
   });
   const crowd = createCrowd(npc);
@@ -158,6 +158,8 @@ export async function createMarketPlay(o: MarketPlayOpts) {
     /** 빅캣(lab/market/bigcat.ts)이 바꿔 끼움: 결과 카드 몸길이(m) · [한 판 더] 때 되돌리기 */
     bigLen: (): number | null => null,
     bigCount: (): number | null => null,
+    /** 빅캣이 커지기 시작함(기다림 빼고) — 그동안 실패 엔딩을 시작하지 않음(marketBoot 가 바꿔 끼움) */
+    bigOn: (): boolean => false,
     onRestart: () => {},
     get skyOn() { return skyOn; },
     /** 엔딩: 이김 뒷부분(endWin) · 실패(endFail) · 꿈 동안 그릴 장면(marketBoot 가 읽음, null = 시장) */
@@ -206,8 +208,10 @@ export async function createMarketPlay(o: MarketPlayOpts) {
     __ending: {
       win, fail, end,
       skip: () => { end.skip(); fail?.skip(); },
-      carrier: () => { if (!ending() && !round!.over) { round!.freeze(true); fail!.begin('carrier'); } },
-      nap: () => { if (!ending() && !round!.over) round!.skipTo(MR.round.secs); },
+      carrier: () => { if (!ending() && !round!.over && !api.bigOn()) { round!.freeze(true); fail!.begin('carrier'); } },
+      nap: () => { if (!ending() && !round!.over && !api.bigOn()) round!.skipTo(MR.round.secs); },
+      /** 엔딩 겹침 검사용: 실패 엔딩·빅캣·끝 장면 중 몇 개가 켜졌나(늘 0 또는 1이어야 함) */
+      overlap: () => [!!fail?.active, api.bigOn(), end.active && !api.bigOn()].filter(Boolean).length,
       info: () => ({ win: win!.info(), fail: fail!.info(), end: end.info(), view: !!view, over: round!.over, grade: round!.grade() }),
       perf: () => win!.perf(), // 이김 엔딩 단계마다 가장 많은 삼각형·그리기(world = 고양이 뺀 세상)
     },
