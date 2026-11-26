@@ -299,7 +299,14 @@ export function createBig(o: BigCtx) {
       it.body.wakeUp();
       return;
     }
+    if (b.spec.kind === 'slide' && under(it)) return; // 식탁 밑에 숨어 다리를 스친 것 = 밀지 않음(떨림·'탁' 소리·아빠 부름 없음)
     tip(it, dv);
+  }
+  /** 고양이가 식탁 윗판 아래(다리 사이)에 있나 */
+  function under(it: BigItem) {
+    const c = o.cat(), A = it.body.aabb;
+    it.body.updateAABB();
+    return c.x > A.lowerBound.x && c.x < A.upperBound.x && c.z > A.lowerBound.z && c.z < A.upperBound.z && c.y < A.upperBound.y - 0.15;
   }
   /** 문 열림·로봇 깨움 = 한 판에 한 번 '넘어뜨림'으로 셈 */
   function score(it: BigItem) {
