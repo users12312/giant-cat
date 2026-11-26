@@ -117,7 +117,7 @@ export function playEscape(c: EscapeCtx) {
     if (human) {
       human.setDriver('ai');
       const b = human.brain, m = b.mover;
-      m.pos.set(E.dad[0], 0, E.dad[1]); m.yaw = 0; m.v = 0;
+      m.pos.set(E.dad[0], 0, E.dad[1]); m.yaw = 0; m.v = 0; m.pose = 'stand'; // 앉아 있었어도 일어서는 동작(허리 숙임) 없이 바로 선 자세로
       bag.visible = true;
       let env: THREE.Texture | null = null;
       human.root.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (!env && mm?.isMeshStandardMaterial && mm.envMap) env = mm.envMap; });
@@ -131,11 +131,12 @@ export function playEscape(c: EscapeCtx) {
         walkPts([[xLine - 0.1, e.door.out + 0.55], [E.out[0], e.door.out + 1.8], [E.out[0], E.out[1]], [E.out[0], E.out[1] + 12]], E.walk, () => { hang(); if (m.pos.z > e.door.out + 0.5) dadOut = true; }),
         b.steps.wait(60, () => { hang(); }),
       ]);
+      human.body.settle(); // 하던 일(쭈그려 줍기·숙여 치우기·의자 위…)의 자세를 어둠 속에서 다 풂 → 밝아질 때 똑바로 선 아빠(11-26: 처음 0.8초 숙인 자세)
     } else { doorA = 0; }
     state.phase = 'dad';
     outro = playOutro({
       renderer: c.renderer, scene: c.scene, camera: c.camera, room: c.room, meta: c.meta, house: h,
-      door: () => (human ? doorA : Math.min(doorMax, doorA += 1 / 60 * 1.6)), gateOpen: true, side: E.side, run: E.run, outSecs: 1.6,
+      door: () => (human ? doorA : Math.min(doorMax, doorA += 1 / 60 * 1.6)), gateOpen: true, side: E.side, run: E.run, outSecs: 1.6, outLight: E.outLight,
       go: () => { const ok = human ? dadOut : doorA > 1.2; if (ok && state.phase === 'dad') { state.phase = 'run'; tip.classList.remove('on'); } return ok; },
       keep: () => { const hm = c.human(); return hm ? [hm.root, ...hm.extras, bag] : [bag]; },
       onOutside: (env) => { state.phase = 'out'; const hm = c.human(); if (hm) { hm.root.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mm?.isMeshStandardMaterial) { mm.envMap = env; mm.needsUpdate = true; } }); } applyEnv(bag, env); },

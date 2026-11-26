@@ -438,16 +438,16 @@ export function createHousePhysics(o: PhysicsOpts) {
     /** 물건 이름(결과 카드) */
     /** 표시용(houseMark): (x,z) 둘레 range 안 · 밑이 maxUp 이하 · 지금 크기로 움직일 수 있고 아직 제자리인 물건의 상자(가운데·크기·깨지는 것인지) */
     markables(x: number, z: number, range: number, maxY: number) {
-      const out: { id: string; x: number; y: number; z: number; size: number; fragile: boolean; d: number }[] = [];
+      const out: { id: string; x: number; y: number; z: number; top: number; size: number; fragile: boolean; d: number }[] = [];
       for (const it of items) {
         if (it.locked || it.broken || it.hand || it.eaten || it.toppled) continue;
         const bx = it.body.position.x, bz = it.body.position.z, d = Math.hypot(bx - x, bz - z);
         if (d > range || it.body.position.distanceTo(it.home) > 0.12) continue;
         it.body.updateAABB(); const a = it.body.aabb;
         if (a.lowerBound.y > maxY) continue;
-        out.push({ id: it.id, x: (a.lowerBound.x + a.upperBound.x) / 2, y: (a.lowerBound.y + a.upperBound.y) / 2, z: (a.lowerBound.z + a.upperBound.z) / 2, size: Math.max(a.upperBound.x - a.lowerBound.x, a.upperBound.y - a.lowerBound.y, a.upperBound.z - a.lowerBound.z), fragile: !!it.spec.breakable && !it.big, d });
+        out.push({ id: it.id, x: (a.lowerBound.x + a.upperBound.x) / 2, y: (a.lowerBound.y + a.upperBound.y) / 2, z: (a.lowerBound.z + a.upperBound.z) / 2, top: a.upperBound.y, size: Math.max(a.upperBound.x - a.lowerBound.x, a.upperBound.y - a.lowerBound.y, a.upperBound.z - a.lowerBound.z), fragile: !!it.spec.breakable && !it.big, d });
       }
-      return out.sort((a, b) => a.d - b.d).slice(0, 8);
+      return out.sort((a, b) => a.d - b.d).slice(0, 14);
     },
     labelOf: (id: string) => items.find((i) => i.id === id)?.spec.label,
     /** 물건 하나의 필요 크기·붙박이 여부(시험용) */

@@ -26,6 +26,8 @@ export interface OutroCtx {
   door?: () => number; go?: () => boolean; stopRun?: () => boolean; gateOpen?: boolean; side?: number; run?: number; outSecs?: number;
   /** (탈출) 집을 숨길 때 남길 것(아빠 몸·그늘·봉투) · 밖으로 나간 순간(골목 빛) */
   keep?: () => THREE.Object3D[]; onOutside?: (env: THREE.Texture) => void;
+  /** (실제 크기 골목) 밖에서 고양이 빛: 집 해(방향광) 세기 · 골목 빛 탐침 세기 — 집 해 6.5 를 그대로 받으면 골목 하늘 탐침과 겹쳐 털이 하얗게 타 줄무늬가 안 보임 */
+  outLight?: { sun: number; env: number };
 }
 
 let alleyP: Promise<{ group: THREE.Group; sky: THREE.Mesh; meta: AlleyMeta }> | null = null;
@@ -141,7 +143,7 @@ export function playOutro(ctx: OutroCtx) {
   if (!ctx.door) ctx.human?.()?.flee?.(); // 옛 끝 장면: 아빠는 거대 고양이에게서 도망
   // 조작 멈추고 방묘문 앞에 세움(멀리 있으면 옮김 · 탈출 장면은 houseEscape 가 이미 세움)
   house.manual = true;
-  const touchUi = (show: boolean) => document.querySelectorAll<HTMLElement>('.cp-btns, .cp-hint').forEach((el) => { el.style.visibility = show ? '' : 'hidden'; }); // 끝 장면 동안 폰 [앞발]·[점프] 숨김
+  const touchUi = (show: boolean) => document.querySelectorAll<HTMLElement>('.cp-btns, .cp-hint, .gc-joyhint, .joy').forEach((el) => { el.style.visibility = show ? '' : 'hidden'; }); // 끝 장면 동안 폰 [앞발]·[점프]·조이스틱 안내 숨김
   touchUi(false);
   const s = P.state;
   if (!ctx.door && (Math.hypot(s.x - door.spot.x, s.z - door.spot.z) > 0.9 || s.ground > 0.05)) P.reset(door.spot.x, door.spot.z, door.spot.yaw * 180 / Math.PI, 0);
@@ -175,6 +177,7 @@ export function playOutro(ctx: OutroCtx) {
     P.sim(n, { mx: THREE.MathUtils.clamp((xT - P.state.x) * 2, -0.5, 0.5), mz: F * speed, run: true });
   };
   let tOut = 0;
+  const suns: [THREE.DirectionalLight, number][] = []; // 밖에서 낮춘 해 → stop() 에서 되돌림
   const open = (o: THREE.Object3D | undefined, sign: number, a: number) => { if (o) o.rotation.y = sign * a; };
   let doorA = 0;
   const H = 0.3 * k; // 고양이 키(m)
@@ -215,7 +218,8 @@ export function playOutro(ctx: OutroCtx) {
         outside = true; tOut = 0; lastPos.copy(camPos); lastTgt.copy(camTgt);
         hideHouse(true);
         if (!envOut) envOut = captureProbe(ctx.renderer, scene, new THREE.Vector3(cx, 1.5, cz + F * 4)).env;
-        applyEnv(P.cat.root, envOut, 1.0);
+        applyEnv(P.cat.root, envOut, ctx.outLight?.env ?? 1.0);
+        if (ctx.outLight) scene.traverse((o) => { const l = o as THREE.DirectionalLight; if (l.isDirectionalLight) { suns.push([l, l.intensity]); l.intensity = ctx.outLight!.sun; } }); // 골목은 건물 그늘(굽기 해 4.2 · 길은 그늘)
         ctx.onOutside?.(envOut);
       }
       setCam(camPos, camTgt);
@@ -226,7 +230,7 @@ export function playOutro(ctx: OutroCtx) {
         camPos.set(cx + lerp(0.95, 1.25, u) * H, lerp(0.42, 0.55, u) * H, cz - F * lerp(2.0, 3.0, u) * H); // 꼬리가 화면을 가리지 않게 옆뒤로 조금 더
         camTgt.set(cx - 0.1 * H, lerp(2.2, 3.0, u) * H + 2.5, cz + F * 9 * H);
       } else { // 실제 크기: 고양이 눈높이 조금 위·옆뒤에서 골목 앞쪽을 살짝 올려다봄
-        camPos.set(cx + lerp(0.3, 0.42, u), lerp(0.3, 0.36, u), cz - F * lerp(0.85, 1.05, u));
+        camPos.set(cx + lerp(0.26, 0.36, u), lerp(0.29, 0.34, u), cz - F * lerp(0.72, 0.9, u)); // 11-26: 조금 더 가까이(털 무늬가 보이게)
         camTgt.set(cx - 0.15, lerp(0.75, 0.95, u), cz + F * 3.2);
       }
       const b = ease(tOut / 1.0); // 문턱을 넘은 뒤 1초 동안 안쪽 시점에서 부드럽게 이어 감(끊김 없게)
@@ -247,6 +251,8 @@ export function playOutro(ctx: OutroCtx) {
     stop() {
       alive = false;
       hideHouse(false);
+      for (const [l, i] of suns) l.intensity = i;
+      suns.length = 0;
       wallBack?.(); wallBack = null;
       if (alleyReady) scene.remove(alleyReady.group, alleyReady.sky);
       scene.remove(spill);

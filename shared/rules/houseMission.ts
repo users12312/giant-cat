@@ -33,7 +33,8 @@ export const HOUSE_MISSION_RULES = {
   //  door = 현관문을 여는 데 걸리는 시간(초) · out = 문 밖에서 아빠가 걸어갈 곳(골목, x, z) · cat = 고양이 시작 자리(x, z, 방향 도) · go = 문이 이만큼 열린 뒤(초) 고양이가 뜀 ·
   //  run = 고양이 뛰는 입력 세기(0~1) · side = 문 밖에서 아빠 반대쪽으로 비켜 뛰는 x · tip = 아래 한 줄 안내
   escape: { fade: 0.35, dad: [3.59, 1.95] as readonly number[], walk: 0.85, door: 0.8, out: [2.55, 9.0] as readonly number[], cat: [3.05, 0.85, 20] as readonly number[], go: 0.5, run: 1, side: 4.35,
-    tip: '아빠가 쓰레기 버리러 나가요 — 지금이야!' },
+    tip: '아빠가 쓰레기 버리러 나가요 — 지금이야!',
+    outLight: { sun: 2.2, env: 0.6 } }, // 골목(밖)에서 고양이 빛: 집 해 6.5 → 2.2 · 골목 탐침 0.6(그대로면 털이 하얗게 타 줄무늬가 안 보임)
   // 물건마다 필요 크기(need: 0 아기 · 1 청소년 · 2 어른 · 3 빅캣(놀이에선 못 넘김, 빅캣 20초용) — 이 단계부터 넘어뜨리고 깰 수 있음, 그 전엔 밀어도 꿈쩍 않음)와 점수(pts: 클수록 많이).
   // 이름 = 물건 id(lab/house/catItems.ts ITEMS · 큰 물건 catBigItems.ts BIG), 선반 소품은 'shelf:종류'(catShelf.ts). 표에 없으면 need 0 · pts 1.
   // 큰 물건은 넘어짐·떨어짐을 한 번(topple)으로만 셈(+ 화면이 깨지면 break) → pts = 한 번 넘어뜨리면 차는 양. hits = 몇 번 쳐야 넘어가나(그 전엔 흔들리고 제자리)
@@ -79,7 +80,9 @@ export const HOUSE_MISSION_RULES = {
   topple: { cone: 45, turn: 80, reach: 0.14, up: 0.17, down: 0.04, push: 1.9, lift: 0.55, at: 66, bump: 1.1, bumpMin: 0.35, bumpGap: 0.03, wobble: 0.5, wobbleDeg: 5 },
   // 넘어뜨릴 수 있는 물건 표시(lab/house/houseMark.ts): 가까이(range m, 아기 기준 · 고양이 배율에 비례) · 밑이 발보다 up m 이하(배율 비례)인 움직일 수 있는 물건에 빛 판(최대 max 개 = 그리기 max 번) ·
   //  scale·hotScale = 물건 크기의 몇 배 · minSize = 가장 작은 지름 m · alpha·hotAlpha = 짙기(앞발로 칠 물건이 hot) · colors = 깨지는 것(fragile) / 그 밖(plain)
-  mark: { range: 1.6, up: 1.1, max: 6, scale: 1.7, hotScale: 2.2, minSize: 0.1, alpha: 0.85, hotAlpha: 1, colors: { plain: 0xfff0a8, fragile: 0x7fcfff } },
+  // 넘어뜨릴 수 있는 물건 표시(lab/house/houseMark.ts — 물건 위 작은 반짝임): range·up = 고양이 둘레 거리·높이(m, 아기 0.4 기준, 커지면 늘림) · max = 한꺼번에 개수 ·
+  //  px·hotPx = 크기(화면 높이에 대한 몫, 앞발로 칠 물건은 hot) · lift = 윗면 위로 띄움(m) · speed = 반짝 빠르기 · alpha = 진하기
+  mark: { range: 1.6, up: 1.1, max: 6, px: 0.05, hotPx: 0.072, lift: 0.02, speed: 3.2, hotSpeed: 5.5, alpha: 0.95, hotAlpha: 1, colors: { plain: 0xffd36b, fragile: 0x8fd3ff } },
   maxAwake: 26, // 동시에 움직이는 물체 상한(폰). 넘으면 거의 멈춘 것부터 재움(넘어지는 중인 책은 안 재움)
   // 깨지는 모습(⑥, lab/house/catShatter·catShatterFx.ts): 작은 깨지는 물건이 세게 부딪히면 미리 나눈 조각(물건마다 pieces 개, 와르르 때는 min 개까지 합침)으로 바뀌어 튐.
   //  조각 물리는 잠깐만: 다 멈추거나 life 초가 지나면 한 덩어리로 굳힘(그리기 1번) · 동시에 튀는 조각 전체 상한 maxLive(넘으면 오래된 것부터 굳힘) ·

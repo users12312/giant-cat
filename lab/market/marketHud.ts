@@ -30,7 +30,7 @@ const CSS = `
   background:rgba(255,248,236,.94);box-shadow:0 8px 30px rgba(40,20,10,.25);font:900 34px system-ui,"Malgun Gothic",sans-serif;color:#3b322b;letter-spacing:.08em;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s}
 .mk-name.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 .mk-todo{position:fixed;z-index:23;display:flex;gap:10px;padding:10px 12px;border-radius:18px;background:rgba(255,248,236,.92);box-shadow:0 4px 18px rgba(40,20,10,.2);pointer-events:none;
-  left:50%;top:50%;transform:translate(-50%,-50%) scale(1.25);opacity:0;transition:all .6s cubic-bezier(.3,1.2,.5,1)}
+  left:50%;top:calc(62px + env(safe-area-inset-top));transform:translate(-50%,0) scale(1.08);transform-origin:50% 0;opacity:0;transition:all .6s cubic-bezier(.3,1.2,.5,1)} /* 처음엔 위 띠 바로 아래(화면 가운데 놀이 화면을 안 가림) → 왼쪽 위 구석 */
 .mk-todo.on{opacity:1}
 .mk-todo.small{left:12px;top:calc(56px + env(safe-area-inset-top));transform:translate(0,0) scale(.62);transform-origin:0 0;opacity:.95}
 .mk-todo b{width:58px;height:58px;border-radius:14px;background:#f1e4d2;display:flex;align-items:center;justify-content:center;position:relative;transition:background .3s}
@@ -70,6 +70,8 @@ export interface MarketRoundHooks {
   restart(): void;
   /** (다음 담당) 빅캣 몸길이(m) — 있으면 결과 카드 몸길이 줄에 '빅캣' 칸을 더함 */
   bigLen?(): number | null;
+  /** 위 띠 '광장 천창 아래로' 를 보일 때(기본 천창 끝 장면을 기다리는 동안만 — setFull 로 끝을 바꿔 끼우면 안 보임) */
+  skyHint?(): boolean;
 }
 
 export function createMarketRound(h: MarketRoundHooks) {
@@ -97,7 +99,7 @@ export function createMarketRound(h: MarketRoundHooks) {
     fill.style.width = `${Math.min(100, G.total * 100)}%`;
     stg.textContent = G.name();
     top.classList.toggle('max', G.maxed);
-    hint.classList.toggle('on', G.maxed && !over && !frozen);
+    hint.classList.toggle('on', G.maxed && !over && !frozen && !!h.skyHint?.());
     const left = Math.max(0, RR.secs - t);
     clock.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     clock.classList.toggle('low', left < 30);

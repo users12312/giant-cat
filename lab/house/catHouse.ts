@@ -140,7 +140,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   });
   missions.attach(() => g.stage, () => round!.stats().biggest);
   round.onFull(() => dispatchEvent(new Event('house-mischief-full')));
-  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !p.held && !round?.over);
+  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !p.held && !round?.over, o.camera);
   eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts) => round?.ate(pts) }); // 떨어진 먹을 것 옆에서 F = 먹기 // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
   // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히

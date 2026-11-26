@@ -247,7 +247,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       const f = s.t * C.fps * st.rate;
       const d0 = stopDist(f - dt * C.fps * st.rate);
       const d = stopDist(f);
-      s.x = st.x + fx * d; s.z = st.z + fz * d;
+      moveTo(s, w, st.x + fx * d, st.z + fz * d); // 미끄러져 멈추는 동안에도 벽·가구에 막힘(11-26: 바구니 안에서 커진 뒤 멈추며 벽에 3.7 cm 박히던 것)
       s.speed = (d - d0) / dt;
       if (jumpNow) { s.jumpBuf = 0; s.speed = 0; startJump(s, w, inp.mx, inp.mz); break; }
       if (pawNow) { s.pawBuf = 0; s.queued = 'paw'; } // 멈춘 뒤 바로 치기

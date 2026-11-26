@@ -233,6 +233,13 @@ export async function loadHumanBody(url = '/models/house-person.glb') {
       c.target.copy(target); if (pole) c.pole.copy(pole); c.want = w;
     },
     lean(deg: number) { leanWant = deg; },
+    /** 장면이 바뀔 때(어둠 속에서 자리 옮김): 숙임·들림·팔 뻗기·고개·섞이던 동작을 다 풀고 바로 clip 자세로(이어 섞지 않음) */
+    settle(clip: Clip = 'Idle_Loop') {
+      lean = leanWant = 0; lift = liftWant = 0; sigh = 0; model.position.y = 0;
+      ik.L.w = ik.L.want = 0; ik.R.w = ik.R.want = 0; look.w = look.want = 0; heldFix = null;
+      mixer.stopAllAction();
+      cur = acts.get(clip)!; cur.reset(); cur.setLoop(THREE.LoopRepeat, Infinity); cur.timeScale = 1; cur.enabled = true; cur.setEffectiveWeight(1); cur.play();
+    },
     sigh() { sigh = 1.6; },
     lift(y: number) { liftWant = y; },
     /** 드는 자리(held)를 뿌리 기준 점에 고정 / null = 두 손 가운데 */

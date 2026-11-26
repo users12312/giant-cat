@@ -91,14 +91,14 @@ export async function createMarketPlay(o: MarketPlayOpts) {
   eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts, id) => round?.ate(pts, id), rule: marketRule });
   const blob = contactShadow(0.36, 0.24, 0.5); // 배율 1 크기 → 매 화면 지금 배율로
   o.scene.add(blob);
-  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !end.active && !round?.over);
+  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !end.active && !round?.over, o.camera);
   const end = createMarketEnd({ player: p, camera: o.camera, scene: o.scene, market: o.market.group, burst: () => sfx.burst(), done: () => round?.win(),
     daylight: (at) => { p.cat.root.visible = false; blob.visible = false; const pr = captureProbe(o.renderer, o.scene, at, 128); p.cat.root.visible = true; applyEnv(p.cat.root, pr.env, MR.end.light); envNow = pr.env; },
     restoreEnv: () => { envNow = envAt(S.x, S.z); applyEnv(p.cat.root, envNow, 0.9); },
   });
   const far0 = o.camera.far;
   round = createMarketRound({
-    grow: g, sfx: p.sfx, chime: () => sfx.chime(), tick: () => sfx.tick(), labelOf: (id) => physics.labelOf(id), from: o.from ?? null,
+    grow: g, sfx: p.sfx, chime: () => sfx.chime(), tick: () => sfx.tick(), labelOf: (id) => physics.labelOf(id), from: o.from ?? null, skyHint: () => skyOn && !end.active,
     restart: () => {
       end.reset(); physics.restoreAll(); g.reset(); skyOn = false; p.hold(null); p.reset(S.x, S.z, S.yaw, 0); mw.focus(S.x, S.z, true); npc?.reset();
       o.camera.far = far0; o.camera.updateProjectionMatrix(); peek = null;
