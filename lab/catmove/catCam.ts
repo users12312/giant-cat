@@ -34,7 +34,7 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
   /** f → p 사이 막힘(0~1). carry = 안겨 가는 중: 아빠 몸 상자는 빼고 창가 커튼은 막힘으로 봄(커튼 너머로 안 감) */
   function blockedAt(f: THREE.Vector3, p: THREE.Vector3, carry = false) {
     let t = 1;
-    for (const s of world.solids) {
+    for (const s of world.camOnly ? world.solids.concat(world.camOnly) : world.solids) { // camOnly = 카메라만 막는 상자(시장 지붕)
       if (s.name?.startsWith('item:')) continue; // 못 넘기는 작은 물건(막힘 상자)은 카메라를 안 막음
       if (carry && s.name === 'human') continue; // 안고 있는 아빠 몸 = 보는 점이 그 안이라 늘 0 이 됨
       const h = segHit(s, f.x, f.y, f.z, p.x, p.y, p.z, CM.pad, 0.02); // 위로는 조금만 띄움(낮은 소파 위로 카메라가 지나가게)

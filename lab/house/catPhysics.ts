@@ -45,6 +45,8 @@ export interface PhysicsOpts {
   onEvent?(kind: 'fall' | 'topple' | 'break', id: string, at: THREE.Vector3): void;
   /** 더 올릴 물건(벽 선반 소품 등: spec.view·spec.y 를 씀) · 걸음마다 그린 뒤 부름(인스턴싱 행렬 쓰기) */
   extra?: ItemSpec[];
+  /** 거실 물건 목록(ITEMS) 대신 쓸 목록(시장 lab/market) · 깨어 있는 물체 상한(없으면 RULES.houseMission.maxAwake) */
+  items?: ItemSpec[]; maxAwake?: number;
   afterSync?(): void;
   /** 물건마다 필요 크기(0~3, shared/rules/houseMission.ts items) · 못 넘기는 물건을 고양이가 쳤을 때 */
   needOf?(id: string): number;
@@ -129,7 +131,7 @@ export function createHousePhysics(o: PhysicsOpts) {
     addItem(spec, m.body, m.mesh, undefined, m.state);
   }
   for (const m of new Set(w.bodies.map((b) => b.material).filter((m) => m?.name.startsWith('big:')))) w.addContactMaterial(new CANNON.ContactMaterial(flatMat, m!, { friction: 0, restitution: 0.2 })); // 식탁 위 접시도
-  for (const spec of [...ITEMS, ...(o.extra ?? [])]) {
+  for (const spec of [...(o.items ?? ITEMS), ...(o.extra ?? [])]) {
     const s = spec.shape;
     const flat = s.kind === 'cyl' && s.h < s.r; // 납작한 원기둥(접시·그릇 아래·컵받침)은 물리 엔진이 옆면으로 잘못 받쳐 멈춤 → 납작한 상자로
     const shape = flat ? new CANNON.Box(new CANNON.Vec3(s.r * 0.9, s.h / 2, s.r * 0.9)) : s.kind === 'cyl' ? new CANNON.Cylinder(s.r, s.r, s.h, 12) : s.kind === 'box' ? new CANNON.Box(new CANNON.Vec3(s.x / 2, s.y / 2, s.z / 2)) : new CANNON.Sphere(s.r);
@@ -290,7 +292,7 @@ export function createHousePhysics(o: PhysicsOpts) {
       domino();
       // 깨어 있는 것이 너무 많으면 느린 것부터 재움
       const awake = w.bodies.filter((b) => b.type === CANNON.Body.DYNAMIC && b.sleepState === CANNON.Body.AWAKE && !big.isBig(b)); // 큰 물건은 재우지 않음(넘어가는 중에 얼면 안 됨)
-      const cap = RULES.houseMission.maxAwake;
+      const cap = o.maxAwake ?? RULES.houseMission.maxAwake;
       if (awake.length > cap) { // 거의 멈춘 것부터(빠르게 움직이거나 도는 것은 그대로 = 도미노가 중간에 얼지 않음)
         const slow = awake.filter((b) => b.velocity.lengthSquared() + b.angularVelocity.lengthSquared() * 0.01 < 0.09)
           .sort((a, b) => a.velocity.lengthSquared() - b.velocity.lengthSquared());

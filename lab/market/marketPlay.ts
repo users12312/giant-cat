@@ -1,0 +1,149 @@
+// 시장 놀이(lab/market.html — 1차 판 1단계: 고양이·물건·성장·끝. 상인·거실 → 시장 넘어가는 장면은 다음 담당).
+// 거실 것을 그대로 붙임: 조작 고양이 lab/catmove/catPlayer · 물리 lab/house/catPhysics(+ catShatter 깨짐) · 몸으로 밀기·앞발 돕기 catTopple ·
+//   부술수록 커짐 catGrow(시장 표·끝 게이지) · 먹기 catEat · 넘어뜨릴 물건 빛 houseMark. 시장 것: 모양 marketSolids · 물건 marketItems ·
+//   게이지·카드 marketHud · 끝 장면 marketEnd · 소리 marketSfx. 숫자 shared/rules/houseMarket.ts.
+//
+// 크기 계산(설계 2장은 '세상·카메라를 0.133배로 줄여 아기 범위로' 였음 → 바꿈): 시장은 실제 크기 그대로, 고양이 배율만 3.0(×3) → 5.0(×5).
+//   까닭 ① 0.133배로 줄이면 귤 지름이 1 cm 아래가 되어 물리 엔진(cannon)이 거실에서 검증된 물건 크기(머그 8 cm·귤 5.6 cm) 밖으로 나감
+//        ② 중력도 같이 줄이지 않으면 떨어지는 시간이 0.36배라 거대 고양이 점프·물건 낙하가 장난감처럼 빨라 보임
+//        ③ 실제 크기면 ×3 은 거실 4단계와 숫자가 똑같음(이미 검증) — 새로 정하는 건 ×5 한 줄(rules houseMarket.stages)뿐.
+//   그래서 shared/houseScale 에 단계 표 바꾸기(useStages)만 보탰다. 배율 상한은 rules maxScale.
+import * as THREE from 'three';
+import { RULES } from '../../shared/rules';
+import { useStages, setCatScale, catScale } from '../../shared/houseScale';
+import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
+import { createHousePhysics } from '../house/catPhysics';
+import { createTopple } from '../house/catTopple';
+import { createGrow } from '../house/catGrow';
+import { createEat } from '../house/catEat';
+import { createMark } from '../house/houseMark';
+import { captureProbe, applyEnv, contactShadow } from '../house/houseLight';
+import { loadMarketWorld } from './marketSolids';
+import { buildMarketItems, marketRule } from './marketItems';
+import { createMarketRound } from './marketHud';
+import { createMarketEnd } from './marketEnd';
+import { createMarketSfx } from './marketSfx';
+import type { Market, MarketMeta } from './marketWorld';
+import type { MarketProps } from './marketProps';
+
+const MR = RULES.houseMarket;
+/** 빛 탐침 자리(three, 바닥 위 1.2 m): 입구·생선·광장·북쪽 큰길·옆길 남북·가로길·서·동 뒷골목 */
+const PROBES: [number, number][] = [[11.5, -3], [11.3, -10], [14.5, -10.5], [11.5, -20], [11.5, -26], [22, -4], [22, -21], [17, -16.4], [1.5, -10], [32, -10]];
+
+export interface MarketPlayOpts {
+  renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement;
+  meta: MarketMeta; market: Market; props: MarketProps; catUrl: string; touchUi: boolean;
+}
+
+export async function createMarketPlay(o: MarketPlayOpts) {
+  useStages(MR.stages, MR.maxScale);
+  setCatScale(MR.stages[0].scale);
+  const mw = await loadMarketWorld();
+  const world = mw.world;
+  const probes = PROBES.map(([x, z]) => ({ x, z, env: captureProbe(o.renderer, o.scene, new THREE.Vector3(x, 1.2, z), 128).env }));
+  const envAt = (x: number, z: number) => { let b = probes[0], bd = 1e9; for (const p of probes) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; b = p; } } return b.env; };
+  const sfx = createMarketSfx();
+  const items = buildMarketItems(o.scene, o.meta, o.props, envAt);
+
+  let player: CatPlayer | null = null, sndT = 0;
+  let topple: ReturnType<typeof createTopple> | null = null;
+  let eat: ReturnType<typeof createEat> | null = null;
+  let round: ReturnType<typeof createMarketRound> | null = null;
+  let grow: ReturnType<typeof createGrow> | null = null;
+  const physics = createHousePhysics({
+    scene: o.scene, world, models: items.models, envAt, items: items.items, maxAwake: MR.maxAwake,
+    rugAt: () => false,
+    onImpact: (mat, v, at) => {
+      if (!player) return;
+      const now = performance.now(); // 와르르 때 소리가 한꺼번에 쏟아지지 않게(초당 약 14번까지)
+      sndT = Math.max(sndT, now - 1000); if (sndT > now) return; sndT += 70;
+      if (mat === 'shatter') { player.sfx.impact('shatter', v); player.emitNoise(at, 0.9, 'shatter'); } else player.noiseProp(mat, v, at);
+    },
+    afterSync: () => { eat?.step(1 / 60); items.flush(); topple?.step(); },
+    onEvent: (kind, id, at) => round?.add(kind, at, id),
+    needOf: (id) => marketRule(id).need,
+    onLocked: (id, at) => grow?.locked(id, at),
+  });
+  items.flush();
+  topple = createTopple(physics, () => player);
+  const S = MR.start;
+  mw.focus(S.x, S.z, true); // 이제부터 조작·카메라는 고양이 둘레 상자만
+  const p = player = await createCatPlayer({
+    scene: o.scene, camera: o.camera, canvas: o.canvas, world, props: physics, model: o.catUrl, touchUi: o.touchUi,
+    start: { x: S.x, z: S.z, yawDeg: S.yaw, ground: 0 },
+  });
+  let envNow = envAt(S.x, S.z);
+  applyEnv(p.cat.root, envNow, 0.9);
+  const g = grow = createGrow({
+    player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => end.active || !!round?.over,
+    rules: MR.grow, rule: marketRule, door: false, topFill: true,
+  });
+  eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts, id) => round?.ate(pts, id), rule: marketRule });
+  const blob = contactShadow(0.36, 0.24, 0.5); // 배율 1 크기 → 매 화면 지금 배율로
+  o.scene.add(blob);
+  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !end.active && !round?.over);
+  const end = createMarketEnd({ player: p, camera: o.camera, scene: o.scene, market: o.market.group, burst: () => sfx.burst(), done: () => round?.win(),
+    daylight: (at) => { p.cat.root.visible = false; blob.visible = false; const pr = captureProbe(o.renderer, o.scene, at, 128); p.cat.root.visible = true; applyEnv(p.cat.root, pr.env, MR.end.light); envNow = pr.env; },
+    restoreEnv: () => { envNow = envAt(S.x, S.z); applyEnv(p.cat.root, envNow, 0.9); },
+  });
+  const far0 = o.camera.far;
+  round = createMarketRound({
+    grow: g, sfx: p.sfx, chime: () => sfx.chime(), tick: () => sfx.tick(), labelOf: (id) => physics.labelOf(id),
+    restart: () => {
+      end.reset(); physics.restoreAll(); g.reset(); p.reset(S.x, S.z, S.yaw, 0); mw.focus(S.x, S.z, true);
+      o.camera.far = far0; o.camera.updateProjectionMatrix(); peek = null;
+    },
+  });
+
+  // 장치 E: ×5 가 되는 순간 광장 앞 상자 벽(이제 밀림)을 2초 비춤
+  let peek: { t: number } | null = null;
+  g.on((e, stage) => { if (e === 'stage' && stage >= 1 && !api.manual) peek = { t: 0 }; });
+  const gate = new THREE.Vector3(MR.gate.x, 0.45, MR.gate.z);
+
+  const api = {
+    player: p, physics, world, mw, grow: g, round, end, eat, sfx, items, camera: o.camera,
+    /** 시험 도구가 걸음을 직접 돌릴 때 true(화면은 그리기만) */
+    manual: false,
+    /** 시험용 고정 걸음(1/60초 n 번): 둘레 상자 고르기 → 커지기 → 조작 한 걸음(점프·앞발은 첫 걸음만) */
+    sim(n: number, inp: Partial<{ mx: number; mz: number; run: boolean; jump: boolean; paw: boolean; jumpHeld: boolean }> = {}) {
+      for (let i = 0; i < n; i++) {
+        mw.focus(p.state.x, p.state.z);
+        g.update(1 / 60);
+        p.sim(1, i === 0 ? inp : { ...inp, jump: false, paw: false });
+      }
+    },
+    /** 끝 장면을 시작(천창 아래에 섰거나 기다림이 끝남) */
+    finish() { if (end.active || round!.over) return; round!.freeze(true); end.begin(); },
+    update(dt: number) {
+      const s = p.state;
+      mw.focus(s.x, s.z);
+      if (!this.manual) g.update(dt);
+      if (this.manual) p.camUpdate(dt); else p.update(dt);
+      if (round!.update(dt)) this.finish(); // ×5 가득 뒤 기다림이 끝남
+      // 끝: ×5 가득 + 천창 아래 바닥에 섬
+      if (g.maxed && !end.active && !round!.over && s.ground < 0.05 && s.mode !== 'air' && mw.underSky(s.x, s.z)) this.finish();
+      end.update(dt, g.maxed && !round!.over);
+      mark.update(dt);
+      sfx.update(dt);
+      if (peek && !end.active) { // 상자 벽 비추기: 고양이 쪽 위에서 상자 벽을 봄
+        peek.t += dt;
+        const u = Math.min(1, peek.t / 0.6) * Math.min(1, (MR.gate.secs - peek.t) / 0.6);
+        const cp = o.camera.position.clone(), want = new THREE.Vector3(gate.x - 5.5, 3.4, gate.z + 1.2);
+        o.camera.position.lerpVectors(cp, want, Math.max(0, u));
+        const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(s.x, s.ground + 1, s.z), gate, Math.max(0, u));
+        o.camera.lookAt(look);
+        if (peek.t >= MR.gate.secs) peek = null;
+      }
+      blob.visible = !end.active;
+      blob.position.set(s.x, s.ground + 0.004, s.z);
+      blob.rotation.z = s.yaw + Math.PI / 2;
+      const ks = catScale(), k = s.mode === 'air' ? Math.max(0.25, 1 - (s.y - s.ground) * 2 / Math.max(1, ks / 0.4)) : 1;
+      blob.scale.setScalar(k * ks);
+      const e = envAt(s.x, s.z);
+      if (!end.active && e !== envNow) { envNow = e; applyEnv(p.cat.root, e, 0.9); } // 끝 장면 동안은 지붕 위 빛 그대로
+    },
+  };
+  round.intro();
+  return api;
+}
+export type MarketPlay = Awaited<ReturnType<typeof createMarketPlay>>;

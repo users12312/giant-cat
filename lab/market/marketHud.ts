@@ -1,0 +1,175 @@
+// 시장 한 판(5분): 위쪽 크기 게이지(단계 이름 · 점 둘 · 막대 · 남은 시간) · 연쇄 '+N' · 장치 D 이름 카드('시장') · 장치 A 할 일 카드(그림 3칸) · 결과 카드.
+// 게이지는 거실 catGrow(시장 표)로 차고, 떨어짐·쓰러짐·깨짐이 짧은 사이에 이어지면 연쇄로 더 참(거실 catRound 와 같은 식).
+// 끝: ×5 게이지가 가득('max') → 광장 천창 아래로(빛 고리 · 위 띠) → marketEnd 가 장면 뒤 win() · 시간이 다 되면 lose()(결과 카드만).
+// 숫자 shared/rules/houseMarket.ts round·cards. 그림 기호만(글자 간판·상표 없음), 글은 쉬운 말 짧게.
+import * as THREE from 'three';
+import { RULES } from '../../shared/rules';
+import type { Grow } from '../house/catGrow';
+
+const MR = RULES.houseMarket, RR = MR.round, ST = MR.stages;
+type Kind = 'fall' | 'topple' | 'break' | 'mission';
+const CSS = `
+.mk-top{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:21;display:flex;align-items:center;gap:8px;
+  background:rgba(255,248,236,.86);border-radius:999px;padding:6px 12px;font:700 13px system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 2px 10px rgba(60,40,20,.15);pointer-events:none}
+.mk-top span{white-space:nowrap}
+.mk-bar{width:min(22vw,220px);height:12px;border-radius:999px;background:#eadccb;overflow:hidden;position:relative}
+.mk-bar i{position:absolute;inset:0;width:0;border-radius:999px;background:linear-gradient(90deg,#f6c453,#ef8a3a 60%,#e2553f);transition:width .35s cubic-bezier(.3,1.4,.6,1)}
+.mk-bar.hot i{animation:mk-glow .6s}
+@keyframes mk-glow{50%{filter:brightness(1.35)}}
+.mk-stg{min-width:44px;text-align:center;color:#c2611f;font-weight:900;white-space:nowrap}
+.mk-pips{display:flex;gap:3px}.mk-pips i{width:7px;height:7px;border-radius:50%;background:#e6d6c4}.mk-pips i.on{background:#ef8a3a}
+.mk-top.max .mk-bar i{background:linear-gradient(90deg,#ffd27a,#ffb347);animation:mk-glow 1.2s infinite}
+.mk-time{min-width:34px;text-align:right;font-variant-numeric:tabular-nums}.mk-time.low{color:#d24c3c}
+.mk-pop{position:fixed;left:50%;top:32%;transform:translateX(-50%);z-index:22;font:900 30px system-ui,"Malgun Gothic",sans-serif;color:#ef8a3a;-webkit-text-stroke:5px #fff8ee;paint-order:stroke fill;pointer-events:none;opacity:0}
+.mk-pop.on{animation:mk-pop 1.1s ease-out}
+@keyframes mk-pop{0%{opacity:0;transform:translate(-50%,8px) scale(.6)}15%{opacity:1;transform:translate(-50%,0) scale(1.25)}35%{transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-14px)}}
+.mk-hint{position:fixed;left:50%;top:calc(50px + env(safe-area-inset-top));transform:translateX(-50%);z-index:21;background:#ffc94a;color:#4a2a14;border-radius:999px;padding:4px 12px;
+  font:800 13px system-ui,"Malgun Gothic",sans-serif;box-shadow:0 2px 8px rgba(60,40,20,.2);pointer-events:none;display:none;white-space:nowrap}
+.mk-hint.on{display:block;animation:mk-glow 1.4s infinite}
+.mk-name{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);z-index:24;display:flex;align-items:center;gap:14px;padding:14px 26px;border-radius:22px;
+  background:rgba(255,248,236,.94);box-shadow:0 8px 30px rgba(40,20,10,.25);font:900 34px system-ui,"Malgun Gothic",sans-serif;color:#3b322b;letter-spacing:.08em;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s}
+.mk-name.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.mk-todo{position:fixed;z-index:23;display:flex;gap:10px;padding:10px 12px;border-radius:18px;background:rgba(255,248,236,.92);box-shadow:0 4px 18px rgba(40,20,10,.2);pointer-events:none;
+  left:50%;top:50%;transform:translate(-50%,-50%) scale(1.25);opacity:0;transition:all .6s cubic-bezier(.3,1.2,.5,1)}
+.mk-todo.on{opacity:1}
+.mk-todo.small{left:12px;top:calc(56px + env(safe-area-inset-top));transform:translate(0,0) scale(.62);transform-origin:0 0;opacity:.95}
+.mk-todo b{width:58px;height:58px;border-radius:14px;background:#f1e4d2;display:flex;align-items:center;justify-content:center;position:relative;transition:background .3s}
+.mk-todo b.done{background:#ffe08a;animation:mk-glow .8s 2}
+.mk-todo b.done::after{content:"";position:absolute;right:-4px;top:-4px;width:20px;height:20px;border-radius:50%;background:#ef8a3a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.2 3L15 7' stroke='%23fff' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E")}
+.mk-card{position:fixed;left:0;right:0;bottom:0;display:none;justify-content:center;padding:0 16px 18px;z-index:40;pointer-events:none}
+.mk-card.on{display:flex;animation:mkUp .35s ease-out}
+@keyframes mkUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.mk-card>div{pointer-events:auto;background:#fff8ee;border-radius:22px;padding:16px 22px;text-align:center;font:600 14px/1.5 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 8px 30px rgba(40,20,10,.3);min-width:240px;max-width:360px}
+@media (min-width:900px) and (orientation:landscape){.mk-card{left:auto;right:28px;top:0;bottom:0;align-items:center;padding:0}.mk-card>div{padding:20px 24px;font-size:15px}}
+.mk-card h2{margin:0 0 4px;font-size:22px}.mk-card table{margin:8px auto 0;border-collapse:collapse}.mk-card td{padding:2px 8px;text-align:left}.mk-card td+td{text-align:right;font-weight:800}
+.mk-card button{margin-top:14px;font:700 16px system-ui,"Malgun Gothic",sans-serif;padding:11px 24px;border-radius:999px;border:3px solid #4A2A14;background:#FFC94A;color:#4A2A14;box-shadow:0 3px 0 #4A2A14}
+body.clean .mk-top,body.clean .mk-hint,body.clean .mk-todo,body.clean .mk-name{display:none}
+`;
+/** 그림 기호(글자 없음): 시장 천막 · 생선 토막 · 무너지는 상자 탑 · 천창 아래 고양이 */
+const ICON = {
+  market: '<svg viewBox="0 0 48 48" width="44" height="44"><path d="M6 20h36v20H6z" fill="#e9dcc6"/><path d="M4 12h40l-3 10H7z" fill="#c9533f"/><path d="M12 12l-2 10M20 12l-1 10M28 12l1 10M36 12l2 10" stroke="#fff3e0" stroke-width="3"/><rect x="11" y="27" width="10" height="13" rx="1" fill="#7d6a58"/><circle cx="31" cy="31" r="3.4" fill="#ef8a3a"/><circle cx="36" cy="33" r="3" fill="#ef8a3a"/></svg>',
+  fish: '<svg viewBox="0 0 48 48" width="42" height="42"><path d="M8 24c6-8 18-10 26-4l7-5v18l-7-5c-8 6-20 4-26-4z" fill="#8aa1b0"/><circle cx="15" cy="23" r="2" fill="#2f3a40"/><path d="M22 18c2 4 2 8 0 12" stroke="#d6dde2" stroke-width="2" fill="none"/></svg>',
+  crates: '<svg viewBox="0 0 48 48" width="42" height="42"><rect x="6" y="32" width="16" height="10" rx="1.5" fill="#b8433a"/><rect x="24" y="32" width="16" height="10" rx="1.5" fill="#3e6b9c"/><rect x="16" y="14" width="16" height="10" rx="1.5" fill="#d6a63a" transform="rotate(24 24 19)"/><path d="M38 12l4-4M40 20l5-1" stroke="#ef8a3a" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  sky: '<svg viewBox="0 0 48 48" width="42" height="42"><path d="M8 8h32v12H8z" fill="#bfe0f2"/><path d="M8 8h32v12H8zM18.6 8v12M29.3 8v12M8 14h32" stroke="#4e5b60" stroke-width="2" fill="none"/><path d="M16 44c0-9 3-15 8-15s8 6 8 15z" fill="#ef8a3a"/><path d="M18 31l1.5-5 3.5 3.5M30 31l-1.5-5-3.5 3.5" fill="#ef8a3a"/><path d="M24 26v-4" stroke="#ef8a3a" stroke-width="2.4" stroke-linecap="round"/></svg>',
+};
+
+export interface MarketRoundHooks {
+  grow: Grow;
+  sfx: { done(): void };
+  chime(): void; tick(): void;
+  labelOf?(id: string): string | undefined;
+  restart(): void;
+}
+
+export function createMarketRound(h: MarketRoundHooks) {
+  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const top = document.createElement('div'); top.className = 'mk-top';
+  top.innerHTML = '<span>크기</span><b class="mk-stg"></b><span class="mk-pips">' + ST.map(() => '<i></i>').join('') + '</span><div class="mk-bar"><i></i></div><span class="mk-time">5:00</span>';
+  const pop = document.createElement('div'); pop.className = 'mk-pop';
+  const hint = document.createElement('div'); hint.className = 'mk-hint'; hint.textContent = '광장 천창 아래로 가요!';
+  const name = document.createElement('div'); name.className = 'mk-name'; name.innerHTML = ICON.market + '<span>시장</span>';
+  const todo = document.createElement('div'); todo.className = 'mk-todo';
+  todo.innerHTML = `<b>${ICON.fish}</b><b>${ICON.crates}</b><b>${ICON.sky}</b>`;
+  const slots = [...todo.querySelectorAll('b')] as HTMLElement[];
+  const card = document.createElement('div'); card.className = 'mk-card';
+  card.innerHTML = '<div><h2></h2><p class="sub"></p><table></table><button>한 판 더</button></div>';
+  document.body.append(top, pop, hint, name, todo, card);
+  const fill = top.querySelector('.mk-bar i') as HTMLElement, bar = top.querySelector('.mk-bar') as HTMLElement, clock = top.querySelector('.mk-time') as HTMLElement;
+  const stg = top.querySelector('.mk-stg') as HTMLElement, pips = [...top.querySelectorAll('.mk-pips i')] as HTMLElement[];
+  const G = h.grow;
+  let t = 0, over: 'win' | 'lose' | null = null, frozen = false, maxT = -1;
+  let chain = 0, chainT = -99, best = 0, broken = 0, ate = 0;
+  const done = [false, false, false];
+  const timers: number[] = [];
+
+  function show() {
+    fill.style.width = `${Math.min(100, G.ratio * 100)}%`;
+    stg.textContent = G.name();
+    pips.forEach((e, i) => e.classList.toggle('on', i <= G.stage));
+    top.classList.toggle('max', G.maxed);
+    hint.classList.toggle('on', G.maxed && !over && !frozen);
+    const left = Math.max(0, RR.secs - t);
+    clock.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+    clock.classList.toggle('low', left < 30);
+  }
+  function popUp(text: string) { pop.textContent = text; pop.classList.remove('on'); void pop.offsetWidth; pop.classList.add('on'); }
+  function mark(i: number) {
+    if (done[i]) return;
+    done[i] = true; slots[i].classList.add('done'); h.tick();
+  }
+  /** 처음 카드: 이름 카드(D) → 할 일 카드(A) 크게 → 구석에 작게 */
+  function intro() {
+    for (const k of timers) clearTimeout(k);
+    timers.length = 0;
+    const C = MR.cards;
+    name.classList.add('on'); h.chime();
+    timers.push(window.setTimeout(() => name.classList.remove('on'), C.name * 1000));
+    timers.push(window.setTimeout(() => { todo.classList.remove('small'); todo.classList.add('on'); }, C.gap * 1000));
+    timers.push(window.setTimeout(() => todo.classList.add('small'), (C.gap + C.big) * 1000));
+  }
+  function end(kind: 'win' | 'lose') {
+    if (over) return;
+    over = kind;
+    if (kind === 'win') mark(2);
+    const sec = Math.round(t);
+    const rows: [string, string][] = [['크기', kind === 'win' ? '지붕보다 커요' : G.name()], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['먹은 것', `${ate}개`], ['최고 연쇄', `${best}`]];
+    (card.querySelector('h2') as HTMLElement).textContent = kind === 'win' ? '지붕을 뚫었어요!' : '시장 구경 끝';
+    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'win' ? '시장 지붕 위로 동네가 다 보여요.' : '해가 졌어요. 다음엔 천창까지 가 봐요.';
+    (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+    card.classList.add('on'); h.sfx.done(); hint.classList.remove('on');
+  }
+  (card.querySelector('button') as HTMLButtonElement).onclick = () => {
+    card.classList.remove('on');
+    t = 0; over = null; frozen = false; chain = 0; chainT = -99; best = 0; broken = 0; ate = 0; maxT = -1;
+    done.fill(false); for (const s of slots) s.classList.remove('done');
+    h.restart(); show(); intro();
+  };
+  G.on((e, stage) => {
+    if (e === 'start') popUp(`쑥! ${ST[Math.min(ST.length - 1, stage + 1)].name}`);
+    if (e === 'max') { maxT = t; popUp('천창 아래로!'); }
+    show();
+  });
+  show();
+  return {
+    get over() { return over; },
+    get time() { return t; },
+    intro,
+    /** 물건이 떨어짐·쓰러짐·깨짐 → 게이지(연쇄 배수) · 상자가 무너지면 할 일 칸 2 */
+    add(kind: Kind, _at?: THREE.Vector3, id?: string) {
+      if (over || frozen) return;
+      if (kind === 'break') broken++;
+      if (t - chainT <= RR.chainWindow) chain++; else chain = 1;
+      chainT = t; best = Math.max(best, chain);
+      G.add(G.points(kind, id) * Math.min(RR.chainMax, 1 + RR.chainBonus * (chain - 1)));
+      if (id && /crate/.test(id) && kind !== 'break') mark(1);
+      if (chain >= 2) popUp(`+${chain}`);
+      bar.classList.remove('hot'); void bar.offsetWidth; bar.classList.add('hot');
+      show();
+    },
+    /** 떨어진 먹을 것을 먹음 → 게이지 + '냠!' · 생선이면 할 일 칸 1 */
+    ate(pts: number, id: string) {
+      if (over) return;
+      ate++;
+      G.add(pts);
+      if (/fish|mackerel/.test(id)) mark(0);
+      popUp('냠!');
+      show();
+    },
+    /** 끝 장면 동안 시계 멈춤 */
+    freeze(on: boolean) { frozen = on; show(); },
+    win() { end('win'); },
+    /** 매 화면: 시간 · ×5 가득 뒤 endWait 초 = 끝 장면을 부르라고 알림(true) */
+    update(dt: number) {
+      if (over || frozen) return false;
+      t += dt;
+      show();
+      if (t >= RR.secs) { end('lose'); return false; }
+      return maxT >= 0 && t - maxT >= RR.endWait;
+    },
+    stats: () => ({ t: +t.toFixed(1), over, chain, best, broken, ate, done: [...done], stage: G.stage, ratio: +G.ratio.toFixed(3), maxed: G.maxed }),
+    skipTo(sec: number) { t = sec; },
+    /** 시험용: 카드가 보이나 */
+    cards: () => ({ name: name.classList.contains('on'), todo: todo.classList.contains('on'), small: todo.classList.contains('small'), card: card.classList.contains('on'), hint: hint.classList.contains('on') }),
+  };
+}
+export type MarketRound = ReturnType<typeof createMarketRound>;

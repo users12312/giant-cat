@@ -4,7 +4,7 @@
 // 부술수록 커짐(catGrow): 크기 단계는 human.catStage()(집사 반응용) · 4단계가 현관문에 닿으면 api.onReachDoor(끝 장면, 메인) · human.onReachDoor(집사 알림).
 import * as THREE from 'three';
 import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
-import { catScale, HR } from '../../shared/houseScale';
+import { catScale } from '../../shared/houseScale';
 import { houseWorld, CAT_BED, TRAY, CAT_START, hideAt } from './catHouseWorld';
 import { buildHide } from './catHide';
 import { createHousePhysics } from './catPhysics';
@@ -19,7 +19,7 @@ import { buildMore } from './catMore';
 import { createMark } from './houseMark';
 import { createEat } from './catEat';
 import { createEscape } from './catEscape';
-import { RULES } from '../../shared/rules';
+import { createTopple } from './catTopple';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
 import type { HouseMeta, Room } from './houseRoom';
@@ -83,6 +83,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   let grow: Grow | null = null;
   let sndT = 0;
   let eat: ReturnType<typeof createEat> | null = null;
+  let topple: ReturnType<typeof createTopple> | null = null;
   const physics = createHousePhysics({
     scene: o.scene, world, models, envAt, extra: [...shelf.items, ...more.items],
     rugAt: (x, z) => x > -0.95 && x < 1.45 && z > 0.15 && z < 1.75,
@@ -93,7 +94,7 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (mat === 'shatter') { player.sfx.impact('shatter', v); player.emitNoise(at, 0.9, 'shatter'); }
       else player.noiseProp(mat, v, at);
     },
-    afterSync: () => { eat?.step(1 / 60); shelf.flush(); more.flush(); toppleStep(); },
+    afterSync: () => { eat?.step(1 / 60); shelf.flush(); more.flush(); topple?.step(); },
     onEvent: (kind, id, at) => { round?.add(kind, at, id); for (const f of naughtyCbs) f(); },
     needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
     onLocked: (id, at) => grow?.locked(id, at),
@@ -101,46 +102,8 @@ export async function createCatHouse(o: CatHouseOpts) {
   });
   shelf.flush(); more.flush();
 
-  // ---- 넘어뜨리기 손맛(RULES.houseMission.topple): 물리 한 걸음마다(시험 도구가 걸음을 직접 돌려도 같이) ----
-  const TP = RULES.houseMission.topple;
-  function toppleStep() {
-    if (!player) return;
-    const s = player.state, sw = s.swipe;
-    if (s.mode === 'move' && s.speed > 0.05) { // 몸으로 밀기 · 못 넘기는 것(큰 가구 포함)은 닿으면 흔들림(말풍선은 catGrow)
-      physics.bump(s.x, s.ground, s.z, s.yaw, s.speed, HR.move.half, HR.move.radius, HR.move.height);
-      const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), lk = physics.lockedNear(s.x + fx * HR.move.half, s.ground, s.z + fz * HR.move.half, HR.move.radius + 0.02);
-      if (lk) physics.wobble(lk.id, fx, fz);
-    }
-    // 앞발 돕기: 앞발 동작이 시작될 때 겨눈 것이 없으면 ±turn 도 안의 가장 가까운 물건 쪽으로 몸을 돌려 겨눔(동작의 도는 0.22초 안에) →
-    //  at 프레임까지 진짜로 못 맞혔으면 그 물건(없으면 앞쪽 ±cone)을 대신 침: 고양이에서 먼 쪽 + 위로 = 가장자리 넘어감
-    if (s.mode !== 'swipe' || !sw || sw.hit) return;
-    const k = catScale() / 0.4, ks = Math.sqrt(k), D = Math.PI / 180;
-    const pick = (yaw: number, cone: number) => physics.pawPick(s.x, s.ground, s.z, yaw, HR.move.half, TP.reach * k, TP.down * k, TP.up * k, cone * D);
-    if (aimed !== sw) {
-      aimed = sw; aimId = sw.target?.id ?? null;
-      if (!aimId) {
-        const t = pick(sw.yaw0, TP.turn);
-        if (t) { aimId = t.id; sw.yaw1 = Math.atan2(t.pos.x - s.x, t.pos.z - s.z); }
-      }
-    }
-    const f = HR.paw.from + s.t * HR.clip.fps * HR.paw.rate;
-    if (f < TP.at || f > HR.paw.hit[1] + 6) return;
-    const t = (aimId ? physics.byId(aimId) : undefined) ?? pick(s.yaw, TP.cone);
-    if (!t) return;
-    sw.hit = true;
-    const dx = t.pos.x - s.x, dz = t.pos.z - s.z, l = Math.hypot(dx, dz) || 1;
-    t.push(new THREE.Vector3(dx / l * TP.push * ks, TP.lift * ks, dz / l * TP.push * ks));
-    player.sfx.tap(); player.emitNoise(t.pos, 0.15, 'paw');
-  }
-  let aimed: object | null = null, aimId: string | null = null;
-  /** 지금 앞발로 칠 물건(서 있고 앞발 칠 수 있을 때, 앞쪽 ±cone 안 가장 가까운 것 · 붙박이 제외) */
-  function pawFocus() {
-    const s = player!.state;
-    if (!['move', 'stop', 'turn', 'sit', 'loaf'].includes(s.mode)) return null;
-    const k = catScale() / 0.4, D = Math.PI / 180;
-    const t = physics.pawPick(s.x, s.ground, s.z, s.yaw, HR.move.half, TP.reach * k, TP.down * k, TP.up * k, TP.cone * D);
-    return t && !physics.items().find((i) => i.id === t.id)?.locked ? t.id : null;
-  }
+  // ---- 넘어뜨리기 손맛(몸으로 밀기·앞발 돕기, 시장과 같이 씀 — catTopple.ts): 물리 한 걸음마다 ----
+  topple = createTopple(physics, () => player);
 
   player = await createCatPlayer({
     scene: o.scene, camera: o.camera, canvas: o.canvas, world, props: physics, model: o.catUrl, touchUi: o.touchUi,
@@ -174,7 +137,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     },
   });
   missions.attach(() => g.stage, () => round!.stats().biggest);
-  const mark = createMark(o.scene, physics, () => p.state, pawFocus, () => !p.held && !round?.over);
+  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !p.held && !round?.over);
   eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts) => round?.ate(pts) }); // 떨어진 먹을 것 옆에서 F = 먹기 // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
   // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히

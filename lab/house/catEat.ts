@@ -12,8 +12,9 @@ interface EatPhysics {
   eat(id: string, k: number): boolean;
 }
 
-export function createEat(o: { player: CatPlayer; physics: EatPhysics; stage: () => number; ate: (pts: number, id: string) => void }) {
-  const E = RULES.houseMission.eat;
+/** rule = 물건 id → 먹기 점수(거실 기본 itemRule · 시장은 RULES.houseMarket.items) */
+export function createEat(o: { player: CatPlayer; physics: EatPhysics; stage: () => number; ate: (pts: number, id: string) => void; rule?: (id: string) => { eat?: number } }) {
+  const E = RULES.houseMission.eat, ruleOf = o.rule ?? itemRule;
   let job: { id: string; t: number; done: boolean } | null = null;
   /** 지금 먹을 수 있는 것: 떨어졌고(제자리보다 drop 아래) · 머리 앞 reach 안 · 발 높이 ±dy · 앞쪽 ±cone */
   function pick() {
@@ -21,7 +22,7 @@ export function createEat(o: { player: CatPlayer; physics: EatPhysics; stage: ()
     const hx = s.x + fx * HR.move.half, hz = s.z + fz * HR.move.half;
     let best: { id: string; pos: THREE.Vector3 } | null = null, bd = 1e9;
     for (const p of o.physics.propsDown()) {
-      if (!(itemRule(p.id).eat! > 0) || p.home.y - p.pos.y < E.drop) continue;
+      if (!(ruleOf(p.id).eat! > 0) || p.home.y - p.pos.y < E.drop) continue;
       if (Math.abs(p.pos.y - s.ground) > E.dy * k + 0.05) continue;
       const dx = p.pos.x - hx, dz = p.pos.z - hz, d = Math.hypot(dx, dz);
       if (d > E.reach * k + 0.04) continue;
@@ -49,7 +50,7 @@ export function createEat(o: { player: CatPlayer; physics: EatPhysics; stage: ()
         job.done = true;
         if (o.physics.eat(job.id, 0)) {
           o.player.sfx.tap();
-          o.ate(itemRule(job.id).eat! * (1 + o.stage() * E.perStage), job.id);
+          o.ate(ruleOf(job.id).eat! * (1 + o.stage() * E.perStage), job.id);
         }
       }
       if (job.t >= E.secs) job = null;

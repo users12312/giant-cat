@@ -1,6 +1,6 @@
 // 시장 미리보기: 움직이는 물건 18종(public/models/market-props.glb, tools/blender/market_props.py) 을 meta.props 자리에 놓음 — 종류마다 인스턴싱 한 번(그리기 18).
 // 밝기: 물건마다 '놓인 자리 둘레의 구운 빛'(라이트맵을 읽어 평균)을 인스턴스 색으로 → 구운 시장과 같은 빛. 면 방향으로 위는 밝게·아래는 어둡게(모양이 보이게).
-// 상자는 meta 의 색(c)을 곱함. 게임 규칙·물리는 없음(다음 담당).
+// 상자는 meta 의 색(c)을 곱함. 놀이 판(play)에서는 움직이는 물건을 여기서 그리지 않고 모양·빛만 넘김 → marketItems.ts(물리 물체 + 인스턴싱).
 // (v2) meta.deco = 움직이지 않는 진열(얼음 위 생선·소쿠리 과일·쌓은 양배추·무, 모델 mp_d_*) — 같은 방식으로 종류마다 인스턴싱, 빛은 0.4 m 칸마다 한 번 재서 나눠 씀.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -30,7 +30,7 @@ function bakeGeo(m: THREE.Mesh) {
   return g;
 }
 
-function propMat() {
+export function propMat() {
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = 'varying float vShade;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
@@ -42,9 +42,16 @@ function propMat() {
   return mat;
 }
 
-export interface MarketProps { group: THREE.Group; count: number; tris: number; decoTris: number }
+export interface MarketProps {
+  group: THREE.Group; count: number; tris: number; decoTris: number;
+  /** 종류 → 모양(원점 = 바닥 가운데, 실제 치수) */
+  geos: Map<string, THREE.BufferGeometry>;
+  /** 놓인 자리 둘레의 구운 빛(r = 둘레 거리) */
+  lightAt(x: number, y: number, z: number, r: number): THREE.Color;
+}
 
-export async function loadMarketProps(meta: MarketMeta, market: Market, base = '/models/'): Promise<MarketProps> {
+/** play = 놀이 판: 움직이는 물건(meta.props)은 그리지 않음(marketItems 가 물리와 같이 그림), 진열 장식(deco)만 */
+export async function loadMarketProps(meta: MarketMeta, market: Market, base = '/models/', play = false): Promise<MarketProps> {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + 'market-props.glb');
   gltf.scene.updateMatrixWorld(true);
   const geos = new Map<string, THREE.BufferGeometry>();
@@ -76,7 +83,7 @@ export async function loadMarketProps(meta: MarketMeta, market: Market, base = '
   const mat = propMat();
   type Item = MarketMeta['props'][number] & { q?: number[] };
   const byKind = new Map<string, Item[]>();
-  for (const p of [...meta.props, ...(meta.deco ?? [])]) { if (!byKind.has(p.m)) byKind.set(p.m, []); byKind.get(p.m)!.push(p); }
+  for (const p of [...(play ? [] : meta.props), ...(meta.deco ?? [])]) { if (!byKind.has(p.m)) byKind.set(p.m, []); byKind.get(p.m)!.push(p); }
   const cache = new Map<string, THREE.Color>();
   const lightAt = (x: number, y: number, z: number, r: number, share: boolean) => { // 진열 장식은 0.4 m 칸마다 한 번만 잼(수백 개라)
     if (!share) return light(x, y, z, r);
@@ -107,5 +114,5 @@ export async function loadMarketProps(meta: MarketMeta, market: Market, base = '
     const t = (g.index ? g.index.count : g.getAttribute('position').count) / 3 * list.length;
     if (kind.startsWith('d_')) decoTris += t; else tris += t;
   }
-  return { group, count: meta.props.length, tris: Math.round(tris), decoTris: Math.round(decoTris) };
+  return { group, count: meta.props.length, tris: Math.round(tris), decoTris: Math.round(decoTris), geos, lightAt: (x, y, z, r) => light(x, y, z, r) };
 }

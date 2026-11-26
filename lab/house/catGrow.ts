@@ -5,14 +5,16 @@
 // 크기 단계 이름·배율·속도·카메라 = shared/rules/houseSize.ts stages. 바깥(catRound·catHouse·집사)은 on(이벤트)·stage 로 붙는다.
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
-import { HR, setCatScale, catScale, stageOf } from '../../shared/houseScale';
+import { HR, setCatScale, catScale, stageOf, stages } from '../../shared/houseScale';
 import { HouseWorld, standsOn, pushCapsule, bodyBlockers, surfaceAt } from '../../shared/houseWorld';
 import type { CatPlayer } from '../catmove/catPlayer';
 import type { HousePhysics } from './catPhysics';
 import { HOUSE_SPOTS } from './catHouseWorld';
 
-const GR = RULES.houseMission.grow, ST = RULES.houseSize.stages, GS = RULES.houseSize.grow, MV = HR.move;
-export type GrowEvent = 'start' | 'stage' | 'door' | 'wait';
+const GS = RULES.houseSize.grow, MV = HR.move;
+/** max = (topFill) 마지막 단계 게이지가 가득 참(시장: 천창 아래로) */
+export type GrowEvent = 'start' | 'stage' | 'door' | 'wait' | 'max';
+type GrowRules = { full: readonly number[]; add: Readonly<Record<'fall' | 'topple' | 'break' | 'mission', number>>; low: readonly number[]; bubble: number; door: number };
 const GROUNDED = new Set(['move', 'stop', 'turn', 'sit', 'loaf', 'sitDown', 'standUp', 'lieDown', 'land']);
 const CSS = `
 .hg-say{position:fixed;left:0;top:0;z-index:23;transform:translate(-50%,-100%);background:#fff8ee;color:#3b322b;border-radius:14px;padding:6px 11px;
@@ -39,8 +41,12 @@ export function fitsAt(w: HouseWorld, x: number, z: number, yaw: number, g: numb
   return ok;
 }
 
-export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world: HouseWorld; camera: THREE.PerspectiveCamera; scene: THREE.Scene; canvas: HTMLCanvasElement; paused?: () => boolean }) {
+/** 거실 기본. 시장(lab/market)은 rules·rule(물건 점수 표) · door: false(현관문 없음) · topFill(마지막 단계도 게이지를 채움 → 'max')를 넘김.
+ *  단계 표는 shared/houseScale.ts 의 지금 표(stages(): 시장은 useStages 로 바꾼 뒤 부름) */
+export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world: HouseWorld; camera: THREE.PerspectiveCamera; scene: THREE.Scene; canvas: HTMLCanvasElement; paused?: () => boolean;
+  rules?: GrowRules; rule?: (id: string) => { need: number; pts: number }; door?: boolean; topFill?: boolean }) {
   const { player: p, physics, world, camera } = o;
+  const GR: GrowRules = o.rules ?? RULES.houseMission.grow, ruleOf = o.rule ?? itemRule, ST = stages(), useDoor = o.door !== false;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const say = document.createElement('div'); say.className = 'hg-say';
   document.body.appendChild(say);
@@ -51,6 +57,7 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
   o.scene.add(ring);
 
   const base = stageOf(catScale()); // ?stage=·?scale= 로 시작 단계를 바꿔 봄
+  let maxed = false; // (topFill) 마지막 단계 게이지가 찼음
   let stage = base, fill = 0, pending = false, doorHit = false, clock = 0, sayT = 0, sayAt: THREE.Vector3 | null = null, lastSay = -99, waitSay = -99;
   let anim: { t: number; e: number; k0: number; k1: number; x1: number; z1: number; yaw1: number } | null = null;
   const told = new Set<string>();
@@ -113,7 +120,7 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
     stage++;
     physics.setStage(stage);
     pending = stage < ST.length - 1 && fill >= full();
-    if (stage >= ST.length - 1) fill = 0;
+    if (stage >= ST.length - 1) { fill = 0; maxed = false; }
     emit('stage');
   }
 
@@ -123,17 +130,24 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
     get growing() { return !!anim; },
     get pending() { return pending; },
     /** 게이지 비율 0~1(마지막 단계는 1) */
-    get ratio() { return stage >= ST.length - 1 ? 1 : Math.min(1, fill / full()); },
+    get ratio() { return stage >= ST.length - 1 && !o.topFill ? 1 : Math.min(1, fill / full()); },
+    /** (topFill) 마지막 단계 게이지가 가득 */
+    get maxed() { return maxed; },
     name: (i = stage) => ST[i].name,
     on(fn: (e: GrowEvent, stage: number) => void) { fns.push(fn); },
     /** 이 일(넘어짐·깨짐·말썽)로 얻는 점수(연쇄 배수 빼고) */
     points(kind: 'fall' | 'topple' | 'break' | 'mission', id?: string) {
       if (kind === 'mission') return GR.add.mission;
-      const r = itemRule(id ?? '');
+      const r = ruleOf(id ?? '');
       return GR.add[kind] * r.pts * GR.low[Math.min(GR.low.length - 1, Math.max(0, stage - r.need))];
     },
     add(pts: number) {
-      if (stage >= ST.length - 1) return;
+      if (stage >= ST.length - 1) {
+        if (!o.topFill || maxed) return;
+        fill = Math.min(full(), fill + pts);
+        if (fill >= full()) { maxed = true; emit('max'); }
+        return;
+      }
       fill += pts;
       if (fill >= full()) pending = true;
     },
@@ -163,7 +177,7 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
         if (hit && !told.has(hit.id)) this.locked(hit.id, hit.pos);
       }
       // 4단계: 현관문
-      ring.visible = stage >= ST.length - 1 && !doorHit;
+      ring.visible = useDoor && stage >= ST.length - 1 && !doorHit;
       if (ring.visible) (ring.material as THREE.MeshBasicMaterial).opacity = 0.62 + 0.28 * Math.sin(clock * 3);
       if (ring.visible && !anim) {
         const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), hx = s.x + fx * (MV.half + MV.radius), hz = s.z + fz * (MV.half + MV.radius);
@@ -180,19 +194,19 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
     },
     /** 새 판: 처음 크기로 */
     reset() {
-      anim = null; stage = base; fill = 0; pending = false; doorHit = false; told.clear(); sayT = 0; say.classList.remove('on');
+      anim = null; stage = base; fill = 0; pending = false; doorHit = false; maxed = false; told.clear(); sayT = 0; say.classList.remove('on');
       setCatScale(ST[base].scale);
       physics.setStage(stage);
       p.setGrowing(false);
     },
     /** 시험용: 게이지를 채움(다음 화면부터 커짐) · 바로 이 단계로(애니메이션 없이) */
-    fillUp() { if (stage < ST.length - 1) { fill = full(); pending = true; } },
+    fillUp() { if (stage < ST.length - 1) { fill = full(); pending = true; } else if (o.topFill) this.add(full()); },
     jumpTo(i: number) {
-      anim = null; stage = Math.max(0, Math.min(ST.length - 1, i)); fill = 0; pending = false; doorHit = false;
+      anim = null; stage = Math.max(0, Math.min(ST.length - 1, i)); fill = 0; pending = false; doorHit = false; maxed = false;
       setCatScale(ST[stage].scale); physics.setStage(stage); p.setGrowing(false);
       emit('stage');
     },
-    stats: () => ({ stage, name: ST[stage].name, fill: +fill.toFixed(2), full: full(), pending, growing: !!anim, k: +catScale().toFixed(3), doorHit }),
+    stats: () => ({ stage, name: ST[stage].name, fill: +fill.toFixed(2), full: full(), pending, growing: !!anim, k: +catScale().toFixed(3), doorHit, maxed }),
     /** 시험용: 지금 크기 숫자(속도·점프·카메라) */
     info: () => ({ k: +catScale().toFixed(3), walk: +MV.walk.toFixed(2), run: +MV.run.toFixed(2), maxUp: HR.jump.maxUp, reach: HR.jump.reach, jump: +HR.air.jump.toFixed(2),
       camDist: +HR.cam.dist.toFixed(2), camH: +HR.cam.height.toFixed(2), camY: +camera.position.y.toFixed(3), fov: +camera.fov.toFixed(1), height: +MV.height.toFixed(3) }),

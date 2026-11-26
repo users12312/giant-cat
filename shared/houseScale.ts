@@ -9,7 +9,8 @@ import type { SizeStage } from './rules/houseSize';
 
 type W<T> = T extends number ? number : T extends string ? string : T extends readonly (infer U)[] ? W<U>[] : T extends object ? { -readonly [K in keyof T]: W<T[K]> } : T;
 type DeepMutable<T> = W<T>;
-const BASE = RULES.house, S = RULES.houseSize, ST = S.stages;
+const BASE = RULES.house, S = RULES.houseSize;
+let ST: readonly SizeStage[] = S.stages, KMAX = 3.2; // 단계 표(거실 기본 · 시장은 useStages 로 바꿈)
 
 type Extra = { cam: { fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number }; jump: { rate: number }; air: { jump: number; fwd: number; leap: number; climb: number; accel: number; runFrom: number; hard: number } };
 export const HR = JSON.parse(JSON.stringify(BASE)) as DeepMutable<typeof BASE> & Extra;
@@ -19,6 +20,10 @@ export const catScale = () => k;
 /** 작은 몸 동작 빠르기 배수 */
 export const quick = () => Math.min(S.quick[1], Math.max(S.quick[0], 1 / Math.sqrt(k)));
 /** 배율 k 의 크기 단계(0~3): 그 단계 배율 이상이면 그 단계 */
+/** 지금 쓰는 단계 표 */
+export const stages = () => ST;
+/** 단계 표 바꾸기(시장 lab/market: ×3 → ×5) · kmax = 배율 상한. 부른 뒤 setCatScale 로 처음 크기를 다시 정함 */
+export function useStages(st: readonly SizeStage[], kmax = 3.2) { ST = st; KMAX = kmax; }
 export const stageOf = (v: number) => { let i = 0; for (let n = 0; n < ST.length; n++) if (v >= ST[n].scale - 1e-3) i = n; return i; };
 
 /** 단계 표에서 배율 v 의 값(로그로 사이 값). 0.4 아래는 1단계 값(작은 쪽은 lin(k/0.4) 를 곱함) */
@@ -33,11 +38,11 @@ function table(v: number) {
 const mix = (a: number, b: number, u: number) => a + (b - a) * u;
 
 export function setCatScale(v: number) {
-  k = Math.min(3.2, Math.max(0.2, v || 1));
+  k = Math.min(KMAX, Math.max(0.2, v || 1));
   const b = BASE, m = HR.move, j = HR.jump, p = HR.paw, c = HR.cam, q = quick();
   const { a, b: n, u, lin } = table(k);
   const f = (key: 'walk' | 'run' | 'acc' | 'turn' | 'jump' | 'fwd' | 'climb' | 'maxUp' | 'reach') => mix(a[key], n[key], u);
-  const sp = f('run') * lin / ST[0].run; // 1단계 뛰기 대비 빠르기(공중 조작·웅크림 없는 속도에 씀)
+  const sp = f('run') * lin / S.stages[0].run; // 1단계 뛰기 대비 빠르기(공중 조작·웅크림 없는 속도에 씀)
   HR.unit = b.unit * k;
   m.radius = b.move.radius * k; m.half = b.move.half * k; m.height = b.move.height * k; m.edge = b.move.edge * k;
   m.stepUp = m.height / 3; // 몸높이 1/3 이하 턱(책·쿠션 가장자리·러그·방석)은 저절로 넘어감

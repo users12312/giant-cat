@@ -1,11 +1,12 @@
 // 집고양이 방 모양(순수 계산): 가구 = 축에 나란한 상자(Solid). 윗면은 올라설 수 있는 면, 옆면은 막힘.
 // 고양이 조작(houseMove.ts)·물건(lab/catmove/catProps.ts)·카메라가 같이 쓴다. 좌표: x·z 바닥, y 위. 길이 m.
 
-/** round = 둥근 기둥(상자에 꼭 맞는 원기둥: 협탁·화분) */
-export interface Solid { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; name?: string; round?: boolean }
+/** round = 둥근 기둥(상자에 꼭 맞는 원기둥: 협탁·화분) · oneWay = 밑에서는 뚫고 올라가고 위에만 설 수 있는 판(시장 천막: 머리·옆을 안 막음, 윗면만) */
+export interface Solid { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; name?: string; round?: boolean; oneWay?: boolean }
 /** 발톱으로 오를 수 있는 세운 면(커튼): 면 x(방 쪽 = +x), 너비 z0~z1, 꼭대기 높이 top */
 export interface Climbable { x: number; z0: number; z1: number; top: number }
-export interface HouseWorld { solids: Solid[]; x0: number; x1: number; z0: number; z1: number; ceil: number; climbs?: Climbable[] }
+/** camOnly = 카메라만 막는 상자(시장 지붕 등 — 고양이 조작·물리는 안 봄) */
+export interface HouseWorld { solids: Solid[]; x0: number; x1: number; z0: number; z1: number; ceil: number; climbs?: Climbable[]; camOnly?: Solid[] }
 
 const EPS = 0.004;
 
@@ -25,7 +26,7 @@ export function surfaceAt(w: HouseWorld, x: number, z: number, maxY = 99, margin
 /** (x,z) 위 높이 y 에서 머리 위로 가장 가까운 판 밑면(없으면 천장) */
 export function ceilingAt(w: HouseWorld, x: number, z: number, y: number): number {
   let c = w.ceil;
-  for (const s of w.solids) if (s.y0 > y + EPS && s.y0 < c && inside(s, x, z)) c = s.y0;
+  for (const s of w.solids) if (!s.oneWay && s.y0 > y + EPS && s.y0 < c && inside(s, x, z)) c = s.y0;
   return c;
 }
 
@@ -50,7 +51,7 @@ function rectPush(s: Solid, x: number, z: number) {
 
 /** 높이 [lo, hi] 사이에 걸치는 상자 = 이 높이에서 걷는 몸을 막는 것 */
 export function blockers(w: HouseWorld, lo: number, hi: number) {
-  return w.solids.filter((s) => s.y1 > lo + EPS && s.y0 < hi);
+  return w.solids.filter((s) => !s.oneWay && s.y1 > lo + EPS && s.y0 < hi);
 }
 
 /** 방 네 벽(두께 1 m 상자) — 몸 캡슐이 벽 밖으로 삐져나가거나 가구에 밀려 방 밖으로 나가지 않게(큰 몸일수록 중요).
