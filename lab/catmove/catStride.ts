@@ -10,7 +10,7 @@ import { HouseWorld, surfaceAt } from '../../shared/houseWorld';
 import { gaitMix, strideLen, strideHz, dutyOf, legPhases, liftOf, clipPhase, LEGS, GaitMix } from '../../shared/houseGait';
 import type { CatState } from '../../shared/houseMove';
 import { RULES } from '../../shared/rules';
-import { createLegIk } from './catIk';
+import { createLegIk, rotateWorld } from './catIk';
 
 const ST = RULES.houseSize.stride;
 const NAMES = { F: ['scap', 'armhalf', 'upperarm', 'forearm', 'paw', 'ftoe'], H: ['thigh', 'thighhalf', 'shin', 'foot', 'toe'] };
@@ -39,6 +39,23 @@ export function createStride(cat: Cat, bones: Map<string, THREE.Bone>, world: Ho
     };
   });
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), p = new THREE.Vector3(), d = new THREE.Vector3(), f = new THREE.Vector3(), L = new THREE.Vector3();
+  const hA = new THREE.Vector3(), hB = new THREE.Vector3(), hC = new THREE.Vector3(), hD = new THREE.Vector3(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), u0 = new THREE.Vector3(), hq = new THREE.Quaternion(), hqi = new THREE.Quaternion();
+  /** 다리가 모자랄 때 발목(앞발 손목)을 세움: 발허리(발목 → 발볼)를 윗관절 쪽으로 돌려 두 뼈 IK 가 닿게 — 발뒤꿈치를 들고 곧게 디딘 고양이 다리(디지티그레이드).
+   *  발가락은 반대로 돌려 바닥에 평평하게 둠 */
+  function heel(l: typeof legs[number], T: THREE.Vector3) {
+    const ank = l.list[l.front ? 4 : 3], toe = l.list[l.front ? 5 : 4], mid = l.list[l.front ? 3 : 2];
+    if (!ank || !toe || !mid || !l.top) return;
+    l.top.getWorldPosition(hA); mid.getWorldPosition(hB); ank.getWorldPosition(hC); toe.getWorldPosition(hD);
+    const reach = (hA.distanceTo(hB) + hB.distanceTo(hC)) * 0.985, lf = hC.distanceTo(hD);
+    v0.subVectors(hC, hD).normalize(); // 발볼 → 발목
+    if (hA.distanceTo(p.copy(T).addScaledVector(v0, lf)) <= reach) return;
+    u0.subVectors(hA, T).normalize(); // 발볼 → 윗관절(가장 세운 쪽)
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 8; i++) { const t = (lo + hi) / 2; v1.copy(v0).lerp(u0, t).normalize(); if (hA.distanceTo(p.copy(T).addScaledVector(v1, lf)) <= reach) hi = t; else lo = t; }
+    v1.copy(v0).lerp(u0, hi).normalize();
+    hq.setFromUnitVectors(v0.negate(), v1.negate()); // 발목 → 발볼 방향을 돌림
+    rotateWorld(ank, hq); rotateWorld(toe, hqi.copy(hq).invert());
+  }
   const mix: GaitMix = { walk: 1, trot: 0, gallop: 0 }, offs = [0, 0, 0, 0];
   let measured = false, on = 0, beta = 0.66, hz = 0, len = 0.3, runShape = 0;
   const read = (S: typeof SW, bone: THREE.Bone, u: number, out: THREE.Quaternion) => {
@@ -90,7 +107,7 @@ export function createStride(cat: Cat, bones: Map<string, THREE.Bone>, world: Ho
       runShape = Math.min(1, mix.gallop + 0.35 * mix.trot);
       const busy = resting && legs.some((l) => l.sT >= 0 || !l.planted || l.far);
       for (const l of legs) {
-        const want = ground ? on : resting && busy ? 1 : 0;
+        const want = ground ? on : resting && (busy || on > 0.03) ? 1 : 0; // 멈출 때: 몸(높이·기울기)이 서기 자세로 돌아온 뒤에 다리를 동작에 넘김
         l.w = want >= l.w ? Math.min(want, l.w + dt / 0.1) : Math.max(want, l.w - dt / (resting ? 0.15 : 0.06));
         if (l.w <= 1e-3 && !ground) { l.planted = false; l.lift = 0; l.dev = 0; l.fresh = true; l.sT = -1; continue; }
         if (ground) { l.u = frac(s.walkPhase - offs[l.i]); l.sT = -1; } else if (l.sT >= 0) l.u = beta + l.sT * (1 - beta); // 고쳐 딛는 발은 든 모양으로
@@ -139,7 +156,7 @@ export function createStride(cat: Cat, bones: Map<string, THREE.Bone>, world: Ho
         }
         if (resting && l.sT >= 0) { // 고쳐 딛기: 몸 밑 기준 자리로
           l.sT = Math.min(1, l.sT + dt / l.sDur);
-          const e = ease(l.sT), h = Math.sin(Math.PI * l.sT);
+          const e = ease(l.sT / 0.8), h = Math.sin(Math.PI * l.sT); // 앞으로는 먼저 다 가고 내려 디딤(내려앉으며 끌리지 않게)
           l.T.set(l.S.x + (l.N.x - l.S.x) * e, 0, l.S.z + (l.N.z - l.S.z) * e);
           l.T.y = groundAt(l.T.x, l.T.z, s) + restY + liftOf(mix, l.front) * 0.7 * h;
           if (l.sT >= 1) { l.sT = -1; l.planted = true; l.P.copy(l.T); l.P.y = groundAt(l.P.x, l.P.z, s) + restY; l.far = false; }
@@ -157,12 +174,14 @@ export function createStride(cat: Cat, bones: Map<string, THREE.Bone>, world: Ho
             // 갤럽 앞발: 일찍 앞으로 쭉 뻗었다가(조금 넘게) 디딤 자리로 당겨 내림 → 뻗음 자세가 길게(Muybridge 720)
             const g = l.front ? mix.gallop : 0, e = ease(sw) * (1 - g) + (1 - Math.pow(1 - sw, 2.5)) * g;
             if (g > 0) p.addScaledVector(f, ST.reach * len * g * Math.sin(Math.PI * Math.pow(sw, 1.4)));
+            if (!l.front && mix.gallop > 0) p.addScaledVector(f, ST.body.hindReach * len * mix.gallop); // 갤럽 뒷발: 몸 밑 앞쪽에 디딤(모임)
             l.T.set(l.S.x + (p.x - l.S.x) * e, 0, l.S.z + (p.z - l.S.z) * e);
             l.T.y = groundAt(l.T.x, l.T.z, s) + restY + liftOf(mix, l.front) * l.lift;
           }
         }
         if (l.planted) l.T.copy(l.P);
         // 발볼을 T 로(세기 l.w 만큼)
+        if (l.planted || l.lift < 0.3) heel(l, l.T); // 디딘(닿을) 발: 다리가 모자라면 발뒤꿈치를 듦
         l.ik.ball(p);
         d.subVectors(l.T, p).multiplyScalar(l.w);
         if (d.lengthSq() > 1e-10) l.ik.solve(d);

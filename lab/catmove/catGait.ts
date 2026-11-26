@@ -20,7 +20,7 @@ export function createGait(root: THREE.Object3D, bones: Map<string, THREE.Bone>)
   const f = new THREE.Vector3(), L = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), want = new THREE.Vector3();
   const q = new THREE.Quaternion(), pq = new THREE.Quaternion(), headQ = new THREE.Quaternion();
   const UP = new THREE.Vector3(0, 1, 0);
-  let tailT = 0, lift = 0, liftS = 0;
+  let tailT = 0, lift = 0, liftS = 0, walkS = 0;
   let sq = 0, sqv = 0, speed0 = 0, brakeFrom = 0;
   const follow = (cur: number, want: number, tau: number, dt: number) => cur + (want - cur) * (1 - Math.exp(-dt / tau));
   const turn = (bn: THREE.Bone | undefined, axis: THREE.Vector3, ang: number) => { if (bn && Math.abs(ang) > 1e-5) rotateWorld(bn, q.setFromAxisAngle(axis, ang)); };
@@ -32,7 +32,7 @@ export function createGait(root: THREE.Object3D, bones: Map<string, THREE.Bone>)
   };
 
   return {
-    reset() { sq = sqv = 0; lift = liftS = 0; },
+    reset() { sq = sqv = 0; lift = liftS = walkS = 0; },
     /** 몸을 올린 높이(m, 이번 걸음) — 발 고정이 디딘 발을 바닥에 붙잡는 데 씀 */
     get lift() { return lift; },
     /** 착지(닿는 순간 아래로 빠르기 m/s) → 찌그러짐: air.hard 높이에서 떨어진 빠르기의 몫만큼(톡 콩은 살짝, 꾹 점프는 크게) */
@@ -56,7 +56,7 @@ export function createGait(root: THREE.Object3D, bones: Map<string, THREE.Bone>)
       sqv += (-om * om * sq - 2 * G.damp * om * sqv) * dt; sq = THREE.MathUtils.clamp(sq + sqv * dt, -0.12, 0.3);
       const w = st.on;
       if (w < 0.01) {
-        liftS = follow(liftS, 0, 0.04, dt); root.position.y += liftS; lift = liftS; // 뛰다 뜰 때 낮춘 몸이 툭 올라오지 않게
+        liftS = follow(liftS, 0, 0.04, dt); root.position.y += liftS; lift = liftS; walkS = 0; // 뛰다 뜰 때 낮춘 몸이 툭 올라오지 않게
         if (Math.abs(liftS) > 1e-5) root.updateMatrixWorld(true);
         return;
       }
@@ -71,12 +71,22 @@ export function createGait(root: THREE.Object3D, bones: Map<string, THREE.Bone>)
       turn(B('spine1'), f, -rollH); turn(B('spine1'), UP, -sway * 0.7);
       turn(B('chest'), f, rollF);
       // ---- 갤럽: 등 굽힘(모임 +)·폄 · 앞뒤 흔들림(뒷발 디딜 때 앞이 들림) ----
-      const flex = SB.flex * D2R * Math.cos(TAU * (ph - SB.flexAt)) * gal;
+      const cf = Math.cos(TAU * (ph - SB.flexAt)), flex = SB.flex * D2R * cf * (cf > 0 ? SB.gather : 1) * gal; // 모일 때 더 둥글게
       const rock = -SB.rock * D2R * Math.sin(TAU * (ph - SB.flexAt)) * gal;
-      turn(B('hips'), L, -flex + rock); turn(B('spine1'), L, flex * 0.75); turn(B('spine2'), L, flex * 0.75); turn(B('chest'), L, flex * 0.6); turn(B('neck'), L, -flex * 0.6 - rock * 0.5); // 목이 조금 받아 머리는 등과 한 줄(Muybridge 720)
+      walkS = follow(walkS, m.walk * w, 0.12, dt); const walkOnly = walkS; // 걷기: 앞을 들어 등 수평(가슴이 엉덩이보다 낮던 것) · 걷기↔뛰기가 0.3초 안에 바뀌어도 몸·머리가 툭 바뀌지 않게 늦춤
+      turn(B('hips'), L, -flex + rock - SB.walkPitch * D2R * walkOnly); turn(B('spine1'), L, flex * 0.75); turn(B('spine2'), L, flex * 0.75); turn(B('chest'), L, flex * 0.6); turn(B('neck'), L, -flex * 0.6 - rock * 0.5); // 목이 조금 받아 머리는 등과 한 줄(Muybridge 720)
       // 머리: 몸 흔들림이 머리까지 가지 않게 원래 세상 방향 쪽으로(뛸 때 더 꽉)
       const head = B('head');
       if (head) { head.getWorldQuaternion(q); q.slerp(headQ, Math.min(1, G.steady * w + 0.12 * gal)); head.parent!.getWorldQuaternion(pq); head.quaternion.copy(pq.invert().multiply(q)); head.updateMatrixWorld(true); }
+      // 걷기: 머리를 어깨선쯤으로 들고 코는 살짝 아래(SB.headPitch) — 걷기 동작은 코가 20° 넘게 땅을 봄(웅크려 살금살금 같았음)
+      const hEnd = B('head_end');
+      if (head && hEnd && walkOnly > 0.01) {
+        turn(B('neck'), L, SB.neckDown * D2R * walkOnly); // 목을 조금 앞으로 눕혀 머리를 어깨선 가까이(머리 방향은 아래에서 다시 맞춤)
+        for (const [bn, share] of [[B('neck'), 0.15], [head, 1]] as const) {
+          const cur = Math.asin(THREE.MathUtils.clamp(dirOf(head, hEnd, b).y, -1, 1));
+          turn(bn, L, -(SB.headPitch * D2R - cur) * share * walkOnly);
+        }
+      }
       // ---- 꼬리 ----
       tailT += dt * Math.max(0.4, st.hz) * 0.5;
       const run = Math.min(1, gal * ST.stream / Math.max(1e-3, w)) * w;
@@ -96,7 +106,7 @@ export function createGait(root: THREE.Object3D, bones: Map<string, THREE.Bone>)
       }
       // ---- 몸 높이: 다리 모여 뜰 때 뜨고, 뛸 때 조금 낮춤 ----
       const c = ph - SB.flexAt;
-      const up = (SB.bound * (0.6 * Math.cos(TAU * c) + 0.4 * Math.cos(2 * TAU * c)) - SB.crouch) * k * gal - SB.walkDrop * k * walkW * (1 - runWeight(s.speed));
+      const up = (SB.bound * (0.6 * Math.cos(TAU * c) + 0.4 * Math.cos(2 * TAU * c)) - SB.crouch) * k * gal + SB.walkRaise * k * walkOnly; // 걸을 때 몸을 올려 디딘 다리를 곧게(기둥처럼)
       liftS = follow(liftS, up, 0.025, dt);
       lift = liftS;
       root.position.y += lift;

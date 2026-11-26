@@ -1,6 +1,6 @@
 // 실제 크기 + 말썽 게이지 한 판 통째 시험(11-26 사장님 방향 바꿈, 실제 시간): 거실 시작(아기) → 말썽을 채워 청소년 → 어른(실제 크기 배율 1.0) → 가득 →
 //  현관 탈출 장면(아빠가 쓰레기 봉투 들고 현관문을 엶 → 문 밖으로 → 고양이가 뛰어나감 → 실제 크기 골목) → 시장 넘어가기 → 시장(어른 고양이·상인 3) →
-//  시장 말썽 가득('market-mischief-full' 신호) → 끝 장면(지금은 천창) → 결과 카드(몸길이 아기 → 어른). 콘솔 오류 0.
+//  시장 말썽 가득('market-mischief-full' 신호) → 빅캣 20초(ff24ce5 부터 기본, 천창 끝 장면은 빅캣이 끝난 뒤) → 결과 카드(몸길이 아기 → 어른 → 빅캣). 콘솔 오류 0.
 // 사진(PC 1600×900 · 폰 390×844) → shots/realsize/<pc|phone>-NN-*.png
 // 사용: BASE=http://localhost:5251 node tools/realsize-flow-test.mjs [pc|phone|all]
 import { chromium } from 'playwright-core';
@@ -86,10 +86,10 @@ for (const kind of which === 'all' ? ['pc', 'phone'] : [which]) {
   const tris = await page.evaluate(async () => { const R = window.__marketR, P = window.__market.player, all = R.info.render.triangles, calls = R.info.render.calls; P.cat.root.visible = false;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const world = R.info.render.triangles; P.cat.root.visible = true; return { all, calls, world, lod: window.__market.npc.info().map((x) => x.far) }; });
   check(`${kind} 시장 그리기 100 이하 · 세상 삼각형(고양이 빼고) 5만 이하(상인 가까이)`, tris.calls <= 100 && tris.world <= 50000, tris);
-  // ---- 5) 시장 말썽 가득 → 신호 → 끝 장면(지금 = 천창) ----
+  // ---- 5) 시장 말썽 가득 → 신호 → 빅캣 시작(기본. ?bigcat=0 이면 바로 천창) ----
   for (let i = 0; i < 120 && !(await M('return m.grow.maxed')); i++) { await M('m.round.add("break", undefined, "bowls1");'); await page.waitForTimeout(40); }
-  const mfull = await M('return { maxed: m.grow.maxed, total: m.grow.total, sig: window.__sig.market, sky: m.skyOn }');
-  check(`${kind} 시장 말썽 가득 → 'market-mischief-full' 신호 → (기본) 천창 끝 장면 켜짐`, mfull.maxed && mfull.sig === 1 && mfull.sky, mfull);
+  const mfull = await M('return { maxed: m.grow.maxed, total: m.grow.total, sig: window.__sig.market, sky: m.skyOn, big: window.__bigcat ? window.__bigcat.phase : null }');
+  check(`${kind} 시장 말썽 가득 → 'market-mischief-full' 신호 → 빅캣 시작(천창은 아직)`, mfull.maxed && mfull.sig === 1 && !!mfull.big && mfull.big !== 'idle' && !mfull.sky, mfull);
   await M('m.player.reset(13.2, -9.6, 180, 0); m.player.cam.reset(13.2, 0, -9.6, Math.PI);');
   await page.waitForFunction(() => window.__market.end.info().on, null, { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(2600);
@@ -98,7 +98,7 @@ for (const kind of which === 'all' ? ['pc', 'phone'] : [which]) {
   await page.waitForTimeout(800);
   await shot('market-card');
   const card = await page.evaluate(() => ({ over: window.__market.round.over, lens: [...document.querySelectorAll('.mk-len span')].map((e) => e.textContent), len: [...document.querySelectorAll('.mk-len em')].map((e) => e.textContent), rows: [...document.querySelectorAll('.mk-card td')].map((e) => e.textContent).slice(0, 6) }));
-  check(`${kind} 끝 장면 → 결과 카드(몸길이 아기 → 어른)`, card.over === 'win' && card.lens.join() === '아기,어른', card);
+  check(`${kind} 빅캣 → 천창 끝 장면 → 결과 카드(몸길이 아기 → 어른 → 빅캣)`, card.over === 'win' && card.lens.join() === '아기,어른,빅캣', card);
   check(`${kind} 콘솔 오류 0`, errs.length === 0, errs.slice(0, 5));
   await ctx.close();
 }

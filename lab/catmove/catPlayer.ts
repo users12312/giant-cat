@@ -152,7 +152,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     else if (t) cat.setLookTarget(look.set(t.pos.x, t.pos.y + 0.03, t.pos.z), true);
     else if (s.mode === 'air' && s.air && Math.hypot(s.air.vx, s.air.vz) > 0.1) { const a = 0.6 * Math.sqrt(catScale() / 0.4), l = Math.hypot(s.air.vx, s.air.vz); cat.setLookTarget(look.set(s.x + s.air.vx / l * a, s.y + Math.max(-0.3, Math.min(0.3, s.air.vy * 0.08)) * catScale() / 0.4, s.z + s.air.vz / l * a), true); } // 나는 쪽 앞(오를 땐 조금 위)
     else if (s.mode === 'climb' && s.climb) cat.setLookTarget(look.set(s.x + s.climb.wall.nx * 0.3, s.y + 0.6, s.z + s.climb.wall.nz * 0.3), true);
-    else if (s.mode === 'move' && s.speed > 0.05) { const g = stride.mix.gallop, a = 1.2 * Math.sqrt(catScale() / 0.4) * (1 + g * 0.6); cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * a, s.ground + (0.3 - 0.12 * g) * catScale(), s.z + Math.cos(s.yaw) * a), true); } // 앞쪽(몸 크기 비례): 걸을 땐 머리를 등 높이쯤 · 뛸 땐 더 멀리 낮게(머리가 등과 한 줄, Muybridge 720)
+    else if (s.mode === 'move' && s.speed > 0.05) { const g = stride.mix.gallop, a = 1.2 * Math.sqrt(catScale() / 0.4) * (1 + g * 0.6); cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * a, s.ground + (0.56 - 0.38 * g) * catScale(), s.z + Math.cos(s.yaw) * a), true); } // 앞쪽(몸 크기 비례): 걸을 땐 머리를 어깨선 조금 위로 · 뛸 땐 더 멀리 낮게(머리가 등과 한 줄, Muybridge 720)
     else cat.setLookTarget(null);
   }
 
