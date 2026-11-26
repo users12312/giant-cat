@@ -164,7 +164,7 @@ export function playOutro(ctx: OutroCtx) {
     } else { for (const o of hidden) o.visible = true; hidden.length = 0; }
   };
   let t = 0, last = performance.now(), phase = 0, alive = true, outside = false, going = false;
-  const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3(), lastPos = new THREE.Vector3(), lastTgt = new THREE.Vector3();
+  const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3(), lastPos = new THREE.Vector3(), lastTgt = new THREE.Vector3(), fromP = new THREE.Vector3(), fromT = new THREE.Vector3();
   let resolveDone!: () => void;
   const done = new Promise<void>((r) => { resolveDone = r; });
   const setCam = (pos: THREE.Vector3, tgt: THREE.Vector3) => {
@@ -215,7 +215,7 @@ export function playOutro(ctx: OutroCtx) {
         camTgt.set(lerp(cx, xLine, 0.6), lerp(0.32, 0.95, up), cz + F * lerp(1.4, 2.2, up));
       }
       if (along(camPos.z) > along(e.door.out) + 0.05 && alleyReady) { // 카메라가 문턱을 넘음 → 집은 숨기고 골목 빛을 고양이에
-        outside = true; tOut = 0; lastPos.copy(camPos); lastTgt.copy(camTgt);
+        outside = true; tOut = 0; lastPos.set(camPos.x - cx, camPos.y, camPos.z - cz); lastTgt.set(camTgt.x - cx, camTgt.y, camTgt.z - cz); // 고양이 기준 자리로 남김
         hideHouse(true);
         if (!envOut) envOut = captureProbe(ctx.renderer, scene, new THREE.Vector3(cx, 1.5, cz + F * 4)).env;
         applyEnv(P.cat.root, envOut, ctx.outLight?.env ?? 1.0);
@@ -229,12 +229,13 @@ export function playOutro(ctx: OutroCtx) {
       if (giant) {
         camPos.set(cx + lerp(0.95, 1.25, u) * H, lerp(0.42, 0.55, u) * H, cz - F * lerp(2.0, 3.0, u) * H); // 꼬리가 화면을 가리지 않게 옆뒤로 조금 더
         camTgt.set(cx - 0.1 * H, lerp(2.2, 3.0, u) * H + 2.5, cz + F * 9 * H);
-      } else { // 실제 크기: 고양이 눈높이 조금 위·옆뒤에서 골목 앞쪽을 살짝 올려다봄
-        camPos.set(cx + lerp(0.26, 0.36, u), lerp(0.29, 0.34, u), cz - F * lerp(0.72, 0.9, u)); // 11-26: 조금 더 가까이(털 무늬가 보이게)
-        camTgt.set(cx - 0.15, lerp(0.75, 0.95, u), cz + F * 3.2);
+      } else { // 실제 크기: 고양이 옆뒤에서 골목 앞쪽을 봄
+        // 11-26: 고양이 키보다 조금 위·옆뒤에서 등을 살짝 내려다봄(등 줄무늬·옆얼굴이 보이게 — 낮게 엉덩이만 보면 무늬 없는 덩어리처럼 보임)
+        camPos.set(cx + lerp(0.2, 0.26, u), lerp(0.48, 0.54, u), cz - F * lerp(0.95, 1.1, u));
+        camTgt.set(cx - 0.05, lerp(-0.1, 0.15, u), cz + F * 2.2);
       }
       const b = ease(tOut / 1.0); // 문턱을 넘은 뒤 1초 동안 안쪽 시점에서 부드럽게 이어 감(끊김 없게)
-      camPos.lerpVectors(lastPos, camPos, b); camTgt.lerpVectors(lastTgt, camTgt, b);
+      camPos.lerpVectors(fromP.set(cx + lastPos.x, lastPos.y, cz + lastPos.z), camPos, b); camTgt.lerpVectors(fromT.set(cx + lastTgt.x, lastTgt.y, cz + lastTgt.z), camTgt, b); // 이어 가는 동안도 고양이를 따라감(11-26: 문턱 자리에 남아 있어 고양이가 2 m 앞 작은 덩어리로 보였음)
       setCam(camPos, camTgt);
       if (tOut > (ctx.outSecs ?? 5.2) && phase < 3) { phase = 3; ctx.onDone?.(); resolveDone(); }
     }

@@ -46,7 +46,7 @@ export const HOUSE_MARKET_RULES = {
   // 거실 → 시장 넘어가기(lab/house/houseToMarket.ts, 현관 탈출 장면 뒤): secs 초 동안 고양이는 골목 앞쪽으로 계속 뜀(run = 입력 세기) · 카메라는 제자리에서 up m 높이까지 천천히 오르며
   //  멀어지는 고양이(발 위 look m)를 봄(카메라는 고양이 간 거리의 follow 몫만 따라감) → hold 초 → 어두워짐(fade 초) → 시장 입구. 실제 크기 그대로(골목 1배 · 줄이기 없음).
   //  prefetch = 거실 시작 뒤 이 초에 시장 자산을 미리 받기 시작(처음 받는 양에 안 들어감)
-  fromHouse: { secs: 2.2, up: 0.85, look: 0.25, run: 1, follow: 0.55, hold: 0.25, fade: 0.35, prefetch: 30 },
+  fromHouse: { secs: 2.2, up: 0.75, look: 0.25, run: 1, follow: 0.8, hold: 0.25, fade: 0.35, prefetch: 30 }, // 11-26: follow 0.55 → 0.8(고양이가 3 m 넘게 멀어져 작은 덩어리로 보였음)
   // 상인 3명(설계 7·8장, lab/market/merchants.ts — 거실 아빠 코드 lab/house/human*.ts 를 cfg 로 그대로 씀, 모델·동작도 아빠 것, 옷 색만 다름).
   //  list: 자리(three x, z) · 바라보는 쪽(도: 0 = +z 남 · 90 = +x 동 · -90 서 · 180 북) · see 보는 거리 배수 · hear 소리 반 거리 배수 · 옷 색(웃옷·바지·앞치마, 없으면 앞치마 없음) ·
   //   route = 순찰 길(점 차례로, 처음 phone 초 동안은 폰을 봄 = 몰두)
