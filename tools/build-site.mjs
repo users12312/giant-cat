@@ -17,7 +17,7 @@ const CFG = JSON.parse(readFileSync(join(ROOT, 'site/site.config.json'), 'utf8')
 const CONTENT = join(ROOT, 'site/content');
 // title = 화면의 h1·메뉴 낱말(짧게) · seoTitle = 브라우저 제목(<title>) · description = 검색 결과 설명(40~80자) · lead = 화면 소개 문장
 const SECTIONS = {
-  guide: { title: '게임 방법', seoTitle: '빅캣 게임 방법 모음 · 거대 고양이 웹게임 가이드', description: '빅캣 게임 방법 모음. 아기 고양이 되기의 조작, 크기 네 단계, 현관문을 나가는 끝 장면까지 차례로 적었어요.', lead: '아기 고양이 되기를 처음 하는 분을 위한 안내예요. 위에서부터 차례로 읽으면 돼요.' },
+  guide: { title: '게임 방법', seoTitle: '빅캣 게임 방법 모음 · 거대 고양이 게임 가이드', description: '빅캣 게임 방법 모음. 빅캣의 조작, 크기 세 단계, 현관 탈출과 시장, 빅캣 20초까지 차례로 적었어요.', lead: '빅캣을 처음 하는 분을 위한 안내예요. 위에서부터 차례로 읽으면 돼요.' },
   notes: { title: '게임 속 고양이 행동', seoTitle: '게임 속 고양이 행동 · 진짜 고양이는 왜 그럴까', description: '물건 떨어뜨리기, 커튼 타기, 상자에 숨기. 게임 속 고양이도 하는 진짜 고양이 행동의 이유를 수의 기관·연구 자료로 풀었어요.', lead: '물건 떨어뜨리기, 커튼 오르기, 높은 곳 뛰어오르기는 진짜 고양이가 하는 행동이고, 빅캣의 고양이도 해요. 글마다 그 이유와 참고한 자료를 적었어요.' },
 };
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -79,7 +79,7 @@ const crumbs = (trail) => ld({ '@context': 'https://schema.org', '@type': 'Bread
 const topBar = (active = '') => `<header class="top"><div class="wrap">
   <a class="logo" href="/"><img src="/favicon-96.png" alt="" width="34" height="34" /><span class="sign">${esc(CFG.name)}</span></a>
   <nav aria-label="주 메뉴">${NAV.map(([u, n]) => `<a href="${u}"${active === u ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
-  <a class="play" href="/play/">게임 시작</a>
+  <a class="play" href="/play/">플레이</a>
 </div></header>`;
 /** 바닥: 왼쪽 = 이름·바닥 메뉴·운영자·문의·만든 사람·©, 오른쪽 = FAMILY SITE(위로 펼침, <details> 라 자바스크립트 없이 열리고 링크는 접혀 있어도 HTML 에 있다).
  *  첫 화면·만든 사람들(손으로 쓴 HTML)도 <!--site:footer--> 자리에 같은 것을 넣는다. maker 가 비어 있으면 '만든 사람' 부분은 숨긴다 */
@@ -139,8 +139,8 @@ ${footBar()}
 
 const fmtDate = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : ''; };
 const card = (p) => `<a class="card" href="${p.url}">${p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy" decoding="async" />` : ''}<span class="card-b"><b>${esc(p.title)}</b><span>${esc(p.description)}</span>${p.section === 'notes' && p.date ? `<time datetime="${p.date}">${fmtDate(p.date)}</time>` : ''}</span></a>`;
-const playBox = `<aside class="cta"><p><b>아기 고양이 되기</b>폰과 PC 브라우저에서 바로 열려요.</p><a class="play big" href="/play/">게임 시작</a></aside>`;
-const noteBox = `<aside class="cta"><p><b>이 행동, 게임에서 해 보기</b>아기 고양이가 되어 물건을 밀고, 뛰어오르고, 커튼을 타요.</p><a class="play big" href="/play/">게임 시작</a></aside>`;
+const playBox = `<aside class="cta"><p><b>빅캣</b>폰과 PC 브라우저에서 바로 열려요.</p><a class="play big" href="/play/">플레이</a></aside>`;
+const noteBox = `<aside class="cta"><p><b>이 행동, 게임에서 해 보기</b>아기 고양이가 되어 물건을 밀고, 뛰어오르고, 커튼을 타요.</p><a class="play big" href="/play/">플레이</a></aside>`;
 
 function writeOut(url, html) {
   const file = join(OUT, url.endsWith('/') ? `${url}index.html` : url);

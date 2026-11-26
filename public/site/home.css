@@ -1,31 +1,60 @@
-/* 첫 화면 아래 칸들(index.html). 공통 모양·색은 site.css, 맨 위 한 화면은 src/start/start.css.
-   칸은 셋만: 크기 네 단계 → 게임 방법 → 게임 속 고양이 행동. 그림은 전부 실제 게임 화면. */
+/* 첫 화면. 공통 모양·색은 site.css. 칸: 히어로, 게임 소개, 스테이지, 조작, 게임 방법, 게임 속 고양이 행동 */
 .band { position: relative; padding: clamp(56px, 8vw, 96px) 0; }
 .b-cream { background: var(--bg); }
 .b-paper { background: #fff; }
-
-.narrow { max-width: 760px; }
-.center { text-align: center; }
-
-/* 칸 제목: 작은 꼬리표 + 제목 */
 .ttl { margin: 0 0 14px; font: 400 clamp(28px, 4vw, 40px)/1.25 var(--head); color: var(--wood-dd); }
-.say { max-width: 680px; margin: 0 0 8px; color: var(--ink-2); }
+.say { max-width: 720px; margin: 0 0 8px; color: var(--ink-2); }
 .head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .head-row a { flex: none; font-weight: 700; text-decoration: none; padding: 8px 0; }
 .head-row a:hover { text-decoration: underline; }
 
-/* 1. 크기 네 단계: 폰 화면 네 장(같은 틀, 기울이지 않음) */
-.stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(14px, 2.4vw, 28px); margin: 32px 0 0; padding: 0; list-style: none; }
-.stages img { display: block; width: 100%; aspect-ratio: 9 / 14; object-fit: cover; object-position: center 40%; border-radius: 18px; background: #2a1a0c; box-shadow: 0 1px 2px rgba(60, 30, 5, .08), 0 12px 28px rgba(60, 30, 5, .14); }
-.stages h3 { display: flex; align-items: center; gap: 8px; margin: 16px 0 4px; font-size: 22px; color: var(--wood-dd); }
-.stages h3 span { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--orange); color: #fff; font: 700 15px/28px var(--text); text-align: center; }
-.stages p { margin: 0; font-size: 15.5px; line-height: 1.65; color: var(--ink-2); }
-@media (max-width: 720px) {
-  .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 14px; margin-top: 24px; }
-  .stages img { border-radius: 14px; }
-  .stages h3 { margin-top: 12px; font-size: 19px; }
-  .stages p { font-size: 15px; line-height: 1.6; }
+/* 히어로: 게임 화면 한 장을 꽉 채우고 왼쪽에 글 */
+.hero { position: relative; display: flex; align-items: flex-end; min-height: min(78vh, 760px); overflow: hidden; background: #2a1a0c; color: #fff; }
+.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 62% 40%; }
+.hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(30, 16, 6, .78) 0%, rgba(30, 16, 6, .42) 42%, rgba(30, 16, 6, 0) 70%), linear-gradient(0deg, rgba(30, 16, 6, .55) 0%, rgba(30, 16, 6, 0) 40%); }
+.hero-in { position: relative; z-index: 1; padding-top: 80px; padding-bottom: clamp(36px, 7vw, 80px); }
+.eyebrow { margin: 0 0 6px; font: 700 14px/1.4 var(--text); letter-spacing: .08em; color: #ffd9a0; }
+.hero .brand { margin: 0; font-size: clamp(76px, 15vw, 150px); line-height: 1; }
+.hero .tag { margin: 10px 0 0; max-width: 14em; font: 400 clamp(24px, 4.4vw, 40px)/1.3 var(--head); text-shadow: 0 2px 12px rgba(0, 0, 0, .5); }
+.hero .blurb { margin: 12px 0 0; max-width: 28em; font: 400 clamp(16px, 2vw, 19px)/1.7 var(--text); color: #fbeedd; text-shadow: 0 1px 8px rgba(0, 0, 0, .55); }
+.cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; margin: 26px 0 0; }
+.start { display: inline-flex; align-items: center; justify-content: center; min-height: 64px; padding: 0 44px; border-radius: 999px; background: linear-gradient(#ffaa45, #ff8526); color: #fff; font: 400 28px/1 var(--head); letter-spacing: .1em; text-indent: .1em; text-decoration: none; text-shadow: 0 1px 0 rgba(150, 60, 0, .5); box-shadow: 0 5px 0 #c4620f, 0 14px 26px rgba(0, 0, 0, .3); transition: transform .1s, box-shadow .1s; }
+.start:hover { color: #fff; filter: brightness(1.06); }
+.start:active { transform: translateY(4px); box-shadow: 0 1px 0 #c4620f; }
+.ghost { display: inline-flex; align-items: center; min-height: 48px; padding: 0 6px; color: #fff; font: 700 16px/1 var(--text); text-decoration: underline; text-underline-offset: 5px; }
+.ghost:hover { color: #ffd9a0; }
+@media (max-width: 640px) {
+  .hero { min-height: min(86vh, 640px); }
+  .hero-bg { object-position: 44% 40%; }
+  .hero::after { background: linear-gradient(0deg, rgba(30, 16, 6, .86) 0%, rgba(30, 16, 6, .55) 45%, rgba(30, 16, 6, .1) 80%); }
+  .hero-in { padding-top: 40px; }
+  .start { width: 100%; min-height: 60px; }
 }
+
+/* 게임 소개: 그림 + 글 두 칸씩 */
+.feats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(22px, 3vw, 40px); margin: 36px 0 0; padding: 0; list-style: none; }
+.feat img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; background: #2a1a0c; box-shadow: 0 1px 2px rgba(60, 30, 5, .08), 0 14px 32px rgba(60, 30, 5, .16); }
+.feat h3 { margin: 16px 0 6px; font-size: 24px; color: var(--wood-dd); }
+.feat p { margin: 0; color: var(--ink-2); font-size: 16.5px; line-height: 1.7; }
+@media (max-width: 760px) { .feats { grid-template-columns: 1fr; gap: 30px; } .feat h3 { font-size: 22px; } }
+
+/* 스테이지 세 칸 */
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(18px, 2.6vw, 34px); margin: 32px 0 0; padding: 0; list-style: none; }
+.steps img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 16px; background: #2a1a0c; box-shadow: 0 12px 28px rgba(60, 30, 5, .15); }
+.steps h3 { display: flex; align-items: center; gap: 10px; margin: 16px 0 6px; font-size: 25px; color: var(--wood-dd); }
+.steps h3 span { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--orange); color: #fff; font: 700 16px/30px var(--text); text-align: center; }
+.steps p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.7; }
+@media (max-width: 860px) { .steps { grid-template-columns: 1fr; gap: 30px; } }
+
+/* 조작표 */
+.ctl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin-top: 28px; }
+.ctl-box { padding: 22px 24px 18px; background: #fff; border: 1px solid rgba(138, 90, 51, .14); border-radius: 20px; box-shadow: 0 10px 28px rgba(60, 30, 5, .07); }
+.ctl-box h3 { margin: 0 0 8px; font-size: 24px; color: var(--wood-dd); }
+.ctl-box dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 18px; margin: 0; }
+.ctl-box dt, .ctl-box dd { margin: 0; padding: 9px 0; border-top: 1px solid var(--line); font-size: 15.5px; line-height: 1.5; }
+.ctl-box dt { font-weight: 700; color: var(--wood-d); }
+.ctl-box dd { color: var(--ink-2); }
+@media (max-width: 760px) { .ctl { grid-template-columns: 1fr; } }
 
 .go { margin: 36px 0 0; text-align: center; }
 @media (max-width: 640px) { .go .play { width: 100%; } }
