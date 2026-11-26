@@ -12,9 +12,9 @@ type DeepMutable<T> = W<T>;
 const BASE = RULES.house, S = RULES.houseSize;
 let ST: readonly SizeStage[] = S.stages, KMAX = 3.2, WALL = true; // 단계 표(거실 기본 · 시장은 useStages 로 바꿈) · 벽 타기 되나
 
-type Extra = { cam: { fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number }; jump: { rate: number }; air: { jump: number; fwd: number; leap: number; climb: number; accel: number; runFrom: number; hard: number } };
+type Extra = { cam: { fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number }; jump: { rate: number }; air: { jump: number; fwd: number; leap: number; climb: number; accel: number; runFrom: number; hard: number; walk: number } };
 export const HR = JSON.parse(JSON.stringify(BASE)) as DeepMutable<typeof BASE> & Extra;
-HR.air = { jump: 0, fwd: 0, leap: 0, climb: 0, accel: 0, runFrom: 0, hard: 0 };
+HR.air = { jump: 0, fwd: 0, leap: 0, climb: 0, accel: 0, runFrom: 0, hard: 0, walk: 0 };
 let k = 1;
 export const catScale = () => k;
 /** 작은 몸 동작 빠르기 배수 */
@@ -60,6 +60,7 @@ export function setCatScale(v: number) {
   p.reach = [b.paw.reach[0] * k, b.paw.reach[1] * k]; p.height = b.paw.height * k; p.maxIk = b.paw.maxIk * k;
   p.push = b.paw.push * Math.sqrt(k); p.up = b.paw.up * Math.sqrt(k); p.rate = b.paw.rate * q;
   HR.air.jump = f('jump') * lin; HR.air.fwd = f('fwd') * lin; HR.air.leap = S.air.leap * sp; HR.air.climb = f('climb') * lin; HR.air.accel = S.air.accel * sp; HR.air.runFrom = S.air.runFrom * sp;
+  HR.air.walk = mix(a.glide ?? a.walk, n.glide ?? n.walk, u) * lin; // Shift 없이 공중에서 낼 수 있는 수평 빠르기(걷기를 늦춰도 점프 거리는 그대로)
   HR.air.hard = S.air.hard * Math.sqrt(Math.max(1, k / S.at)); // 큰 몸은 조리대 높이에서 내려와도 웅크리지 않게
   const ca = a.cam, cb = n.cam, cu = (key: keyof typeof ca) => mix(ca[key], cb[key], u);
   c.dist = cu('dist') * lin; c.min = cu('min') * lin; c.max = cu('max') * lin; c.height = cu('height') * lin; c.pad = cu('pad') * lin;

@@ -26,9 +26,10 @@ const snapState = () => page.evaluate(() => {
 });
 console.log('처음', JSON.stringify(await snapState()));
 await page.evaluate(() => window.__house.player.reset(0.1, -1.25, 180, 0));
+// 걷는 걸음 수: 11-26 걷기를 0.8 → 0.45 m/s(아기)로 늦춤 → 같은 자리(화분 옆)에 서게 70 → 100 · 40 → 71
 await page.evaluate((d) => window.__house.player.script([
-  { n: 20 }, { n: 1, jump: true, jumpHeld: true, ...d.f }, { n: 31, jumpHeld: true, ...d.f }, { n: 60 }, { n: 70, ...d.e }, { n: 25 }, { n: 1, paw: true }, { n: 100 },
-  { n: 40, ...d.s }, { n: 1, jump: true, jumpHeld: true, ...d.s }, { n: 31, jumpHeld: true, ...d.s }, { n: 50 }, { n: 200 },
+  { n: 20 }, { n: 1, jump: true, jumpHeld: true, ...d.f }, { n: 31, jumpHeld: true, ...d.f }, { n: 60 }, { n: 100, ...d.e }, { n: 25 }, { n: 1, paw: true }, { n: 100 },
+  { n: 71, ...d.s }, { n: 1, jump: true, jumpHeld: true, ...d.s }, { n: 31, jumpHeld: true, ...d.s }, { n: 50 }, { n: 200 },
 ]), { e: deg(90), s: deg(0), f: deg(180) });
 let last = '', n = 0;
 const t0 = Date.now();

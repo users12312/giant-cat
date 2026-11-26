@@ -6,6 +6,7 @@ import { RULES } from './rules';
 import { HR, catScale, wallClimb } from './houseScale';
 import { HouseWorld, surfaceAt, ceilingAt, pushCapsule, bodyBlockers } from './houseWorld';
 import { wrap } from './houseJump';
+import { strideHz } from './houseGait';
 import { AirState, launch, fallOff, airStep } from './houseAir';
 import { WallGrip, findWall, gripStep, canGrip, wallPoint, wallYaw, wallMax, sideOf, rootFromFeet } from './houseWall';
 
@@ -41,13 +42,9 @@ export const runClipSpeed = () => C.runStride * R.unit * C.fps / C.runFrames;
 /** 걷기 ↔ 뛰기 섞는 비율(속도로). 동작 섞기(catAnim)와 발 위상(아래)이 같은 값을 씀 */
 export const runWeight = (v: number) => smooth((v - MV.walk * 1.02) / (MV.run * 0.65 - MV.walk * 1.02));
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
-/** 다리 한 바퀴 빠르기(1초에 몇 바퀴) = 속도 / 보폭, 단 눈에 읽히는 상한(RULES.houseSize.gait walkHz·runHz × 배율^hzExp).
- *  상한을 넘는 몫은 다리를 더 뻗어(catGait) 받고 남는 것은 발이 조금 미끄러짐(전에는 아기가 1초에 10~13바퀴라 다리가 안 보였음) */
-export function gaitHz(v: number) {
-  const G = RULES.houseSize.gait, rw = runWeight(v);
-  const stride = (C.walkStride * (1 - rw) + C.runStride * rw) * R.unit;
-  return Math.min(v / stride, (G.walkHz * (1 - rw) + G.runHz * rw) * Math.pow(catScale() / RULES.houseSize.at, G.hzExp));
-}
+/** 다리 한 바퀴 빠르기(1초에 몇 바퀴) = 속도 / 한 바퀴 거리(실제 고양이 표, shared/houseGait.ts · 11-26 걸음·뛰기 구분).
+ *  발은 catStride 가 바닥에 붙여 놓으므로 동작 보폭과 달라도 안 미끄러짐(전에는 동작 보폭 0.2 m 에 맞춰 1초에 3.4~5.5 바퀴 종종걸음) */
+export const gaitHz = (v: number) => strideHz(v);
 /** 걷기·뛰기 동작 재생 빠르기(동작 그대로 = 1) */
 export const gaitRate = (v: number) => { const rw = runWeight(v); return gaitHz(v) * (C.walkFrames * (1 - rw) + C.runFrames * rw) / C.fps; };
 
@@ -225,7 +222,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
         setMode(s, 'air');
         break;
       }
-      // 동작 위상 = 간 거리(발이 안 미끄러짐). 작은 몸이 빨리 가면 읽히는 빠르기 상한(gaitHz)에서 멈춤
+      // 동작 위상 = 간 거리 / 실제 고양이 한 바퀴 거리(gaitHz)
       // 걷기·뛰기는 한 위상을 같이 씀(둘 다 0 = 왼뒷발 디딤) → 섞는 동안 발 박자가 안 어긋남. 한 바퀴 거리는 섞는 비율만큼 사이 값
       s.walkPhase = s.runPhase = (s.walkPhase + gaitHz(s.speed) * dt) % 1;
       if (stopping) {
@@ -277,7 +274,7 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
         break;
       }
       const pos = { x: s.x, y: s.y, z: s.z }, yw = { v: s.yaw };
-      const landed = airStep(a, pos, yw, w, { mx: inp.mx, mz: inp.mz, held: !!inp.jumpHeld }, inp.run ? MV.run : Math.max(MV.walk, Math.hypot(a.vx, a.vz)), dt);
+      const landed = airStep(a, pos, yw, w, { mx: inp.mx, mz: inp.mz, held: !!inp.jumpHeld }, inp.run ? MV.run : Math.max(HR.air.walk, Math.hypot(a.vx, a.vz)), dt);
       s.x = pos.x; s.y = pos.y; s.z = pos.z; s.yaw = yw.v;
       // 공중에서 면에 부딪힘: 꼭대기를 지나(또는 거의) 그 면 쪽으로 날거나 밀고 있으면 붙음(낮은 가구는 그냥 넘어 착지)
       if (landed === null && a.hit && a.vy <= 0.3 && s.y - surfaceAt(w, s.x, s.z, s.y + 0.01) > MV.height) { // 발밑 면이 바로 아래면 붙지 않고 내려섬

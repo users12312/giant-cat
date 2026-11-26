@@ -18,6 +18,7 @@ import { createMeter } from './catMeter';
 import { createFootLock } from './catFootLock';
 import { createLean } from './catLean';
 import { createGait } from './catGait';
+import { createStride } from './catStride';
 import { createHeld } from './catHeld';
 import { createWriggle } from './catWriggle';
 import type { AirState } from '../../shared/houseAir';
@@ -56,7 +57,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const ik = createPawIk(bones);
   const feet = createFootLock(bones, world);
   const lean = createLean(cat.root, bones);
-  const gait = createGait(cat.root, bones); // 걸음 살리기(다리 더 뻗기·몸·꼬리·찌그러짐)
+  const gait = createGait(cat.root, bones); // 걸음 몸(등 굽힘·뜸·꼬리·찌그러짐)
+  const stride = createStride(cat, bones, world); // 발 디딤(실제 고양이 박자, 디딘 발은 바닥에 그대로)
   const carried = createHeld(cat.root, bones); // 아빠 품에 안긴 자세(가로로 · 다리 늘어짐)
   const wriggle = createWriggle(bones); // 안긴 채 버둥(뿌리치기 게이지·몸짓)
   let leapT = 0; // 뿌리치고 뛰어내리는 동안 조작 잠금(초)
@@ -150,7 +152,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     else if (t) cat.setLookTarget(look.set(t.pos.x, t.pos.y + 0.03, t.pos.z), true);
     else if (s.mode === 'air' && s.air && Math.hypot(s.air.vx, s.air.vz) > 0.1) { const a = 0.6 * Math.sqrt(catScale() / 0.4), l = Math.hypot(s.air.vx, s.air.vz); cat.setLookTarget(look.set(s.x + s.air.vx / l * a, s.y + Math.max(-0.3, Math.min(0.3, s.air.vy * 0.08)) * catScale() / 0.4, s.z + s.air.vz / l * a), true); } // 나는 쪽 앞(오를 땐 조금 위)
     else if (s.mode === 'climb' && s.climb) cat.setLookTarget(look.set(s.x + s.climb.wall.nx * 0.3, s.y + 0.6, s.z + s.climb.wall.nz * 0.3), true);
-    else if (s.mode === 'move' && s.speed > 0.05) { const a = 1.2 * Math.sqrt(catScale() / 0.4); cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * a, s.ground + 0.45 * catScale(), s.z + Math.cos(s.yaw) * a), true); } // 앞쪽 조금 위(몸 크기 비례)
+    else if (s.mode === 'move' && s.speed > 0.05) { const g = stride.mix.gallop, a = 1.2 * Math.sqrt(catScale() / 0.4) * (1 + g * 0.6); cat.setLookTarget(look.set(s.x + Math.sin(s.yaw) * a, s.ground + (0.3 - 0.12 * g) * catScale(), s.z + Math.cos(s.yaw) * a), true); } // 앞쪽(몸 크기 비례): 걸을 땐 머리를 등 높이쯤 · 뛸 땐 더 멀리 낮게(머리가 등과 한 줄, Muybridge 720)
     else cat.setLookTarget(null);
   }
 
@@ -162,8 +164,10 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     lookStep();
     anim.apply(s, dt);
     cat.root.updateMatrixWorld(true);
-    gait.apply(s, dt);
     lean.apply(s, dt, s.mode === 'move' ? gaitRate(s.speed) : 0);
+    stride.pose(s, dt); // 다리 모양(다리마다 자기 위상으로 동작 읽기)
+    gait.apply(s, dt, stride); // 몸·꼬리
+    stride.place(s, dt); // 발 자리(디딘 발 그대로·든 발 포물선)
     feet.apply(dt, s.mode === 'air' || s.mode === 'climb' || growing || !!held, s.mode === 'swipe' ? 'FL' : undefined, s.mode === 'turn' ? 2.2 : gait.hold(s) + lean.calm, s.mode === 'move' ? gait.lift : undefined); // 커지는 동안은 발 고정을 풂(발이 옛 자리에 붙들리지 않게)
     if (s.mode !== 'climb' && !held) feet.tailClamp();
     eatPose();
@@ -209,7 +213,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   function reset(x = o.start.x, z = o.start.z, yawDeg = o.start.yawDeg, ground = o.start.ground ?? 0) {
     s = createCatState(x, z, yawDeg * Math.PI / 180, ground);
     eatT = 0; leapT = 0;
-    feet.reset(); anim.reset(); lean.reset(); gait.reset(); meter.forget(); // 점검 표(meter)는 부르는 쪽이 지움
+    feet.reset(); anim.reset(); lean.reset(); gait.reset(); stride.reset(); meter.forget(); // 점검 표(meter)는 부르는 쪽이 지움
     cam.reset(x, ground, z, s.yaw);
     applyPose(0);
   }
@@ -253,7 +257,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     /** 뿌리치고 빠져나옴: 품에서 떨어져 이 빠르기(m/s)로 뛰어내림(갈 곳은 부르는 쪽이 고름) · lock 초 동안 조작 잠금 */
     breakFree(vx: number, vy: number, vz: number, lock: number) {
       carried.stop(); wriggle.reset(); held = null; acc = 0;
-      feet.reset(); lean.reset(); cam.release();
+      feet.reset(); lean.reset(); stride.reset(); cam.release();
       const air: AirState = { vx, vy, vz, v0: Math.max(0.5, vy), g0: s.y, cut: true, boost: 0, thrust: 0, coyote: 0, hit: null };
       s.air = air; s.ground = s.y; s.speed = Math.hypot(vx, vz); s.jump = null; s.jumpBuf = 0; s.pawBuf = 0;
       s.mode = 'air'; s.t = 0; s.events.push('air');
@@ -307,6 +311,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
         held.getWorldQuaternion(cq); cv.set(0, 0, 1).applyQuaternion(cq);
         carryView.dadYaw = Math.atan2(cv.x, cv.z); carryView.catYaw = s.yaw; cv0 = carryView;
       }
+      if (s.mode === 'move') cam.setRun(stride.mix.gallop * stride.on); else if (s.mode !== 'air' && s.mode !== 'takeoff') cam.setRun(0); // 뛸 때 화면 각 조금 넓힘(뛰다 뜬 동안은 그대로)
       cam.update(dt, s.x, camY, s.z, cv0);
       fade.update(fadeLock ? FAR : camera.position, s, MV.height, MV.half + MV.radius * 0.5);
     },

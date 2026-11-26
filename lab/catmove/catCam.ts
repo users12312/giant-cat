@@ -22,7 +22,7 @@ export interface CarryView { dad: THREE.Vector3; dadYaw: number; catYaw: number 
 export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld) {
   let yaw = 0, pitch: number = CM.pitch * D2R, zk = 1, eff: number = CM.dist, basePitch = CM.pitch;
   const tgt = new THREE.Vector3(), focus = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), dir2 = new THREE.Vector3(), probe = new THREE.Vector3();
-  let init = false, wideNow = 0, lift = 0, dragT = -1e9; // dragT = 사용자가 마지막으로 끌어 돌린 때(ms)
+  let init = false, wideNow = 0, lift = 0, dragT = -1e9, runFov = 0, runWant = 0; // runFov = 뛸 때 넓힌 화면 각(도, 갤럽 비율 × stride.fov · 11-26 뛰기 힘) // dragT = 사용자가 마지막으로 끌어 돌린 때(ms)
   // 안겨 가는 동안 카메라: cw = 그 구도의 몫(0~1) · cYaw·cPitch·cDist·cFocus = 그 구도 · aim = 고른 방향 · handT = 마지막으로 끌어 돌린 뒤 지난 시간
   let carrying = false, cw = 0, cYaw = 0, cPitch = 0, cDist = 0, aim = 0, aimOk = false, pickT = 0, handT = 99;
   const cFocus = new THREE.Vector3(), cWant = new THREE.Vector3();
@@ -60,7 +60,8 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
   function lens(dt: number) {
     const pulled = Math.min(1, Math.max(0, (1 - eff / dist()) / 0.6)) * (1 - cw); // 0 = 원하는 거리, 1 = 40% 이하로 당겨짐
     wideNow += (CM.wide * pulled - wideNow) * (1 - Math.exp(-dt * 3));
-    const base = (camera.aspect < 1 ? CM.fovTall : CM.fov) + wideNow, cf = CC.fov * (camera.aspect < 1 ? 1.2 : 1);
+    runFov += (runWant * RULES.houseSize.stride.fov * (1 - cw) - runFov) * (1 - Math.exp(-dt * (runWant * RULES.houseSize.stride.fov > runFov ? 2.2 : 3.5)));
+    const base = (camera.aspect < 1 ? CM.fovTall : CM.fov) + wideNow + runFov, cf = CC.fov * (camera.aspect < 1 ? 1.2 : 1);
     const fov = base + (cf - base) * cw;
     if (Math.abs(camera.fov - fov) > 1e-3 || Math.abs(camera.near - CM.near) > 1e-5) { camera.fov = fov; camera.near = CM.near; camera.updateProjectionMatrix(); }
   }
@@ -120,6 +121,8 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
     face(catYaw: number, dt: number) { yaw += Math.atan2(Math.sin(catYaw - yaw), Math.cos(catYaw - yaw)) * (1 - Math.exp(-dt * 2)); },
     /** 품에서 빠져나옴(뿌리치기): 원래 카메라 방향을 안겨 가던 구도 방향으로 바꿔 둠 → 돌아오는 동안 아빠 몸 뒤로 돌아가지 않고 옆으로 뛰어내리는 고양이를 그대로 봄 */
     release() { if (cw > 0.01) yaw = cYaw; },
+    /** 뛰는 정도(0~1, 갤럽 비율): 화면 각을 조금 넓혀 속도감 */
+    setRun(w: number) { runWant = w; },
     /** 카메라가 보는 수평 방향(이동 입력을 이 기준으로) */
     heading: () => yaw,
     /** catY = 따라갈 높이(점프 중에는 출발·착지 높이 사이를 곧게) · carry = 아빠 품에 안겨 가는 중이면 아빠 자리 */

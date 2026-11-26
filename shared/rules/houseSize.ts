@@ -1,8 +1,9 @@
 // RULES.houseSize: 집고양이 크기(사장님 11-20: 집이 엄청 거대하게, 고양이가 거의 쥐처럼, 빠르게 · 11-23 계획 v4: 부술수록 커진다 · 11-26: 실제 크기 아기 → 어른만).
 // 크기 3단계(stages): 단계마다 속도·카메라·점프 값을 적고, 판 도중 커질 때(0.6초)는 배율의 로그로 사이 값을 이어 붙임.
 // 몸 크기 값(캡슐·턱·가장자리·앞발 거리…)은 배율 k 비례. 실제 적용은 shared/houseScale.ts(HR). 주소 ?scale=0.3~3 · ?stage=0~3 로 바꿔 봄.
+import { CAT_STRIDE_RULES } from './catStride';
 type Cam = { dist: number; min: number; max: number; height: number; pitch: number; pad: number; fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number };
-export interface SizeStage { name: string; scale: number; walk: number; run: number; acc: number; turn: number; jump: number; fwd: number; climb: number; maxUp: number; reach: number; cam: Cam }
+export interface SizeStage { name: string; scale: number; walk: number; glide?: number; run: number; acc: number; turn: number; jump: number; fwd: number; climb: number; maxUp: number; reach: number; cam: Cam }
 
 export const HOUSE_SIZE_RULES = {
   scale: 0.4, // 처음 배율(1단계 아기): 어깨 약 10 cm(실제 고양이 0.25 m 의 0.4배). 소파·협탁이 고양이 키의 4~5배
@@ -15,7 +16,7 @@ export const HOUSE_SIZE_RULES = {
   //  · 아기(0.4) ≈ 생후 5~6주 · 청소년(0.7) ≈ 생후 4~5달(몸길이 약 35 cm)은 추정
   real: { shoulder: 0.25, body: 0.46, tail: 0.3, jumpX: 5 },
   // 크기 3단계(놀이): 아기 → 청소년 → 어른(실제 크기). 말썽 게이지 구간을 지나면 거실 안에서 자람(rules/houseMission.ts grow.full).
-  // walk·run = m/s(아기는 몸길이 0.2 m 에 뛰기 1.9 = 초당 몸길이 9배, 클수록 몸에 비해 느긋 = 무거워 보임) ·
+  // walk·run = m/s(11-26 걸음·뛰기 구분: 걷기를 실제 고양이 빠르기로 낮춤 0.8·0.96·1.06 → 0.45·0.6·0.72 = 어른 기준 v̂ 약 0.72 m/s, 근거 rules/catStride.ts · glide = Shift 없이 공중에서 낼 수 있는 수평 빠르기(옛 걷기 값 그대로 → 점프 거리·틈 건너뛰기는 전과 같음, 없으면 walk) · 아기는 몸길이 0.2 m 에 뛰기 1.9 = 초당 몸길이 9배, 클수록 몸에 비해 느긋 = 무거워 보임) ·
   // acc = 가속·감속 배수(아래 accel 들에 곱함) · turn = 걸으며 도는 빠르기 배수 ·
   // jump = 점프 단추를 끝까지 꾹 눌렀을 때 뜨는 가장 높은 높이(m, 발 기준 · 천장에 머리가 닿으면 그만큼 낮게 · 톡 = 약 jump × air.cut²) ·
   // climb = 벽·가구 옆면·커튼을 오르내리는 빠르기(m/s, 스파이더맨처럼 빠르게. 옆으로는 × climb.side) ·
@@ -25,11 +26,11 @@ export const HOUSE_SIZE_RULES = {
   //   아기는 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄(집이 거대하게). 클수록 멀리·높이.
   //   청소년·어른 값은 옛 4단계 표(0.4 · 0.8 · 1.6)를 배율의 로그로 사이 값 낸 것(속도·카메라 그대로 이어짐) + 어른 점프만 실제 값(위 real)
   stages: [
-    { name: '아기 고양이', scale: 0.4, walk: 0.8, run: 1.9, acc: 1, turn: 1.5, jump: 1.05, fwd: 0.5, climb: 0.9, maxUp: 1.0, reach: 1.1,
+    { name: '아기 고양이', scale: 0.4, walk: 0.45, glide: 0.8, run: 1.9, acc: 1, turn: 1.5, jump: 1.05, fwd: 0.5, climb: 0.9, maxUp: 1.0, reach: 1.1,
       cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008, tallDist: 1.7, tallHeight: 1.6, wide: 0 } },
-    { name: '청소년 고양이', scale: 0.7, walk: 0.96, run: 2.3, acc: 1.08, turn: 1.39, jump: 1.1, fwd: 0.58, climb: 1.06, maxUp: 1.04, reach: 1.18,
+    { name: '청소년 고양이', scale: 0.7, walk: 0.6, glide: 0.96, run: 2.3, acc: 1.08, turn: 1.39, jump: 1.1, fwd: 0.58, climb: 1.06, maxUp: 1.04, reach: 1.18,
       cam: { dist: 0.93, min: 0.32, max: 2.9, height: 0.31, pitch: -3.6, pad: 0.047, fov: 69, fovTall: 78, near: 0.013, tallDist: 1.58, tallHeight: 1.48, wide: 3 } },
-    { name: '어른 고양이', scale: 1.0, walk: 1.06, run: 2.55, acc: 1.12, turn: 1.29, jump: 1.5, fwd: 0.65, climb: 1.16, maxUp: 1.07, reach: 1.26,
+    { name: '어른 고양이', scale: 1.0, walk: 0.72, glide: 1.06, run: 2.55, acc: 1.12, turn: 1.29, jump: 1.5, fwd: 0.65, climb: 1.16, maxUp: 1.07, reach: 1.26,
       cam: { dist: 1.29, min: 0.41, max: 3.1, height: 0.44, pitch: 1, pad: 0.056, fov: 66, fovTall: 77, near: 0.02, tallDist: 1.49, tallHeight: 1.4, wide: 7 } },
   ] as readonly SizeStage[],
   // 거대 단계(놀이에서 뺌 · 11-26 사장님) — 지우지 않고 둠: 빅캣 20초(시장 끝)에 다시 씀(shared/houseScale useStages 로 바꿔 끼움)
@@ -83,13 +84,10 @@ export const HOUSE_SIZE_RULES = {
   // 가속 때 앞으로 쏠림(1 m/s² 당, 최대 도) · 따라가는 늦음(초) · 빠른 걸음 몸통·머리 잔떨림 거르기(재생 빠르기 1 당 초, 최대)
   lean: { roll: 0.026, rollMax: 12, bend: 0.07, bendMax: 16, pitch: 0.012, pitchMax: 6, tau: 0.08, calm: 0.008, calmMax: 0.06, calmFrom: 3 },
   stopRate: 3.5, // 멈추기 동작 재생 빠르기 상한(빠르면 발 놀림이 한 프레임에 몰려 미끄러져 보임): 그 아래로 줄인 뒤 멈춤
-  // 걸음 살리기(lab/catmove/catGait.ts · 11-26 사장님 '걸음이 거의 안 보이고 뛰기가 가볍다').
-  // 원인: 아기는 몸길이 0.2 m 에 걷기 0.8·뛰기 1.9 m/s 인데 동작 보폭은 0.08·0.15 m → 다리가 1초에 10~13바퀴(화면 60장에 4~6장)라 깜빡이기만 하고 안 보였음.
-  // walkHz·runHz = 다리 한 바퀴 빠르기 상한(1초에 몇 바퀴, 1단계) × (배율/at)^hzExp(클수록 느긋). 모자란 보폭은 다리를 더 뻗고(reach·lift) 발 고정이 받음(조금 미끄러짐)
-  // reach = 발이 앞뒤로 가는 폭 배수 · lift = 드는 발 높이 배수 · flex = 뛸 때 등 굽혔다 펴기(도, 다리 모였을 때 둥글게) ·
-  // bound = 뛸 때 다리 모인 순간 몸이 뜨는 높이(모델 단위) · crouch = 뛸 때 몸 낮춤(모델 단위) · roll = 걸을 때 어깨·골반 좌우 흔들림(도) · sway = 골반 좌우 비틀기(도) ·
-  // steady = 머리를 수평으로 지키는 몫(0~1, 진짜 고양이는 몸이 흔들려도 머리는 거의 그대로) · tail = 꼬리 흔들림(도, 걷기 · 뛰면 반) · tailUp = 뛸 때 꼬리 아래위 물결(도) ·
-  // holdWalk·holdRun = 디딘 발을 더 오래 붙잡는 몫(발 고정 6.5 cm×배율 에 1+이만큼 · 다리가 뒤로 쭉 뻗으며 밀어냄) · runLean = 뛸 때 앞으로 숙임(도) · squash = 착지 찌그러짐(몫, 높이 hard 에서 이만큼) · brake = 세게 멈출 때 찌그러짐(몫) · spring·damp = 찌그러짐 되돌아오는 용수철(Hz·감쇠)
-  gait: { walkHz: 4.5, runHz: 5.5, hzExp: -0.3, reach: 1.5, lift: 1.6, flex: 11, bound: 0.05, crouch: 0.05, roll: 6, sway: 4, steady: 0.8, tail: 12, tailUp: 8,
-    holdWalk: 1, holdRun: 1.5, runLean: 3, squash: 0.2, brake: 0.14, spring: 5, damp: 0.45 },
+  stride: CAT_STRIDE_RULES, // 걸음 박자(걷기 4박·트롯·갤럽, 실제 고양이 숫자) → shared/rules/catStride.ts
+  // 걸음 몸(lab/catmove/catGait.ts·catLean.ts, 11-26). 발 박자·갤럽 몸·꼬리는 위 stride(rules/catStride.ts).
+  // roll = 걸을 때 어깨·골반 좌우 흔들림(도) · sway = 골반 좌우 비틀기(도) · steady = 머리를 수평으로 지키는 몫(0~1, 진짜 고양이는 몸이 흔들려도 머리는 거의 그대로) ·
+  // holdWalk·holdRun = 발 디딤이 끝나는 멈추기·섞기 동안 디딘 발을 더 오래 붙잡는 몫(발 고정 6.5 cm×배율 에 1+이만큼) · runLean = 뛸 때 앞으로 숙임(도) ·
+  // squash = 착지 찌그러짐(몫, 높이 hard 에서 이만큼) · brake = 세게 멈출 때 찌그러짐(몫) · spring·damp = 찌그러짐 되돌아오는 용수철(Hz·감쇠)
+  gait: { roll: 6, sway: 4, steady: 0.8, holdWalk: 1, holdRun: 1.5, runLean: 3, squash: 0.2, brake: 0.14, spring: 5, damp: 0.45 },
 } as const;

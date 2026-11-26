@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Cat, CatAction } from '../../src/cat/cat';
 import { HR, quick } from '../../shared/houseScale';
-import { runWeight } from '../../shared/houseMove';
+import { gaitMix } from '../../shared/houseGait';
 import type { CatState, Mode } from '../../shared/houseMove';
 import { airPhase } from '../../shared/houseAir';
 import { RULES } from '../../shared/rules';
@@ -41,7 +41,7 @@ export function createCatAnim(cat: Cat) {
     switch (s.mode) {
       case 'move': {
         const v = s.speed;
-        const run = runWeight(v);
+        const gm = gaitMix(v), run = Math.min(1, gm.gallop + 0.35 * gm.trot); // 몸(등·머리·꼬리 뿌리)은 갤럽 비율만큼 뛰기 동작 · 다리는 catStride 가 다리마다 다시 읽음
         const go = smooth(v / 0.07);
         const out: Pose[] = [{ a: 'idle', t: s.restClock % dur('idle'), w: 1 - go }];
         if (go > 0) out.push({ a: 'walk', t: s.walkPhase * dur('walk'), w: go * (1 - run) }, { a: 'run', t: s.runPhase * dur('run'), w: go * run });
