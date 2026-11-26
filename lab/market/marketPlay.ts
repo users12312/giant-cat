@@ -98,8 +98,10 @@ export async function createMarketPlay(o: MarketPlayOpts) {
   });
   const far0 = o.camera.far;
   round = createMarketRound({
+    bigLen: () => api.bigLen(), // 빅캣 20초(lab/market/bigcat.ts)를 했으면 결과 카드 몸길이에 '빅캣'
     grow: g, sfx: p.sfx, chime: () => sfx.chime(), tick: () => sfx.tick(), labelOf: (id) => physics.labelOf(id), from: o.from ?? null, skyHint: () => skyOn && !end.active,
     restart: () => {
+      api.onRestart(); // 빅캣 되돌리기(먼저: 단계 표·막힘 상자를 시장 것으로)
       end.reset(); physics.restoreAll(); g.reset(); skyOn = false; p.hold(null); p.reset(S.x, S.z, S.yaw, 0); mw.focus(S.x, S.z, true); npc?.reset();
       o.camera.far = far0; o.camera.updateProjectionMatrix(); peek = null;
     },
@@ -132,6 +134,9 @@ export async function createMarketPlay(o: MarketPlayOpts) {
     },
     /** 말썽 게이지 가득일 때 할 일을 바꿔 끼움(빅캣 20초 — 다음 담당). 안 부르면 천창 끝 장면 */
     setFull(fn: () => void) { onFull = fn; },
+    /** 빅캣(lab/market/bigcat.ts)이 바꿔 끼움: 결과 카드 몸길이(m) · [한 판 더] 때 되돌리기 */
+    bigLen: (): number | null => null,
+    onRestart: () => {},
     get skyOn() { return skyOn; },
     /** 끝 장면을 시작(천창 아래에 섰거나 기다림이 끝남) */
     finish() { if (end.active || round!.over) return; round!.freeze(true); end.begin(); },

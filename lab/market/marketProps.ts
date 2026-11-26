@@ -50,6 +50,8 @@ export interface MarketProps {
   lightAt(x: number, y: number, z: number, r: number): THREE.Color;
   /** 진열 장식을 카메라에서 far m 안의 것만 그림(놀이 판, 매 화면 불러도 됨) */
   cullDeco(cam: THREE.Vector3, far: number): void;
+  /** 진열 장식 종류마다(빅캣 lab/market/bigcat*.ts 가 날림): 인스턴싱 · 자리 · 처음 행렬·색(원래 차례) */
+  decos: { im: THREE.InstancedMesh; pos: THREE.Vector3[]; mats: Float32Array; cols: Float32Array | null }[];
 }
 
 /** play = 놀이 판: 움직이는 물건(meta.props)은 그리지 않음(marketItems 가 물리와 같이 그림), 진열 장식(deco)만 */
@@ -136,5 +138,5 @@ export async function loadMarketProps(meta: MarketMeta, market: Market, base = '
       d.im.count = n; d.im.instanceMatrix.needsUpdate = true; if (d.im.instanceColor) d.im.instanceColor.needsUpdate = true;
     }
   }
-  return { group, count: meta.props.length, tris: Math.round(tris), decoTris: Math.round(decoTris), geos, lightAt: (x, y, z, r) => light(x, y, z, r), cullDeco };
+  return { group, count: meta.props.length, tris: Math.round(tris), decoTris: Math.round(decoTris), geos, lightAt: (x, y, z, r) => light(x, y, z, r), cullDeco, decos };
 }

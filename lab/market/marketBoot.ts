@@ -8,6 +8,7 @@ import { captureProbe } from '../house/houseLight';
 import { createMarketPlay } from './marketPlay';
 import type { HouseCarry } from './marketHud';
 import { HR } from '../../shared/houseScale';
+import { createBigcat } from './bigcat';
 
 export interface BootOpts {
   renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement;
@@ -40,7 +41,12 @@ export async function bootMarket(o: BootOpts) {
   const touch = matchMedia('(pointer: coarse)').matches || q.get('device') === 'touch';
   const catUrl = o.catUrl ?? ((q.get('catq') ?? 'full') === 'lite' ? '/models/cat-adult-lod1.glb' : '/models/cat-adult.glb');
   const api = await createMarketPlay({ renderer, scene, camera, canvas, meta, market, props, catUrl, touchUi: touch, from: o.from, npc: q.get('npc') !== '0' });
-  Object.assign(window as unknown as Record<string, unknown>, { __market: api, __marketR: renderer }); // 시험 도구(tools/market-play-test.mjs)
+  // 말썽 가득 → 빅캣 20초(lab/market/bigcat.ts) → 천창 끝 장면 · `?bigcat=0` = 예전처럼 바로 천창 끝(시험 tools/market-play-test.mjs)
+  const big = createBigcat({ api, scene, market, props });
+  if (q.get('bigcat') !== '0') api.setFull(() => big.start());
+  api.bigLen = () => big.len();
+  api.onRestart = () => big.reset();
+  Object.assign(window as unknown as Record<string, unknown>, { __market: api, __marketR: renderer, __bigcat: big }); // 시험 도구(tools/market-play-test.mjs · bigcat-test.mjs)
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setSize(w, h, false);
@@ -56,6 +62,7 @@ export async function bootMarket(o: BootOpts) {
     clock.update();
     const dt = Math.min(clock.getDelta(), 0.05);
     api.update(dt);
+    big.update(dt); // 빅캣: 부서짐·먼지·흔들림(카메라를 조작 뒤에 흔듦)
     renderer.render(scene, camera);
     if (++frames === 30) report(renderer, o.info, q, t0, { 시장: market.group, 진열: props.group, 고양이: api.player.cat.root });
     if (q.get('stats') === '1' && frames % 15 === 0) {

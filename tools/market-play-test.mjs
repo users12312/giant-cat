@@ -22,7 +22,7 @@ async function open(kind) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await page.goto(`${base}/lab/market.html?fs=0${phone ? '&device=touch' : ''}`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/market.html?fs=0&bigcat=0${phone ? '&device=touch' : ''}`, { waitUntil: 'load' }); // bigcat=0: 말썽 가득 = 예전 천창 끝(빅캣 20초는 tools/bigcat-test.mjs)
   await page.waitForFunction(() => window.__market, null, { timeout: 120000 });
   const M = (code, ...a) => page.evaluate(([c, a]) => new Function('m', 'a', `return (async () => { ${c} })()`)(window.__market, a), [code, a]);
   return { ctx, page, errs, M };
