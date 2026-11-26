@@ -160,7 +160,7 @@ export async function createMerchants(o: MerchantsOpts) {
         tune: { sight: MC.sight * def.see, hearHalf: MC.hearHalf * def.hear, grab: MC.grab, lift: MC.lift, backoff: MC.backoff, backStep: MC.backStep, under: MC.under, pickReach: MC.pickReach },
       },
     });
-    dressBody(h.body, def);
+    dressBody(h.body, def, lod); // 삼각형마다 한 색(꼭짓점을 펼침) + 가벼운 몸 면도 같이 펼침 → lodBody 는 그리는 범위만 바꿈
     const rule = MC.tool[def.id] ?? null, face = def.yaw * D2R;
     const stall = new THREE.Vector3(def.at[0] + Math.sin(face) * 0.55 + Math.cos(face) * 0.38, 0, def.at[1] + Math.cos(face) * 0.55 - Math.sin(face) * 0.38);
     stall.y = floorAt(stall.x, stall.z, 1.3) + 0.004;

@@ -89,5 +89,16 @@ export const HOUSE_MARKET_RULES = {
       { name: 'gapE', kind: 'narrow', x0: 25.0, x1: 29.7, z0: -3.85, z1: -3.05 }, { name: 'dock', kind: 'behind', x0: 0.3, x1: 2.7, z0: -4.2, z1: -0.3 },
     ] as readonly { name: string; kind: 'narrow' | 'behind'; x0: number; x1: number; z0: number; z1: number }[],
     block: [[3.3, 8.4, -3.9, -3.0], [14.4, 19.6, -21.9, -21.0], [24.4, 30.3, -3.9, -3.0]] as readonly (readonly [number, number, number, number])[],
+    // 빅캣 때 도망 달리기(lab/market/bigcatFlee.ts · merchantRun.ts — 걷기 동작을 빠르게 + 엉덩이·무릎 각을 키워 만듦):
+    //  shock 깜짝 초 · speed 빠르기 m/s(상인마다 이 사이) · accel 가속 m/s² · turn 도는 빠르기(1/초) · lean 상체 앞 기울임(도) · blend 달리기 자세로 바뀌는 초
+    //  hipF·hipB 허벅지 앞·뒤 흔들림 배수(보폭) · knee 무릎 굽힘 배수(뒤꿈치 듦) · kneeMax 무릎 최대(도)
+    //  perRate 걷기 동작 1배속에 발이 안 미끄러지는 빠르기(m/s, 첫 어림 — 실제는 디딘 발을 재서 맞춤) · rate 재생 배속 범위
+    //  bob 몸이 뜨는 높이(m, 두 발이 다 떴을 때) · bobFeet 두 발 높이 차가 이보다 크면 안 뜸(m)
+    //  arm 팔 흔들림 배수 · elbow 팔꿈치 굽힘(도) · cover 머리 감싸는 초 · pump 팔 흔들며 뛰는 초(번갈아)
+    run: {
+      shock: 0.55, speed: [3.5, 4.2] as readonly [number, number], accel: 6, turn: 8, lean: 20, blend: 0.35,
+      hipF: 2.0, hipB: 1.7, knee: 1.7, kneeMax: 125, perRate: 1.85, rate: [0.6, 3.2] as readonly [number, number],
+      bob: 0.06, bobFeet: 0.16, arm: 2.2, elbow: 80, cover: 1.5, pump: 1.1,
+    },
   },
 } as const;
