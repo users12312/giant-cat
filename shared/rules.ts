@@ -445,7 +445,7 @@ export const RULES = {
   nation: NATION_RULES, // 전국 고양이·내 진행을 서버에 둘 때 상한 → shared/rules/nation.ts
   house: HOUSE_RULES, // 집고양이 말썽 고양이 조작 → shared/rules/house.ts
   houseMission: HOUSE_MISSION_RULES, // 거실 놀이 오늘의 말썽 목록 → shared/rules/houseMission.ts
-  houseMarket: HOUSE_MARKET_RULES, // 시장 1차 판(크기 ×3 → ×5 · 물건 점수 · 끝 장면) → shared/rules/houseMarket.ts
+  houseMarket: HOUSE_MARKET_RULES, // 시장 1차 판(실제 크기 어른 · 말썽 게이지 · 물건 점수 · 상인 · 끝 장면) → shared/rules/houseMarket.ts
   houseSize: HOUSE_SIZE_RULES, // 작은 고양이 배율·속도·카메라 → shared/rules/houseSize.ts (적용 shared/houseScale.ts)
 } as const;
 

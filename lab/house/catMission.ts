@@ -1,4 +1,4 @@
-// 거실 놀이 왼쪽 위 작은 판(계획 v4 '부술수록 커진다'): '다음 크기가 되면 넘어뜨릴 수 있는 것'(큰 것부터 넷) + 이번 판 가장 큰 것.
+// 거실 놀이 왼쪽 위 작은 판(말썽 게이지 구간을 지나면 자람): '다음 크기가 되면 넘어뜨릴 수 있는 것'(큰 것부터 넷) + 이번 판 가장 큰 것.
 // 커지면 판이 통통 튀며 다음 목록으로 바뀜. 필요 크기 = shared/rules/houseMission.ts items(need), 크기 이름 = rules/houseSize.ts stages.
 // 옛 '오늘의 말썽' 5개(머그 깨기·집사 자리…)는 판정만 남김: done() 은 시험 기록용이고 게이지에는 들어가지 않음(onMark 는 부르기만).
 import * as THREE from 'three';
@@ -44,7 +44,7 @@ export function createMissions(player: CatPlayer, physics: HousePhysics, seat: {
       const last = s >= ST.length - 1;
       title.textContent = last ? '지금 넘어뜨릴 수 있는 것' : `${ST[s + 1].name}가 되면`;
       list.textContent = namesFor(last ? s : s + 1).join(' · ');
-      box.classList.toggle('low', last); // 거대 고양이: 가운데 위 '현관문으로 나가요!' 알림 밑으로 내림(폰에서 겹치지 않게)
+      box.classList.toggle('low', false); // (옛 거대 고양이 알림 밑으로 내리던 자리 — 지금은 위 알림이 없음)
       if (shownStage >= 0) { box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop'); }
       shownStage = s;
     }

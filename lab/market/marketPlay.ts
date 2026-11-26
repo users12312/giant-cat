@@ -3,11 +3,10 @@
 //   부술수록 커짐 catGrow(시장 표·끝 게이지) · 먹기 catEat · 넘어뜨릴 물건 빛 houseMark. 시장 것: 모양 marketSolids · 물건 marketItems ·
 //   게이지·카드 marketHud · 끝 장면 marketEnd · 소리 marketSfx. 숫자 shared/rules/houseMarket.ts.
 //
-// 크기 계산(설계 2장은 '세상·카메라를 0.133배로 줄여 아기 범위로' 였음 → 바꿈): 시장은 실제 크기 그대로, 고양이 배율만 3.0(×3) → 5.0(×5).
-//   까닭 ① 0.133배로 줄이면 귤 지름이 1 cm 아래가 되어 물리 엔진(cannon)이 거실에서 검증된 물건 크기(머그 8 cm·귤 5.6 cm) 밖으로 나감
-//        ② 중력도 같이 줄이지 않으면 떨어지는 시간이 0.36배라 거대 고양이 점프·물건 낙하가 장난감처럼 빨라 보임
-//        ③ 실제 크기면 ×3 은 거실 4단계와 숫자가 똑같음(이미 검증) — 새로 정하는 건 ×5 한 줄(rules houseMarket.stages)뿐.
-//   그래서 shared/houseScale 에 단계 표 바꾸기(useStages)만 보탰다. 배율 상한은 rules maxScale.
+// 크기 계산(11-26 사장님: 놀이는 실제 크기만): 시장도 고양이도 실제 크기 — 거실 끝 단계(어른 고양이, 배율 1.0) 한 칸 그대로(rules houseMarket.stages = useStages).
+//   말썽 게이지(catGrow topFill: 한 구간)가 가득 = '가득' 신호(onFull · window 'market-mischief-full') → 다음 담당이 빅캣 20초를 붙임.
+//   붙이기 전 기본은 옛 천창 끝 장면(빛 고리 → 천창 아래에 서면 marketEnd, 또는 endWait 초 뒤).
+//   (옛 ×3 → ×5 판: 설계 2장의 '0.133배 줄이기' 대신 실제 크기 세상에 고양이 배율만 키움 — 물리 크기·중력을 거실과 같게 두려고. 그 까닭은 그대로 유효)
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import { useStages, setCatScale, catScale } from '../../shared/houseScale';
@@ -42,7 +41,7 @@ export interface MarketPlayOpts {
 }
 
 export async function createMarketPlay(o: MarketPlayOpts) {
-  useStages(MR.stages, MR.maxScale);
+  useStages(MR.stages, MR.maxScale, MR.wallClimb);
   setCatScale(MR.stages[0].scale);
   const mw = await loadMarketWorld();
   const world = mw.world;
@@ -70,6 +69,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
     needOf: (id) => marketRule(id).need,
     onLocked: (id, at) => grow?.locked(id, at),
   });
+  items.setView(o.camera.position, MR.itemFar); // 먼 움직이는 물건은 안 그림(물리는 그대로)
   items.flush();
   topple = createTopple(physics, () => player);
   const S = MR.start;
@@ -84,6 +84,10 @@ export async function createMarketPlay(o: MarketPlayOpts) {
     player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => end.active || !!round?.over,
     rules: MR.grow, rule: marketRule, door: false, topFill: true,
   });
+  // '가득' 신호: 다음 담당(빅캣 20초)이 setFull 로 바꿔 끼움. 기본 = 천창 끝 장면(빛 고리 → 천창 아래)
+  let skyOn = false;
+  let onFull: () => void = () => { skyOn = true; };
+  g.on((e) => { if (e === 'max') { dispatchEvent(new Event('market-mischief-full')); onFull(); } });
   eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts, id) => round?.ate(pts, id), rule: marketRule });
   const blob = contactShadow(0.36, 0.24, 0.5); // 배율 1 크기 → 매 화면 지금 배율로
   o.scene.add(blob);
@@ -96,7 +100,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
   round = createMarketRound({
     grow: g, sfx: p.sfx, chime: () => sfx.chime(), tick: () => sfx.tick(), labelOf: (id) => physics.labelOf(id), from: o.from ?? null,
     restart: () => {
-      end.reset(); physics.restoreAll(); g.reset(); p.hold(null); p.reset(S.x, S.z, S.yaw, 0); mw.focus(S.x, S.z, true); npc?.reset();
+      end.reset(); physics.restoreAll(); g.reset(); skyOn = false; p.hold(null); p.reset(S.x, S.z, S.yaw, 0); mw.focus(S.x, S.z, true); npc?.reset();
       o.camera.far = far0; o.camera.updateProjectionMatrix(); peek = null;
     },
   });
@@ -107,7 +111,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
     paused: () => end.active || !!round?.over, onCaught: () => round?.caught(),
   });
 
-  // 장치 E: ×5 가 되는 순간 광장 앞 상자 벽(이제 밀림)을 2초 비춤
+  // 장치 E: 단계가 오르는 순간 광장 앞 상자 벽(이제 밀림)을 2초 비춤(옛 ×5 — 실제 크기 판은 한 단계라 안 나옴, 빅캣용)
   let peek: { t: number } | null = null;
   g.on((e, stage) => { if (e === 'stage' && stage >= 1 && !api.manual) peek = { t: 0 }; });
   const gate = new THREE.Vector3(MR.gate.x, 0.45, MR.gate.z);
@@ -126,6 +130,9 @@ export async function createMarketPlay(o: MarketPlayOpts) {
         if (this.npcSim) npc?.update(1 / 60);
       }
     },
+    /** 말썽 게이지 가득일 때 할 일을 바꿔 끼움(빅캣 20초 — 다음 담당). 안 부르면 천창 끝 장면 */
+    setFull(fn: () => void) { onFull = fn; },
+    get skyOn() { return skyOn; },
     /** 끝 장면을 시작(천창 아래에 섰거나 기다림이 끝남) */
     finish() { if (end.active || round!.over) return; round!.freeze(true); end.begin(); },
     update(dt: number) {
@@ -134,12 +141,14 @@ export async function createMarketPlay(o: MarketPlayOpts) {
       if (!this.manual) g.update(dt);
       if (this.manual) p.camUpdate(dt); else p.update(dt);
       if (!this.manual) npc?.update(dt);
-      if (round!.update(dt)) this.finish(); // ×5 가득 뒤 기다림이 끝남
-      // 끝: ×5 가득 + 천창 아래 바닥에 섬
-      if (g.maxed && !end.active && !round!.over && s.ground < 0.05 && s.mode !== 'air' && mw.underSky(s.x, s.z)) this.finish();
-      end.update(dt, g.maxed && !round!.over);
+      if (round!.update(dt) && skyOn) this.finish(); // 말썽 가득 뒤 기다림이 끝남
+      // 끝(기본): 말썽 가득 + 천창 아래 바닥에 섬
+      if (skyOn && !end.active && !round!.over && s.ground < 0.05 && s.mode !== 'air' && mw.underSky(s.x, s.z)) this.finish();
+      end.update(dt, skyOn && !round!.over);
       mark.update(dt);
       sfx.update(dt);
+      if (!end.active) o.props.cullDeco(o.camera.position, MR.decoFar); // 먼 진열 장식은 안 그림(세상 삼각형 5만)
+      items.setView(end.active ? null : o.camera.position, MR.itemFar);
       if (peek && !end.active) { // 상자 벽 비추기: 고양이 쪽 위에서 상자 벽을 봄
         peek.t += dt;
         const u = Math.min(1, peek.t / 0.6) * Math.min(1, (MR.gate.secs - peek.t) / 0.6);

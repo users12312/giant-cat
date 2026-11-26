@@ -1,5 +1,5 @@
-// RULES.houseMission: 거실 놀이 한 판(하루) · 크기 게이지(계획 v4: 부술수록 커진다) · 물건 필요 크기·점수 · 큰 물건 쓰러짐. 글은 쉬운 말로 짧게.
-// 판정은 lab/house/catRound.ts(하루·결과 카드) · catGrow.ts(크기 게이지·커지는 순간·필요 크기) · catBig.ts(큰 물건) · catMission.ts(왼쪽 위 '다음 크기가 되면' 판)
+// RULES.houseMission: 거실 놀이 한 판(하루) · 말썽 게이지(11-26 사장님: 크기 게이지 대신 — 구간을 지나면 자라고, 가득 차면 현관 틈으로 탈출) · 물건 필요 크기·점수 · 큰 물건 쓰러짐. 글은 쉬운 말로 짧게.
+// 판정은 lab/house/catRound.ts(하루·말썽 게이지·결과 카드) · catGrow.ts(게이지 구간·커지는 순간·필요 크기) · catBig.ts(큰 물건) · catMission.ts(왼쪽 위 '다음 크기가 되면' 판) · houseEscape.ts(가득 → 현관 탈출)
 // list = 옛 '오늘의 말썽'(맛보기 v2) — 지금은 판정만 남고 화면·게이지에는 안 나옴
 // 둘은 집사와 엮인 꾀 장난(재미 검증 조사: 꾀가 필요한 장난이 질림을 막음): 집사가 앉는 소파 자리를 먼저 차지 · 집사가 못 볼 때 털실 굴리기
 export const HOUSE_MISSION_RULES = {
@@ -14,22 +14,27 @@ export const HOUSE_MISSION_RULES = {
   backY: 0.8, // 이 높이 이상 소파 위면 '등받이'
   seatR: 0.22, // 집사 자리(소파 위 앉는 곳)에서 이 거리 안에 앉거나 엎드리면 성공
   yarnRoll: 1.0, // 털실 공이 이만큼(m) 굴러가면 성공(집사가 보는 동안 굴린 것은 안 셈)
-  // 한 판(하루): 4단계(거대 고양이)까지 크면 이김(현관문으로 나감), 시간이 다 되면 아빠 품에서 TV 보는 마무리
+  // 한 판(하루): 시간 안에 말썽 게이지가 가득 = 아빠가 쓰레기 버리러 현관문을 연 틈으로 탈출(→ 시장). 시간이 다 되면 아빠 품에서 TV 보는 마무리
   round: {
     day: 360, // 하루 길이(초)
     chainWindow: 1.6, chainBonus: 0.1, chainMax: 1.5, // 이 시간(초) 안에 이어지면 연쇄(+N) · 연쇄 n 번째는 (1 + 0.1×(n-1))배, 최대 1.5배
-    doorWait: 40, // 4단계가 되고 이만큼(초) 안에 현관문에 못 가도 이김으로 끝냄
   },
-  // 크기 게이지: 넘어뜨리고(fall·topple) 깨면(break) 물건 점수만큼 참. 다 차면 '쑥' 한 단계 커짐(아기 → 고양이 → 큰 고양이 → 거대 고양이).
-  // 크기 단계 이름·배율은 shared/rules/houseSize.ts stages. 게이지는 단계마다 새로(넘친 몫은 이어 감). 아빠가 치워도 줄지 않음
+  // 말썽 게이지(하나로 이어진 막대): 넘어뜨리고(fall·topple) 깨고(break) 먹으면(eat) 물건 점수만큼 참. 구간(full)을 하나 지날 때마다 '쑥' 자람(아기 → 청소년 → 어른),
+  //  어른 구간까지 다 차면 가득(catGrow 'max'). 크기 단계 이름·배율은 shared/rules/houseSize.ts stages. 넘친 몫은 다음 구간으로 이어 감. 아빠가 치워도 줄지 않음
   grow: {
-    full: [12, 58, 95] as readonly number[], // 단계마다 게이지 길이(아기→고양이 ≈ 머그 하나 깨고 몇 개 떨어뜨리면 = 1분 안 · 고양이→큰 ≈ 의자 넷·노트북 · 큰→거대 ≈ TV·스탠드·캣타워 + 다시 세운 것) — 11-24 큰 물건을 넣고 tools/house-break-test.mjs pace 로 맞춤
+    full: [12, 50, 85] as readonly number[], // 구간 길이(아기→청소년 ≈ 머그 하나 깨고 몇 개 떨어뜨리면 = 1분 안 · 청소년→어른 ≈ 의자·노트북·바구니 · 어른 구간 ≈ TV·스탠드·캣타워) — 옛 4단계 표(12·58·95, 11-24 house-break-test pace)를 3구간으로 줄인 추정
     add: { fall: 2, topple: 1, break: 8, mission: 8 } as const, // 바닥에 떨어짐 · 넘어짐 · 깨짐 × 물건 점수(아래 items.pts) · 말썽 하나(물건 점수 없음)
     low: [1, 0.8, 0.6, 0.45] as readonly number[], // 내 단계보다 0·1·2·3 단계 낮은 물건은 점수를 이만큼만(큰 것을 노리게)
-    bubble: 6, // 못 넘기는 물건 말풍선 '조금만 더 커지면…' 사이 최소 시간(초). 물건마다 한 판에 한 번
-    door: 0.35, // 4단계에서 몸 앞끝이 현관문(catHouseWorld HOUSE_SPOTS.door)에 이 거리(m) 안이면 닿음
+    bubble: 6, // 못 넘기는 물건 말풍선 '조금만 더 커지면…' 사이 최소 시간(초). 물건마다 한 판에 한 번(어른보다 큰 몸이 필요한 것은 말풍선 없음)
+    door: 0.35, // (옛 4단계 현관문, 지금 놀이엔 안 씀) 몸 앞끝이 현관문에 이 거리(m) 안이면 닿음
+    lose: 0.1, // 아빠에게 잡혀 방석으로 옮겨지면 지금 구간의 이 몫만큼 게이지가 깎임(단계는 안 내려감 · 시장 상인과 같은 손해)
   },
-  // 물건마다 필요 크기(need: 0 아기 · 1 고양이 · 2 큰 고양이 · 3 거대 — 이 단계부터 넘어뜨리고 깰 수 있음, 그 전엔 밀어도 꿈쩍 않음)와 점수(pts: 클수록 많이).
+  // 가득 → 현관 탈출 장면(lab/house/houseEscape.ts): fade = 어두워졌다 밝아지는 시간(초) · dad = 아빠 시작 자리(x, z) · walk = 아빠 걷기(m/s) ·
+  //  door = 현관문을 여는 데 걸리는 시간(초) · out = 문 밖에서 아빠가 걸어갈 곳(골목, x, z) · cat = 고양이 시작 자리(x, z, 방향 도) · go = 문이 이만큼 열린 뒤(초) 고양이가 뜀 ·
+  //  run = 고양이 뛰는 입력 세기(0~1) · side = 문 밖에서 아빠 반대쪽으로 비켜 뛰는 x · tip = 아래 한 줄 안내
+  escape: { fade: 0.35, dad: [3.59, 1.95] as readonly number[], walk: 0.85, door: 0.8, out: [2.55, 9.0] as readonly number[], cat: [3.05, 0.85, 20] as readonly number[], go: 0.5, run: 1, side: 4.35,
+    tip: '아빠가 쓰레기 버리러 나가요 — 지금이야!' },
+  // 물건마다 필요 크기(need: 0 아기 · 1 청소년 · 2 어른 · 3 빅캣(놀이에선 못 넘김, 빅캣 20초용) — 이 단계부터 넘어뜨리고 깰 수 있음, 그 전엔 밀어도 꿈쩍 않음)와 점수(pts: 클수록 많이).
   // 이름 = 물건 id(lab/house/catItems.ts ITEMS · 큰 물건 catBigItems.ts BIG), 선반 소품은 'shelf:종류'(catShelf.ts). 표에 없으면 need 0 · pts 1.
   // 큰 물건은 넘어짐·떨어짐을 한 번(topple)으로만 셈(+ 화면이 깨지면 break) → pts = 한 번 넘어뜨리면 차는 양. hits = 몇 번 쳐야 넘어가나(그 전엔 흔들리고 제자리)
   items: {
@@ -46,15 +51,15 @@ export const HOUSE_MISSION_RULES = {
     cup1: { need: 0, pts: 0.7 }, cup2: { need: 0, pts: 0.7 }, cup3: { need: 0, pts: 0.7 }, cup4: { need: 0, pts: 0.9 }, // 컵(깨짐, cup4 = 높은 선반)
     fish1: { need: 0, pts: 0.4, eat: 3 }, fish2: { need: 0, pts: 0.4, eat: 3 }, snack1: { need: 0, pts: 0.5, eat: 2.5 }, snack2: { need: 0, pts: 0.5, eat: 2.5 },
     apple2: { need: 0, pts: 0.5, eat: 1.5 }, tangerine2: { need: 0, pts: 0.5, eat: 1.5 }, remote2: { need: 0, pts: 0.6 }, magazine1: { need: 0, pts: 0.5 }, magazine2: { need: 0, pts: 0.5 },
-    cereal: { need: 1, pts: 2 }, bowl: { need: 1, pts: 2 }, cushion2: { need: 1, pts: 2 }, plant: { need: 1, pts: 2.5 }, // 고양이 크기부터(시리얼 상자·과일 그릇·쿠션·선반 화분)
-    pot: { need: 2, pts: 3 }, // 냄비(무거움): 큰 고양이부터
-    // ---- 큰 물건(catBigItems.ts): 2단계 고양이 = 의자·노트북·바구니·로봇 / 3단계 큰 고양이 = TV·스탠드·캣타워 / 4단계 거대 = 식탁·책장·냉장고 문 ----
+    cereal: { need: 1, pts: 2 }, bowl: { need: 1, pts: 2 }, cushion2: { need: 1, pts: 2 }, plant: { need: 1, pts: 2.5 }, // 청소년부터(시리얼 상자·과일 그릇·쿠션·선반 화분)
+    pot: { need: 2, pts: 3 }, // 냄비(무거움): 어른부터
+    // ---- 큰 물건(catBigItems.ts): 청소년 = 의자·노트북·바구니·로봇 / 어른 = TV·스탠드·캣타워 / 빅캣(놀이 밖) = 식탁·책장·냉장고 문 ----
     chair1: { need: 1, pts: 8, hits: 1 }, chair2: { need: 1, pts: 8, hits: 1 }, chair3: { need: 1, pts: 8, hits: 1 }, chair4: { need: 1, pts: 8, hits: 1 },
     laptop: { need: 1, pts: 1.6, hits: 1 }, // 떨어지면 1.6 + 화면 깨지면 8 × 1.6
     basket: { need: 1, pts: 7, hits: 1 }, robot: { need: 1, pts: 6, hits: 1 }, // 로봇청소기는 넘어뜨리는 대신 '깨우기'(한동안 돌아다님, 올라타면 같이 감)
     tv: { need: 2, pts: 3.3, hits: 1 }, // 넘어지면 3.3 + 화면 깨지면 8 × 3.3
     lamp: { need: 2, pts: 15, hits: 1 }, catTower: { need: 2, pts: 20, hits: 2 },
-    table: { need: 3, pts: 30, hits: 1 }, bookcase: { need: 3, pts: 40, hits: 2 }, fridgeDoor: { need: 3, pts: 25, hits: 1 }, // 거대 고양이: 게이지는 다 찼으니 마무리 재미
+    table: { need: 3, pts: 30, hits: 1 }, bookcase: { need: 3, pts: 40, hits: 2 }, fridgeDoor: { need: 3, pts: 25, hits: 1 }, // 빅캣 전용(실제 크기 고양이는 못 넘김)
   } as Readonly<Record<string, { need: number; pts: number; hits?: number; eat?: number }>>,
   // 먹기(lab/house/catEat.ts): 떨어진(제자리보다 drop m 아래) 먹을 것(items eat) 옆에서 F·클릭·[앞발] → 앞발 대신 고개 숙여 먹음.
   //  몸 앞끝에서 reach(아기 기준 m, 배율 비례) 안 · 발 높이 ±dy · 앞쪽 ±cone 도 · secs 초 동안 멈춰 먹고 bite 초에 물건이 사라짐 · 게이지 += eat × (1 + stage × perStage)

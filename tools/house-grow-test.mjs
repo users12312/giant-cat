@@ -1,5 +1,5 @@
-// 크기 4단계 시험(계획 v4 '부술수록 커진다', lab/house/catGrow.ts): 단계마다 숫자(배율·걷기/뛰기·점프로 닿는 높이·카메라 높이) ·
-// 끼임(가구에 박힘·갇힘) · 좁은 곳에서 커지기(식탁 밑·바구니·선반…) · 커지는 순간 튐 · 못 넘기는 물건 · 4단계 현관문 → 이김.
+// 말썽 게이지로 자라기 시험(11-26 실제 크기: 아기 0.4 → 청소년 0.7 → 어른 1.0, lab/house/catGrow.ts): 단계마다 숫자(배율·걷기/뛰기·점프로 닿는 높이·카메라 높이) ·
+// 끼임(가구에 박힘·갇힘) · 좁은 곳에서 커지기(식탁 밑·바구니·선반…) · 커지는 순간 튐 · 못 넘기는 물건(빅캣용은 어른도 붙박이·말풍선 없음) · 말썽 가득 → 현관 탈출 → 이김.
 // 사진(단계마다 폰 390×844·PC 1600×900) → shots/grow/, 커지는 순간 영상(폰·PC) → shots/grow/video/.
 // 사용: BASE=http://localhost:5185 node tools/house-grow-test.mjs [num|shots|video|all]   (기본 all, 숫자는 고정 걸음 1/60초·집사 없이)
 import { chromium } from 'playwright-core';
@@ -36,7 +36,7 @@ if (what === 'num' || what === 'all') {
     window.__cam = () => ({ x: h.camera.position.x, y: h.camera.position.y, z: h.camera.position.z });`);
   const T = (code, ...a) => H(`const t = window.__t, P = h.player, G = h.grow; ${code}`, ...a);
   const rows = [];
-  for (const stg of [0, 1, 2, 3]) {
+  for (const stg of [0, 1, 2]) {
     await T('G.jumpTo(a[0]);', stg);
     const info = await T('P.reset(2.2, 0, 90, 0); P.cam.reset(2.2, 0, 0, Math.PI / 2); for (let i = 0; i < 150; i++) P.camUpdate(1 / 60); return G.info();'); // 카메라 높이 = 식탁 쪽을 보는 기본 자리에서
     // 점프로 닿는 높이: 바닥에서 거실장(0.40)·소파(0.42)·의자(0.45)·식탁(0.72)·조리대(0.90)·냉장고(1.85)
@@ -74,9 +74,9 @@ if (what === 'num' || what === 'all') {
 
   // 좁은 곳에서 커지기: 앞 단계로 그 자리에 둠 → 게이지 가득 → 3초 안에 커지나(제자리·미끄러져)·기다리나(넓은 곳으로 걸어 나가면 커지나) · 그 뒤 박힘 0
   // [이름, 앞 단계, x, z, 방향, 높이, 나갈 곳 x·z(기다리면 그쪽으로 걸어 나감)]
-  const spots = [['식탁 밑', 1, 4.15, -0.75, 90, 0, 4.15, 0.6], ['식탁 밑(거대)', 2, 4.15, -0.75, 90, 0, 4.15, 0.6], ['빨래 바구니 안', 0, 4.42, 2.17, 90, 0.15, 4.4, 1.2], ['냉장고 옆 틈', 0, 7.0, 1.54, 90, 0, 6.0, 1.5],
-    ['소파 앉는 면', 2, 0.3, 1.7, 90, 0.42, 0.3, 0.6], ['벽 선반', 0, 1.0, 2.3, 90, 1.2, 1, 0], ['거실장 위', 1, 0.1, -2.18, 90, 0.4, 0.1, -1], ['방석', 2, -1.9, 0.15, 60, 0.07, -1, 0.2],
-    ['캣타워 꼭대기', 1, 1.92, 1.97, 90, 1.4, 1.5, 0.8], ['커튼 옆 구석', 2, -2.5, -1.2, 0, 0, -1.5, -0.5]];
+  const spots = [['식탁 밑', 1, 4.15, -0.75, 90, 0, 4.15, 0.6], ['식탁 밑(아기)', 0, 4.15, -0.75, 90, 0, 4.15, 0.6], ['빨래 바구니 안', 0, 4.42, 2.17, 90, 0.15, 4.4, 1.2],
+    ['냉장고 옆 틈', 0, 7.0, 1.54, 90, 0, 6.0, 1.5], ['소파 앉는 면', 1, 0.3, 1.7, 90, 0.42, 0.3, 0.6], ['벽 선반', 0, 1.0, 2.3, 90, 1.2, 1, 0], ['거실장 위', 1, 0.1, -2.18, 90, 0.4, 0.1, -1], ['방석', 1, -1.9, 0.15, 60, 0.07, -1, 0.2],
+    ['캣타워 꼭대기', 1, 1.92, 1.97, 90, 1.4, 1.5, 0.8], ['커튼 옆 구석', 1, -2.5, -1.2, 0, 0, -1.5, -0.5]];
   for (const [name, from, x, z, yaw, g, ex, ez] of spots) {
     const r = await T(`G.jumpTo(a[0]); P.reset(a[1], a[2], a[3], a[4]); t.step(5); const x0 = P.state.x, z0 = P.state.z; G.fillUp();
       let n = 0; while (n < 120 && G.stage === a[0]) { t.step(1); n++; }
@@ -90,7 +90,7 @@ if (what === 'num' || what === 'all') {
   }
 
   // 커지는 순간 튐: 한 걸음마다 몸 자리·카메라 자리 변화(cm) · 몸통 뼈 튐(meter) — 단계마다
-  for (const from of [0, 1, 2]) {
+  for (const from of [0, 1]) {
     const r = await T(`G.jumpTo(a[0]); P.reset(2.2, 0, 90, 0); P.cam.reset(2.2, 0, 0, Math.PI / 2); t.step(60); P.meter.reset(); P.meter.forget();
       const c0 = window.__cam(); let pc = { ...c0 }, pr = { x: P.state.x, y: P.state.y, z: P.state.z }, maxR = 0, maxC = 0, steps = 0;
       G.fillUp();
@@ -101,19 +101,23 @@ if (what === 'num' || what === 'all') {
     check(`커지는 순간 ${from + 1}→${from + 2}단계 튐 0`, r.stage === from + 1 && r.jerks === 0 && r.rootCm < 1 && r.camCm < 8, r);
   }
 
-  // 못 넘기는 물건(쿠션 = 고양이 단계부터): 아기는 앞발로 쳐도 꿈쩍 않음 → 고양이가 되면 밀림
+  // 못 넘기는 물건(쿠션 = 청소년 단계부터): 아기는 앞발로 쳐도 꿈쩍 않음 → 청소년이 되면 밀림
   const lockA = await T(`G.jumpTo(0); h.physics.restoreAll(); G.jumpTo(0); P.reset(-0.45, 1.5, 0, 0.42); t.step(5); const c = h.physics.items().find((i) => i.id === 'cushion');
     t.step(1, { paw: true }); t.step(120); const c2 = h.physics.items().find((i) => i.id === 'cushion');
     return { moved: +Math.hypot(c2.x - c.x, c2.z - c.z).toFixed(3), locks: h.physics.lockState().filter((l) => l.locked).length };`);
   check('아기: 쿠션 꿈쩍 않음 · 붙박이 물건 있음', lockA.moved < 0.005 && lockA.locks > 0, lockA);
   const lockB = await T(`G.jumpTo(1); const L = h.physics.lockState(); return { locks: L.filter((l) => l.locked && l.need <= 1).length, bigger: L.filter((l) => l.locked).length };`); // 큰 물건(TV·책장…)은 더 커야 풀림
-  check('고양이: 붙박이 풀림(고양이 크기 물건)', lockB.locks === 0, lockB);
-  // 4단계 현관문 → 끝 장면(골목, 시계 멈춤) → 끝나면 이김 카드(11-24 집 담당: houseOutro)
-  const door = await T(`h.physics.restoreAll(); G.jumpTo(3); P.reset(3.5, 0.9, 0, 0); for (let i = 0; i < 240 && !G.stats().doorHit; i++) t.step(1, t.deg(0)); return { ...G.stats(), over: h.round.stats().over };`);
-  for (let i = 0; i < 60 && (await page.evaluate(() => window.__house.round.stats().over)) !== 'win'; i++) await page.waitForTimeout(500); // 끝 장면 약 8초(실제 시간)
-  door.over = await page.evaluate(() => window.__house.round.stats().over);
-  door.outro = await page.evaluate(() => !!window.__outro);
-  check('거대 고양이가 현관문에 닿음 → 끝 장면 → 이김', door.doorHit && door.outro && door.over === 'win', door);
+  check('청소년: 붙박이 풀림(청소년 크기 물건)', lockB.locks === 0, lockB);
+  const lockC = await T(`G.jumpTo(2); const L = h.physics.lockState(); return { locks: L.filter((l) => l.locked && l.need <= 2).length, big: L.filter((l) => l.locked).map((l) => l.id) };`);
+  check('어른: 어른 크기까지 풀림 · 빅캣용(식탁·책장·냉장고 문)만 붙박이', lockC.locks === 0 && lockC.big.length > 0 && lockC.big.every((id) => /table|bookcase|fridgeDoor/.test(id)), lockC);
+  const bub = await T(`G.jumpTo(2); const tb = h.physics.items().find((i) => i.id === 'table'); const V = h.camera.position.constructor; G.locked('table', new V(tb.x, 0.7, tb.z)); return document.querySelector('.hg-say').classList.contains('on');`);
+  check('어른: 빅캣용 물건은 \'조금만 더 커지면…\' 말풍선 없음(놀이에선 더 안 큼)', bub === false, bub);
+  // 말썽 가득 → 현관 탈출 장면(아빠가 문을 엶 — 집사 없는 판은 문만 열림 → 고양이가 뛰어나감, 시계 멈춤) → 끝나면 이김(시장으로 넘어가거나 ?market=0 이면 카드)
+  const full = await T(`h.physics.restoreAll(); G.jumpTo(2); P.reset(2.2, 0.3, 90, 0); t.step(10); h.manual = false; for (let i = 0; i < 40 && !G.maxed; i++) h.round.add('break', undefined, 'mug3'); return { ...G.stats(), over: h.round.stats().over };`);
+  for (let i = 0; i < 60 && (await page.evaluate(() => window.__house.round.stats().over)) !== 'win'; i++) await page.waitForTimeout(500); // 탈출 장면 약 7초(실제 시간)
+  full.over = await page.evaluate(() => window.__house.round.stats().over);
+  full.escape = await page.evaluate(() => window.__escape?.info() ?? null);
+  check('어른 말썽 가득 → 현관 탈출 장면(문 열림·고양이 문 밖) → 이김', full.maxed && full.escape && full.escape.doorA > 1.5 && full.escape.outro?.outside && full.over === 'win', full);
   console.log(errs.join('\n') || 'no errors');
   await ctx.close();
 }
@@ -124,7 +128,7 @@ if (what === 'shots' || what === 'all') {
     const { ctx, page, errs, H } = await open(kind, { butler: true });
     await page.waitForFunction(() => window.__human, null, { timeout: 90000 });
     await H('h.manual = true');
-    for (const stg of [0, 1, 2, 3]) {
+    for (const stg of [0, 1, 2]) {
       for (const [tag, x, z, yaw] of [['dining', 2.2, 0.0, 90], ['living', -0.2, 0.3, 270]]) {
         await H('h.grow.jumpTo(a[0]); h.player.reset(a[1], a[2], a[3], 0); h.player.cam.reset(a[1], 0, a[2], a[3] * Math.PI / 180); h.player.sim(20);', stg, x, z, yaw);
         await page.waitForTimeout(1800);
@@ -137,21 +141,21 @@ if (what === 'shots' || what === 'all') {
   }
 }
 
-// ---- 3) 영상: 커지는 순간(아기 → 고양이 → 큰 고양이 → 거대 고양이 → 현관문) ----
+// ---- 3) 영상: 커지는 순간(아기 → 청소년 → 어른 → 말썽 가득 → 현관 탈출) ----
 if (what === 'video' || what === 'all') {
   for (const kind of ['phone', 'pc']) {
     const size = kind === 'pc' ? { width: 1600, height: 900 } : { width: 390, height: 844 };
     const { ctx, page, errs, H } = await open(kind, { recordVideo: { dir: 'shots/grow/video/tmp', size } });
     await H('h.grow.jumpTo(0); h.player.reset(1.6, 0.0, 90, 0); h.player.cam.reset(1.6, 0, 0.0, Math.PI / 2);');
     await page.waitForTimeout(1500);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       await H('h.grow.fillUp()');
       await page.waitForTimeout(2200);
       await H('h.player.script([{ n: 40, mx: 1, mz: 0 }, { n: 30 }])');
       await page.waitForTimeout(1300);
     }
-    await H('h.player.reset(3.5, 0.9, 0, 0); h.player.cam.reset(3.5, 0, 0.9, 0); h.player.script([{ n: 20 }, { n: 120, mx: 0, mz: 1 }])');
-    await page.waitForTimeout(3500);
+    await H('h.grow.fillUp()');
+    await page.waitForTimeout(9000);
     const v = page.video();
     await ctx.close();
     const to = `shots/grow/video/grow-${kind}.webm`;

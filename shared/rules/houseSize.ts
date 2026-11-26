@@ -1,5 +1,5 @@
-// RULES.houseSize: 집고양이 크기(사장님 11-20: 집이 엄청 거대하게, 고양이가 거의 쥐처럼, 빠르게 · 11-23 계획 v4: 부술수록 커진다).
-// 크기 4단계(stages): 단계마다 속도·카메라·점프 값을 적고, 판 도중 커질 때(0.6초)는 배율의 로그로 사이 값을 이어 붙임.
+// RULES.houseSize: 집고양이 크기(사장님 11-20: 집이 엄청 거대하게, 고양이가 거의 쥐처럼, 빠르게 · 11-23 계획 v4: 부술수록 커진다 · 11-26: 실제 크기 아기 → 어른만).
+// 크기 3단계(stages): 단계마다 속도·카메라·점프 값을 적고, 판 도중 커질 때(0.6초)는 배율의 로그로 사이 값을 이어 붙임.
 // 몸 크기 값(캡슐·턱·가장자리·앞발 거리…)은 배율 k 비례. 실제 적용은 shared/houseScale.ts(HR). 주소 ?scale=0.3~3 · ?stage=0~3 로 바꿔 봄.
 type Cam = { dist: number; min: number; max: number; height: number; pitch: number; pad: number; fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number };
 export interface SizeStage { name: string; scale: number; walk: number; run: number; acc: number; turn: number; jump: number; fwd: number; climb: number; maxUp: number; reach: number; cam: Cam }
@@ -7,20 +7,33 @@ export interface SizeStage { name: string; scale: number; walk: number; run: num
 export const HOUSE_SIZE_RULES = {
   scale: 0.4, // 처음 배율(1단계 아기): 어깨 약 10 cm(실제 고양이 0.25 m 의 0.4배). 소파·협탁이 고양이 키의 4~5배
   at: 0.4, // 아래 air·climb 값을 맞춘 배율(1단계)
-  // 크기 4단계(계획 v4 2장). walk·run = m/s(아기는 몸길이 0.2 m 에 뛰기 1.9 = 초당 몸길이 9배, 클수록 몸에 비해 느긋 = 무거워 보임) ·
+  // 실제 고양이 크기(사장님 11-26: 놀이는 실제 크기 아기 → 어른만). 배율 1.0 = 어른 고양이 = 모델 단위 0.33 m(rules/house.ts unit)
+  //  · 다 큰 집고양이: 머리-몸 길이 약 46 cm · 어깨 높이 23~25 cm · 꼬리 약 30 cm(위키백과 'Cat' Size 장, https://en.wikipedia.org/wiki/Cat)
+  //    → 이 게임 어른(1.0) = 어깨 0.25 m · 몸길이 약 0.5 m(코~엉덩이, rules/house.ts move.half·radius) 로 맞음
+  //  · 점프: 제자리에서 몸높이의 약 5배(사장님 기준 · 수의사 설명 '몸의 5~6배', https://chewy.com/education/cat/general/how-high-can-cats-jump)
+  //    → 서 있는 키(머리 끝 약 0.30 m, move.height) × 5 = 1.5 m. 그보다 높은 칸은 앞발 걸기(air.grab, 몸높이의 0.6 = 0.18 m)까지
+  //  · 아기(0.4) ≈ 생후 5~6주 · 청소년(0.7) ≈ 생후 4~5달(몸길이 약 35 cm)은 추정
+  real: { shoulder: 0.25, body: 0.46, tail: 0.3, jumpX: 5 },
+  // 크기 3단계(놀이): 아기 → 청소년 → 어른(실제 크기). 말썽 게이지 구간을 지나면 거실 안에서 자람(rules/houseMission.ts grow.full).
+  // walk·run = m/s(아기는 몸길이 0.2 m 에 뛰기 1.9 = 초당 몸길이 9배, 클수록 몸에 비해 느긋 = 무거워 보임) ·
   // acc = 가속·감속 배수(아래 accel 들에 곱함) · turn = 걸으며 도는 빠르기 배수 ·
   // jump = 점프 단추를 끝까지 꾹 눌렀을 때 뜨는 가장 높은 높이(m, 발 기준 · 천장에 머리가 닿으면 그만큼 낮게 · 톡 = 약 jump × air.cut²) ·
   // climb = 벽·가구 옆면·커튼을 오르내리는 빠르기(m/s, 스파이더맨처럼 빠르게. 옆으로는 × climb.side) ·
   // fwd = 서서 뛸 때도 바라보는(누르는) 쪽으로 나가는 가장 작은 수평 빠르기(m/s, 걷던 중이면 걷던 빠르기) ·
   // maxUp·reach = 옛 '도와주는 점프' 계획(planJump, 지금은 점검 화면만 씀)의 오를 높이·가장자리까지 거리(m) ·
   // cam = 카메라(거리·가장 가까이·가장 멀리·보는 점 높이 m · 내려다보는 각 도(- 는 올려다봄) · 벽에서 띄움 · 화면 각 가로/세로 · 가까운 면 · 세로 폰 거리·높이 배수 · wide = 벽에 막혀 당겨질 때 넓히는 화면 각(도, 큰 몸이 화면을 다 가리지 않게)).
-  //   아기는 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄(집이 거대하게). 클수록 멀리·높이·살짝 내려다봄(큰 몸이 화면을 가리지 않게).
-  //   세로 폰 배수는 클수록 줄임(방 폭이 4.8 m 라 너무 멀면 늘 벽에 막혀 당겨짐)
+  //   아기는 바닥 가까이(카메라 높이 약 0.15 m) 바로 뒤에서 올려다봄(집이 거대하게). 클수록 멀리·높이.
+  //   청소년·어른 값은 옛 4단계 표(0.4 · 0.8 · 1.6)를 배율의 로그로 사이 값 낸 것(속도·카메라 그대로 이어짐) + 어른 점프만 실제 값(위 real)
   stages: [
-    { name: '아기', scale: 0.4, walk: 0.8, run: 1.9, acc: 1, turn: 1.5, jump: 1.05, fwd: 0.5, climb: 0.9, maxUp: 1.0, reach: 1.1,
+    { name: '아기 고양이', scale: 0.4, walk: 0.8, run: 1.9, acc: 1, turn: 1.5, jump: 1.05, fwd: 0.5, climb: 0.9, maxUp: 1.0, reach: 1.1,
       cam: { dist: 0.62, min: 0.22, max: 2.4, height: 0.2, pitch: -6, pad: 0.035, fov: 72, fovTall: 80, near: 0.008, tallDist: 1.7, tallHeight: 1.6, wide: 0 } },
-    { name: '고양이', scale: 0.8, walk: 1.0, run: 2.4, acc: 1.1, turn: 1.35, jump: 1.1, fwd: 0.6, climb: 1.1, maxUp: 1.05, reach: 1.2,
-      cam: { dist: 1.0, min: 0.35, max: 3.0, height: 0.34, pitch: -3, pad: 0.05, fov: 68, fovTall: 78, near: 0.015, tallDist: 1.55, tallHeight: 1.45, wide: 4 } },
+    { name: '청소년 고양이', scale: 0.7, walk: 0.96, run: 2.3, acc: 1.08, turn: 1.39, jump: 1.1, fwd: 0.58, climb: 1.06, maxUp: 1.04, reach: 1.18,
+      cam: { dist: 0.93, min: 0.32, max: 2.9, height: 0.31, pitch: -3.6, pad: 0.047, fov: 69, fovTall: 78, near: 0.013, tallDist: 1.58, tallHeight: 1.48, wide: 3 } },
+    { name: '어른 고양이', scale: 1.0, walk: 1.06, run: 2.55, acc: 1.12, turn: 1.29, jump: 1.5, fwd: 0.65, climb: 1.16, maxUp: 1.07, reach: 1.26,
+      cam: { dist: 1.29, min: 0.41, max: 3.1, height: 0.44, pitch: 1, pad: 0.056, fov: 66, fovTall: 77, near: 0.02, tallDist: 1.49, tallHeight: 1.4, wide: 7 } },
+  ] as readonly SizeStage[],
+  // 거대 단계(놀이에서 뺌 · 11-26 사장님) — 지우지 않고 둠: 빅캣 20초(시장 끝)에 다시 씀(shared/houseScale useStages 로 바꿔 끼움)
+  bigStages: [
     { name: '큰 고양이', scale: 1.6, walk: 1.2, run: 2.9, acc: 1.15, turn: 1.15, jump: 1.2, fwd: 0.75, climb: 1.3, maxUp: 1.1, reach: 1.4,
       cam: { dist: 1.9, min: 0.55, max: 3.4, height: 0.66, pitch: 9, pad: 0.07, fov: 62, fovTall: 74, near: 0.03, tallDist: 1.35, tallHeight: 1.25, wide: 12 } },
     { name: '거대 고양이', scale: 3.0, walk: 1.4, run: 3.4, acc: 1.2, turn: 1.0, jump: 1.3, fwd: 0.9, climb: 1.5, maxUp: 1.2, reach: 1.7,

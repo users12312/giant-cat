@@ -40,6 +40,8 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
   const nearFree = Sc.nearFree;
   const St = makeStage(cx, nearFree);
   const stage = () => Math.max(0, Math.min(3, Math.round(world.catStage?.() ?? 0)));
+  /** 이 단계 고양이는 못 잡음(잡기 거리 0 — 지금은 빅캣만): '들어 보다 포기·뒷걸음' 반응 */
+  const cantGrab = () => !(T.grab[stage()] > 0);
   const alert = makeAlert();
   const Hu = makeHunt(cx, {
     now: () => now, chase: () => chase(), search: () => search(), after: () => afterLook(), peek: () => peek(), grab: () => grab(),
@@ -72,7 +74,7 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
   // ---------- 소리 ----------
   function hear(pos: THREE.Vector3, felt: number) {
     if (stage() >= 3 && felt >= H.hear.hurry) { flee(); return; } // 거대 고양이의 와르르: 기겁해서 숨음
-    if (stage() === 2 && felt >= H.hear.hurry) { // 큰 고양이: 머리부터 감싸고 보러 감
+    if (cantGrab() && felt >= H.hear.hurry) { // 못 잡는 큰 고양이: 머리부터 감싸고 보러 감
       icon('shock', 1.6);
       const at = pos.clone();
       setPlan('hear', [Rx.headHold(at), S.call(() => hear2(at, felt))]);
@@ -143,15 +145,15 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
   function chase() {
     mood = 'chase';
     plan = [S.go(() => v2(cat), {
-      speed: H.stage.chase[stage()], stop: stage() >= 2 ? T.lift * 0.8 : T.grab[stage()] * 0.85, // 방금(0.4초 안) 본 고양이면 발밑으로 사라져도 잡으러 숙임(아빠 키 1.75 m: 눈이 높아 발밑 사각이 넓음)
+      speed: H.stage.chase[stage()], stop: cantGrab() ? T.lift * 0.8 : T.grab[stage()] * 0.85, // 방금(0.4초 안) 본 고양이면 발밑으로 사라져도 잡으러 숙임(아빠 키 1.75 m: 눈이 높아 발밑 사각이 넓음)
       onTick: () => {
         body.lookAt(cat, 1);
         body.lean(9); // 허둥지둥: 상체를 앞으로 쏠린 채
         const d = Math.hypot(cat.x - m.pos.x, cat.z - m.pos.z);
         if (world.catHidden()) { if (world.catHide?.()?.kind === 'box') search(); else peek(); return true; } // 상자·바구니: 어디 들어갔나 근처를 뒤짐 / 틈·밑·커튼: 들여다봄
         if (stage() >= 3) { flee(); return true; }
-        if (stage() < 2 && Hu.high() && d < T.under) { setPlan('lookup', Hu.lookUp()); return true; } // 높은 곳: 손이 안 닿음 → 올려다봄
-        if (stage() === 2 && d < T.lift) { // 큰 고양이: 들어 보려다 포기(한 번), 그 뒤로는 막으며 뒷걸음만
+        if (!cantGrab() && Hu.high() && d < T.under) { setPlan('lookup', Hu.lookUp()); return true; } // 높은 곳: 손이 안 닿음 → 올려다봄
+        if (cantGrab() && d < T.lift) { // 못 잡는 큰 고양이: 들어 보려다 포기(한 번), 그 뒤로는 막으며 뒷걸음만
           caughtT = now;
           if (now - liftT > H.stage.liftAgain) { liftT = now; setPlan('block', [...St.tryLift(), S.call(() => { caughtT = now; startRoutine(); })]); }
           else setPlan('backoff', [St.backoff(T.backStep), S.call(() => { caughtT = now; startRoutine(); })]);
@@ -195,11 +197,12 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
     step?.end?.(); step = null;
   }
   function caught(onChair = false) {
+    if (world.canGrab && !world.canGrab()) { shoo(); return; } // (시장) 다른 상인이 이미 안고 있음 — 둘이 한꺼번에 잡지 않게
     caughtT = now;
     seeMeter = 0;
     alert.caught();
     catchAt = cat.clone();
-    if (world.holdCat) { setPlan('pet', Sc.carryCat(afterCatch, stage() === 1, onChair ? [S.call(() => Sc.pickup.attach()), Hu.stepDown({ each: () => Sc.hugNow() })] : undefined)); return; }
+    if (world.holdCat) { setPlan('pet', Sc.carryCat(afterCatch, stage() >= H.stage.heavy, onChair ? [S.call(() => Sc.pickup.attach()), Hu.stepDown({ each: () => Sc.hugNow() })] : undefined)); return; }
     if (world.onPet && Math.random() < H.react.petChance) {
       // 가끔은 혼내지 않고 쓰다듬기(관계감)
       world.onPet();
@@ -363,11 +366,11 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
     // 고양이가 커지는 순간을 보면 깜짝(거대해지면 바로 도망)
     if (st > prevStage) {
       prevStage = st;
-      if (seen && mood !== 'flee') { if (st >= 3) flee(); else { icon('shock', 1.4); setPlan('surprise', [St.startle(0.9, st >= 2), S.call(startRoutine)]); } return; }
+      if (seen && mood !== 'flee') { if (st >= 3) flee(); else { icon('shock', 1.4); setPlan('surprise', [St.startle(0.9, cantGrab()), S.call(startRoutine)]); } return; }
     }
     prevStage = st;
     if (st >= 3 && seen && mood !== 'flee' && now - fleeT > H.stage.again) { flee(); return; } // 거대 고양이를 보면 기겁
-    if (st === 2 && calm && seen && d < T.backoff && now - backT > H.stage.again) { // 큰 고양이가 다가오면 뒷걸음
+    if (st < 3 && cantGrab() && calm && seen && d < T.backoff && now - backT > H.stage.again) { // 못 잡는 큰 고양이가 다가오면 뒷걸음
       backT = now; icon('see', 1.2);
       setPlan('backoff', [St.backoff(T.backStep), S.call(startRoutine)]);
       return;
@@ -459,8 +462,8 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
         if (!plan.length && !final) {
           if (mood === 'chase' || mood === 'grab') {
             // 길 끝까지 왔는데도 멀면(높은 곳·못 가는 곳) 쫓기 그만: 짜증 → 두리번
-            if (Hu.high() && stage() < 2) setPlan('lookup', Hu.lookUp()); // 높은 곳 밑까지 옴: 올려다봄
-            else if (Math.hypot(cat.x - m.pos.x, cat.z - m.pos.z) > H.grab.start + 0.35 || now - lastSeenT > 0.4 || stage() >= 2) { icon('angry', 1.4); setPlan('search', [...lookAround(1.6), S.call(afterLook)]); }
+            if (Hu.high() && !cantGrab()) setPlan('lookup', Hu.lookUp()); // 높은 곳 밑까지 옴: 올려다봄
+            else if (Math.hypot(cat.x - m.pos.x, cat.z - m.pos.z) > H.grab.start + 0.35 || now - lastSeenT > 0.4 || cantGrab()) { icon('angry', 1.4); setPlan('search', [...lookAround(1.6), S.call(afterLook)]); }
             else grab(); // 가구 곁이라 더 못 다가감: 그 자리에서 팔을 뻗어 봄
           } else startRoutine();
         }

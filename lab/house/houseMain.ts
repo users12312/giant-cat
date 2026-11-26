@@ -2,7 +2,8 @@
 // 주소 값: ?view=eye|back|room|top|kitchen(처음 시점) · ?tm=agx|neutral(톤 매핑) · ?ui=0(단추 숨김, 사진용) · ?stats=1(삼각형·그리기·받은 양)
 //          ?cat=0 · ?butler=0(빼고 보기) · ?probe=0(빛 탐침 끄기, 비교용)
 //          ?play=1 = 놀이: 내가 조작하는 고양이(lab/catmove/catPlayer) + 물리 물건 13개(catPhysics) — catHouse.ts. 집사 연결 house.human(HumanWorld)
-//          4단계 현관 끝 장면 뒤 = 같은 화면에서 시장으로 이어짐(houseToMarket.ts, 시장 자산은 거실 하는 동안 미리 받음) · ?market=0 = 예전처럼 골목 뒤 이김 카드
+//          말썽 게이지 가득 → 현관 탈출 장면(houseEscape.ts: 아빠가 쓰레기 버리러 문을 연 틈) → 같은 화면에서 시장으로 이어짐(houseToMarket.ts, 시장 자산은 거실 하는 동안 미리 받음)
+//          ?market=0 = 골목 뒤 거실 이김 카드 · ?escape=1(옛 ?outro=1) = 어른 고양이로 열어 바로 탈출 장면(시험)
 // 조립: houseRoom(구운 방) → houseActors(고양이·집사) → houseLight(빛 탐침·해·그림자) → houseView(시점·회전)
 import { loadStep, loadDone } from './houseLoad'; // 맨 먼저: fetch 를 감싸 받은 양을 셈
 import * as THREE from 'three';
@@ -33,7 +34,8 @@ let tm: keyof typeof TM = q.get('tm') === 'agx' ? 'agx' : 'neutral'; // Neutral 
 renderer.toneMapping = TM[tm];
 
 const play = q.has('play') || location.pathname.startsWith('/play'); // 사이트 입구 /play/ = 이 페이지(vercel.json rewrite)
-if (play && q.has('outro') && !q.has('scale')) location.replace(location.href + '&scale=3'); // 끝 장면 시험(?outro=1): 다 큰 3배 고양이로 다시 엶
+const escapeNow = q.has('escape') || q.has('outro');
+if (play && escapeNow && !q.has('stage') && !q.has('scale')) location.replace(location.href + '&stage=2'); // 탈출 장면 시험(?escape=1): 어른 고양이로 다시 엶
 if (play) { document.body.classList.add('play'); Object.assign(info.style, { top: 'auto', bottom: '4px', left: '50%', transform: 'translateX(-50%)', fontSize: '10px' }); } // 왼쪽 위는 오늘의 말썽 목록
 // 사이트에서 들어온 놀이: 첫 터치·클릭에 전체 화면(브라우저가 사용자 동작 때만 허락함. 아이폰 Safari 는 기능이 없어 그냥 넘어감 · 시험 자동화는 ?fs=0)
 if (play && q.get('fs') !== '0' && document.documentElement.requestFullscreen) {
@@ -111,18 +113,26 @@ async function main() {
     }
     resize();
     createTip(house); // 시작 뒤 한 줄 안내(첫 말썽에 사라짐)
-    // 끝 장면(4단계 고양이가 현관에 닿으면 · ?outro=1 이면 바로): 판 시계 멈춤 → 골목 장면(늦게 불러옴) → 이김 카드(아빠 항복 장면 없이) · [한 판 더] = 되돌림
-    let outroH: { stop(): void; release(): void } | null = null;
+    // 말썽 게이지 가득(또는 ?escape=1 이면 바로): 판 시계 멈춤 → 현관 탈출 장면(아빠가 쓰레기 버리러 문을 엶 → 고양이가 뛰어나감 → 골목) → 시장 · [한 판 더] = 되돌림
+    let escH: { stop(): void; release(): void } | null = null;
     const toMarketOn = q.get('market') !== '0';
     const goMarket = () => { // 골목 뒤 → 시장(이김 표시만, 카드는 시장 끝에 한꺼번에)
       house!.round.winQuiet(false);
-      void import('./houseToMarket').then((t) => t.toMarket({ renderer, scene, camera, canvas, meta, house: house!, outro: outroH!, q, info, catUrl: catUrl(q),
+      void import('./houseToMarket').then((t) => t.toMarket({ renderer, scene, camera, canvas, meta, house: house!, outro: escH!, q, info, catUrl: catUrl(q),
         stopHouse: () => { renderer.setAnimationLoop(null); human?.dispose(); human = null; } }));
     };
-    const outro = () => { if (outroH) return; house!.round.freeze(true); void import('./houseOutro').then((o) => { outroH = o.playOutro({ renderer, scene, camera, room, meta, house: house!, human: () => human, onDone: () => { dispatchEvent(new Event('house-outro-done')); if (toMarketOn) goMarket(); else house!.round.winQuiet(); } }); (window as unknown as { __outro: unknown }).__outro = outroH; }); };
+    const escape = () => {
+      if (escH) return;
+      house!.round.freeze(true);
+      void import('./houseEscape').then((o) => {
+        escH = o.playEscape({ renderer, scene, camera, room, meta, house: house!, human: () => human,
+          onDone: () => { dispatchEvent(new Event('house-outro-done')); if (toMarketOn) goMarket(); else house!.round.winQuiet(); } });
+        (window as unknown as { __outro: unknown }).__outro = escH;
+      });
+    };
     if (toMarketOn) setTimeout(() => void import('./houseToMarket').then((t) => t.prefetchMarket()), RULES.houseMarket.fromHouse.prefetch * 1000); // 시장 자산 미리 받기(처음 받는 양에 안 들어감)
-    house.round.onAgain(() => { outroH?.stop(); outroH = null; });
-    house.onReachDoor(outro); if (q.has('outro')) outro();
+    house.round.onAgain(() => { escH?.stop(); escH = null; });
+    house.onFull(escape); if (escapeNow) setTimeout(escape, 600);
   }
   const views = play ? null : createViews(meta, camera, canvas);
   const first = (q.get('view') as ViewName) || 'back';

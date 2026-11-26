@@ -1,27 +1,25 @@
-// 거실 놀이 한 판(하루): 위쪽 크기 게이지(크기 · 단계 이름 · 단계 점 넷) + 남은 시간. 떨어뜨리기·쓰러뜨리기·깨기·말썽으로 차고(catGrow 점수),
-// 짧은 사이에 이어지면 연쇄(+N)로 더 참. 다 차면 '쑥' 커짐(catGrow). 4단계(거대 고양이) = 이김: 현관문에 닿으면(또는 doorWait 초 뒤) 끝.
-// 시간이 다 되면 아빠 품에서 TV 보는 마무리. 끝나면 결과 카드(크기·가장 큰 것·걸린 시간·깨진 물건·아빠 한숨) + [한 판 더].
-// 숫자 shared/rules/houseMission.ts round·grow
+// 거실 놀이 한 판(하루): 위쪽 말썽 게이지(11-26 사장님: 크기 게이지 대신 · '말썽' · 구간 눈금 막대 · 지금 크기 이름) + 남은 시간 + 아빠 얼굴.
+// 떨어뜨리기·쓰러뜨리기·깨기·먹기로 차고(catGrow 점수), 짧은 사이에 이어지면 연쇄(+N)로 더 참. 눈금(구간)을 지나면 '쑥' 자람(아기 → 청소년 → 어른).
+// 가득 = onFull(catHouse → 현관 탈출 장면 houseEscape → 시장). 잡히면 게이지 조금 깎임(lost). 시간이 다 되면 아빠 품에서 TV 보는 마무리.
+// 끝나면 결과 카드(크기·말썽·가장 큰 것·걸린 시간·깨진 물건·아빠 한숨·잡힘) + [한 판 더]. 숫자 shared/rules/houseMission.ts round·grow
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { CatPlayer } from '../catmove/catPlayer';
 import { itemRule, type Grow } from './catGrow';
 
-const RR = RULES.houseMission.round, ST = RULES.houseSize.stages;
+const RR = RULES.houseMission.round;
 type Kind = 'fall' | 'topple' | 'break' | 'mission';
 const CSS = `
 .hr-top span{white-space:nowrap}
 .hr-top{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:21;display:flex;align-items:center;gap:8px;
   background:rgba(255,248,236,.86);border-radius:999px;padding:6px 12px;font:700 13px system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 2px 10px rgba(60,40,20,.15);pointer-events:none}
-.hr-bar{width:min(26vw,220px);height:12px;border-radius:999px;background:#eadccb;overflow:hidden;position:relative}
+.hr-bar{width:min(30vw,240px);height:12px;border-radius:999px;background:#eadccb;overflow:hidden;position:relative}
+.hr-bar u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(255,248,236,.95);z-index:1}
 .hr-bar i{position:absolute;inset:0;width:0;border-radius:999px;background:linear-gradient(90deg,#f6c453,#ef8a3a 60%,#e2553f);transition:width .35s cubic-bezier(.3,1.4,.6,1)}
 .hr-bar.hot i{animation:hr-glow .6s}
 @keyframes hr-glow{50%{filter:brightness(1.35)}}
 .hr-time{min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
-.hr-stg{min-width:44px;text-align:center;color:#c2611f;font-weight:900;white-space:nowrap}
-.hr-pips{display:flex;gap:3px}
-.hr-pips i{width:7px;height:7px;border-radius:50%;background:#e6d6c4;transition:all .3s}
-.hr-pips i.on{background:#ef8a3a;transform:scale(1.15)}
+.hr-stg{min-width:44px;text-align:center;color:#c2611f;font-weight:900;white-space:nowrap;font-size:12px}
 .hr-top.max .hr-bar i{background:linear-gradient(90deg,#ffd27a,#ffb347);animation:hr-glow 1.2s infinite}
 .hr-top.grow{animation:hr-big .6s}
 @keyframes hr-big{30%{transform:translateX(-50%) scale(1.12)}}
@@ -72,7 +70,7 @@ export interface RoundHooks {
   restart(): void;
   /** 끝 장면: 잠깐 어두워졌다가 소파 쪽 넓은 고정 시점으로(회전 없음) */
   cinema?(kind: 'win' | 'lose'): void;
-  /** 크기 게이지·커지는 순간(catGrow) · 물건 이름(결과 카드 '가장 큰 것') */
+  /** 말썽 게이지·커지는 순간(catGrow) · 물건 이름(결과 카드 '가장 큰 것') */
   grow: Grow;
   labelOf?(id: string): string | undefined;
   /** 물건 무게(kg): '가장 큰 것' = 넘어뜨린 것 중 가장 무거운 것 */
@@ -82,9 +80,9 @@ export interface RoundHooks {
 export function createRound(h: RoundHooks) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const top = document.createElement('div'); top.className = 'hr-top';
-  top.innerHTML = '<span>크기</span><b class="hr-stg"></b><span class="hr-pips">' + ST.map(() => '<i></i>').join('') + '</span><div class="hr-bar"><i></i></div><span class="hr-time">6:00</span><span class="hr-dad" title="아빠 경계"></span>';
+  top.innerHTML = '<span>말썽</span><div class="hr-bar"><i></i>' + h.grow.marks().map((m) => `<u style="left:${(m * 100).toFixed(1)}%"></u>`).join('') + '</div><b class="hr-stg"></b><span class="hr-time">6:00</span><span class="hr-dad" title="아빠 경계"></span>';
   const pop = document.createElement('div'); pop.className = 'hr-pop';
-  const hint = document.createElement('div'); hint.className = 'hr-hint'; hint.textContent = '현관문으로 나가요!'; // 4단계: 갈 곳 알림(문 앞 바닥 빛 고리와 같이)
+  const hint = document.createElement('div'); hint.className = 'hr-hint'; hint.textContent = '말썽 가득!'; // 가득 찬 순간(곧 현관 탈출 장면)
   const fade = document.createElement('div'); fade.className = 'hr-fade';
   const card = document.createElement('div'); card.className = 'hr-card';
   card.innerHTML = '<div><h2></h2><p class="sub"></p><table></table><button>한 판 더</button></div>';
@@ -92,18 +90,17 @@ export function createRound(h: RoundHooks) {
   const fill = top.querySelector('.hr-bar i') as HTMLElement, bar = top.querySelector('.hr-bar') as HTMLElement, clock = top.querySelector('.hr-time') as HTMLElement;
   const dad = top.querySelector('.hr-dad') as HTMLElement;
   let dadLv = -1;
-  const stg = top.querySelector('.hr-stg') as HTMLElement, pips = [...top.querySelectorAll('.hr-pips i')] as HTMLElement[];
+  const stg = top.querySelector('.hr-stg') as HTMLElement;
   const G = h.grow;
 
-  let t = 0, over: 'win' | 'lose' | null = null, bigT = -1, frozen = false; // frozen = 끝 장면(골목) 도는 동안 시계·끝 판정 멈춤
-  const againFns: (() => void)[] = [];
-  let chain = 0, chainT = -99, best = 0, broken = 0, sighs = 0, lastMood: string | null = null, biggest = { pts: -1, label: '' };
+  let t = 0, over: 'win' | 'lose' | null = null, frozen = false; // frozen = 탈출 장면(현관 → 골목) 도는 동안 시계·끝 판정 멈춤
+  const againFns: (() => void)[] = [], fullFns: (() => void)[] = [];
+  let chain = 0, chainT = -99, best = 0, broken = 0, sighs = 0, caughtN = 0, lastMood: string | null = null, biggest = { pts: -1, label: '' };
   function show() {
-    fill.style.width = `${Math.min(100, G.ratio * 100)}%`;
+    fill.style.width = `${Math.min(100, G.total * 100)}%`;
     stg.textContent = G.name();
-    pips.forEach((e, i) => e.classList.toggle('on', i <= G.stage));
-    top.classList.toggle('max', G.stage >= ST.length - 1);
-    hint.classList.toggle('on', G.stage >= ST.length - 1 && !over && !frozen);
+    top.classList.toggle('max', G.maxed);
+    hint.classList.toggle('on', G.maxed && !over && !frozen);
     const left = Math.max(0, RR.day - t);
     clock.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     clock.classList.toggle('low', left < 30);
@@ -116,15 +113,14 @@ export function createRound(h: RoundHooks) {
     pop.textContent = text;
     pop.classList.remove('on'); void pop.offsetWidth; pop.classList.add('on');
   }
-  /** quiet = 끝 장면(현관 → 골목) 뒤: 아빠 항복 장면·시점 넘김 없이 카드만 */
+  /** quiet = 탈출 장면(현관 → 골목) 뒤: 아빠 항복 장면·시점 넘김 없이 카드만 */
   function end(kind: 'win' | 'lose', quiet = false, showCard = true) {
     if (over) return;
     over = kind;
     const sec = Math.round(t);
-    const rows: [string, string][] = [['크기', G.name()], ['가장 큰 것', biggest.label || '없음'], ['최고 연쇄', `${best}`], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['아빠 한숨', `${sighs}번`]];
-    const big = G.stage >= ST.length - 1; // 거대 고양이가 돼서 이김 / (아빠가 스스로 드러누움 등) 그 전에 이김
-    (card.querySelector('h2') as HTMLElement).textContent = kind === 'lose' ? '오늘 하루 끝' : big ? '거대 고양이가 됐어요!' : '아빠가 항복했어요!';
-    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? '저녁이에요. 아빠 품에서 TV를 봤어요.' : quiet ? '집이 너무 좁아서 현관문을 밀고 나갔어요. 바깥 골목은 아직 아주 커요!' : big ? '집이 너무 좁아졌어요. 아빠는 소파에 누워 버렸어요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
+    const rows: [string, string][] = [['크기', G.name()], ['말썽', `${Math.round(G.total * 100)}%`], ['가장 큰 것', biggest.label || '없음'], ['최고 연쇄', `${best}`], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['아빠 한숨', `${sighs}번`], ['잡힘', `${caughtN}번`]];
+    (card.querySelector('h2') as HTMLElement).textContent = kind === 'lose' ? '오늘 하루 끝' : quiet ? '집을 빠져나갔어요!' : '아빠가 항복했어요!';
+    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? '저녁이에요. 아빠 품에서 TV를 봤어요.' : quiet ? '아빠가 쓰레기 버리러 문을 연 틈에 쏙! 처음 보는 골목이에요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
     if (quiet) { if (showCard) setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, 400); return; } // card false = 카드 없이(시장으로 이어짐)
     h.cinema?.(kind);
@@ -139,26 +135,25 @@ export function createRound(h: RoundHooks) {
   }
   (card.querySelector('button') as HTMLButtonElement).onclick = () => {
     card.classList.remove('on'); fade.classList.remove('on');
-    t = 0; over = null; chain = 0; chainT = -99; best = 0; broken = 0; sighs = 0; bigT = -1; biggest = { pts: -1, label: '' };
+    t = 0; over = null; chain = 0; chainT = -99; best = 0; broken = 0; sighs = 0; caughtN = 0; biggest = { pts: -1, label: '' };
     for (const f of againFns) f(); // 끝 장면 되돌리기(골목 숨기기·카메라·문) — houseMain
     frozen = false;
     h.restart(); show();
   };
-  // 크기 단계가 오름: 큰 글자 '쑥!' + 게이지 통통. 4단계 = 이김(현관문으로, doorWait 초 뒤엔 그냥 끝)
+  // 구간을 지남: 큰 글자 '쑥!' + 게이지 통통 · 가득 = onFull(현관 탈출)
   G.on((e, stage) => {
     if (e === 'start') { // 커지기 시작하는 순간 큰 글자(다음 단계 이름)
       top.classList.remove('grow'); void top.offsetWidth; top.classList.add('grow');
-      popUp(`쑥! ${ST[Math.min(ST.length - 1, stage + 1)].name}`);
+      popUp(`쑥! ${G.name(stage + 1)}`);
     }
-    if (e !== 'stage') return;
-    if (stage >= ST.length - 1) bigT = t;
+    if (e === 'max' && !over) { popUp('말썽 가득!'); for (const f of fullFns) f(); }
     show();
   });
   show();
 
   return {
     get over() { return over; },
-    /** 말썽이 일어남(물건 떨어짐·쓰러짐·깨짐 + 물건 id · 말썽 완료) → 크기 게이지 */
+    /** 말썽이 일어남(물건 떨어짐·쓰러짐·깨짐 + 물건 id · 말썽 완료) → 말썽 게이지 */
     add(kind: Kind, _at?: THREE.Vector3, id?: string) {
       if (over) return;
       if (kind === 'break') broken++;
@@ -171,7 +166,7 @@ export function createRound(h: RoundHooks) {
       bar.classList.remove('hot'); void bar.offsetWidth; bar.classList.add('hot');
       show();
     },
-    /** 떨어진 먹을 것을 먹음(catEat): 크기 게이지에 바로 더함(연쇄와 따로) + '냠!' */
+    /** 떨어진 먹을 것을 먹음(catEat): 말썽 게이지에 바로 더함(연쇄와 따로) + '냠!' */
     ate(pts: number) {
       if (over) return;
       G.add(pts);
@@ -179,11 +174,15 @@ export function createRound(h: RoundHooks) {
       bar.classList.remove('hot'); void bar.offsetWidth; bar.classList.add('hot');
       show();
     },
-    /** 아빠가 하나 치움(크기 게이지는 줄지 않음) */
-    cleaned() { /* 크기는 아빠가 치워도 그대로 */ },
+    /** 아빠가 하나 치움(말썽 게이지는 줄지 않음) */
+    cleaned() { /* 게이지는 아빠가 치워도 그대로 */ },
+    /** 잡혀 방석으로 옮겨짐: 말썽 게이지가 지금 구간의 frac 만큼 깎임(rules houseMission.grow.lose) */
+    lost(frac: number) { if (over) return 0; caughtN++; const d = G.lose(frac); if (d > 0) popUp('잡혔다!'); show(); return d; },
+    /** 말썽 게이지 가득(catGrow 'max'): 현관 탈출 장면을 붙임(catHouse) */
+    onFull(fn: () => void) { fullFns.push(fn); },
     /** 이김(아빠가 스스로 드러누움 · 시험) */
     forceWin() { if (!over) { show(); end('win'); } },
-    /** 끝 장면(현관 → 골목) 동안 시계·4단계 기다림·시간 끝 판정을 멈춤 */
+    /** 탈출 장면(현관 → 골목) 동안 시계·시간 끝 판정을 멈춤 */
     freeze(on: boolean) { frozen = on; show(); },
     /** 끝 장면이 끝남 → 이김 카드만(아빠 항복 장면 없이) */
     winQuiet(showCard = true) { if (!over) { show(); end('win', true, showCard); } },
@@ -195,11 +194,10 @@ export function createRound(h: RoundHooks) {
       lastMood = m;
       if (over || frozen) return;
       t += dt;
-      if (bigT >= 0 && t - bigT >= RR.doorWait) end('win'); // 4단계가 됐는데 현관문에 안 가도 이김
-      else if (t >= RR.day) end(bigT >= 0 ? 'win' : 'lose');
+      if (t >= RR.day) end('lose');
       show();
     },
-    stats: () => ({ size: G.stage, ratio: +G.ratio.toFixed(3), t, chain, best, broken, sighs, over, biggest: biggest.label }),
+    stats: () => ({ size: G.stage, ratio: +G.ratio.toFixed(3), total: +G.total.toFixed(3), maxed: G.maxed, t, chain, best, broken, sighs, caught: caughtN, over, biggest: biggest.label }),
     /** 시험용: 하루 시계를 이 초로 */
     skipTo(sec: number) { t = sec; },
   };

@@ -7,6 +7,7 @@ import { loadMarketProps } from './marketProps';
 import { captureProbe } from '../house/houseLight';
 import { createMarketPlay } from './marketPlay';
 import type { HouseCarry } from './marketHud';
+import { HR } from '../../shared/houseScale';
 
 export interface BootOpts {
   renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement;
@@ -44,7 +45,7 @@ export async function bootMarket(o: BootOpts) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = camera.aspect < 1 ? 70 : 58; // 시장 ×3 카메라(rules houseMarket stages[0].cam fov·fovTall)
+    camera.fov = camera.aspect < 1 ? HR.cam.fovTall : HR.cam.fov; camera.near = HR.cam.near; // 시장 = 어른 고양이 카메라(rules houseMarket stages[0].cam)
     camera.updateProjectionMatrix();
   };
   resize();

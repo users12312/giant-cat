@@ -48,6 +48,8 @@ export interface MarketProps {
   geos: Map<string, THREE.BufferGeometry>;
   /** 놓인 자리 둘레의 구운 빛(r = 둘레 거리) */
   lightAt(x: number, y: number, z: number, r: number): THREE.Color;
+  /** 진열 장식을 카메라에서 far m 안의 것만 그림(놀이 판, 매 화면 불러도 됨) */
+  cullDeco(cam: THREE.Vector3, far: number): void;
 }
 
 /** play = 놀이 판: 움직이는 물건(meta.props)은 그리지 않음(marketItems 가 물리와 같이 그림), 진열 장식(deco)만 */
@@ -93,6 +95,8 @@ export async function loadMarketProps(meta: MarketMeta, market: Market, base = '
   };
   const q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4();
   let tris = 0, decoTris = 0;
+  // 진열 장식(d_*)은 카메라에서 먼 것을 빼고 그림(cullDeco): 인스턴스 원래 행렬·색을 기억해 두고 가까운 것만 앞쪽에 모아 count 를 줄임
+  const decos: { im: THREE.InstancedMesh; pos: THREE.Vector3[]; mats: Float32Array; cols: Float32Array | null }[] = [];
   for (const [kind, list] of byKind) {
     const g = geos.get(kind);
     if (!g) { console.warn('[market] 모델 없음', kind); continue; }
@@ -111,8 +115,26 @@ export async function loadMarketProps(meta: MarketMeta, market: Market, base = '
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
     group.add(im);
+    if (kind.startsWith('d_')) decos.push({ im, pos: list.map((p) => new THREE.Vector3(p.p[0], p.p[1], p.p[2])), mats: (im.instanceMatrix.array as Float32Array).slice(), cols: im.instanceColor ? (im.instanceColor.array as Float32Array).slice() : null });
     const t = (g.index ? g.index.count : g.getAttribute('position').count) / 3 * list.length;
     if (kind.startsWith('d_')) decoTris += t; else tris += t;
   }
-  return { group, count: meta.props.length, tris: Math.round(tris), decoTris: Math.round(decoTris), geos, lightAt: (x, y, z, r) => light(x, y, z, r) };
+  const last = new THREE.Vector3(1e9, 0, 0);
+  /** 진열 장식 중 카메라에서 far m 안의 것만 그림(세상 삼각형 5만 한도 — 실제 크기 고양이 카메라는 낮아 시장 끝까지 다 보임). 카메라가 0.5 m 넘게 움직였을 때만 다시 고름. 그린 삼각형 */
+  function cullDeco(cam: THREE.Vector3, far: number) {
+    if (cam.distanceToSquared(last) < 0.25) return;
+    last.copy(cam);
+    const f2 = far * far;
+    for (const d of decos) {
+      let n = 0;
+      const M = d.im.instanceMatrix.array as Float32Array, C = d.im.instanceColor?.array as Float32Array | undefined;
+      d.pos.forEach((p, i) => {
+        if (p.distanceToSquared(cam) > f2) return;
+        if (n !== i) { M.set(d.mats.subarray(i * 16, i * 16 + 16), n * 16); if (C && d.cols) C.set(d.cols.subarray(i * 3, i * 3 + 3), n * 3); }
+        n++;
+      });
+      d.im.count = n; d.im.instanceMatrix.needsUpdate = true; if (d.im.instanceColor) d.im.instanceColor.needsUpdate = true;
+    }
+  }
+  return { group, count: meta.props.length, tris: Math.round(tris), decoTris: Math.round(decoTris), geos, lightAt: (x, y, z, r) => light(x, y, z, r), cullDeco };
 }

@@ -1,6 +1,7 @@
 // 아빠 묶음 시험(11-26 ⑤, 실제 시간): 높은 곳에선 못 잡음(올려다봄·의자·포기) · 좁은 틈은 들여다보기만 · 상자는 근처를 뒤져 찾아냄 ·
 // 잡히면 손해(안겨 있는 동안 시계 흐름 · 근처 물건을 닫힌 수납장에 치움 · 경계도 오름) · 경계도가 조용하면 내려감. 사진 shots/dad/<장면>-NN-<기분>.png
-// 뿌리치기(wriggle): 안 누르면 그대로 안겨 감 · 스페이스 연타(아기 약 8번)·좌우 번갈아(1단계 약 14번)면 빠져나와 옆으로 뛰어내림 · 빠져나온 뒤 grace(못 봄·못 들음).
+// 뿌리치기(wriggle): 안 누르면 그대로 안겨 감 · 스페이스 연타(아기 약 8번)·좌우 번갈아(청소년 약 11번 · 어른 약 14번)면 빠져나와 옆으로 뛰어내림 · 빠져나온 뒤 grace(못 봄·못 들음).
+// 11-26 실제 크기: 어른(배율 1.0)도 끝까지 잡힘 — 무거워 허리 젖히며 안고 감
 //  사진 shots/wriggle/<pc|phone>-*.png (VP=390x844 면 폰: &device=touch, [점프] 단추를 눌러 연타)
 // 사용: BASE=http://localhost:5197 [VP=390x844] node tools/house-dad-test.mjs [fridge|tower|narrow|box|catch|alert|wriggle|all]
 import { chromium } from 'playwright-core';
@@ -155,7 +156,7 @@ if (which === 'wriggle' || which === 'all') { // 뿌리치기
     if (errs.length) console.log(errs.join('\n'));
     await page.close();
   }
-  { // 3) 1단계 고양이: 좌우 번갈아(약 14번) · 몇 번 누르다 멈추면 게이지가 천천히 줄어듦
+  { // 3) 청소년: 좌우 번갈아(약 11번) · 몇 번 누르다 멈추면 게이지가 천천히 줄어듦
     const { page, errs } = await open();
     await E(page, 'h.grow.jumpTo(1);');
     await setup(page, [3.3, 0.35, 90, 0], [2.0, 1.2, 2.2]);
@@ -167,7 +168,23 @@ if (which === 'wriggle' || which === 'all') { // 뿌리치기
     let k = 0;
     while (k < 30 && (await wst(page)).held) { await press(page, k % 2 ? 'R' : 'L'); k++; await page.waitForTimeout(90); if (k === 8) await shot(page, 'big-wriggle'); }
     await page.waitForTimeout(1300); const a = await wst(page); await shot(page, 'big-landed');
-    check(`뿌리치기 · 1단계는 좌우 번갈아 ${k}번에 빠져나옴(아기보다 많이)`, got && !a.held && a.frees === 1 && k >= 9 && k <= 15 && a.mode !== 'air', { k, a });
+    check(`뿌리치기 · 청소년은 좌우 번갈아 ${k}번에 빠져나옴(아기보다 많이)`, got && !a.held && a.frees === 1 && k >= 9 && k <= 13 && a.mode !== 'air', { k, a });
+    if (errs.length) console.log(errs.join('\n'));
+    await page.close();
+  }
+  { // 4) 어른(실제 크기): 아빠가 끝까지 잡아 무겁게 안고 감 · 스페이스 연타 약 14번(가장 많이)
+    const { page, errs } = await open();
+    await E(page, 'h.grow.jumpTo(2);');
+    await setup(page, [3.3, 0.35, 90, 0], [2.2, 1.2, 2.2]);
+    const got = await waitHeld(page);
+    await page.waitForTimeout(1800);
+    await shot(page, 'adult-held');
+    const mood = (await wst(page)).mood;
+    let k = 0;
+    while (k < 24 && (await wst(page)).held) { await press(page, 'jump'); k++; await page.waitForTimeout(110); }
+    await page.waitForTimeout(1300); const a = await wst(page); await shot(page, 'adult-landed');
+    check('어른: 아빠가 끝까지 잡아 안음(못 잡음·뒷걸음 없음)', got && mood === 'pet', { got, mood });
+    check(`뿌리치기 · 어른은 스페이스 연타 ${k}번에 빠져나옴(청소년보다 많이)`, got && !a.held && a.frees === 1 && k >= 12 && k <= 16 && a.mode !== 'air', { k, a });
     if (errs.length) console.log(errs.join('\n'));
     await page.close();
   }

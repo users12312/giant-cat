@@ -45,7 +45,7 @@ export function buildMarketItems(scene: THREE.Scene, meta: MarketMeta, props: Ma
   const items: ItemSpec[] = [];
   const models: Record<string, ItemModel> = {};
   const mat = propMat();
-  const byKind = new Map<string, { im: THREE.InstancedMesh; list: { proxy: THREE.Object3D; i: number }[] }>();
+  const byKind = new Map<string, { im: THREE.InstancedMesh; list: { proxy: THREE.Object3D; i: number }[]; cols: Float32Array | null }>();
   const plan = new Map<string, MarketMeta['props']>();
   for (const p of meta.props) { if (!plan.has(p.m)) plan.set(p.m, []); plan.get(p.m)!.push(p); }
   const count: Record<string, number> = {};
@@ -86,20 +86,29 @@ export function buildMarketItems(scene: THREE.Scene, meta: MarketMeta, props: Ma
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     scene.add(im);
-    byKind.set(kind, { im, list: rows });
+    byKind.set(kind, { im, list: rows, cols: im.instanceColor ? (im.instanceColor.array as Float32Array).slice() : null });
   }
-  const zero = new THREE.Vector3(0, 0, 0);
-  /** 물리 걸음마다: 대리 물체 자리 → 인스턴스 행렬(먹는 중 작아짐 · 먹거나 깨지면 숨김 = 크기 0) */
+  let view: THREE.Vector3 | null = null, far2 = Infinity;
+  /** 물리 걸음마다: 대리 물체 자리 → 인스턴스 행렬(먹는 중 작아짐). 먹거나 깨진 것 · 카메라에서 far m 넘는 것(setView)은 빼고 앞쪽에 모아 count 를 줄임(세상 삼각형 5만) */
   function flush() {
-    for (const { im, list } of byKind.values()) {
+    for (const { im, list, cols } of byKind.values()) {
+      let n = 0;
+      const C = im.instanceColor?.array as Float32Array | undefined;
       for (const r of list) {
         const pr = r.proxy;
-        M.compose(pr.position, pr.quaternion, pr.visible ? pr.scale : zero);
-        im.setMatrixAt(r.i, M);
+        if (!pr.visible || (view && pr.position.distanceToSquared(view) > far2)) continue;
+        M.compose(pr.position, pr.quaternion, pr.scale);
+        im.setMatrixAt(n, M);
+        if (C && cols && n !== r.i) C.set(cols.subarray(r.i * 3, r.i * 3 + 3), n * 3);
+        n++;
       }
+      im.count = n;
       im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
     }
   }
+  /** 그릴 거리: 카메라 자리(매 화면 같은 벡터를 읽음) · far m(Infinity = 다 그림) */
+  function setView(cam: THREE.Vector3 | null, far = Infinity) { view = cam; far2 = far * far; }
   const tris = [...byKind.values()].reduce((a, { im }) => a + (im.geometry.index ? im.geometry.index.count : im.geometry.getAttribute('position').count) / 3 * im.count, 0);
-  return { items, models, flush, count: items.length, tris: Math.round(tris), meshes: [...byKind.values()].map((b) => b.im) };
+  return { items, models, flush, setView, count: items.length, tris: Math.round(tris), meshes: [...byKind.values()].map((b) => b.im) };
 }

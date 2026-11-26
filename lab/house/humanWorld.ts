@@ -12,7 +12,7 @@ export interface HumanWorld {
   catHidden(): boolean;
   /** (있으면) 지금 숨은 곳 이름·종류(catHouseWorld HIDES: narrow 좁은 틈 · under 밑 · box 막힌 곳 · behind 커튼 뒤) — 종류마다 아빠 반응이 다름 */
   catHide?(): { name: string; kind: 'narrow' | 'under' | 'box' | 'behind' } | null;
-  /** (있으면) 고양이 크기 단계 0 아기 · 1 고양이 · 2 큰 고양이 · 3 거대 고양이(판 도중 커짐, lab/house/catGrow.ts) — 단계별 반응용 */
+  /** (있으면) 고양이 크기 단계 0 아기 · 1 청소년 · 2 어른 · 3 빅캣(놀이 밖, 판 도중 커짐 lab/house/catGrow.ts) — 단계별 반응용 */
   catStage?(): number;
   /** (있으면) 4단계 고양이가 현관문에 닿으면 부름(끝 장면 직전) */
   onReachDoor?(cb: () => void): void;

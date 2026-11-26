@@ -10,7 +10,7 @@ import type { SizeStage } from './rules/houseSize';
 type W<T> = T extends number ? number : T extends string ? string : T extends readonly (infer U)[] ? W<U>[] : T extends object ? { -readonly [K in keyof T]: W<T[K]> } : T;
 type DeepMutable<T> = W<T>;
 const BASE = RULES.house, S = RULES.houseSize;
-let ST: readonly SizeStage[] = S.stages, KMAX = 3.2; // 단계 표(거실 기본 · 시장은 useStages 로 바꿈)
+let ST: readonly SizeStage[] = S.stages, KMAX = 3.2, WALL = true; // 단계 표(거실 기본 · 시장은 useStages 로 바꿈) · 벽 타기 되나
 
 type Extra = { cam: { fov: number; fovTall: number; near: number; tallDist: number; tallHeight: number; wide: number }; jump: { rate: number }; air: { jump: number; fwd: number; leap: number; climb: number; accel: number; runFrom: number; hard: number } };
 export const HR = JSON.parse(JSON.stringify(BASE)) as DeepMutable<typeof BASE> & Extra;
@@ -22,8 +22,10 @@ export const quick = () => Math.min(S.quick[1], Math.max(S.quick[0], 1 / Math.sq
 /** 배율 k 의 크기 단계(0~3): 그 단계 배율 이상이면 그 단계 */
 /** 지금 쓰는 단계 표 */
 export const stages = () => ST;
-/** 단계 표 바꾸기(시장 lab/market: ×3 → ×5) · kmax = 배율 상한. 부른 뒤 setCatScale 로 처음 크기를 다시 정함 */
-export function useStages(st: readonly SizeStage[], kmax = 3.2) { ST = st; KMAX = kmax; }
+/** 단계 표 바꾸기(시장 lab/market: 어른 한 칸) · kmax = 배율 상한 · wall = 벽 타기(시장은 끔: 높이 길은 점프로만). 부른 뒤 setCatScale 로 처음 크기를 다시 정함 */
+export function useStages(st: readonly SizeStage[], kmax = 3.2, wall = true) { ST = st; KMAX = kmax; WALL = wall; }
+/** 지금 장소에서 벽·가구 옆면에 붙어 오를 수 있나(거실 = 됨 · 시장 = 안 됨) */
+export const wallClimb = () => WALL;
 export const stageOf = (v: number) => { let i = 0; for (let n = 0; n < ST.length; n++) if (v >= ST[n].scale - 1e-3) i = n; return i; };
 
 /** 단계 표에서 배율 v 의 값(로그로 사이 값). 0.4 아래는 1단계 값(작은 쪽은 lin(k/0.4) 를 곱함) */

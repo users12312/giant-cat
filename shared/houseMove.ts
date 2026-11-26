@@ -3,7 +3,7 @@
 //   멈추기 = walk_stop_a·b(걷기 위상 0·0.5 에서 들어감, 뿌리 거리 stopDist), 돌기 = turn_l·r(뿌리 각도 turnAngle) — tools/blender/clips_house_gen.py 와 같은 식.
 // 좌표: x·z 바닥, y 위, 방향 yaw(0 = +z 를 봄, + = 왼쪽(+x)으로 돎). 길이 m · 시간 초. dt 는 1/30 이하로 나눠 부른다.
 import { RULES } from './rules';
-import { HR, catScale } from './houseScale';
+import { HR, catScale, wallClimb } from './houseScale';
 import { HouseWorld, surfaceAt, ceilingAt, pushCapsule, bodyBlockers } from './houseWorld';
 import { wrap } from './houseJump';
 import { AirState, launch, fallOff, airStep } from './houseAir';
@@ -127,7 +127,7 @@ function startTurn(s: CatState, diff: number) {
 
 /** 벽에 붙기: 발 높이 feet 에서 (dx,dz) 쪽 몸 앞 grab 안의 세운 면(방 벽·가구 옆면·커튼). 큰 몸(climbMax 넘음)·다시 붙기 대기 중엔 안 붙음 */
 function startGrip(s: CatState, w: HouseWorld, dx: number, dz: number, feet: number) {
-  if (catScale() > RULES.houseSize.climbMax || s.gripCd > 0) return false;
+  if (!wallClimb() || catScale() > RULES.houseSize.climbMax || s.gripCd > 0) return false;
   const CL = RULES.houseSize.climb;
   const wl = findWall(w, s.x, feet, s.z, dx, dz, MV.half + CL.grab);
   if (!wl) return false;

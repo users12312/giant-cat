@@ -97,15 +97,19 @@ export const HOUSE_HUMAN = {
   start: { calm: 8 }, // 시작하고 이만큼(초)은 일과에 몰두(보고 들어도 반응 안 함)
   peek: { secs: 3.2, near: 1.6 }, // 숨은 곳 들여다보기 시간 · 마지막 본 자리에서 이 안에 숨었으면 들여다보러
   look: { around: 2.6 }, // 살피러 가서 두리번거리는 시간
-  // 고양이 단계(0 아기 0.4배 · 1 고양이 0.8 · 2 큰 고양이 1.6 · 3 거대 3.0, world.catStage). 칸 = 단계
-  //  size 몸 배율(보이는 높이) · sight 보이는 거리 배수 · fill 알아채는 시간 배수(클수록 빨리 봄) · hear 소리 크기 배수 · grab 잡기 시작 거리(0 = 못 잡음)
-  //  chase 쫓기 걸음(빠르기 이름) · heavyLean 1단계 안아 들 때 뒤로 젖힘(도) · lift 2단계 '들어 보기' 시작 거리 · liftAgain 다시 들어 보기까지(초, 그 사이엔 막으며 뒷걸음만) · backoff 2단계 다가오면 뒷걸음 시작 거리
-  //  backStep 뒷걸음 거리 · hide 3단계 숨는 자리(주방 조리대 뒤 구석 · 냉장고 옆) · hideSecs 웅크려 있는 시간 · again 같은 반응 다시까지(초)
+  // 고양이 단계(world.catStage — 거실 = 고양이 크기 단계 그대로, 시장 상인 = rules/houseMarket.ts merchant.stageMap 으로 옮김). 칸 = 단계:
+  //  0 아기 0.4배 · 1 청소년 0.7 · 2 어른 1.0(놀이는 여기까지 — 11-26 사장님: 실제 크기만, 아빠는 끝까지 잡을 수 있음) · 3 빅캣 3.0(빅캣 20초용: 기겁·도망)
+  //  size 몸 배율(보이는 높이) · sight 보이는 거리 배수 · fill 알아채는 데 걸리는 시간 배수(클수록 늦게 알아챔 — 시간 = sight.fillOpen·fillNear × 이 값) · hear 소리 크기 배수 ·
+  //  grab 잡기 시작 거리(0 = 못 잡음 → '들어 보다 포기·뒷걸음' 반응, 지금은 빅캣만) · chase 쫓기 걸음(빠르기 이름) · heavy 이 단계부터 '무거운 고양이' 안기(허리 뒤로 젖힘·휘청, 느리게 나름)
+  //  heavyLean 무거운 고양이 안아 들 때 뒤로 젖힘(도) · lift '들어 보기' 시작 거리 · liftAgain 다시 들어 보기까지(초, 그 사이엔 막으며 뒷걸음만) · backoff 못 잡는 고양이가 다가오면 뒷걸음 시작 거리
+  //  backStep 뒷걸음 거리 · hide 빅캣에게서 숨는 자리(주방 조리대 뒤 구석 · 냉장고 옆) · hideSecs 웅크려 있는 시간 · again 같은 반응 다시까지(초)
   stage: {
-    // 아기(0)는 쉽게(11-26 사장님 '1단계인 만큼 더 쉽게'): 덜 멀리 보고(0.85) · 늦게 알아채고(fill 0.65) · 쫓기는 서두름(1.0 m/s) · 더 가까이 와야 잡기 시작(0.8)
-    size: [0.4, 0.8, 1.6, 3.0] as readonly number[], sight: [0.85, 1.2, 1.6, 2.2] as readonly number[], fill: [0.65, 0.8, 0.5, 0.3] as readonly number[],
-    hear: [1, 1.3, 1.8, 2.5] as readonly number[], grab: [0.8, 1.05, 0, 0] as readonly number[],
-    chase: ['hurry', 'hurry', 'walk', 'walk'] as readonly ('chase' | 'hurry' | 'walk')[],
+    // 아기(0)는 쉽게(11-26 사장님 '1단계인 만큼 더 쉽게', 75d18da): 덜 멀리 보고(0.85) · 늦게 알아채고 · 쫓기는 서두름(1.0 m/s) · 더 가까이 와야 잡기 시작(0.8)
+    //  (75d18da 의 fill 0.65 는 식에서 나누는 값이라 실제로는 1.5배 '빨리' 알아챘음 → 뜻대로 늦게 = 1/0.65 ≈ 1.55)
+    // 어른(2)은 조금 더 어렵게: 더 멀리 보이고(1.3) · 빨리 알아채고(0.7) · 소리 크고 · 큰 걸음으로 쫓고(chase 1.2 m/s) · 조금 더 멀리서 잡기 시작(1.1)
+    size: [0.4, 0.7, 1.0, 3.0] as readonly number[], sight: [0.85, 1.1, 1.3, 2.2] as readonly number[], fill: [1.55, 0.85, 0.7, 0.3] as readonly number[],
+    hear: [1, 1.2, 1.4, 2.5] as readonly number[], grab: [0.8, 0.95, 1.1, 0] as readonly number[],
+    chase: ['hurry', 'hurry', 'chase', 'walk'] as readonly ('chase' | 'hurry' | 'walk')[], heavy: 2,
     heavyLean: -14, lift: 1.15, liftAgain: 25, backoff: 1.4, backStep: 0.75,
     hide: [[6.42, 1.5], [6.1, -0.2]] as readonly (readonly [number, number])[], hideSecs: 9, again: 5,
   },
@@ -125,11 +129,11 @@ export const HOUSE_HUMAN = {
   pickup: { front: 0.12, frontK: 0.1, below: 0.08, palm: 0.012, arm: 0.55, bend: 58, squat: 0.32, reachSecs: 0.75, hitT: 0.45, reach: 0.3, step: 1.1, settle: 0.3, lift: 0.95, liftHeavy: 1.4, follow: 6, downSecs: 1.0 },
   // 뿌리치기(11-26 사장님 '잡혀도 뿌리칠 수 있게', lab/catmove/catWriggle.ts · lab/house/catEscape.ts): 안겨 있는 동안(들어 올리는 중 포함, 저녁 무릎 위는 빼고)
   //  스페이스(폰 [점프]) 연타 · 방향키 좌우(조이스틱 좌우) 번갈아 → 버둥 게이지. 가득 = 아빠 팔에서 빠져나와 옆으로 뛰어내림.
-  //  need 가득 차기까지 누름 수(단계 0 아기 · 1 고양이 — 2단계부터는 안기지 않음) · axis 좌우로 친 것으로 셀 기울기 · idle 이만큼(초) 안 누르면 줄기 시작 · decay 그 뒤 초당 줄어듦 ·
+  //  need 가득 차기까지 누름 수(단계 0 아기 · 1 청소년 · 2 어른 — 클수록 힘이 세서 덜 눌러도 될 것 같지만, 아빠도 꽉 안으므로 더 많이) · axis 좌우로 친 것으로 셀 기울기 · idle 이만큼(초) 안 누르면 줄기 시작 · decay 그 뒤 초당 줄어듦 ·
   //  kick 한 번 누를 때 버둥 세기 오름 · calm 버둥 세기 초당 가라앉는 빠르기 · hz 버둥 박자(초당) · shake 아빠 팔 흔들림(m, 버둥 세기 1 일 때) ·
   //  alert 뿌리치면 경계도 더 오름 · grace 빠져나온 뒤 이만큼(초) 아빠가 못 보고 못 들음(다시 못 잡음) · 빠져나오면 '근처 물건 수납장에 치우기'는 안 함(방석까지 못 데려갔으니) ·
   //  hop 뛰어내릴 때 위로 빠르기(m/s) · out 옆으로 착지 거리 후보(m, 가까운 것 먼저) — 둘 다 아기 값, 크면 √배율 · turn 고양이 머리 쪽에서 돌려 볼 각(도, 앞쪽 먼저) · see 카메라에서 착지 자리가 아빠 몸(이 반지름, m)에 가리면 뒤로 미룸 · lock 뛰어내리는 동안 + 이만큼(초) 조작 잠금
-  wriggle: { need: [8, 14] as readonly number[], axis: 0.5, idle: 0.4, decay: 0.2, kick: 0.45, calm: 2.2, hz: 3.4, shake: 0.03, alert: 0.1, grace: 4,
+  wriggle: { need: [8, 11, 14] as readonly number[], axis: 0.5, idle: 0.4, decay: 0.2, kick: 0.45, calm: 2.2, hz: 3.4, shake: 0.03, alert: 0.1, grace: 4,
     hop: 1.1, out: [0.6, 0.75, 0.45, 0.9, 0.3] as readonly number[], turn: [0, 25, -25, 50, -50, 80, -80, 115, -115, 150, -150, 180] as readonly number[], see: 0.3, lock: 0.25 },
   // 아빠 경계도(0~1, 화면 위 아빠 얼굴 초록·노랑·빨강 = levels 경계): catch 한 번 잡을 때 오름 · loud 큰 소리(크기 loudFrom 이상) 하나에 × 소리 크기만큼 오름 ·
   //  quiet 마지막 큰 소리 뒤 이만큼(초) 조용하면 내려가기 시작 · decay 초당 내려감 · decayHidden 숨어 있으면 초당 ·

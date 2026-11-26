@@ -1,9 +1,9 @@
-// 거실 → 시장 넘어가기(11-26, 설계 docs/시장-설계.md 13장 · 장치 B): 거실 4단계 + 현관 끝 장면(houseOutro, 골목) 뒤에 이어서
-//  ① 골목 세트장(4배로 키워 둔 것)을 실제 크기로 줄이며 카메라가 고양이 앞 위로 물러남 → 고양이 뒤 아파트 벽과 작은 현관문(고양이는 화면에서 그대로)
+// 거실 → 시장 넘어가기(11-26, 설계 docs/시장-설계.md 13장): 현관 탈출 장면(houseEscape → houseOutro, 실제 크기 골목) 뒤에 이어서
+//  ① 고양이는 골목 앞쪽으로 계속 뛰어감(아빠 반대쪽) · 카메라는 그 자리에 멈춰 천천히 위로 올라 멀어지는 고양이를 봄(실제 크기 그대로 — 줄이기·키우기 없음)
 //  ② 어두워짐 한 번 → 그 어둠 속에서 거실을 치우고(그리기 멈춤·집사·화면 글자·GPU 자원) 같은 화면(renderer·canvas·카메라)에 시장을 띄움(marketBoot)
 //  ③ 밝아지며 시장 입구 — 시장 이름 카드·할 일 카드(marketHud) · 거실 결과는 시장 끝 결과 카드에 같이(from).
 // 시장 자산은 거실 하는 동안 미리 받음(prefetchMarket: 시장 코드 조각 + 파일을 브라우저 캐시에, 처음 받는 양에 안 들어감).
-// 거실만 하고 끝내는 흐름(시간 끝·아빠 항복)은 그대로. `?market=0` 이면 예전처럼 골목 뒤 이김 카드. 숫자 RULES.houseMarket.fromHouse
+// 거실만 하고 끝내는 흐름(시간 끝·아빠 항복)은 그대로. `?market=0` 이면 골목 뒤 거실 이김 카드. 숫자 RULES.houseMarket.fromHouse
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import { preloadOutro } from './houseOutro';
@@ -25,9 +25,9 @@ export function prefetchMarket() {
 
 export interface ToMarketCtx {
   renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement; meta: HouseMeta;
-  house: { player: { state: { x: number; z: number }; sim(n: number, inp?: object): void; cat: { root: THREE.Object3D } }; manual: boolean; peek: { x: number; y: number; z: number; d: number; yaw: number; pitch: number } | null;
+  house: { player: { state: { x: number; z: number }; sim(n: number, inp?: { mx?: number; mz?: number; run?: boolean }): void; cat: { root: THREE.Object3D } }; manual: boolean; peek: { x: number; y: number; z: number; d: number; yaw: number; pitch: number } | null;
     round: { stats(): { t: number; broken: number; best: number; biggest: string } } };
-  /** 골목 장면(houseOutro): 매 화면 움직임을 멈춤 */
+  /** 탈출·골목 장면(houseEscape → houseOutro): 매 화면 움직임을 멈춤 */
   outro: { release(): void };
   /** 거실 그리기 멈춤·집사 치우기(houseMain) */
   stopHouse(): void;
@@ -48,22 +48,12 @@ export async function toMarket(c: ToMarketCtx) {
   void prefetchMarket();
   const alley = await preloadOutro();
   const P = c.house.player, fl = c.meta.entry?.floor ?? 0;
-  const g = alley.group, k0 = g.scale.x, O = alley.meta.origin;
-  const F = Math.sign(P.state.z - O[2]) || 1; // 골목 쪽(밖) z 부호
-  // 현관문 구멍(집 안은 숨겨 둠): 어두운 판으로 메움(골목 세트장 단위 = 문 0.95 m / SCALE, 같이 줄어듦)
-  const hole = new THREE.Mesh(new THREE.PlaneGeometry(0.95 / 4, 2.1 / 4), new THREE.MeshBasicMaterial({ color: 0x2a2018, side: THREE.DoubleSide }));
-  hole.position.set(0, 2.1 / 8, -0.003); // 블렌더 문턱 면(y 0) → three z 0, 밖 = -z
-  g.children[0]?.add(hole);
+  const O = alley.meta.origin, F = Math.sign(P.state.z - O[2]) || 1; // 골목 쪽(밖) z 부호
   // 처음 시점 = 골목 장면이 마지막으로 정한 고정 시점(peek: 보는 점·거리·방향 → 카메라 자리, catHouse.update 와 같은 식)
   const pk = c.house.peek, tgt0 = pk ? new THREE.Vector3(pk.x, pk.y, pk.z) : P.cat.root.position.clone();
   const cam0 = pk ? new THREE.Vector3(pk.x - Math.sin(pk.yaw) * Math.cos(pk.pitch) * pk.d, pk.y + Math.sin(pk.pitch) * pk.d, pk.z - Math.cos(pk.yaw) * Math.cos(pk.pitch) * pk.d) : c.camera.position.clone();
-  const cat = P.cat.root.position.clone();
-  // 끝 시점: 고양이 앞(밖 쪽) back m · 높이 up m 에서 고양이와 그 뒤 아파트 벽·현관문 사이(look 높이)를 봄 — 고양이 화면 크기는 거의 그대로, 세상만 줄어듦
-  const cam1 = new THREE.Vector3(cat.x + FH.side, FH.up, cat.z + F * FH.back), tgt1 = new THREE.Vector3(cat.x + (O[0] - cat.x) * 0.45, FH.look, cat.z + (O[2] - cat.z) * 0.45);
-  const pos = new THREE.Vector3(), tgt = new THREE.Vector3(), catC = cat.clone().setY(cat.y + 0.45);
-  // 고양이를 가운데 두고 빙 돌아 앞으로(고양이가 화면에서 안 빠지게): 고양이 기준 방향·거리·높이를 섞음
-  const polar = (v: THREE.Vector3) => { const dx = v.x - cat.x, dz = v.z - cat.z; return { a: Math.atan2(dx, dz), r: Math.hypot(dx, dz), h: v.y }; };
-  const P0 = polar(cam0), P1 = polar(cam1), dA = Math.atan2(Math.sin(P1.a - P0.a), Math.cos(P1.a - P0.a));
+  const pos = new THREE.Vector3(), tgt = new THREE.Vector3(), cat = new THREE.Vector3();
+  const side = RULES.houseMission.escape.side, z0 = P.state.z;
   const fade = document.createElement('div');
   fade.style.cssText = `position:fixed;inset:0;background:#1d1712;opacity:0;pointer-events:none;transition:opacity ${FH.fade}s;z-index:70`;
   document.body.appendChild(fade);
@@ -72,13 +62,14 @@ export async function toMarket(c: ToMarketCtx) {
     let last = performance.now(), t = 0;
     const frame = () => {
       const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
-      P.sim(Math.max(1, Math.min(3, Math.round(dt * 60))), {});
+      // 고양이: 골목 앞쪽으로 계속 뜀(아빠 반대쪽 줄)
+      P.sim(Math.max(1, Math.min(3, Math.round(dt * 60))), { mx: THREE.MathUtils.clamp((side - P.state.x) * 2, -0.5, 0.5), mz: F * FH.run, run: true });
       P.cat.root.position.y += fl; // 한 단 낮은 골목(houseOutro 와 같게)
       const u = ease(t / FH.secs);
-      g.scale.setScalar(k0 + (FH.scale - k0) * u); // 문턱(원점)을 가운데로 줄어듦 → 땅 높이 그대로
-      const a = P0.a + dA * u, r = P0.r + (P1.r - P0.r) * u;
-      pos.set(cat.x + Math.sin(a) * r, P0.h + (P1.h - P0.h) * u, cat.z + Math.cos(a) * r);
-      tgt.lerpVectors(tgt0, tgt1, u).lerp(catC, 0.7 * Math.sin(Math.PI * u));
+      // 카메라: 고양이를 반쯤만 따라가며(follow 몫) 천천히 up m 위로 · 보는 점은 멀어지는 고양이(조금 위)
+      pos.copy(cam0).setY(cam0.y + (FH.up - cam0.y) * u); pos.z += (P.state.z - z0) * FH.follow;
+      cat.copy(P.cat.root.position).setY(P.cat.root.position.y + FH.look);
+      tgt.lerpVectors(tgt0, cat, ease(Math.min(1, t / 0.8)));
       const d = pos.distanceTo(tgt);
       c.house.peek = { x: tgt.x, y: tgt.y, z: tgt.z, d, yaw: Math.atan2(tgt.x - pos.x, tgt.z - pos.z), pitch: Math.asin((pos.y - tgt.y) / d) };
       alley.sky.position.copy(c.camera.position);

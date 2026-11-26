@@ -1,8 +1,8 @@
-// 시장 한 판(5분): 위쪽 크기 게이지(단계 이름 · 점 둘 · 막대 · 남은 시간) · 연쇄 '+N' · 장치 D 이름 카드('시장') · 장치 A 할 일 카드(그림 3칸) · 결과 카드.
-// 게이지는 거실 catGrow(시장 표)로 차고, 떨어짐·쓰러짐·깨짐이 짧은 사이에 이어지면 연쇄로 더 참(거실 catRound 와 같은 식).
-// 끝: ×5 게이지가 가득('max') → 광장 천창 아래로(빛 고리 · 위 띠) → marketEnd 가 장면 뒤 win() · 시간이 다 되면 lose()(결과 카드만).
-// 숫자 shared/rules/houseMarket.ts round·cards. 그림 기호만(글자 간판·상표 없음), 글은 쉬운 말 짧게.
-// 결과 카드에 몸길이 비교(장치 B: 아기 → 거실 끝 → 시장 끝) · 거실에서 이어 왔으면(from) 거실 결과 한 줄 · 상인에게 잡힌 횟수.
+// 시장 한 판(5분): 위쪽 말썽 게이지('말썽' · 막대 · 크기 이름 · 남은 시간) · 연쇄 '+N' · 장치 D 이름 카드('시장') · 장치 A 할 일 카드(그림 3칸) · 결과 카드.
+// 게이지는 거실 catGrow(시장 표, 어른 한 구간)로 차고, 떨어짐·쓰러짐·깨짐이 짧은 사이에 이어지면 연쇄로 더 참(거실 catRound 와 같은 식).
+// 끝: 말썽 게이지가 가득('max') → '가득' 신호(marketPlay.setFull — 다음 담당 빅캣 20초) · 지금 기본은 광장 천창 아래로(빛 고리 · 위 띠) → marketEnd 가 장면 뒤 win() ·
+// 시간이 다 되면 lose()(결과 카드만). 숫자 shared/rules/houseMarket.ts round·cards. 그림 기호만(글자 간판·상표 없음), 글은 쉬운 말 짧게.
+// 결과 카드에 몸길이 비교(아기 → 어른 → 빅캣 자리는 다음 담당: bigLen) · 거실에서 이어 왔으면(from) 거실 결과 한 줄 · 상인에게 잡힌 횟수.
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { Grow } from '../house/catGrow';
@@ -17,8 +17,7 @@ const CSS = `
 .mk-bar i{position:absolute;inset:0;width:0;border-radius:999px;background:linear-gradient(90deg,#f6c453,#ef8a3a 60%,#e2553f);transition:width .35s cubic-bezier(.3,1.4,.6,1)}
 .mk-bar.hot i{animation:mk-glow .6s}
 @keyframes mk-glow{50%{filter:brightness(1.35)}}
-.mk-stg{min-width:44px;text-align:center;color:#c2611f;font-weight:900;white-space:nowrap}
-.mk-pips{display:flex;gap:3px}.mk-pips i{width:7px;height:7px;border-radius:50%;background:#e6d6c4}.mk-pips i.on{background:#ef8a3a}
+.mk-stg{min-width:44px;text-align:center;color:#c2611f;font-weight:900;white-space:nowrap;font-size:12px}
 .mk-top.max .mk-bar i{background:linear-gradient(90deg,#ffd27a,#ffb347);animation:mk-glow 1.2s infinite}
 .mk-time{min-width:34px;text-align:right;font-variant-numeric:tabular-nums}.mk-time.low{color:#d24c3c}
 .mk-pop{position:fixed;left:50%;top:32%;transform:translateX(-50%);z-index:22;font:900 30px system-ui,"Malgun Gothic",sans-serif;color:#ef8a3a;-webkit-text-stroke:5px #fff8ee;paint-order:stroke fill;pointer-events:none;opacity:0}
@@ -58,7 +57,7 @@ const ICON = {
 
 /** 거실에서 이어 들어올 때 넘겨받는 거실 결과(lab/house/houseToMarket.ts) */
 export interface HouseCarry { t: number; broken: number; best: number; biggest: string }
-/** 몸길이(m) = 배율 × 0.5(거실 아기 0.4배 = 0.2 m · ×3 = 1.5 m) */
+/** 몸길이(m) = 배율 × 0.5(거실 아기 0.4배 = 0.2 m · 어른 1.0 = 0.5 m — 실제 집고양이 머리-몸 약 46 cm, rules houseSize.real) */
 const LEN = (k: number) => k * 0.5;
 
 export interface MarketRoundHooks {
@@ -69,12 +68,14 @@ export interface MarketRoundHooks {
   chime(): void; tick(): void;
   labelOf?(id: string): string | undefined;
   restart(): void;
+  /** (다음 담당) 빅캣 몸길이(m) — 있으면 결과 카드 몸길이 줄에 '빅캣' 칸을 더함 */
+  bigLen?(): number | null;
 }
 
 export function createMarketRound(h: MarketRoundHooks) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const top = document.createElement('div'); top.className = 'mk-top';
-  top.innerHTML = '<span>크기</span><b class="mk-stg"></b><span class="mk-pips">' + ST.map(() => '<i></i>').join('') + '</span><div class="mk-bar"><i></i></div><span class="mk-time">5:00</span>';
+  top.innerHTML = '<span>말썽</span><div class="mk-bar"><i></i></div><b class="mk-stg"></b><span class="mk-time">5:00</span>';
   const pop = document.createElement('div'); pop.className = 'mk-pop';
   const hint = document.createElement('div'); hint.className = 'mk-hint'; hint.textContent = '광장 천창 아래로 가요!';
   const name = document.createElement('div'); name.className = 'mk-name'; name.innerHTML = ICON.market + '<span>시장</span>';
@@ -85,7 +86,7 @@ export function createMarketRound(h: MarketRoundHooks) {
   card.innerHTML = '<div><h2></h2><p class="sub"></p><div class="mk-len"></div><table></table><button>한 판 더</button></div>';
   document.body.append(top, pop, hint, name, todo, card);
   const fill = top.querySelector('.mk-bar i') as HTMLElement, bar = top.querySelector('.mk-bar') as HTMLElement, clock = top.querySelector('.mk-time') as HTMLElement;
-  const stg = top.querySelector('.mk-stg') as HTMLElement, pips = [...top.querySelectorAll('.mk-pips i')] as HTMLElement[];
+  const stg = top.querySelector('.mk-stg') as HTMLElement;
   const G = h.grow;
   let t = 0, over: 'win' | 'lose' | null = null, frozen = false, maxT = -1;
   let chain = 0, chainT = -99, best = 0, broken = 0, ate = 0, caughtN = 0;
@@ -93,9 +94,8 @@ export function createMarketRound(h: MarketRoundHooks) {
   const timers: number[] = [];
 
   function show() {
-    fill.style.width = `${Math.min(100, G.ratio * 100)}%`;
+    fill.style.width = `${Math.min(100, G.total * 100)}%`;
     stg.textContent = G.name();
-    pips.forEach((e, i) => e.classList.toggle('on', i <= G.stage));
     top.classList.toggle('max', G.maxed);
     hint.classList.toggle('on', G.maxed && !over && !frozen);
     const left = Math.max(0, RR.secs - t);
@@ -122,14 +122,15 @@ export function createMarketRound(h: MarketRoundHooks) {
     over = kind;
     if (kind === 'win') mark(2);
     const sec = Math.round(t);
-    const rows: [string, string][] = [['크기', kind === 'win' ? '지붕보다 커요' : G.name()], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['먹은 것', `${ate}개`], ['최고 연쇄', `${best}`], ['상인에게 잡힘', `${caughtN}번`]];
+    const rows: [string, string][] = [['크기', G.name()], ['말썽', `${Math.round(G.total * 100)}%`], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['먹은 것', `${ate}개`], ['최고 연쇄', `${best}`], ['상인에게 잡힘', `${caughtN}번`]];
     const F = h.from;
     if (F) rows.unshift(['거실', `${Math.floor(F.t / 60)}분 ${Math.round(F.t % 60)}초 · 깬 것 ${F.broken}개`]);
-    const lens: [string, number][] = [['아기', LEN(RULES.houseSize.stages[0].scale)], ['거실 끝', LEN(ST[0].scale)], ['시장 끝', LEN(kind === 'win' ? MR.end.scale : ST[G.stage].scale)]];
+    const lens: [string, number][] = [['아기', LEN(RULES.houseSize.stages[0].scale)], ['어른', LEN(ST[G.stage].scale)]];
+    const big = h.bigLen?.(); if (big) lens.push(['빅캣', big]); // 빅캣 20초(다음 담당)가 붙으면
     const most = Math.max(...lens.map((l) => l[1]));
     (card.querySelector('.mk-len') as HTMLElement).innerHTML = lens.map(([a, m]) => `<span>${a}</span><b style="width:${Math.max(3, m / most * 100).toFixed(0)}%"></b><em>${m < 1 ? Math.round(m * 100) + ' cm' : m.toFixed(1) + ' m'}</em>`).join('');
     (card.querySelector('h2') as HTMLElement).textContent = kind === 'win' ? '지붕을 뚫었어요!' : '시장 구경 끝';
-    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'win' ? '시장 지붕 위로 동네가 다 보여요.' : '해가 졌어요. 다음엔 천창까지 가 봐요.';
+    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'win' ? '시장 지붕 위로 동네가 다 보여요.' : '해가 졌어요. 다음엔 말썽 게이지를 가득 채워 봐요.';
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
     card.classList.add('on'); h.sfx.done(); hint.classList.remove('on');
   }
@@ -141,7 +142,7 @@ export function createMarketRound(h: MarketRoundHooks) {
   };
   G.on((e, stage) => {
     if (e === 'start') popUp(`쑥! ${ST[Math.min(ST.length - 1, stage + 1)].name}`);
-    if (e === 'max') { maxT = t; popUp('천창 아래로!'); }
+    if (e === 'max') { maxT = t; popUp('말썽 가득!'); }
     show();
   });
   show();
@@ -175,7 +176,7 @@ export function createMarketRound(h: MarketRoundHooks) {
     /** 끝 장면 동안 시계 멈춤 */
     freeze(on: boolean) { frozen = on; show(); },
     win() { end('win'); },
-    /** 매 화면: 시간 · ×5 가득 뒤 endWait 초 = 끝 장면을 부르라고 알림(true) */
+    /** 매 화면: 시간 · 말썽 가득 뒤 endWait 초 = 끝 장면을 부르라고 알림(true) */
     update(dt: number) {
       if (over || frozen) return false;
       t += dt;
@@ -183,7 +184,7 @@ export function createMarketRound(h: MarketRoundHooks) {
       if (t >= RR.secs) { end('lose'); return false; }
       return maxT >= 0 && t - maxT >= RR.endWait;
     },
-    stats: () => ({ t: +t.toFixed(1), over, chain, best, broken, ate, caught: caughtN, done: [...done], stage: G.stage, ratio: +G.ratio.toFixed(3), maxed: G.maxed, from: !!h.from }),
+    stats: () => ({ t: +t.toFixed(1), over, chain, best, broken, ate, caught: caughtN, done: [...done], stage: G.stage, ratio: +G.ratio.toFixed(3), total: +G.total.toFixed(3), maxed: G.maxed, from: !!h.from }),
     skipTo(sec: number) { t = sec; },
     /** 시험용: 카드가 보이나 */
     cards: () => ({ name: name.classList.contains('on'), todo: todo.classList.contains('on'), small: todo.classList.contains('small'), card: card.classList.contains('on'), hint: hint.classList.contains('on') }),

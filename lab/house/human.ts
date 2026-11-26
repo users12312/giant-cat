@@ -39,6 +39,8 @@ export async function createHuman(scene: THREE.Scene, room: Room | null, world: 
   let driver: 'ai' | 'player' = 'ai';
   return {
     root: body.root, body, brain, nav,
+    /** 몸 밖 장면 물체(발밑 접촉 그늘) — 장면 숨기기에서 아빠와 같이 남길 때(현관 탈출 houseEscape) */
+    extras: [...feet, under] as THREE.Object3D[],
     /** 머리 위 표시(? ! 등)를 띄움 — 시장 상인 소개 장면 등 */
     icon: (k: IconKind, secs?: number) => icons.show(k, secs),
     mood: () => (driver === 'player' ? 'player' : brain.mood()),
@@ -60,9 +62,10 @@ export async function createHuman(scene: THREE.Scene, room: Room | null, world: 
       icons.update(dt, body.headPos(hp));
       [body.bones.ballL, body.bones.ballR].forEach((b, i) => {
         b.getWorldPosition(fp);
-        const s = feet[i];
+        const s = feet[i], y0 = Math.min(0, body.root.position.y); // 바닥 높이(한 단 낮은 현관·골목이면 그만큼 내림 · 의자 위는 그대로 방바닥)
+        fp.y -= y0;
         if (s) {
-          s.position.set(fp.x, 0.004, fp.z);
+          s.position.set(fp.x, y0 + 0.004, fp.z);
           s.rotation.z = -body.root.rotation.y;
           (s.material as THREE.MeshBasicMaterial).opacity = 0.42 * THREE.MathUtils.clamp(1 - fp.y / 0.25, 0, 1);
         }
@@ -73,7 +76,7 @@ export async function createHuman(scene: THREE.Scene, room: Room | null, world: 
         }
       });
       body.bones.pelvis.getWorldPosition(fp);
-      under.position.set(fp.x, 0.003, fp.z);
+      under.position.set(fp.x, Math.min(0, body.root.position.y) + 0.003, fp.z);
     },
     dispose() {
       scene.remove(body.root, ...feet, under);

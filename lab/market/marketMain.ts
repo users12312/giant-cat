@@ -1,6 +1,6 @@
 // 시장(lab/market.html): 기본 = 놀이 판(marketBoot.ts → marketPlay.ts — 거실 고양이 조작·물리·성장·상인·끝 장면, `?stats=1` 숫자 · `?device=touch` 폰 단추 · `?ui=0` 사진용 · `?npc=0` 상인 없이) ·
 // `?preview=1` = 예전 미리보기(구운 시장 + 움직이는 물건 18종 + 크기 비교용 거실 고양이 ×3, 규칙 없음 — 아래 설명은 미리보기).
-// 시점: 거실 ×3 단계 카메라(rules/houseSize stages[3].cam: 거리 2.9 · 높이 1.15 · 19° 내려다봄). ?cam=low = 거실 아기 카메라를 7.5배(같은 '눈높이 느낌')
+// 시점: 거실 마지막(어른) 단계 카메라(rules/houseSize stages 끝 cam). ?cam=low = 거실 아기 카메라를 어른 배율만큼 키움(같은 '눈높이 느낌')
 // 주소 값: ?spot=entry|fish|plaza|high|dock|grain(처음 자리) · ?cat=0 · ?ui=0(단추 숨김, 사진용) · ?stats=1 · ?catq=lite|full · ?yaw=도 · ?pitch=도 · ?dist=m
 // 조작: 끌기 = 둘러보기, 휠 = 거리, WASD = 고양이 걷기(Shift 달리기), R/F = 위·아래(높이 길 보기)
 import * as THREE from 'three';
@@ -26,9 +26,9 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, 1, 0.05, 400);
 
 const ST = RULES.houseSize.stages;
-const BIG = ST[ST.length - 1]; // ×3 거대 고양이
+const BIG = ST[ST.length - 1]; // 어른 고양이(실제 크기, 11-26 — 예전엔 ×3 거대 고양이)
 const low = q.get('cam') === 'low';
-const k = BIG.scale / ST[0].scale; // 7.5: 아기 카메라를 키우는 배수
+const k = BIG.scale / ST[0].scale; // 2.5: 아기 카메라를 키우는 배수
 const CAM = low
   ? { dist: ST[0].cam.dist * k, height: ST[0].cam.height * k, pitch: ST[0].cam.pitch, fov: ST[0].cam.fov }
   : { dist: BIG.cam.dist, height: BIG.cam.height, pitch: BIG.cam.pitch, fov: BIG.cam.fov };
@@ -45,9 +45,9 @@ async function main() {
   const pMid = captureProbe(renderer, scene, new THREE.Vector3(14, 1.2, -10), 256); // 바닥 반사용(광장)
   market.setEnv(pMid.cube);
 
-  // 고양이(×3): 거실 놀이와 같은 크기 식(모델 1 단위 = RULES.house.unit × 3)
+  // 고양이(어른): 거실 놀이와 같은 크기 식(모델 1 단위 = RULES.house.unit × 배율)
   let cat: Cat | null = null;
-  const blob = contactShadow(1.3, 0.7, 0.5);
+  const blob = contactShadow(0.36 * BIG.scale, 0.24 * BIG.scale, 0.5);
   if (q.get('cat') !== '0') {
     const url = (q.get('catq') ?? 'full') === 'lite' ? '/models/cat-adult-lod1.glb' : '/models/cat-adult.glb';
     cat = await createCat({ url, length: 1 });

@@ -13,7 +13,7 @@ body.clean .ht-tip{display:none}
 export function createTip(house: CatHouse) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const el = document.createElement('div'); el.className = 'ht-tip';
-  el.innerHTML = '물건을 <b>떨어뜨리고 부수면</b> 커져요 · 아빠에게 들키지 마세요';
+  el.innerHTML = '물건을 <b>떨어뜨리고 부숴</b> 말썽 게이지를 채워요 · 아빠에게 들키지 마세요';
   document.body.appendChild(el);
   let gone = false;
   const hide = () => { if (gone) return; gone = true; el.classList.remove('on'); setTimeout(() => el.remove(), 700); };

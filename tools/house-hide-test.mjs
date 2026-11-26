@@ -1,6 +1,7 @@
 // 숨을 곳·도망 길 시험(11-26 ⑤): 고정 걸음(1/60초)으로 새 숨을 곳에 실제로 갈 수 있는지 + 숨음 판정(catHide 종류)을 확인하고 사진(shots/dad/hide-N.png).
 // 높은 곳(캣타워·책장·냉장고·창가 선반) = 점프·벽 타기 / 좁은 틈(소파·캣타워 사이·소파 끝 구석·냉장고 옆) / 막힌 곳(택배 상자·빨래 바구니) / 커튼 뒤.
-// 사용: BASE=http://localhost:5197 node tools/house-hide-test.mjs [stage]   (stage = 0 아기 기본, 1 고양이)
+// 사용: BASE=http://localhost:5197 node tools/house-hide-test.mjs [stage]   (stage = 0 아기 기본, 1 청소년, 2 어른)
+// 어른(실제 크기, 몸 약 0.5 m)은 택배 상자·빨래 바구니·소파 끝 구석에 몸이 안 들어감(11-26 실제 크기 — 클수록 숨을 곳이 줄어 조금 더 어렵게) · 창가 선반은 벽 타기 대신 바닥에서 점프로
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 const base = process.env.BASE || 'http://localhost:5197';
@@ -32,20 +33,21 @@ await reset(1.2, 2.12, 90, 0.83); await jump(); await check('소파 등받이 �
 await reset(2.05, 2.12, 90, 1.40); await jump(); await check('캣타워 → 책장 꼭대기(1.85)', (s) => Math.abs(s.g - 1.85) < 0.01);
 await reset(6.2, 1.0, 90); await until(400, deg(90), "s.mode !== 'climb' && s.ground > 1.5"); await S('h.player.sim(40)');
 await check('냉장고 옆면 벽 타기 → 냉장고 위(1.85)', (s) => Math.abs(s.g - 1.85) < 0.01);
-await reset(-2.3, 2.2, -90); await until(400, { mx: -1 }, "s.mode !== 'climb' && s.ground > 1.2"); await S('h.player.sim(40)');
-await check('창가 벽 타기 → 창가 선반(1.29)', (s) => Math.abs(s.g - 1.285) < 0.01);
+if (stage < 2) { await reset(-2.3, 2.2, -90); await until(400, { mx: -1 }, "s.mode !== 'climb' && s.ground > 1.2"); await S('h.player.sim(40)'); }
+else { await reset(-1.8, 2.2, -90); await jump(30, 40); await S('h.player.sim(30)'); }
+await check(stage < 2 ? '창가 벽 타기 → 창가 선반(1.29)' : '어른: 바닥에서 점프 → 창가 선반(1.29)', (s) => Math.abs(s.g - 1.285) < 0.01);
 // 좁은 틈
 await reset(1.62, 1.2, 0); await until(200, deg(0), 's.z > 1.95'); await S('h.player.sim(20)');
 await check('소파·캣타워 사이 틈으로 들어감 = 숨음(narrow)', (s) => s.hide.startsWith('narrow') && s.z > 1.9);
 await reset(-1.1, 1.55, 0); await S('h.player.sim(10)'); await until(300, deg(-90), 's.x < -1.0'); await until(200, deg(0), 's.z > 2.2'); await S('h.player.sim(20)');
-await check('소파 끝 구석(협탁 뒤)으로 들어감 = 숨음(narrow)', (s) => s.hide.startsWith('narrow'));
+await check(stage < 2 ? '소파 끝 구석(협탁 뒤)으로 들어감 = 숨음(narrow)' : '어른: 소파 끝 구석은 몸이 커서 안 들어감(안 숨음)', (s) => stage < 2 ? s.hide.startsWith('narrow') : !s.hide);
 await reset(6.2, 1.54, 90); await S('h.player.sim(70, a[0])', deg(90)); await check('냉장고 옆 틈 = 숨음(narrow)', (s) => s.hide.startsWith('narrow'));
 // 막힌 곳
-await reset(1.70, stage ? -1.4 : -1.55, 180); await jump(stage ? 18 : 32, 30); // 1단계는 반쯤 꾹(끝까지면 벽에 붙음) await S('h.player.sim(30)');
-await check('택배 상자에 뛰어 들어감 = 숨음(box)', (s) => s.hide === 'box:box' && s.g < 0.02);
+await reset(1.70, -1.55, 180); await jump(stage ? 18 : 32, 30); // 청소년은 반쯤 꾹(끝까지면 벽에 붙음) await S('h.player.sim(30)');
+await check(stage < 2 ? '택배 상자에 뛰어 들어감 = 숨음(box)' : '어른: 택배 상자엔 몸이 안 들어감(안 숨음)', (s) => stage < 2 ? s.hide === 'box:box' && s.g < 0.02 : !s.hide.startsWith('box'));
 await reset(1.70, -2.19, 0, 0.008); await jump(); await S('h.player.sim(30)');
 await check('택배 상자에서 뛰어 나옴', (s) => !s.hide && s.g < 0.02 && s.z > -2.0, false);
-await reset(4.42, 1.62, 0); await jump(stage ? 14 : 32, 30); await check('빨래 바구니 들어감 = 숨음(box)', (s) => s.hide.startsWith('box'));
+await reset(4.42, 1.62, 0); await jump(stage ? 14 : 32, 30); await check(stage < 2 ? '빨래 바구니 들어감 = 숨음(box)' : '어른: 빨래 바구니엔 몸이 안 들어감(안 숨음)', (s) => stage < 2 ? s.hide.startsWith('box') : !s.hide.startsWith('box'));
 // 뒤
 await reset(-2.3, 1.6, -90); await until(40, { mx: -1 }, 's.x < -2.5 || s.mode === "climb"'); await S('h.player.sim(30)');
 await check('커튼 뒤 = 숨음(behind) 또는 커튼에 붙음', (s) => s.hide.startsWith('behind') || s.mode === 'climb', false);
