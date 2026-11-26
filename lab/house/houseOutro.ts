@@ -185,6 +185,8 @@ export function playOutro(ctx: OutroCtx) {
   requestAnimationFrame(frame);
   return {
     done,
+    /** 이 장면의 매 화면 움직임만 멈춤(골목·카메라 자리는 그대로 — 시장으로 넘어가는 장면 houseToMarket 이 이어받음) */
+    release() { alive = false; },
     /** 되돌리기([한 판 더]): 집 다시 보이기·문 닫기·조작 돌려주기 */
     stop() {
       alive = false;

@@ -2,6 +2,7 @@
 // 주소 값: ?view=eye|back|room|top|kitchen(처음 시점) · ?tm=agx|neutral(톤 매핑) · ?ui=0(단추 숨김, 사진용) · ?stats=1(삼각형·그리기·받은 양)
 //          ?cat=0 · ?butler=0(빼고 보기) · ?probe=0(빛 탐침 끄기, 비교용)
 //          ?play=1 = 놀이: 내가 조작하는 고양이(lab/catmove/catPlayer) + 물리 물건 13개(catPhysics) — catHouse.ts. 집사 연결 house.human(HumanWorld)
+//          4단계 현관 끝 장면 뒤 = 같은 화면에서 시장으로 이어짐(houseToMarket.ts, 시장 자산은 거실 하는 동안 미리 받음) · ?market=0 = 예전처럼 골목 뒤 이김 카드
 // 조립: houseRoom(구운 방) → houseActors(고양이·집사) → houseLight(빛 탐침·해·그림자) → houseView(시점·회전)
 import { loadStep, loadDone } from './houseLoad'; // 맨 먼저: fetch 를 감싸 받은 양을 셈
 import * as THREE from 'three';
@@ -13,6 +14,7 @@ import { createCatHouse, CatHouse } from './catHouse';
 import { createHuman, Human } from './human';
 import { HR } from '../../shared/houseScale';
 import { createTip } from './houseTip';
+import { RULES } from '../../shared/rules';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -110,8 +112,15 @@ async function main() {
     resize();
     createTip(house); // 시작 뒤 한 줄 안내(첫 말썽에 사라짐)
     // 끝 장면(4단계 고양이가 현관에 닿으면 · ?outro=1 이면 바로): 판 시계 멈춤 → 골목 장면(늦게 불러옴) → 이김 카드(아빠 항복 장면 없이) · [한 판 더] = 되돌림
-    let outroH: { stop(): void } | null = null;
-    const outro = () => { if (outroH) return; house!.round.freeze(true); void import('./houseOutro').then((o) => { outroH = o.playOutro({ renderer, scene, camera, room, meta, house: house!, human: () => human, onDone: () => { dispatchEvent(new Event('house-outro-done')); house!.round.winQuiet(); } }); (window as unknown as { __outro: unknown }).__outro = outroH; }); };
+    let outroH: { stop(): void; release(): void } | null = null;
+    const toMarketOn = q.get('market') !== '0';
+    const goMarket = () => { // 골목 뒤 → 시장(이김 표시만, 카드는 시장 끝에 한꺼번에)
+      house!.round.winQuiet(false);
+      void import('./houseToMarket').then((t) => t.toMarket({ renderer, scene, camera, canvas, meta, house: house!, outro: outroH!, q, info, catUrl: catUrl(q),
+        stopHouse: () => { renderer.setAnimationLoop(null); human?.dispose(); human = null; } }));
+    };
+    const outro = () => { if (outroH) return; house!.round.freeze(true); void import('./houseOutro').then((o) => { outroH = o.playOutro({ renderer, scene, camera, room, meta, house: house!, human: () => human, onDone: () => { dispatchEvent(new Event('house-outro-done')); if (toMarketOn) goMarket(); else house!.round.winQuiet(); } }); (window as unknown as { __outro: unknown }).__outro = outroH; }); };
+    if (toMarketOn) setTimeout(() => void import('./houseToMarket').then((t) => t.prefetchMarket()), RULES.houseMarket.fromHouse.prefetch * 1000); // 시장 자산 미리 받기(처음 받는 양에 안 들어감)
     house.round.onAgain(() => { outroH?.stop(); outroH = null; });
     house.onReachDoor(outro); if (q.has('outro')) outro();
   }

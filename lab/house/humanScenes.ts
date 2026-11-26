@@ -9,13 +9,15 @@ import type { Nav, V2 } from './humanNav';
 import { yawTo, type Mover, type Step, type Steps } from './humanSteps';
 import type { React } from './humanReact';
 import type { IconKind } from './humanIcons';
-import type { HumanWorld } from './humanBrain';
+import type { HumanWorld, Tune, HideRect } from './humanWorld';
 import { makePickup } from './humanPickup';
 
 export interface Ctx {
   // (humanStage 도 이 Ctx 를 씀)
   body: HumanBody; nav: Nav; world: HumanWorld; S: Steps; Rx: React; m: Mover; cat: THREE.Vector3;
   icon(k: IconKind, secs?: number): void;
+  /** (시장) 장소마다 바뀌는 숫자 · 숨을 곳(없으면 거실) */
+  tune?: Tune; hides?: readonly HideRect[];
 }
 
 const v2 = (p: THREE.Vector3): V2 => ({ x: p.x, z: p.z });
@@ -65,7 +67,7 @@ export function makeScenes(c: Ctx) {
     })];
     const bed = world.bed?.();
     if (bed) {
-      steps.push(S.go(standBy(bed, H.pickup.reach), { speed: heavy ? 'heavy' : 'carry', kind: 'carry', stop: 0.03, onTick: (dt) => { t += dt; hug(1, t); if (heavy) body.lean(H.stage.heavyLean * 0.7); body.lookAt(body.held.getWorldPosition(tmp), 0.6); return false; } }),
+      steps.push(S.go(standBy(bed, c.tune?.pickReach ?? H.pickup.reach), { speed: heavy ? 'heavy' : 'carry', kind: 'carry', stop: 0.03, onTick: (dt) => { t += dt; hug(1, t); if (heavy) body.lean(H.stage.heavyLean * 0.7); body.lookAt(body.held.getWorldPosition(tmp), 0.6); return false; } }),
         S.turn(() => yawTo(m.pos, v2(bed))), unreach());
     }
     const release = () => { world.holdCat!(null); world.onCaught(); };

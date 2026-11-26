@@ -1,4 +1,4 @@
-// 시장 놀이(lab/market.html — 1차 판 1단계: 고양이·물건·성장·끝. 상인·거실 → 시장 넘어가는 장면은 다음 담당).
+// 시장 놀이(lab/market.html — 1차 판: 고양이·물건·성장·끝 + 상인 3명 merchants.ts · 거실 끝 장면에서 이어 들어오면 from = 거실 결과(lab/house/houseToMarket.ts)).
 // 거실 것을 그대로 붙임: 조작 고양이 lab/catmove/catPlayer · 물리 lab/house/catPhysics(+ catShatter 깨짐) · 몸으로 밀기·앞발 돕기 catTopple ·
 //   부술수록 커짐 catGrow(시장 표·끝 게이지) · 먹기 catEat · 넘어뜨릴 물건 빛 houseMark. 시장 것: 모양 marketSolids · 물건 marketItems ·
 //   게이지·카드 marketHud · 끝 장면 marketEnd · 소리 marketSfx. 숫자 shared/rules/houseMarket.ts.
@@ -23,8 +23,10 @@ import { buildMarketItems, marketRule } from './marketItems';
 import { createMarketRound } from './marketHud';
 import { createMarketEnd } from './marketEnd';
 import { createMarketSfx } from './marketSfx';
+import { createMerchants } from './merchants';
 import type { Market, MarketMeta } from './marketWorld';
 import type { MarketProps } from './marketProps';
+import type { HouseCarry } from './marketHud';
 
 const MR = RULES.houseMarket;
 /** 빛 탐침 자리(three, 바닥 위 1.2 m): 입구·생선·광장·북쪽 큰길·옆길 남북·가로길·서·동 뒷골목 */
@@ -33,6 +35,10 @@ const PROBES: [number, number][] = [[11.5, -3], [11.3, -10], [14.5, -10.5], [11.
 export interface MarketPlayOpts {
   renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement;
   meta: MarketMeta; market: Market; props: MarketProps; catUrl: string; touchUi: boolean;
+  /** 거실에서 이어 들어옴: 거실 결과(시장 끝 결과 카드에 같이) */
+  from?: HouseCarry | null;
+  /** false = 상인 없이(?npc=0) */
+  npc?: boolean;
 }
 
 export async function createMarketPlay(o: MarketPlayOpts) {
@@ -88,11 +94,17 @@ export async function createMarketPlay(o: MarketPlayOpts) {
   });
   const far0 = o.camera.far;
   round = createMarketRound({
-    grow: g, sfx: p.sfx, chime: () => sfx.chime(), tick: () => sfx.tick(), labelOf: (id) => physics.labelOf(id),
+    grow: g, sfx: p.sfx, chime: () => sfx.chime(), tick: () => sfx.tick(), labelOf: (id) => physics.labelOf(id), from: o.from ?? null,
     restart: () => {
-      end.reset(); physics.restoreAll(); g.reset(); p.reset(S.x, S.z, S.yaw, 0); mw.focus(S.x, S.z, true);
+      end.reset(); physics.restoreAll(); g.reset(); p.hold(null); p.reset(S.x, S.z, S.yaw, 0); mw.focus(S.x, S.z, true); npc?.reset();
       o.camera.far = far0; o.camera.updateProjectionMatrix(); peek = null;
     },
+  });
+
+  // 상인 3명(거실 아빠 코드 그대로 — merchants.ts): 끝 장면·결과 카드 동안 멈춤 · 잡히면 입구로 + 게이지 깎임
+  const npc = o.npc === false ? null : await createMerchants({
+    scene: o.scene, camera: o.camera, world, stat: mw.all(), player: p, physics, grow: g, envAt, start: { x: S.x, z: S.z, yaw: S.yaw },
+    paused: () => end.active || !!round?.over, onCaught: () => round?.caught(),
   });
 
   // 장치 E: ×5 가 되는 순간 광장 앞 상자 벽(이제 밀림)을 2초 비춤
@@ -101,15 +113,17 @@ export async function createMarketPlay(o: MarketPlayOpts) {
   const gate = new THREE.Vector3(MR.gate.x, 0.45, MR.gate.z);
 
   const api = {
-    player: p, physics, world, mw, grow: g, round, end, eat, sfx, items, camera: o.camera,
-    /** 시험 도구가 걸음을 직접 돌릴 때 true(화면은 그리기만) */
-    manual: false,
+    player: p, physics, world, mw, grow: g, round, end, eat, sfx, items, camera: o.camera, npc,
+    /** 시험 도구가 걸음을 직접 돌릴 때 true(화면은 그리기만) · npcSim = 그때 상인도 같은 고정 걸음으로(아니면 시험 동안 상인 멈춤) */
+    manual: false, npcSim: false,
     /** 시험용 고정 걸음(1/60초 n 번): 둘레 상자 고르기 → 커지기 → 조작 한 걸음(점프·앞발은 첫 걸음만) */
     sim(n: number, inp: Partial<{ mx: number; mz: number; run: boolean; jump: boolean; paw: boolean; jumpHeld: boolean }> = {}) {
       for (let i = 0; i < n; i++) {
         mw.focus(p.state.x, p.state.z);
         g.update(1 / 60);
-        p.sim(1, i === 0 ? inp : { ...inp, jump: false, paw: false });
+        if (p.held) p.update(1 / 60); // 안겨 가는 중: 손 자리를 따라감(버둥 입력은 실제 키)
+        else p.sim(1, i === 0 ? inp : { ...inp, jump: false, paw: false });
+        if (this.npcSim) npc?.update(1 / 60);
       }
     },
     /** 끝 장면을 시작(천창 아래에 섰거나 기다림이 끝남) */
@@ -119,6 +133,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
       mw.focus(s.x, s.z);
       if (!this.manual) g.update(dt);
       if (this.manual) p.camUpdate(dt); else p.update(dt);
+      if (!this.manual) npc?.update(dt);
       if (round!.update(dt)) this.finish(); // ×5 가득 뒤 기다림이 끝남
       // 끝: ×5 가득 + 천창 아래 바닥에 섬
       if (g.maxed && !end.active && !round!.over && s.ground < 0.05 && s.mode !== 'air' && mw.underSky(s.x, s.z)) this.finish();
@@ -134,6 +149,8 @@ export async function createMarketPlay(o: MarketPlayOpts) {
         o.camera.lookAt(look);
         if (peek.t >= MR.gate.secs) peek = null;
       }
+      const gl = !peek && !end.active ? npc?.glance() : null; // 장치 C: 생선 상인 쪽을 잠깐 봄
+      if (gl) { const cur = new THREE.Vector3(); o.camera.getWorldDirection(cur).multiplyScalar(gl.at.distanceTo(o.camera.position)).add(o.camera.position); o.camera.lookAt(cur.lerp(gl.at, gl.w)); }
       blob.visible = !end.active;
       blob.position.set(s.x, s.ground + 0.004, s.z);
       blob.rotation.z = s.yaw + Math.PI / 2;

@@ -6,31 +6,31 @@
 import * as THREE from 'three';
 import type { Room } from './houseRoom';
 import { loadHumanBody } from './humanBody';
-import { createBrain, type HumanWorld } from './humanBrain';
+import { createBrain, type HumanWorld, type HumanCfg } from './humanBrain';
 import { createNav } from './humanNav';
-import { createIcons } from './humanIcons';
+import { createIcons, type IconKind } from './humanIcons';
 import { contactShadow } from './houseLight';
 import { createSteps } from './humanSfx';
 import { createPilot, type HumanInput } from './humanPilot';
 
-export type { HumanWorld, Mood } from './humanBrain';
+export type { HumanWorld, Mood, HumanCfg } from './humanBrain';
 export type { HumanInput } from './humanPilot';
 
-export async function createHuman(scene: THREE.Scene, room: Room | null, world: HumanWorld, o: { start?: { x: number; z: number; yaw: number }; env?: THREE.Texture; sound?: boolean } = {}) {
+export async function createHuman(scene: THREE.Scene, room: Room | null, world: HumanWorld, o: { start?: { x: number; z: number; yaw: number }; env?: THREE.Texture; sound?: boolean; cfg?: HumanCfg; feet?: boolean } = {}) {
   void room; // 방 모양은 humanNav.SOLIDS(house_room.py 숫자). 방 객체는 앞으로 빛 탐침 등에 씀
   const body = await loadHumanBody();
-  const nav = createNav();
+  const nav = createNav(o.cfg?.solids, o.cfg?.area); // 시장 = cfg(길·눈 가림 상자·바닥 범위), 거실 = 비움
   const icons = createIcons(scene);
   const st = o.start ?? { x: 0.78, z: 1.0, yaw: Math.PI };
   body.root.position.set(st.x, 0, st.z);
   body.root.rotation.y = st.yaw;
   scene.add(body.root);
   if (o.env) body.root.traverse((x) => { const mm = (x as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mm?.isMeshStandardMaterial) { mm.envMap = o.env!; mm.needsUpdate = true; } });
-  // 발밑 접촉 그늘 둘(규칙: 진짜 그림자는 고양이만)
-  const feet = [contactShadow(0.2, 0.32, 0.42), contactShadow(0.2, 0.32, 0.42)];
+  // 발밑 접촉 그늘 둘(규칙: 진짜 그림자는 고양이만) · feet: false = 몸 밑 하나만(시장 상인: 그리기 줄이기)
+  const feet = o.feet === false ? [] : [contactShadow(0.2, 0.32, 0.42), contactShadow(0.2, 0.32, 0.42)];
   const under = contactShadow(0.62, 0.62, 0.22);
   scene.add(...feet, under);
-  const brain = createBrain(body, nav, world, (k, s) => icons.show(k, s));
+  const brain = createBrain(body, nav, world, (k, s) => icons.show(k, s), o.cfg);
   function setDriver(d: 'ai' | 'player') { if (d === driver) return; driver = d; brain.paused = d === 'player'; pilot.reset(); }
   const hp = new THREE.Vector3(), fp = new THREE.Vector3();
   const sfx = o.sound === false ? null : createSteps();
@@ -39,6 +39,8 @@ export async function createHuman(scene: THREE.Scene, room: Room | null, world: 
   let driver: 'ai' | 'player' = 'ai';
   return {
     root: body.root, body, brain, nav,
+    /** 머리 위 표시(? ! 등)를 띄움 — 시장 상인 소개 장면 등 */
+    icon: (k: IconKind, secs?: number) => icons.show(k, secs),
     mood: () => (driver === 'player' ? 'player' : brain.mood()),
     /** 항복(엉망 게이지 가득): 머리 감싸기 → 비틀비틀 소파 → 털썩 드러눕기 → 팔 늘어뜨림 → world.onGiveUp */
     giveUp: () => { setDriver('ai'); brain.giveUp(); },
@@ -59,9 +61,11 @@ export async function createHuman(scene: THREE.Scene, room: Room | null, world: 
       [body.bones.ballL, body.bones.ballR].forEach((b, i) => {
         b.getWorldPosition(fp);
         const s = feet[i];
-        s.position.set(fp.x, 0.004, fp.z);
-        s.rotation.z = -body.root.rotation.y;
-        (s.material as THREE.MeshBasicMaterial).opacity = 0.42 * THREE.MathUtils.clamp(1 - fp.y / 0.25, 0, 1);
+        if (s) {
+          s.position.set(fp.x, 0.004, fp.z);
+          s.rotation.z = -body.root.rotation.y;
+          (s.material as THREE.MeshBasicMaterial).opacity = 0.42 * THREE.MathUtils.clamp(1 - fp.y / 0.25, 0, 1);
+        }
         if (fp.y > 0.06) lifted[i] = true;
         else if (lifted[i] && fp.y < 0.035) {
           lifted[i] = false;

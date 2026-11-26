@@ -9,6 +9,7 @@ import { HIDES } from './catHouseWorld';
 import { yawTo, type Step } from './humanSteps';
 import type { V2 } from './humanNav';
 import type { Ctx } from './humanScenes';
+import type { HideRect } from './humanWorld';
 
 const U = H.hunt, A = H.alert;
 const v2 = (p: THREE.Vector3): V2 => ({ x: p.x, z: p.z });
@@ -189,7 +190,7 @@ export function makeHunt(c: Ctx, k: HuntHooks) {
 
   /** 막힌 곳을 뒤짐: 마지막 본 자리(from)에서 가까운 숨을 곳을 하나씩 쭈그려 들여다봄 → 찾으면 상자·바구니는 꺼냄, 틈·밑은 들여다보기(못 꺼냄) */
   function searchSpots(from: THREE.Vector3): Step[] {
-    const list = HIDES.map((h) => ({ h, c: new THREE.Vector3((h.x0 + h.x1) / 2, 0, (h.z0 + h.z1) / 2) }))
+    const list = (c.hides ?? (HIDES as readonly HideRect[])).map((h) => ({ h, c: new THREE.Vector3((h.x0 + h.x1) / 2, 0, (h.z0 + h.z1) / 2) }))
       .filter((s) => s.c.distanceTo(tmp.set(from.x, 0, from.z)) < U.radius)
       .sort((a, b) => a.c.distanceTo(from) - b.c.distanceTo(from)).slice(0, U.spots);
     const steps: Step[] = [];

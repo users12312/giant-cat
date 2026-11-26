@@ -2,6 +2,7 @@
 // 게이지는 거실 catGrow(시장 표)로 차고, 떨어짐·쓰러짐·깨짐이 짧은 사이에 이어지면 연쇄로 더 참(거실 catRound 와 같은 식).
 // 끝: ×5 게이지가 가득('max') → 광장 천창 아래로(빛 고리 · 위 띠) → marketEnd 가 장면 뒤 win() · 시간이 다 되면 lose()(결과 카드만).
 // 숫자 shared/rules/houseMarket.ts round·cards. 그림 기호만(글자 간판·상표 없음), 글은 쉬운 말 짧게.
+// 결과 카드에 몸길이 비교(장치 B: 아기 → 거실 끝 → 시장 끝) · 거실에서 이어 왔으면(from) 거실 결과 한 줄 · 상인에게 잡힌 횟수.
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { Grow } from '../house/catGrow';
@@ -42,6 +43,8 @@ const CSS = `
 .mk-card>div{pointer-events:auto;background:#fff8ee;border-radius:22px;padding:16px 22px;text-align:center;font:600 14px/1.5 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 8px 30px rgba(40,20,10,.3);min-width:240px;max-width:360px}
 @media (min-width:900px) and (orientation:landscape){.mk-card{left:auto;right:28px;top:0;bottom:0;align-items:center;padding:0}.mk-card>div{padding:20px 24px;font-size:15px}}
 .mk-card h2{margin:0 0 4px;font-size:22px}.mk-card table{margin:8px auto 0;border-collapse:collapse}.mk-card td{padding:2px 8px;text-align:left}.mk-card td+td{text-align:right;font-weight:800}
+.mk-len{margin:10px auto 0;display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;font-size:12px;max-width:300px}
+.mk-len b{height:10px;border-radius:999px;background:linear-gradient(90deg,#f6c453,#ef8a3a);min-width:6px}.mk-len span{white-space:nowrap}.mk-len em{font-style:normal;font-weight:800}
 .mk-card button{margin-top:14px;font:700 16px system-ui,"Malgun Gothic",sans-serif;padding:11px 24px;border-radius:999px;border:3px solid #4A2A14;background:#FFC94A;color:#4A2A14;box-shadow:0 3px 0 #4A2A14}
 body.clean .mk-top,body.clean .mk-hint,body.clean .mk-todo,body.clean .mk-name{display:none}
 `;
@@ -53,7 +56,14 @@ const ICON = {
   sky: '<svg viewBox="0 0 48 48" width="42" height="42"><path d="M8 8h32v12H8z" fill="#bfe0f2"/><path d="M8 8h32v12H8zM18.6 8v12M29.3 8v12M8 14h32" stroke="#4e5b60" stroke-width="2" fill="none"/><path d="M16 44c0-9 3-15 8-15s8 6 8 15z" fill="#ef8a3a"/><path d="M18 31l1.5-5 3.5 3.5M30 31l-1.5-5-3.5 3.5" fill="#ef8a3a"/><path d="M24 26v-4" stroke="#ef8a3a" stroke-width="2.4" stroke-linecap="round"/></svg>',
 };
 
+/** 거실에서 이어 들어올 때 넘겨받는 거실 결과(lab/house/houseToMarket.ts) */
+export interface HouseCarry { t: number; broken: number; best: number; biggest: string }
+/** 몸길이(m) = 배율 × 0.5(거실 아기 0.4배 = 0.2 m · ×3 = 1.5 m) */
+const LEN = (k: number) => k * 0.5;
+
 export interface MarketRoundHooks {
+  /** 거실 결과(거실 → 시장으로 이어 옴) */
+  from?: HouseCarry | null;
   grow: Grow;
   sfx: { done(): void };
   chime(): void; tick(): void;
@@ -72,13 +82,13 @@ export function createMarketRound(h: MarketRoundHooks) {
   todo.innerHTML = `<b>${ICON.fish}</b><b>${ICON.crates}</b><b>${ICON.sky}</b>`;
   const slots = [...todo.querySelectorAll('b')] as HTMLElement[];
   const card = document.createElement('div'); card.className = 'mk-card';
-  card.innerHTML = '<div><h2></h2><p class="sub"></p><table></table><button>한 판 더</button></div>';
+  card.innerHTML = '<div><h2></h2><p class="sub"></p><div class="mk-len"></div><table></table><button>한 판 더</button></div>';
   document.body.append(top, pop, hint, name, todo, card);
   const fill = top.querySelector('.mk-bar i') as HTMLElement, bar = top.querySelector('.mk-bar') as HTMLElement, clock = top.querySelector('.mk-time') as HTMLElement;
   const stg = top.querySelector('.mk-stg') as HTMLElement, pips = [...top.querySelectorAll('.mk-pips i')] as HTMLElement[];
   const G = h.grow;
   let t = 0, over: 'win' | 'lose' | null = null, frozen = false, maxT = -1;
-  let chain = 0, chainT = -99, best = 0, broken = 0, ate = 0;
+  let chain = 0, chainT = -99, best = 0, broken = 0, ate = 0, caughtN = 0;
   const done = [false, false, false];
   const timers: number[] = [];
 
@@ -112,7 +122,12 @@ export function createMarketRound(h: MarketRoundHooks) {
     over = kind;
     if (kind === 'win') mark(2);
     const sec = Math.round(t);
-    const rows: [string, string][] = [['크기', kind === 'win' ? '지붕보다 커요' : G.name()], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['먹은 것', `${ate}개`], ['최고 연쇄', `${best}`]];
+    const rows: [string, string][] = [['크기', kind === 'win' ? '지붕보다 커요' : G.name()], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['먹은 것', `${ate}개`], ['최고 연쇄', `${best}`], ['상인에게 잡힘', `${caughtN}번`]];
+    const F = h.from;
+    if (F) rows.unshift(['거실', `${Math.floor(F.t / 60)}분 ${Math.round(F.t % 60)}초 · 깬 것 ${F.broken}개`]);
+    const lens: [string, number][] = [['아기', LEN(RULES.houseSize.stages[0].scale)], ['거실 끝', LEN(ST[0].scale)], ['시장 끝', LEN(kind === 'win' ? MR.end.scale : ST[G.stage].scale)]];
+    const most = Math.max(...lens.map((l) => l[1]));
+    (card.querySelector('.mk-len') as HTMLElement).innerHTML = lens.map(([a, m]) => `<span>${a}</span><b style="width:${Math.max(3, m / most * 100).toFixed(0)}%"></b><em>${m < 1 ? Math.round(m * 100) + ' cm' : m.toFixed(1) + ' m'}</em>`).join('');
     (card.querySelector('h2') as HTMLElement).textContent = kind === 'win' ? '지붕을 뚫었어요!' : '시장 구경 끝';
     (card.querySelector('.sub') as HTMLElement).textContent = kind === 'win' ? '시장 지붕 위로 동네가 다 보여요.' : '해가 졌어요. 다음엔 천창까지 가 봐요.';
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
@@ -120,7 +135,7 @@ export function createMarketRound(h: MarketRoundHooks) {
   }
   (card.querySelector('button') as HTMLButtonElement).onclick = () => {
     card.classList.remove('on');
-    t = 0; over = null; frozen = false; chain = 0; chainT = -99; best = 0; broken = 0; ate = 0; maxT = -1;
+    t = 0; over = null; frozen = false; chain = 0; chainT = -99; best = 0; broken = 0; ate = 0; maxT = -1; caughtN = 0;
     done.fill(false); for (const s of slots) s.classList.remove('done');
     h.restart(); show(); intro();
   };
@@ -155,6 +170,8 @@ export function createMarketRound(h: MarketRoundHooks) {
       popUp('냠!');
       show();
     },
+    /** 상인에게 잡혀 입구로 옮겨짐(게이지는 merchants 가 깎음) */
+    caught() { if (over) return; caughtN++; popUp('잡혔다! 입구로'); show(); },
     /** 끝 장면 동안 시계 멈춤 */
     freeze(on: boolean) { frozen = on; show(); },
     win() { end('win'); },
@@ -166,7 +183,7 @@ export function createMarketRound(h: MarketRoundHooks) {
       if (t >= RR.secs) { end('lose'); return false; }
       return maxT >= 0 && t - maxT >= RR.endWait;
     },
-    stats: () => ({ t: +t.toFixed(1), over, chain, best, broken, ate, done: [...done], stage: G.stage, ratio: +G.ratio.toFixed(3), maxed: G.maxed }),
+    stats: () => ({ t: +t.toFixed(1), over, chain, best, broken, ate, caught: caughtN, done: [...done], stage: G.stage, ratio: +G.ratio.toFixed(3), maxed: G.maxed, from: !!h.from }),
     skipTo(sec: number) { t = sec; },
     /** 시험용: 카드가 보이나 */
     cards: () => ({ name: name.classList.contains('on'), todo: todo.classList.contains('on'), small: todo.classList.contains('small'), card: card.classList.contains('on'), hint: hint.classList.contains('on') }),

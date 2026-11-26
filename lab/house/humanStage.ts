@@ -80,7 +80,7 @@ export function makeStage(c: Ctx, nearFree: (p: THREE.Vector3) => V2) {
         end: () => { body.lean(0); body.reach('L', null); body.reach('R', null); },
       }),
       S.anim('Idle_No_Loop', { secs: 1.2, fade: 0.5, each: () => { body.lookAt(cat, 0.7); } }),
-      backoff(H.stage.backStep),
+      backoff(c.tune?.backStep ?? H.stage.backStep),
     ];
   }
 

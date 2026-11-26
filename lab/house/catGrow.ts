@@ -151,6 +151,8 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
       fill += pts;
       if (fill >= full()) pending = true;
     },
+    /** 게이지를 비율만큼 깎음(시장: 상인에게 잡힘 — 단계는 안 내려감, 마지막 단계 가득은 그대로). 깎인 양 */
+    lose(frac: number) { if (maxed || anim || pending) return 0; const d = Math.min(fill, full() * frac); fill -= d; return d; },
     /** 매 화면(조작 걸음 전에): 커지는 중이면 배율·자리·모델을 옮기고, 아니면 커질 때인지·말풍선·현관문을 봄 */
     update(dt: number) {
       clock += dt;

@@ -117,7 +117,7 @@ export function createRound(h: RoundHooks) {
     pop.classList.remove('on'); void pop.offsetWidth; pop.classList.add('on');
   }
   /** quiet = 끝 장면(현관 → 골목) 뒤: 아빠 항복 장면·시점 넘김 없이 카드만 */
-  function end(kind: 'win' | 'lose', quiet = false) {
+  function end(kind: 'win' | 'lose', quiet = false, showCard = true) {
     if (over) return;
     over = kind;
     const sec = Math.round(t);
@@ -126,7 +126,7 @@ export function createRound(h: RoundHooks) {
     (card.querySelector('h2') as HTMLElement).textContent = kind === 'lose' ? '오늘 하루 끝' : big ? '거대 고양이가 됐어요!' : '아빠가 항복했어요!';
     (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? '저녁이에요. 아빠 품에서 TV를 봤어요.' : quiet ? '집이 너무 좁아서 현관문을 밀고 나갔어요. 바깥 골목은 아직 아주 커요!' : big ? '집이 너무 좁아졌어요. 아빠는 소파에 누워 버렸어요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
-    if (quiet) { setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, 400); return; }
+    if (quiet) { if (showCard) setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, 400); return; } // card false = 카드 없이(시장으로 이어짐)
     h.cinema?.(kind);
     if (kind === 'win') {
       const real = h.giveUp();
@@ -186,7 +186,7 @@ export function createRound(h: RoundHooks) {
     /** 끝 장면(현관 → 골목) 동안 시계·4단계 기다림·시간 끝 판정을 멈춤 */
     freeze(on: boolean) { frozen = on; show(); },
     /** 끝 장면이 끝남 → 이김 카드만(아빠 항복 장면 없이) */
-    winQuiet() { if (!over) { show(); end('win', true); } },
+    winQuiet(showCard = true) { if (!over) { show(); end('win', true, showCard); } },
     /** [한 판 더] 눌렀을 때 먼저 부를 것 */
     onAgain(fn: () => void) { againFns.push(fn); },
     update(dt: number) {

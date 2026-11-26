@@ -55,7 +55,8 @@ export function makePickup(c: Ctx) {
       each: (ct, dt) => {
         S.turnStep(Math.atan2(c.cat.x - m.pos.x, c.cat.z - m.pos.z), dt, H.move.turn * 1.2);
         const d = Math.hypot(c.cat.x - m.pos.x, c.cat.z - m.pos.z);
-        if (ct < P.hitT && d > P.reach) { const s = Math.min(P.step * dt, d - P.reach); m.pos.x += Math.sin(m.yaw) * s; m.pos.z += Math.cos(m.yaw) * s; } // 한두 걸음 다가가며 앉음
+        const R = c.tune?.pickReach ?? P.reach;
+        if (ct < P.hitT && d > R) { const s = Math.min(P.step * dt, d - R); m.pos.x += Math.sin(m.yaw) * s; m.pos.z += Math.cos(m.yaw) * s; } // 한두 걸음 다가가며 앉음
         hands(THREE.MathUtils.smoothstep(ct, 0.05, P.hitT));
         body.lean(P.bend * THREE.MathUtils.smoothstep(ct, 0, P.hitT));
         body.lookAt(c.cat, 1);

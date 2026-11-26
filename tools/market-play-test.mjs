@@ -1,13 +1,14 @@
 // 시장 1차 판 놀이 시험(lab/market.html, lab/market/marketPlay.ts): 높이 길 3개를 실제 점프로 한 칸씩 오르기 · 처음 10초 와르르 · ×5 되기(좁은 곳 포함) ·
 // 끼임 없음(×3·×5 아무렇게나 20초) · 끝 장면(천창 아래 → 지붕 위 → 결과 카드) · 카드(이름 D·할 일 A) · 성능(PC: 초당 화면·그리기·깨어 있는 물체) · 콘솔 오류 0.
 // 사진(PC 1600×900 · 폰 390×844) → shots/market-play/.  숫자는 고정 걸음 1/60초(api.manual = true · api.sim), 끝 장면·성능·사진은 실제 시간.
-// 사용: BASE=http://localhost:5231 node tools/market-play-test.mjs [num|perf|shots|all]   (기본 all · 주소에 ?fs=0 을 붙임)
+// 상인(npc: 말썽 뒤 쫓음·혼자면 손짓·둘이면 안아 듦·뿌리치기·잡히면 입구+게이지·숨으면/높은 곳 포기·×5 못 잡음·소개 장면·길찾기) · 거실 → 시장 넘어가기(flow).
+// 사용: BASE=http://localhost:5231 node tools/market-play-test.mjs [num|npc|flow|perf|shots|all]   (기본 all · 주소에 ?fs=0 을 붙임)
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 const base = process.env.BASE || 'http://localhost:5231';
 const what = process.argv[2] ?? 'all';
 const OUT = 'shots/market-play';
-mkdirSync(OUT, { recursive: true });
+mkdirSync(OUT, { recursive: true }); mkdirSync('shots/market-npc', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let fails = 0;
 const allErrs = [];
@@ -160,6 +161,124 @@ if (what === 'num' || what === 'all') {
   check('콘솔 오류 0(숫자 시험)', errs.length === 0, errs.slice(0, 5));
   allErrs.push(...errs);
   await ctx.close();
+}
+
+// ---- 상인 3명(lab/market/merchants.ts — 거실 아빠 코드 그대로): 고정 걸음(상인도 같이: m.npcSim) ----
+if (what === 'npc' || what === 'all') {
+  const { ctx, page, errs, M } = await open('small');
+  // 장치 C(실제 시간): 시작 몇 초 뒤 생선 상인이 고양이를 보고 손짓 한 번(잡지 않음) + 한 줄 안내
+  const seenMoods = new Set();
+  let intro = false;
+  for (let i = 0; i < 56 && !intro; i++) { await page.waitForTimeout(250); const r = await M('return { d: m.npc.introDone, f: m.npc.byId("fish").h.mood() };'); intro = r.d; seenMoods.add(r.f); }
+  await page.waitForTimeout(1200);
+  const intro2 = await M('return { fish: m.npc.byId("fish").h.mood(), held: m.player.held, caught: m.round.stats().caught };');
+  check('장치 C: 처음 14초 안에 생선 상인이 손짓(소개) · 잡지 않음', intro && !intro2.held && intro2.caught === 0, { intro, moods: [...seenMoods], after: intro2 });
+  await M(HELP);
+  await M(`m.npcSim = true; const N = m.npc; const V = m.player.cat.root.position.constructor;
+    window.__n = {
+      B: (id) => N.byId(id).h.brain,
+      reset() { m.physics.restoreAll(); m.grow.jumpTo(0); N.reset(); for (const x of N.list) x.h.brain.skipCalm(); },
+      put(id, x, z, yaw) { const b = this.B(id); b.mover.pos.set(x, 0, z); b.mover.yaw = yaw * Math.PI / 180; b.mover.v = 0; },
+      run(n, stop, inp) { const moods = {}; let air = 0; for (let i = 0; i < n; i++) { m.sim(1, inp ? inp(i) : {}); if (m.player.state.mode === 'air') air++; for (const x of N.list) (moods[x.def.id] ??= new Set()).add(x.h.mood()); if (stop && stop()) break; }
+        const out = {}; for (const k in moods) out[k] = [...moods[k]]; return { moods: out, air, holder: N.holder(), held: m.player.held, caught: N.caughtCount, at: [+m.player.state.x.toFixed(2), +m.player.state.z.toFixed(2)] }; },
+    };`);
+  const NN = (code, ...a) => M(`const n = window.__n, N = m.npc, P = m.player, G = m.grow, V = P.cat.root.position.constructor; ${code}`, ...a);
+  // 1) 가만히 있는 고양이는 안 쫓음 → 물건이 떨어진 뒤(말썽) 본 고양이를 쫓음
+  const q1 = await NN('n.reset(); n.put("patrol", 11.6, -26.6, 0); P.reset(11.6, -12.2, 270, 0); return n.run(180);');
+  const q2 = await NN('m.physics.byId("fishchunk0").push(new V(2.2, 0.8, 0)); return n.run(360, () => ["chase", "shoo", "grab"].includes(n.B("fish").mood()) && false);');
+  check('상인: 가만히 있는 고양이는 안 쫓음', !q1.moods.fish.some((x) => ['spot', 'chase'].includes(x)), q1.moods.fish);
+  check('상인: 말썽(물건 떨어짐) 뒤 본 고양이를 쫓음', q2.moods.fish.includes('spot') && q2.moods.fish.includes('chase'), q2.moods.fish);
+  check('×3 혼자서는 못 안음 → 쫓아내는 손짓(가까우면 고양이가 놀라 튐)', q2.moods.fish.includes('shoo') && !q2.held && q2.caught === 0, { fish: q2.moods.fish, air: q2.air });
+  // 2) 둘이 모이면 안아 듦 → 뿌리치기(연타)
+  const q3 = await NN('n.reset(); P.reset(11.8, -12.0, 270, 0); n.put("fish", 10.4, -12.6, 60); n.put("patrol", 13.2, -11.4, -120); m.sim(10); n.B("fish").testChase(); n.B("patrol").testChase(); return n.run(900, () => P.held);');
+  check('×3 상인 둘이 모이면 안아 듦', q3.held && !!q3.holder, q3);
+  // 뿌리치기는 실제 키(스페이스 연타) · 실제 시간
+  const f0 = await NN('m.npcSim = false; m.manual = false; return N.escape.frees;');
+  let fr = 0;
+  for (let i = 0; i < 40 && !fr; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(90); fr = await NN('return N.escape.frees - a[0];', f0); }
+  await page.waitForTimeout(1200);
+  const q4 = await NN('const r = { frees: N.escape.frees - a[0], held: P.held, mode: P.state.mode, holder: N.holder(), hm: N.list.map((x) => x.h.mood()) }; m.manual = true; m.npcSim = true; return r;', f0);
+  check('안겨 가는 동안 연타 → 뿌리치고 빠져나옴', q4.frees === 1 && !q4.held, q4);
+  // 3) 잡히면 입구 쪽으로 옮겨짐 + 게이지 깎임(뿌리치지 않음)
+  const q5 = await NN('n.reset(); G.add(60); const r0 = m.round.stats().ratio; P.reset(11.8, -12.0, 270, 0); n.put("fish", 10.4, -12.6, 60); n.put("patrol", 13.2, -11.4, -120); m.sim(10); n.B("fish").testChase(); n.B("patrol").testChase(); const r = n.run(2400, () => N.caughtCount > 0); return { ...r, r0 };');
+  await page.waitForTimeout(800); // 어두워졌다 입구에서(실제 시간 0.42초)
+  const q5b = await NN('return { at: [+P.state.x.toFixed(2), +P.state.z.toFixed(2)], ratio: m.round.stats().ratio, caught: m.round.stats().caught };');
+  check('잡히면 입구로 옮겨짐 + 크기 게이지 조금 깎임', q5.caught === 1 && Math.hypot(q5b.at[0] - 11.0, q5b.at[1] + 3.4) < 0.3 && q5b.ratio < q5.r0 && q5b.caught === 1, { q5, q5b });
+  // 4) 숨으면(점포 틈) 들여다보다 포기 · 높은 곳(천막 위)은 올려다보다 포기
+  const q6 = await NN('n.reset(); P.reset(6.0, -3.45, 90, 0); n.put("patrol", 10.4, -3.6, -90); n.put("fish", 10.4, -6.0, -90); m.sim(5); n.B("patrol").testChase(); return n.run(900);');
+  check('점포 틈에 숨으면 들여다보다 포기(못 잡음)', q6.moods.patrol.includes('peek') && !q6.held && q6.caught === 0 && !['chase', 'peek'].includes(await NN('return n.B("patrol").mood();')), q6.moods.patrol);
+  const q7 = await NN('n.reset(); P.reset(9.95, -12.4, 0, 2.22); n.put("fish", 10.6, -11.2, -90); m.sim(5); n.B("fish").testChase(); return n.run(900);');
+  check('천막 위(2.2 m)는 올려다보다 포기(사다리 없음)', q7.moods.fish.includes('lookup') && !q7.held, q7.moods.fish);
+  // 5) ×5: 못 잡음 — 들어 보다 포기·막으며 뒷걸음
+  const q8 = await NN('n.reset(); G.jumpTo(1); P.reset(12.0, -12.0, 270, 0); n.put("fish", 10.0, -12.4, 80); n.put("patrol", 14.2, -11.6, -100); m.sim(10); n.B("fish").testChase(); n.B("patrol").testChase(); return n.run(900);');
+  check('×5 에선 못 잡음(들어 보다 포기 · 뒷걸음)', !q8.held && q8.caught === 0 && [...q8.moods.fish, ...q8.moods.patrol].some((x) => x === 'block' || x === 'backoff'), q8.moods);
+  // 6) 길찾기: 시장 끝에서 끝까지(0.3 m 칸 A*, 힙)
+  const q9 = await NN('const nav = N.byId("patrol").h.nav; const t0 = performance.now(); let ok = 0; for (let i = 0; i < 20; i++) { if (nav.path({ x: 11.6, z: -1.5 }, { x: 22 + (i % 3), z: -27 }) ) ok++; } return { ms: +((performance.now() - t0) / 20).toFixed(2), ok, cells: nav.nx * nav.nz };');
+  check('상인 길찾기: 시장 끝→끝 한 번 8 ms 아래', q9.ok === 20 && q9.ms < 8, q9);
+  await NN('n.reset(); P.reset(11.0, -3.4, 180, 0); m.npcSim = false;');
+  check('콘솔 오류 0(상인)', errs.length === 0, errs.slice(0, 5));
+  allErrs.push(...errs);
+  await ctx.close();
+}
+
+// ---- 거실 → 시장 넘어가기(실제 시간): 거실 끝 장면(?outro=1) → 골목 줄어듦·물러남 → 어두워짐 → 같은 화면에 시장 ----
+if (what === 'flow' || what === 'all') {
+  for (const kind of ['pc', 'phone']) {
+  const phone = kind === 'phone';
+  const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1600, height: 900 }, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  await page.goto(`${base}/lab/house.html?play=1&outro=1&fs=0${phone ? '&device=touch' : ''}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__toMarket?.phase === 'pull', null, { timeout: 120000 });
+  await page.waitForTimeout(1300);
+  await page.screenshot({ path: `shots/market-npc/${kind}-flow-1-shrink.png` });
+  await page.waitForTimeout(1300);
+  await page.screenshot({ path: `shots/market-npc/${kind}-flow-2-apartment.png` });
+  await page.waitForFunction(() => window.__toMarket?.phase === 'done' && window.__market, null, { timeout: 90000 });
+  const r = await page.evaluate(() => ({ phase: window.__toMarket.phase, ms: window.__toMarket.ms, house: window.__house.round.stats().over, from: window.__market.round.stats().from, npc: window.__market.npc?.list.length, cards: window.__market.round.cards(), houseHud: document.querySelectorAll('.hr-top,.hr-card').length }));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `shots/market-npc/${kind}-flow-3-market.png` });
+  check(`${kind} 거실 끝 장면 → 시장 시작(거실 이김 · 거실 결과 넘김 · 상인 3 · 밝아질 때 이름 카드 · 거실 글자 치움)`, r.phase === 'done' && r.house === 'win' && r.from && r.npc === 3 && r.cards.name && r.houseHud === 0, r);
+  await page.waitForTimeout(2500);
+  check(`${kind} 콘솔 오류 0(넘어가기)`, errs.length === 0, errs.slice(0, 5));
+  allErrs.push(...errs);
+  await ctx.close();
+  }
+}
+
+// ---- 상인 사진(PC 1600×900 · 폰 390×844) → shots/market-npc/ ----
+if (what === 'npcshots' || what === 'all') {
+  for (const kind of ['pc', 'phone']) {
+    const { ctx, page, errs, M } = await open(kind);
+    const shot = (n) => page.screenshot({ path: `shots/market-npc/${kind}-${n}.png` });
+    for (let i = 0; i < 60 && !(await M('return m.npc.introDone;')); i++) await page.waitForTimeout(250);
+    await page.waitForTimeout(500);
+    await shot('1-intro'); // 장치 C: 생선 상인 손짓 + 한 줄 안내
+    // 생선 상인 앞모습(앞치마): 고양이를 상인 앞 큰길에 두고 카메라는 고양이 뒤
+    await M('m.manual = true; const b = m.npc.byId("fish").h.brain; b.mover.pos.set(10.1, 0, -13.3); b.mover.yaw = Math.PI / 2; b.perform([b.steps.wait(6)]); m.player.reset(12.6, -13.1, 270, 0); m.player.cam.reset(12.6, 0, -13.1, -Math.PI / 2); m.player.sim(5); m.npcSim = true;');
+    await page.waitForTimeout(1500);
+    await M('m.sim(30);');
+    await page.waitForTimeout(400);
+    await shot('2-fish-front');
+    // 둘이 모여 안아 듦(고정 걸음으로 안을 때까지 → 실제 시간 1.2초)
+    await M(`m.physics.restoreAll(); m.grow.jumpTo(0); m.npc.reset(); for (const x of m.npc.list) x.h.brain.skipCalm(); const B = (id) => m.npc.byId(id).h.brain;
+      m.player.reset(11.8, -12.0, 270, 0); B('fish').mover.pos.set(10.4, 0, -12.6); B('patrol').mover.pos.set(13.2, 0, -11.4); m.sim(10); B('fish').testChase(); B('patrol').testChase();
+      for (let i = 0; i < 900 && !m.player.held; i++) m.sim(1); for (let i = 0; i < 70; i++) m.sim(1); m.npcSim = false; m.manual = false;`);
+    await page.waitForTimeout(900);
+    await shot('3-held');
+    await page.waitForTimeout(2600);
+    await shot('4-carry');
+    // ×5: 막으며 뒷걸음
+    await M(`m.manual = true; m.npcSim = true; m.physics.restoreAll(); m.npc.reset(); m.player.hold(null); m.grow.jumpTo(1); for (const x of m.npc.list) x.h.brain.skipCalm(); const B = (id) => m.npc.byId(id).h.brain;
+      m.player.reset(12.4, -12.0, 270, 0); m.player.cam.reset(12.4, 0, -12.0, -Math.PI / 2 + 0.5); B('fish').mover.pos.set(10.0, 0, -12.6); m.sim(10); B('fish').testChase(); for (let i = 0; i < 260; i++) m.sim(1); m.npcSim = false; m.manual = false;`);
+    await page.waitForTimeout(700);
+    await shot('5-x5-block');
+    check(`상인 사진 ${kind} 콘솔 오류 0`, errs.length === 0, errs.slice(0, 5));
+    allErrs.push(...errs);
+    await ctx.close();
+  }
 }
 
 if (what === 'perf' || what === 'all') {

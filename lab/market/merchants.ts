@@ -1,0 +1,215 @@
+// 시장 상인 3명(11-26, 설계 docs/시장-설계.md v2 7·8·10장): 거실 아빠(lab/house/human*.ts)를 복사하지 않고 그대로 씀 — 장소만 cfg 로 바꿈
+//  (길 = 시장 고정 상자로 0.3 m 칸 A* · 눈 가림 = 같은 상자 · 일과 = merchantPlan · 숨을 곳 = 점포 틈·하역장 · 숫자 = rules houseMarket.merchant).
+//  · 생선(좌판 앞, 눈이 가장 좋음) · 떡(북쪽 가게 앞, 소리에 예민) · 순찰(처음 몇 초 통화 → 큰길·광장·북벽·가로길·옆길 돌기)
+//  · 아빠와 같은 흐름: 말썽 직후에 본 고양이만 쫓음 → 숨으면 찾기·들여다보기 → 포기 · 높은 곳(천막 2.2 m 위)은 올려다보고 포기(사다리 없음)
+//  · 시장 단계 → 아빠 단계(stageMap): ×3 = 무거운 고양이를 안아 듦(1단계 몸짓) — 단 다른 상인이 고양이 곁(pair)에 와야 함, 혼자면 쫓아내는 손짓
+//    (가까우면 고양이가 놀라 튐) · ×5 = 들어 보다 포기 → 막으며 뒷걸음(못 잡음)
+//  · 잡히면: 안고 입구 쪽으로 걸어가(carry m 까지) 내려놓음 → 어두워졌다 입구에서 + 크기 게이지 lose 만큼 깎임 · 안겨 가는 동안 연타 = 뿌리치기(catEscape 그대로)
+//  · 한 상인이 쫓기 시작하면 가까운 상인을 부름(alarm) · 장치 C: 시작 몇 초 뒤 생선 상인이 고양이를 보고 손짓 한 번(잡지 않음) + 한 줄 안내
+//  · 몸 = 아빠 모델 + 옷 색(merchantLook) · 멀면 가벼운 몸 · 화면 밖이면 안 그림 · 몸 둘레 막힘 상자('human')
+import * as THREE from 'three';
+import { RULES } from '../../shared/rules';
+import { surfaceAt, type HouseWorld, type Solid } from '../../shared/houseWorld';
+import { catScale } from '../../shared/houseScale';
+import { createHuman, type Human, type HumanWorld } from '../house/human';
+import { createEscape } from '../house/catEscape';
+import { fitsAt, type Grow } from '../house/catGrow';
+import type { HousePhysics } from '../house/catPhysics';
+import type { CatPlayer } from '../catmove/catPlayer';
+import { yawTo } from '../house/humanSteps';
+import { merchantSolids, merchantRoutine, swingSteps, hideAt, type MerchantDef } from './merchantPlan';
+import { dressBody, lodBody, lightBody, loadPersonLod } from './merchantLook';
+
+const MC = RULES.houseMarket.merchant, D2R = Math.PI / 180, G = 9.81;
+const CSS = `
+.mk-npc{position:fixed;left:50%;top:calc(50px + env(safe-area-inset-top));transform:translateX(-50%);z-index:21;background:#fff8ee;color:#3b322b;border-radius:999px;padding:5px 14px;
+  font:800 13px system-ui,"Malgun Gothic",sans-serif;box-shadow:0 2px 10px rgba(60,40,20,.22);pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap}
+.mk-npc.on{opacity:1}
+@media (max-width:600px){.mk-npc{top:calc(104px + env(safe-area-inset-top));font-size:12px}}
+.mk-fade{position:fixed;inset:0;background:#1d1712;opacity:0;pointer-events:none;transition:opacity .35s;z-index:30}
+body.clean .mk-npc{display:none}
+`;
+
+export interface MerchantsOpts {
+  scene: THREE.Scene; camera: THREE.PerspectiveCamera; world: HouseWorld; stat: Solid[];
+  player: CatPlayer; physics: HousePhysics; grow: Grow;
+  envAt(x: number, z: number): THREE.Texture;
+  start: { x: number; z: number; yaw: number };
+  /** 끝 장면·결과 카드 동안 true(상인 멈춤) */
+  paused(): boolean;
+  /** 잡혀 입구로 옮겨짐(위 화면에 알림) */
+  onCaught?(): void;
+}
+type One = { def: MerchantDef; h: Human; box: Solid; look: ReturnType<typeof lodBody>; env: THREE.Texture | null; home: THREE.Vector3 };
+
+export async function createMerchants(o: MerchantsOpts) {
+  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const tip = document.createElement('div'); tip.className = 'mk-npc';
+  const fade = document.createElement('div'); fade.className = 'mk-fade';
+  document.body.append(tip, fade);
+  const p = o.player, w = o.world; // 고양이 상태는 늘 p.state 로(reset 하면 새 객체)
+  const lod = await loadPersonLod();
+  const solids = merchantSolids(o.stat);
+  const area = { x0: w.x0, x1: w.x1, z0: w.z0, z1: w.z1, cell: MC.cell, radius: MC.radius };
+  const cat = new THREE.Vector3();
+  const list: One[] = [];
+  let held: One | null = null, t = 0, introDone = false, tipT = 0, caughtN = 0, busy = false, glanceT = 99;
+  const head = new THREE.Vector3();
+  const noise: ((pos: THREE.Vector3, loud: number) => void)[][] = [];
+  p.onNoise((pos, loud) => { for (const fs of noise) for (const f of fs) f(pos, loud); });
+
+  /** 안고 갈 곳: 입구(시작 자리) 쪽으로 길을 따라 carry m 까지 */
+  function carryTo(me: One) {
+    const from = me.h.root.position, to = { x: o.start.x, z: o.start.z };
+    const path = me.h.nav.path({ x: from.x, z: from.z }, to) ?? [to];
+    let left: number = MC.carry, at = { x: from.x, z: from.z };
+    for (const q of path) {
+      const d = Math.hypot(q.x - at.x, q.z - at.z);
+      if (d >= left) { at = { x: at.x + (q.x - at.x) * left / d, z: at.z + (q.z - at.z) * left / d }; left = 0; break; }
+      left -= d; at = q;
+    }
+    return new THREE.Vector3(at.x, 0, at.z);
+  }
+  /** 다른 상인이 고양이 곁에 있나(×3: 둘이 모여야 안아 듦) */
+  const pairNear = (me: One) => list.some((x) => x !== me && x.h.mood() !== 'pet' && Math.hypot(x.h.root.position.x - cat.x, x.h.root.position.z - cat.z) < MC.pair);
+  /** 쫓아내는 손짓 가운데: 가까우면 고양이가 놀라 옆(상인 반대쪽)으로 튐 */
+  function startle(from: THREE.Vector3) {
+    const s = p.state;
+    if (p.held || s.mode === 'air' || o.grow.stage > 0) return;
+    const dx = s.x - from.x, dz = s.z - from.z, d = Math.hypot(dx, dz);
+    if (d > MC.shoo.reach || d < 1e-3) return;
+    const k = Math.sqrt(catScale() / 3);
+    for (const turn of [0, 30, -30, 60, -60]) {
+      const a = Math.atan2(dx, dz) + turn * D2R, out = MC.shoo.out * k;
+      const x = s.x + Math.sin(a) * out, z = s.z + Math.cos(a) * out, y = surfaceAt(w, x, z, s.ground + 0.05);
+      if (y < 0 || Math.abs(y - s.ground) > 0.05 || !fitsAt(w, x, z, s.yaw, y, catScale())) continue;
+      const vy = MC.shoo.hop * k, T = 2 * vy / G;
+      p.breakFree((x - s.x) / T, vy, (z - s.z) / T, 0.2);
+      p.sfx.nope();
+      return;
+    }
+  }
+  /** 잡혀서 내려놓임 → 어두워졌다 입구에서 + 게이지 깎임 */
+  function caught() {
+    if (busy) return;
+    busy = true; held = null; caughtN++;
+    fade.style.opacity = '1';
+    setTimeout(() => {
+      p.hold(null); p.reset(o.start.x, o.start.z, o.start.yaw, 0);
+      o.grow.lose(MC.lose); o.onCaught?.();
+      fade.style.opacity = '0'; busy = false;
+    }, 420);
+  }
+
+  for (const def of MC.list) {
+    const home = new THREE.Vector3(def.at[0], 0, def.at[1]);
+    const box: Solid = { name: 'human', x0: 0, x1: 0, z0: 0, z1: 0, y0: 0, y1: 1.85 };
+    const fsN: ((pos: THREE.Vector3, loud: number) => void)[] = [];
+    noise.push(fsN);
+    let me: One | null = null;
+    const hw: HumanWorld = {
+      catPos: () => p.catPos(),
+      catHidden: () => !p.held && !!hideAt(p.state.x, p.state.z, p.state.ground),
+      catHide: () => { const s = p.state, h = p.held ? null : hideAt(s.x, s.z, s.ground); return h ? { name: h.name, kind: h.kind } : null; },
+      catStage: () => MC.stageMap[Math.min(o.grow.stage, MC.stageMap.length - 1)],
+      propsDown: () => o.physics.propsDown().filter((q) => q.pos.distanceTo(home) < MC.home), // 자기 가게 둘레만 치움
+      restoreProp: (id) => o.physics.restoreProp(id),
+      carryProp: (id, hand) => o.physics.carryProp(id, hand),
+      onNoise: (cb) => { fsN.push(cb); },
+      onCaught: () => caught(),
+      holdCat: (hand, pose) => { if (hand && o.grow.stage === 0) { held = me; p.hold(hand, pose); } else if (!hand) p.hold(null); },
+      catHoldPoints: () => p.holdPoints(),
+      catWriggle: () => (p.held ? p.wriggle.act : 0),
+      bed: () => carryTo(me!),
+      canGrab: () => pairNear(me!),
+      onSpot: () => { for (const x of list) if (x !== me && x.h.root.position.distanceTo(cat) < 18) x.h.brain.alarm(cat); },
+    };
+    const h = await createHuman(o.scene, null, hw, {
+      start: { x: def.at[0], z: def.at[1], yaw: def.yaw * D2R }, env: o.envAt(def.at[0], def.at[1]), sound: def.id === 'patrol', feet: false,
+      cfg: {
+        solids, area, hides: MC.hides, routine: merchantRoutine(def),
+        shoo: (c) => swingSteps(c, (at) => startle(at)),
+        tune: { sight: MC.sight * def.see, hearHalf: MC.hearHalf * def.hear, grab: MC.grab, lift: MC.lift, backoff: MC.backoff, backStep: MC.backStep, under: MC.under, pickReach: MC.pickReach },
+      },
+    });
+    dressBody(h.body, def);
+    me = { def, h, box, look: lodBody(h.body, lod), env: null, home };
+    w.solids.push(box); // 몸 둘레 막힘(고양이가 사람을 뚫지 않게 · 위로 못 뜀) — marketSolids.focus 가 고정 상자 밖 것은 그대로 둠
+    list.push(me);
+  }
+
+  // 뿌리치기(거실 catEscape 그대로): 안겨 가는 동안 연타 → 옆으로 뛰어내림
+  const escape = createEscape({ player: p, world: w, camera: o.camera, dad: () => held?.h ?? null, stage: () => MC.wriggle, over: o.paused, onFree: () => { held = null; } });
+  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 1.1);
+
+  /** 카메라 → 고양이 사이(카메라 쪽 9할)를 가리거나 카메라에 너무 가까운 상인 */
+  function blocks(r: THREE.Vector3) {
+    const c = o.camera.position, ax = cat.x - c.x, az = cat.z - c.z, l2 = ax * ax + az * az || 1;
+    const u = Math.max(0, Math.min(0.9, ((r.x - c.x) * ax + (r.z - c.z) * az) / l2));
+    return Math.hypot(c.x + ax * u - r.x, c.z + az * u - r.z) < 0.42 || Math.hypot(c.x - r.x, c.z - r.z) < 0.7;
+  }
+  function intro() { // 장치 C: 생선 상인이 고양이를 보고 손짓 한 번(잡지 않음)
+    const f = list.find((x) => x.def.id === 'fish');
+    if (!f) return;
+    introDone = true;
+    const b = f.h.brain, m = b.mover;
+    f.h.icon('see', 1.4);
+    b.perform([b.steps.turn(() => yawTo(m.pos, { x: cat.x, z: cat.z })), ...swingSteps({ body: f.h.body, S: b.steps, m, cat, icon: f.h.icon }), b.steps.anim('Idle_No_Loop', { secs: 0.9, fade: 0.3 })]);
+    tip.textContent = '상인에게 들키면 쫓아와요'; tip.classList.add('on'); tipT = 2.6; glanceT = 0;
+  }
+
+  const api = {
+    list,
+    escape,
+    /** 시험·끝 장면: 지금 고양이를 안고 있는 상인 id */
+    holder: () => held?.def.id ?? null,
+    get caughtCount() { return caughtN; },
+    get introDone() { return introDone; },
+    byId: (id: string) => list.find((x) => x.def.id === id)!,
+    /** 장치 C 동안 카메라가 잠깐 생선 상인 쪽을 봄: 볼 곳 · 무게(0~1), 아니면 null */
+    glance() {
+      const S = MC.intro.secs + 0.6;
+      if (glanceT >= S) return null;
+      const f = list.find((x) => x.def.id === 'fish')!;
+      f.h.body.headPos(head);
+      return { at: head, w: 0.75 * Math.sin(Math.PI * Math.min(1, glanceT / S)) };
+    },
+    /** 매 화면(또는 시험 고정 걸음) */
+    update(dt: number) {
+      if (o.paused()) return;
+      t += dt;
+      cat.copy(p.catPos());
+      o.camera.updateMatrixWorld(); pm.multiplyMatrices(o.camera.projectionMatrix, o.camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
+      for (const me of list) {
+        me.h.update(dt);
+        const r = me.h.root.position, b = me.box;
+        b.x0 = r.x - 0.2; b.x1 = r.x + 0.2; b.z0 = r.z - 0.2; b.z1 = r.z + 0.2;
+        me.look.set(r.distanceTo(o.camera.position) > MC.lod);
+        sph.center.set(r.x, 0.9, r.z);
+        me.h.root.visible = fr.intersectsSphere(sph) && (me === held || !blocks(r)); // 화면 밖 · 카메라와 고양이 사이를 가리는 상인은 안 그림(뼈 계산은 그대로)
+        const e = o.envAt(r.x, r.z);
+        if (e !== me.env) { me.env = e; lightBody(me.h.body, e); }
+      }
+      escape.update();
+      glanceT += dt;
+      if (!introDone && t > MC.intro.at) {
+        const f = list.find((x) => x.def.id === 'fish');
+        if (f && ((f.h.root.position.distanceTo(cat) < MC.intro.near && f.h.brain.seen()) || t > MC.intro.latest)) intro();
+      }
+      if (tipT > 0 && (tipT -= dt) <= 0) tip.classList.remove('on');
+    },
+    /** [한 판 더]: 제자리·일과 처음부터 */
+    reset() {
+      held = null; t = 0; introDone = false; caughtN = 0; tip.classList.remove('on');
+      for (const me of list) {
+        const m = me.h.brain.mover;
+        m.pos.set(me.def.at[0], 0, me.def.at[1]); m.yaw = me.def.yaw * D2R; m.v = 0;
+        me.h.brain.forceRoutine(0);
+      }
+    },
+    /** 시험용: 상인 상태 */
+    info: () => list.map((x) => ({ id: x.def.id, mood: x.h.mood(), x: +x.h.root.position.x.toFixed(2), z: +x.h.root.position.z.toFixed(2), far: x.look.far, tris: x.look.tris(), seen: x.h.brain.seen() })),
+  };
+  return api;
+}
+export type Merchants = Awaited<ReturnType<typeof createMerchants>>;

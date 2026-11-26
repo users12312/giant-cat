@@ -8,6 +8,7 @@ import { HOUSE_BOUNDS, kitchen, more, hideProps } from './catHouseWorld';
 
 /** 집 크기(three 좌표, m): 거실 + 식탁 + 주방 */
 export const ROOM = { x0: HOUSE_BOUNDS.x0, x1: HOUSE_BOUNDS.x1, z0: HOUSE_BOUNDS.z0, z1: HOUSE_BOUNDS.z1 };
+const ROOM0 = ROOM;
 
 const S = (name: string, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, round = false): Solid =>
   ({ name, x0, x1, z0, z1, y0, y1, round });
@@ -32,8 +33,10 @@ export const SOLIDS: Solid[] = [
 
 export interface V2 { x: number; z: number }
 
-export function createNav(solids: Solid[] = SOLIDS) {
-  const C = HOUSE_HUMAN.nav.cell, rad = HOUSE_HUMAN.nav.radius;
+/** area = 바닥 범위·칸·몸 반지름(시장 lab/market/merchants.ts). 없으면 거실(ROOM · HOUSE_HUMAN.nav) */
+export function createNav(solids: Solid[] = SOLIDS, area?: { x0: number; x1: number; z0: number; z1: number; cell: number; radius: number }) {
+  const ROOM = area ?? ROOM0;
+  const C = area?.cell ?? HOUSE_HUMAN.nav.cell, rad = area?.radius ?? HOUSE_HUMAN.nav.radius;
   const nx = Math.round((ROOM.x1 - ROOM.x0) / C), nz = Math.round((ROOM.z1 - ROOM.z0) / C);
   const block = new Uint8Array(nx * nz);
   const cx = (i: number) => ROOM.x0 + (i + 0.5) * C, cz = (j: number) => ROOM.z0 + (j + 0.5) * C;
@@ -87,10 +90,18 @@ export function createNav(solids: Solid[] = SOLIDS) {
     const h = (k: number) => { const di = Math.abs(k % nx - ti), dj = Math.abs(((k / nx) | 0) - tj); return (di + dj + (Math.SQRT2 - 2) * Math.min(di, dj)) * C; };
     const open: number[] = [s], f = new Map<number, number>([[s, h(s)]]);
     g[s] = 0;
-    while (open.length) {
-      let bi = 0;
-      for (let q = 1; q < open.length; q++) if (f.get(open[q])! < f.get(open[bi])!) bi = q;
-      const k = open[bi]; open[bi] = open[open.length - 1]; open.pop();
+    const heap = nx * nz > 4000; // 큰 바닥(시장 약 1만 칸): 열린 목록을 힙으로(거실은 예전 그대로 — 같은 길이 나오게)
+    const hp: [number, number][] = [[h(s), s]];
+    const pushH = (fv: number, k: number) => { hp.push([fv, k]); let i = hp.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hp[p][0] <= hp[i][0]) break; [hp[p], hp[i]] = [hp[i], hp[p]]; i = p; } };
+    const popH = () => { const top = hp[0], last = hp.pop()!; if (hp.length) { hp[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let b = i; if (l < hp.length && hp[l][0] < hp[b][0]) b = l; if (r < hp.length && hp[r][0] < hp[b][0]) b = r; if (b === i) break; [hp[b], hp[i]] = [hp[i], hp[b]]; i = b; } } return top[1]; };
+    while (heap ? hp.length : open.length) {
+      let k: number;
+      if (heap) k = popH();
+      else {
+        let bi = 0;
+        for (let q = 1; q < open.length; q++) if (f.get(open[q])! < f.get(open[bi])!) bi = q;
+        k = open[bi]; open[bi] = open[open.length - 1]; open.pop();
+      }
       if (k === t) break;
       if (seen[k]) continue;
       seen[k] = 1;
@@ -102,7 +113,7 @@ export function createNav(solids: Solid[] = SOLIDS) {
         const q = jj * nx + ii;
         if (!free(q) || (di && dj && (!free(j * nx + ii) || !free(jj * nx + i)))) continue; // 모서리 비껴가기 금지
         const ng = g[k] + (di && dj ? Math.SQRT2 : 1) * C;
-        if (ng < g[q]) { g[q] = ng; from[q] = k; f.set(q, ng + h(q)); open.push(q); }
+        if (ng < g[q]) { g[q] = ng; from[q] = k; if (heap) pushH(ng + h(q), q); else { f.set(q, ng + h(q)); open.push(q); } }
       }
     }
     if (from[t] < 0 && s !== t) return null;
@@ -121,7 +132,7 @@ export function createNav(solids: Solid[] = SOLIDS) {
     }
     return out;
   }
-  return { path, clear, free: (p: V2) => free(idx(p)), nx, nz, block, cell: C };
+  return { path, clear, free: (p: V2) => free(idx(p)), nx, nz, block, cell: C, area: ROOM };
 }
 export type Nav = ReturnType<typeof createNav>;
 

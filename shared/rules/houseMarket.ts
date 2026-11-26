@@ -44,4 +44,37 @@ export const HOUSE_MARKET_RULES = {
   awnStrips: 5,
   // 철골 보 충돌 폭(m): 실제 0.2 m 보 위에서 1.5 m 고양이가 버틸 수 있게 넓혀 잡음(그림은 가는 보 위 균형 잡기)
   beamWide: 0.5,
+  // 거실 → 시장 넘어가기(설계 13장 · 장치 B, lab/house/houseToMarket.ts): 골목 끝 장면 뒤 secs 초 동안 골목 세트장을 scale 배(4 → 실제의 0.55배: 아파트가 고양이 키 몇 배뿐)로 줄이며
+  //  카메라가 고양이 앞 back m · 높이 up m · 옆 side m 로 물러나 고양이와 그 뒤 아파트 벽(작은 현관문)을 봄(look = 바라보는 높이) → hold 초 → 어두워짐(fade 초) → 시장 입구.
+  //  prefetch = 거실 시작 뒤 이 초에 시장 자산을 미리 받기 시작(처음 받는 양에 안 들어감)
+  fromHouse: { secs: 3.2, scale: 0.55, back: 3.8, up: 2.6, side: 0.9, look: 1.3, hold: 0.7, fade: 0.35, prefetch: 30 },
+  // 상인 3명(설계 7·8장, lab/market/merchants.ts — 거실 아빠 코드 lab/house/human*.ts 를 cfg 로 그대로 씀, 모델·동작도 아빠 것, 옷 색만 다름).
+  //  list: 자리(three x, z) · 바라보는 쪽(도: 0 = +z 남 · 90 = +x 동 · -90 서 · 180 북) · see 보는 거리 배수 · hear 소리 반 거리 배수 · 옷 색(웃옷·바지·앞치마, 없으면 앞치마 없음) ·
+  //   route = 순찰 길(점 차례로, 처음 phone 초 동안은 폰을 봄 = 몰두)
+  //  stageMap: 시장 단계(0 ×3 · 1 ×5) → 아빠 단계 반응(1 = 무거워도 안아 듦 · 2 = 들어 보다 포기, 막으며 뒷걸음 — 못 잡음)
+  //  cell·radius 길 칸·몸 반지름(설계 14장 0.3 m) · sight 보는 거리 배수(거실 6 m 기준, 시장은 넓음) · hearHalf 소리 반 거리(m) ·
+  //  grab 아빠 단계별 잡기 시작 거리(1.5 m 고양이 가운데까지) · lift·backoff·backStep ×5 들어 보기·다가오면 뒷걸음 시작·뒷걸음 거리 · under 높은 고양이 밑에서 올려다보는 거리 ·
+  //  pickReach 쭈그려 잡을 때 발 → 고양이 가운데 · pair 다른 상인이 고양이 이 거리 안에 있어야 안아 듦(×3: 혼자서는 쫓아내는 손짓만) ·
+  //  shoo 손짓 시간·이 안에 있으면 고양이가 놀라 튐(hop 위로 m/s · out 옆으로 m) · carry 안고 입구 쪽으로 걸어가는 거리 상한(m) · lose 잡히면 크기 게이지 깎임(비율) ·
+  //  wriggle 뿌리치기 연타 칸(HOUSE_HUMAN.wriggle.need 의 칸: 1 = 14번) · home 이 거리(m) 안에 떨어진 물건만 치움 · lod 카메라에서 이보다 멀면 가벼운 몸(lodTris 삼각형) ·
+  //  intro 장치 C(첫 위협 소개): 시작 at 초 뒤부터 생선 상인과 near m 안에서 서로 보이면(늦어도 latest 초) 고양이 쪽으로 돌아 손짓 secs 초(잡지 않음) ·
+  //  hides 숨을 곳(점포 틈 0.9 m 셋 = narrow: 상인은 못 들어가 손만 넣어 봄 · 하역장 = behind) · block 상인 길에서 막는 곳(틈 안쪽)
+  merchant: {
+    list: [
+      { id: 'fish', at: [10.1, -13.3], yaw: -90, see: 1.2, hear: 1, top: '#e8e3d8', pants: '#2e3846', apron: '#2f69a8' },
+      { id: 'tteok', at: [12.7, -25.8], yaw: 90, see: 1, hear: 1.5, top: '#efe6d6', pants: '#4a3a32', apron: '#d9667a' },
+      { id: 'patrol', at: [11.6, -26.6], yaw: 0, see: 1, hear: 1, top: '#4d6a4c', pants: '#34363c', phone: 8,
+        route: [[11.6, -6.0], [14.6, -9.6], [11.6, -27.2], [16.8, -16.4], [22.0, -12.0], [17.6, -9.2]] },
+    ] as readonly { id: string; at: readonly [number, number]; yaw: number; see: number; hear: number; top: string; pants: string; apron?: string; phone?: number; route?: readonly (readonly [number, number])[] }[],
+    stageMap: [1, 2] as readonly number[],
+    cell: 0.3, radius: 0.26, sight: 1.5, hearHalf: 4.2,
+    grab: [0.8, 1.6, 0, 0] as readonly number[], lift: 2.1, backoff: 2.7, backStep: 1.0, under: 2.4, pickReach: 0.62,
+    pair: 2.8, shoo: { secs: 1.3, reach: 2.0, hop: 2.0, out: 1.3 }, carry: 3.0, lose: 0.1, wriggle: 1, home: 10, lod: 7, lodTris: 2200,
+    intro: { at: 3.5, near: 10, latest: 12, secs: 1.6 },
+    hides: [
+      { name: 'gapW', kind: 'narrow', x0: 3.9, x1: 8.0, z0: -3.85, z1: -3.05 }, { name: 'gapC', kind: 'narrow', x0: 15.0, x1: 19.0, z0: -21.85, z1: -21.05 },
+      { name: 'gapE', kind: 'narrow', x0: 25.0, x1: 29.7, z0: -3.85, z1: -3.05 }, { name: 'dock', kind: 'behind', x0: 0.3, x1: 2.7, z0: -4.2, z1: -0.3 },
+    ] as readonly { name: string; kind: 'narrow' | 'behind'; x0: number; x1: number; z0: number; z1: number }[],
+    block: [[3.3, 8.4, -3.9, -3.0], [14.4, 19.6, -21.9, -21.0], [24.4, 30.3, -3.9, -3.0]] as readonly (readonly [number, number, number, number])[],
+  },
 } as const;
