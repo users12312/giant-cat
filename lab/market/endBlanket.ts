@@ -1,9 +1,10 @@
-// 거실 꿈 담요(endDream 이 씀, 엔딩 2차): 잠든 아기 고양이 몸을 한 번 재어(뼈로 움직인 꼭짓점) 그 위에 둥글게 덮인 천을 만듦.
-//  머리 뼈(head 와 그 아래 귀·턱) 꼭짓점은 빼고 잼 → 귀·머리만 담요 밖으로 나옴 · 몸 둘레보다 skirt 만큼 크고 가장자리는 소파 면으로 처짐(주름 조금).
-//  모양 = 극좌표 판(가운데 1 + 고리 R × 살 S): 손에 접혀 있을 때 판 좌표(flat)와 덮었을 때 세계 자리(target)를 같이 줌. 숫자 shared/rules/marketEnding.ts dream.blanket.
+// 거실 꿈 담요(endDream 이 씀, 3차 11-27): 잠든 아기 고양이 몸을 한 번 재어(뼈로 움직인 꼭짓점) 고양이보다 큰 둥근 천(지름 size)을 덮음.
+//  머리 뼈(head 와 그 아래 귀·턱) 꼭짓점은 빼고 잼 · 담요 가운데 = 몸 가운데에서 머리 반대쪽(엉덩이 쪽)으로 shift → 머리 쪽 살은 목에서 멈춤(머리·귀는 밖).
+//  높이 = 몸 위로 굴린 공 면(털 울퉁불퉁 고름)과 둥근 언덕(dome) 중 높은 쪽 → 가장자리는 소파 면. 색 = 한 색 + 가장자리 안쪽 진한 줄 하나(꼭짓점 색).
+//  모양 = 극좌표 판(가운데 1 + 고리 × 살 S): 손에 접혀 있을 때 판 좌표(flat)와 덮었을 때 세계 자리(target)를 같이 줌. 숫자 shared/rules/marketEnding.ts dream.blanket.
 import * as THREE from 'three';
 
-const R = 10, S = 36;
+const S = 36;
 const sm = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 export interface CatShape {
@@ -11,8 +12,16 @@ export interface CatShape {
   c: THREE.Vector3;
   /** 머리 가운데(못 찾으면 null) */
   head: THREE.Vector3 | null;
-  /** 몸 둘레 평균 반지름(m, 바닥에서 본) */
+  /** 담요 반지름(m) */
   r: number;
+  /** 담요 가운데(y = 몸 꼭대기) */
+  bc: THREE.Vector3;
+  /** 화면 맞추기용 몸·머리 점(세계 좌표 x,y,z 이어서, 최대 400개) */
+  pts: Float32Array;
+}
+export interface BlanketOpts {
+  size: number; shift: number; neck: number; dome: number; w: number; d: number;
+  color: string; edge: string; stripe: readonly number[]; thick: number; ball: number; folds: number;
 }
 export interface BlanketShape { geo: THREE.BufferGeometry; flat: Float32Array; target: Float32Array; shape: CatShape; ring: number; spokes: number }
 
@@ -51,8 +60,16 @@ function measure(root: THREE.Object3D) {
   return { body, head };
 }
 
+/** 고리 반지름 몫: 고르게 + 진한 줄 경계 두 겹(색이 칼같이 바뀌게) */
+function ringFracs(stripe: readonly number[]) {
+  const s0 = stripe[0], s1 = stripe[1], out: number[] = [];
+  for (let i = 1; i / 10 < s0 - 0.07; i++) out.push(i / 10);
+  out.push(s0 - 0.02, s0, s1, Math.min(0.985, s1 + 0.02), 1);
+  return out;
+}
+
 /** 담요 만들기(고양이를 잠든 자세로 놓은 뒤 부름) · seat = 소파 면 높이 */
-export function makeBlanket(root: THREE.Object3D, seat: number, o: { w: number; d: number; skirt: number; thick: number; ball: number; folds: number }): BlanketShape {
+export function makeBlanket(root: THREE.Object3D, seat: number, o: BlanketOpts): BlanketShape {
   const { body, head } = measure(root);
   const n = body.length / 3;
   const c = new THREE.Vector3();
@@ -63,31 +80,26 @@ export function makeBlanket(root: THREE.Object3D, seat: number, o: { w: number; 
   if (head.length >= 30) {
     hc = new THREE.Vector3();
     const hn = head.length / 3;
-    for (let p = 0; p < hn; p++) hc.add(new THREE.Vector3(head[p * 3], head[p * 3 + 1], head[p * 3 + 2]));
+    for (let p = 0; p < hn; p++) { hc.x += head[p * 3]; hc.y += head[p * 3 + 1]; hc.z += head[p * 3 + 2]; }
     hc.divideScalar(hn);
     for (let p = 0; p < hn; p++) headR = Math.max(headR, Math.hypot(head[p * 3] - hc.x, head[p * 3 + 2] - hc.z));
   }
-  // 살마다 몸 끝까지 거리(바닥에서 본 둘레) → 이웃과 고름
-  const rb = new Float32Array(S);
-  for (let p = 0; p < n; p++) {
-    const dx = body[p * 3] - c.x, dz = body[p * 3 + 2] - c.z;
-    const j = Math.floor((((Math.atan2(dz, dx) / (Math.PI * 2)) + 1) % 1) * S) % S;
-    rb[j] = Math.max(rb[j], Math.hypot(dx, dz));
+  // 담요 가운데: 머리 반대쪽(엉덩이 쪽)으로 밀어 머리·귀가 밖으로 나오게
+  const bc = c.clone();
+  if (hc) {
+    const hx = hc.x - c.x, hz = hc.z - c.z, hl = Math.hypot(hx, hz);
+    if (hl > 1e-4) { bc.x -= hx / hl * o.shift; bc.z -= hz / hl * o.shift; }
   }
-  const at = (a: Float32Array, j: number) => a[((j % S) + S) % S];
-  const r1 = rb.map((_, j) => Math.max(at(rb, j - 1), at(rb, j), at(rb, j + 1)));
-  const r2 = r1.map((_, j) => (at(r1, j - 1) + 2 * at(r1, j) + at(r1, j + 1)) / 4);
-  const mean = r2.reduce((s, x) => s + x, 0) / S;
-  const ah = hc ? Math.atan2(hc.z - c.z, hc.x - c.x) : 0, dh = hc ? Math.hypot(hc.x - c.x, hc.z - c.z) : 0;
-  const rj = new Float32Array(S), sk = new Float32Array(S);
+  const R0 = o.size / 2;
+  const ah = hc ? Math.atan2(hc.z - bc.z, hc.x - bc.x) : 0, dh = hc ? Math.hypot(hc.x - bc.x, hc.z - bc.z) : 0;
+  const rNeck = Math.min(R0, Math.max(R0 * 0.3, dh - headR * o.neck));
+  const rj = new Float32Array(S), cutK = new Float32Array(S);
   for (let j = 0; j < S; j++) {
-    const a = j / S * Math.PI * 2, f = hc ? Math.cos(a - ah) : 0; // 1 = 머리 쪽
-    let r = Math.max(r2[j], mean * 0.7);
-    if (hc) r = r + (Math.min(r, Math.max(mean * 0.45, dh - headR * 0.6)) - r) * sm((f - 0.3) / 0.5); // 머리 쪽은 목에서 멈춤(머리·앞발 위는 안 덮음)
-    rj[j] = r;
-    sk[j] = o.skirt * (1 - 0.8 * sm((f - 0.2) / 0.6)); // 머리 쪽은 거의 안 처짐(얼굴을 가리지 않게)
+    const a = j / S * Math.PI * 2, h = hc ? sm((Math.cos(a - ah) - 0.35) / 0.5) : 0; // 1 = 머리 쪽(목에서 멈춤)
+    rj[j] = R0 * (1 + 0.03 * Math.sin(a * 3 + 0.4)) * (1 - h) + rNeck * h;
+    cutK[j] = h;
   }
-  // 몸 위 높이: 몸 점들 위로 공(반지름 ball)을 굴린 면 = 털 울퉁불퉁은 고르고 둥글게
+  // 몸 위 높이: 몸 점들 위로 공(반지름 ball)을 굴린 면
   const k = o.ball, k2 = k * k;
   const env = (x: number, z: number) => {
     let h = -Infinity;
@@ -97,27 +109,22 @@ export function makeBlanket(root: THREE.Object3D, seat: number, o: { w: number; 
     }
     return h - k;
   };
+  const base = seat + 0.008; // 가장자리가 닿는 소파 면(살짝 위 — 깜빡임 없게)
+  const dome = (t: number) => base + (top - base) * o.dome * (1 - sm(t)); // 둥근 언덕(가운데 → 가장자리 소파 면)
+  const RF = ringFracs(o.stripe), R = RF.length;
   const count = 1 + R * S, flat = new Float32Array(count * 3), target = new Float32Array(count * 3), floor = new Float32Array(count);
-  const base = seat + 0.006; // 가장자리가 닿는 소파 면(살짝 위 — 깜빡임 없게)
-  const fill = (rr: number, r: number) => base + (top - base) * 0.6 * Math.max(0, 1 - (rr / r) ** 2); // 몸 점 사이 빈틈을 메우는 낮은 둥근 판
-  const cy = Math.max(env(c.x, c.z), fill(0, 1)) + o.thick;
-  target.set([c.x, cy, c.z], 0); floor[0] = cy;
+  const cy = Math.max(env(bc.x, bc.z), dome(0)) + o.thick;
+  target.set([bc.x, cy, bc.z], 0); floor[0] = cy;
   for (let i = 1; i <= R; i++) for (let j = 0; j < S; j++) {
-    const v = 1 + (i - 1) * S + j, a = j / S * Math.PI * 2, ri = i / R, ca = Math.cos(a), sa = Math.sin(a);
-    flat[v * 3] = ca * ri * o.w / 2; flat[v * 3 + 2] = sa * ri * o.d / 2;
-    const rr = ri * (rj[j] + sk[j]);
-    let x: number, z: number, y: number;
-    if (rr <= rj[j] || sk[j] < 1e-3) {
-      x = c.x + ca * rr; z = c.z + sa * rr;
-      y = Math.max(env(x, z), fill(rr, rj[j]), base) + o.thick;
-    } else { // 몸 끝 밖: 끝 높이에서 소파 면으로 처짐 · 가장자리는 물결(주름)
-      const t = (rr - rj[j]) / sk[j], wave = 1 + 0.07 * Math.sin(a * 5 + 0.7) * sm(t);
-      x = c.x + ca * rr * wave; z = c.z + sa * rr * wave;
-      const ex = c.x + ca * rj[j], ez = c.z + sa * rj[j];
-      const yEdge = Math.max(env(ex, ez), fill(rj[j] * 0.98, rj[j]), base) + o.thick;
-      y = base + (yEdge - base) * Math.pow(1 - sm(t), 1.3) + o.folds * Math.sin(a * 7 + 1.3) * 4 * t * (1 - t);
-    }
-    target[v * 3] = x; target[v * 3 + 1] = y; target[v * 3 + 2] = z; floor[v] = Math.min(y, Math.max(env(x, z) + o.thick, base));
+    const v = 1 + (i - 1) * S + j, a = j / S * Math.PI * 2, t = RF[i - 1], ca = Math.cos(a), sa = Math.sin(a);
+    flat[v * 3] = ca * t * o.w / 2; flat[v * 3 + 2] = sa * t * o.d / 2;
+    const wave = 1 + 0.04 * Math.sin(a * 5 + 0.7) * t * (1 - cutK[j]); // 가장자리 물결
+    const x = bc.x + ca * t * rj[j] * wave, z = bc.z + sa * t * rj[j] * wave;
+    const e = env(x, z) + o.thick, dm = dome(t) + o.thick * (1 - t);
+    let y = Math.max(e, dm, base);
+    if (dm >= e) y += o.folds * Math.sin(a * 7 + 1.3) * 4 * t * (1 - t) * (1 - cutK[j]); // 몸에서 떨어진 처진 곳만 주름
+    target[v * 3] = x; target[v * 3 + 1] = y; target[v * 3 + 2] = z;
+    floor[v] = Math.min(y, Math.max(e, base));
   }
   // 높이만 이웃과 두 번 고름(둥글게) — 몸 위로는 못 내려감(floor)
   const id = (i: number, j: number) => (i === 0 ? 0 : 1 + (i - 1) * S + (((j % S) + S) % S));
@@ -129,18 +136,26 @@ export function makeBlanket(root: THREE.Object3D, seat: number, o: { w: number; 
       target[v * 3 + 1] = Math.max(floor[v], ys[v] * 0.5 + nb * 0.5);
     }
   }
-  // 면 · 꼭짓점 색(가장자리·아래쪽은 조금 어둡게 = 둥근 볼록이 읽히게)
+  // 면 · 꼭짓점 색(본색 / 진한 줄 × 아래쪽 살짝 어둡게 = 볼록이 읽히게)
   const idx: number[] = [], col = new Float32Array(count * 3);
   for (let j = 0; j < S; j++) idx.push(0, id(1, j + 1), id(1, j));
   for (let i = 1; i < R; i++) for (let j = 0; j < S; j++) {
     const a = id(i, j), b = id(i, j + 1), cc = id(i + 1, j), e = id(i + 1, j + 1);
     idx.push(a, b, cc, b, e, cc);
   }
-  for (let v = 0; v < count; v++) { const s = 0.72 + 0.28 * sm((target[v * 3 + 1] - base) / Math.max(0.01, top - base)); col[v * 3] = col[v * 3 + 1] = col[v * 3 + 2] = s; }
+  const main = new THREE.Color(o.color), edge = new THREE.Color(o.edge);
+  for (let v = 0; v < count; v++) {
+    const t = v === 0 ? 0 : RF[Math.floor((v - 1) / S)], band = t >= o.stripe[0] - 1e-4 && t <= o.stripe[1] + 1e-4;
+    const s = 0.82 + 0.18 * sm((target[v * 3 + 1] - base) / Math.max(0.01, top - base)), cl = band ? edge : main;
+    col[v * 3] = cl.r * s; col[v * 3 + 1] = cl.g * s; col[v * 3 + 2] = cl.b * s;
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(Float32Array.from(target), 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  return { geo, flat, target, shape: { c, head: hc, r: mean }, ring: R, spokes: S };
+  // 화면 맞추기용 점(몸 + 머리, 최대 400개)
+  const all = body.concat(head), na = all.length / 3, step = Math.max(1, Math.ceil(na / 400)), pts: number[] = [];
+  for (let p = 0; p < na; p += step) pts.push(all[p * 3], all[p * 3 + 1], all[p * 3 + 2]);
+  return { geo, flat, target, shape: { c, head: hc, r: R0, bc, pts: Float32Array.from(pts) }, ring: R, spokes: S };
 }

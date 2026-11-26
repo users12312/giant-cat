@@ -2,8 +2,9 @@
 //  아빠(집사)가 옆에서 들어와 쭈그려 담요를 덮어 줌 · 바닥엔 깨진 화분 하나 → 화면 아래 '꿈이었을까?' → 결과 카드(endWin 이 부름).
 // 가볍게: 이미 있는 거실 모델·빛 굽기(lab/house/houseRoom.loadRoom)·빛 탐침(houseLight)·아빠 몸(humanBody)·물건 모델(catItems — 화분 p_plant 를 catShatterCut 로 자름)을 다시 씀.
 //  고양이는 시장 고양이를 그대로 옮겨 와 아기 크기로(새로 안 받음). 해(그림자) 없이 저녁 밝기 · 조작 없음 · 고정 카메라 세 컷. 숫자 shared/rules/marketEnding.ts dream.
-// 2차(11-27): 컷 1 = 소파 정면 약간 위(아빠는 화면 옆에서 허리 위로) · 컷 2 = 얼굴·담요 가까이 · 컷 3 = 넓게(소파·고양이·앞쪽 화분, 아빠는 나감).
-//  세로 화면은 카메라를 뒤로 + 담을 폭으로 시야를 정함 · 담요 = 고양이 몸을 재어 덮음(endBlanket) · 결과 카드가 뜨면 글은 카드와 안 겹치는 자리로.
+// 3차(11-27): 컷 1 = 소파 정면 약간 위 · 컷 2 = 머리 쪽 3/4 가까이 내려다봄(고양이 몸 = 화면 가로 몫) · 컷 3 = 넓게(소파·고양이·앞쪽 화분, 아빠는 나감).
+//  카메라 = endDreamCam(가로·세로 화면 숫자 따로) · 담요 = 고양이보다 큰 하늘색 둥근 천, 머리·귀는 밖(endBlanket) · 덮는 손은 담요 아빠 쪽 가장자리로(얼굴 위로 안 감)
+//  잠든 숨 = 몸·담요가 살짝 부풀었다 줆 · 결과 카드가 뜨면 글은 카드와 안 겹치는 자리로 · 시험 손잡이 window.__dream(info·cut·play).
 // freeGpu = 장면의 GPU 자원(모양·재질·그림)만 놓음 — 물체·자료는 남기므로 다시 그리면 저절로 다시 올라감([한 판 더] 때 시장이 그대로 돌아옴).
 //  시장은 재질(셰이더)을 남기고 그림·모양만 놓음 → 꿈이 끝나 결과 카드가 뜬 동안 그림을 한 장씩 다시 올림(endWin) — [한 판 더] 첫 화면 멈춤 줄임.
 import * as THREE from 'three';
@@ -18,6 +19,7 @@ import { cutModel } from '../house/catShatterCut';
 import type { Cat } from '../../src/cat/cat';
 import type { createCatPoser } from './endPose';
 import { makeBlanket } from './endBlanket';
+import { createDreamCam } from './endDreamCam';
 
 const D = RULES.marketEnding.dream, SH = RULES.houseMission.shatter;
 const sm = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
@@ -58,7 +60,6 @@ export function freeGpu(scene: THREE.Object3D, keep?: THREE.Object3D | null, kee
 }
 
 export interface Dream { scene: THREE.Scene; update(dt: number): void; finish(): void; readonly done: boolean; dispose(): void; info(): object }
-interface Cut { pos: THREE.Vector3; look: THREE.Vector3; span: number; back: number; spanTall: number; push: number }
 
 /** 꿈 장면 만들기(어둠 속에서 부름). cat = 시장 고양이(부르는 쪽이 아기 크기로 맞춰 둠) · 못 받으면 throw */
 export async function createDream(o: { renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; cat: Cat; poser: ReturnType<typeof createCatPoser>;
@@ -90,7 +91,7 @@ export async function createDream(o: { renderer: THREE.WebGLRenderer; camera: TH
   o.poser.apply([['sleep', 0, 1]], 0);
   o.cat.setShape('eyes_closed', 1);
   const B = D.blanket, bl = makeBlanket(cat.root, D.seat, B), body = bl.shape;
-  const catBlob = contactShadow((body.r + B.skirt) * 2.1, (body.r + B.skirt) * 1.8, 0.5); catBlob.position.set(body.c.x, D.seat + 0.003, body.c.z);
+  const catBlob = contactShadow(body.r * 2.25, body.r * 2.05, 0.45); catBlob.position.set(body.bc.x, D.seat + 0.003, body.bc.z);
   scene.add(catBlob);
 
   // 아빠: 컷 1 화면 오른쪽 밖에서 걸어 들어옴(담요를 두 손에)
@@ -103,14 +104,17 @@ export async function createDream(o: { renderer: THREE.WebGLRenderer; camera: TH
   dad.settle('Walk_Loop');
   const dadBlob = contactShadow(0.46, 0.32, 0.4); scene.add(dadBlob);
 
-  // 담요(부드러운 색 하나 + 가장자리 어둡게)
-  const blanket = new THREE.Mesh(bl.geo, new THREE.MeshStandardMaterial({ color: B.color, vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, envMap: pSofa.env, envMapIntensity: 1 }));
+  // 담요(색은 꼭짓점 색 = 본색 + 가장자리 진한 줄)
+  const blanket = new THREE.Mesh(bl.geo, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, envMap: pSofa.env, envMapIntensity: 1 }));
   blanket.frustumCulled = false;
   scene.add(blanket);
   const bpos = bl.geo.getAttribute('position') as THREE.BufferAttribute;
   const hand = new THREE.Vector3(), tv = new THREE.Vector3(), tw = new THREE.Vector3();
+  let bDone = false;
   /** u = 0(접어 손에) → 1(덮음) */
   function shapeBlanket(u: number) {
+    if (u >= 1 && bDone) return; // 다 덮은 뒤엔 그대로
+    bDone = u >= 1;
     dad.held.getWorldPosition(hand);
     const e = sm(u), fold = 0.42 + 0.58 * e, k = e * e;
     for (let i = 0; i < bpos.count; i++) {
@@ -168,42 +172,30 @@ export async function createDream(o: { renderer: THREE.WebGLRenderer; camera: TH
     }, 380);
   }
 
-  // 컷 세 개(고정 카메라, 고양이 자리 기준)
-  const C0 = new THREE.Vector3(cx, cy, cz);
-  const off = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2]).add(C0);
-  const c2look = new THREE.Vector3().copy(body.c).lerp(body.head ?? body.c, 0.45).setY((D.seat + body.c.y) / 2 + 0.02);
-  const hd = body.head ? new THREE.Vector3(body.head.x - body.c.x, 0, body.head.z - body.c.z) : new THREE.Vector3(Math.sin(cyaw * D2R), 0, Math.cos(cyaw * D2R));
-  if (hd.lengthSq() < 1e-6) hd.set(0, 0, -1);
-  hd.normalize().multiplyScalar(0.55).add(new THREE.Vector3(0, 0, -0.45)).normalize(); // 머리 쪽 + 소파 앞쪽(등받이 속에 안 들어가게)
-  { // 옆으로 돌리기: 쭈그린 아빠(dad.to)에서 먼 쪽으로
-    const UP = new THREE.Vector3(0, 1, 0), a = hd.clone().applyAxisAngle(UP, D.cut2.side * D2R), b = hd.clone().applyAxisAngle(UP, -D.cut2.side * D2R);
-    const far = (v: THREE.Vector3) => Math.hypot(c2look.x + v.x * D.cut2.dist - D.dad.to[0], c2look.z + v.z * D.cut2.dist - D.dad.to[1]);
-    hd.copy(far(a) >= far(b) ? a : b);
-  }
-  if (hd.z > -0.3) { hd.z = -0.3; hd.normalize(); }
-  const CUTS: Cut[] = [
-    { ...D.cut1, pos: off(D.cut1.pos), look: off(D.cut1.look) },
-    { ...D.cut2, look: c2look, pos: c2look.clone().addScaledVector(hd, D.cut2.dist).setY(c2look.y + D.cut2.up) },
-    { ...D.cut3, pos: off(D.cut3.pos), look: off(D.cut3.look) },
-  ];
-  const ends = D.shots.reduce<number[]>((a, s) => { a.push((a[a.length - 1] ?? 0) + s); return a; }, []);
-  const total = ends[ends.length - 1];
+  // 컷 세 개(고정 카메라, 숫자 dream.cams — 가로·세로 화면 따로)
   const cam = o.camera;
   const fov0 = cam.fov, near0 = cam.near, far0 = cam.far;
-  const dv = new THREE.Vector3();
-  /** 컷 k 의 카메라(st = 컷 안 0~1): 세로 화면은 뒤로 · 시야는 '보는 점 거리에서 담을 폭'으로(가로·세로 모두 고양이가 가운데) */
-  function aim(k: number, st: number) {
-    const c = CUTS[k], tall = cam.aspect < 1;
-    dv.subVectors(c.pos, c.look).multiplyScalar(tall ? c.back : 1);
-    const dist = dv.length(), span = tall ? c.spanTall : c.span;
-    const fov = THREE.MathUtils.clamp(2 * Math.atan(span / 2 / dist / cam.aspect) / D2R, 14, 64);
-    cam.position.copy(c.look).addScaledVector(dv, 1 - c.push * sm(st)); // 아주 천천히 다가감(시야는 그대로)
-    cam.lookAt(c.look);
-    if (Math.abs(cam.fov - fov) > 1e-3 || cam.near !== 0.03 || cam.far !== 40) { cam.fov = fov; cam.near = 0.03; cam.far = 40; cam.updateProjectionMatrix(); }
+  const dcam = createDreamCam(cam, body, new THREE.Vector3(cx, cy, cz), A.to, D.seat);
+  const ends = D.shots.reduce<number[]>((a, s) => { a.push((a[a.length - 1] ?? 0) + s); return a; }, []);
+  const total = ends[ends.length - 1];
+
+  // 잠든 숨: 몸(뿌리 크기)·담요가 같이 살짝 부풂(소파 면 기준) · 모양 키 breath 도 같은 박자로
+  const BR = D.breath, s0 = cat.root.scale.clone(), pivot = cat.root.position.clone();
+  function breathe(cover: number) {
+    const b = 0.5 - 0.5 * Math.cos(T / BR.period * Math.PI * 2), sy = 1 + BR.amp * b, sx = 1 + BR.amp * 0.6 * b;
+    cat.root.scale.set(s0.x * sx, s0.y * sy, s0.z * sx);
+    o.cat.setShape('breath', b * BR.morph); // cat.update(poser 안) 뒤에 덮어씀
+    const kb = sm(cover), bx = 1 + (sx - 1) * kb, by = 1 + (sy - 1) * kb; // 덮는 동안엔 담요는 손을 따라감
+    blanket.scale.set(bx, by, bx);
+    blanket.position.set(pivot.x * (1 - bx), pivot.y * (1 - by), pivot.z * (1 - bx)); // 담요 꼭짓점은 세계 좌표 → 고양이 발밑 기준으로 키움
   }
 
-  let T = 0, shot = 0, done = false, capOn = false, sighed = false, gone = false;
+  let T = 0, shot = 0, done = false, capOn = false, sighed = false, gone = false, hold = false;
   const lookCat = new THREE.Vector3(body.c.x, D.seat + 0.06, body.c.z);
+  // 덮는 손: 담요 아빠 쪽 가장자리 위(고양이 얼굴·몸 위로 안 감) → 다 덮으면 놓고 빠짐
+  const toDad = new THREE.Vector3(tx - body.bc.x, 0, tz - body.bc.z);
+  if (toDad.lengthSq() < 1e-6) toDad.set(0, 0, -1);
+  const handAt = body.bc.clone().addScaledVector(toDad.normalize(), body.r * 0.5).setY(body.c.y + 0.05);
   const P = { crouch: walkT + A.crouch, cover: walkT + A.cover, covered: walkT + A.covered, stand: walkT + A.stand, sigh: walkT + A.sigh, leave: walkT + A.leave };
   const faceYaw = A.face * D2R;
   const wantSit = new THREE.Vector3(), side = new THREE.Vector3(), fwd = new THREE.Vector3();
@@ -232,7 +224,7 @@ export async function createDream(o: { renderer: THREE.WebGLRenderer; camera: TH
     fwd.set(Math.sin(y), 0, Math.cos(y)); side.set(Math.cos(y), 0, -Math.sin(y));
     if (T < P.covered) {
       const over = sm((T - P.cover + 0.4) / 0.8);
-      wantSit.copy(r.position).addScaledVector(fwd, 0.3).setY(1.02).lerp(tv.set(body.c.x, body.c.y + 0.07, body.c.z), over);
+      wantSit.copy(r.position).addScaledVector(fwd, 0.3).setY(1.02).lerp(handAt, over);
       for (const [sd, k] of [['L', 1], ['R', -1]] as const) {
         dad.reach(sd, tw.copy(wantSit).addScaledVector(side, 0.11 * k), tv.copy(r.position).addScaledVector(side, 0.6 * k).setY(0.6), 0.9);
       }
@@ -245,18 +237,39 @@ export async function createDream(o: { renderer: THREE.WebGLRenderer; camera: TH
   }
 
   function frame(dt: number) {
-    T += dt;
-    const k = ends.findIndex((e) => T < e), sh = k < 0 ? CUTS.length - 1 : k;
+    if (!hold) T += dt; // hold = 시험 손잡이로 한 컷에 멈춤
+    const k = ends.findIndex((e) => T < e), sh = k < 0 ? ends.length - 1 : k;
     shot = sh;
-    aim(sh, (T - (sh ? ends[sh - 1] : 0)) / D.shots[sh]);
+    dcam.aim(sh, (T - (sh ? ends[sh - 1] : 0)) / D.shots[sh]);
     dadStep(dt);
-    shapeBlanket(Math.min(1, Math.max(0, (T - P.cover) / (P.covered - P.cover))));
+    const cover = Math.min(1, Math.max(0, (T - P.cover) / (P.covered - P.cover)));
+    shapeBlanket(cover);
     o.poser.apply([['sleep', T, 1]], dt);
     o.cat.setShape('eyes_closed', 1);
+    breathe(cover);
     if (!capOn && T > ends[ends.length - 2] + D.caption) { capOn = true; cap.style.opacity = '1'; o.chime(); }
     if (!done && T >= total) { done = true; dockCaption(); o.onDone(); } // 결과 카드는 컷 3 이 끝난 뒤에만
   }
-  aim(0, 0);
+  dcam.aim(0, 0);
+
+  const dadParts = () => (dad.root.visible ? [dad.bones.head, dad.bones.handL, dad.bones.handR].map((b) => b.getWorldPosition(new THREE.Vector3())) : []);
+  const info = () => ({ T: +T.toFixed(2), shot, done, total, pot: !!potNode, dadGone: gone, fov: +cam.fov.toFixed(1), hold,
+    // 화면 맞춤: catX = 고양이 가운데(-1 왼쪽 ~ 1 오른쪽) · catW = 고양이가 화면 가로에서 차지하는 몫 · inView = 아빠 머리·두 손 중 화면 안에 든 수
+    frame: dcam.framing(dadParts()),
+    blanket: { r: +body.r.toFixed(3), top: +body.c.y.toFixed(3), head: !!body.head } });
+  // 시험 손잡이: window.__dream.info() · cut(1~3, 컷 안 몫 0~1) = 그 컷 그 순간에 멈춤 · play() = 다시 흐름
+  const handle = {
+    info,
+    cut(n: number, at = 0.6) {
+      const i = Math.min(ends.length, Math.max(1, Math.round(n))) - 1;
+      T = (i ? ends[i - 1] : 0) + D.shots[i] * Math.min(0.99, Math.max(0, at));
+      if (T < P.leave + exitT) { gone = false; dad.root.visible = true; dadBlob.visible = true; } // 뒤로 돌린 때 아빠 다시 보임
+      hold = true; frame(0);
+      return info();
+    },
+    play() { hold = false; },
+  };
+  (window as unknown as Record<string, unknown>).__dream = handle;
 
   return {
     scene,
@@ -265,7 +278,7 @@ export async function createDream(o: { renderer: THREE.WebGLRenderer; camera: TH
     /** 건너뛰기: 마지막 모습으로(담요 덮음·아빠 나감·마지막 컷·글) */
     finish() {
       if (done) return;
-      T = total - 0.05;
+      hold = false; T = total - 0.05;
       gone = true; dad.root.visible = false; dadBlob.visible = false; sighed = true;
       dad.root.position.set(ex, 0, ez); dad.settle('Idle_Loop');
       frame(0.05);
@@ -273,6 +286,9 @@ export async function createDream(o: { renderer: THREE.WebGLRenderer; camera: TH
     dispose() {
       clearTimeout(capTimer);
       cap.remove();
+      const w = window as unknown as Record<string, unknown>;
+      if (w.__dream === handle) delete w.__dream;
+      cat.root.scale.copy(s0); // 숨 크기 되돌림
       if (cat.root.parent === scene) scene.remove(cat.root);
       dad.dispose();
       freeGpu(scene);
@@ -280,7 +296,6 @@ export async function createDream(o: { renderer: THREE.WebGLRenderer; camera: TH
       scene.clear();
       cam.fov = fov0; cam.near = near0; cam.far = far0; cam.updateProjectionMatrix();
     },
-    info: () => ({ T: +T.toFixed(2), shot, done, total, pot: !!potNode, dadGone: gone, fov: +cam.fov.toFixed(1),
-      blanket: { r: +body.r.toFixed(3), top: +body.c.y.toFixed(3), head: !!body.head } }),
+    info,
   };
 }

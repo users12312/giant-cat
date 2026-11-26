@@ -35,15 +35,27 @@ export const MARKET_ENDING_RULES = {
     //  face = 덮을 때 바라보는 쪽(도, 0 = 소파 +z) · 아래 시간은 걸어 도착한 뒤 초: 쭈그림 · 덮기 시작 · 다 덮음 · 일어섬 · 한숨 · 나가기
     dad: { from: [1.45, 0.75] as readonly number[], to: [0.5, 1.15] as readonly number[], exit: [2.4, 0.9] as readonly number[], speed: 0.62, lean: 38, face: -30,
       crouch: 0.35, cover: 0.95, covered: 3.4, stand: 3.9, sigh: 4.3, leave: 5.2 },
-    // 담요: 잠든 고양이 몸(머리 빼고)을 재어 덮음 — 몸 둘레 밖으로 skirt m 더 나와 소파 면으로 처짐 · 천 두께 thick · 매끈함(굴리는 공 반지름 ball) · 주름 folds
+    // 담요(3차, endBlanket.ts): 고양이보다 큰 둥근 천 지름 size m · 가운데를 몸 가운데에서 머리 반대쪽(엉덩이 쪽)으로 shift m
+    //  머리 쪽 살은 '머리까지 거리 − 머리 반지름 × neck' 에서 멈춤(머리·귀는 밖) · 몸 위 볼록 높이 = 몸 꼭대기 × dome 몫(가장자리로 갈수록 소파 면으로)
+    //  색 = color 하나 + 가장자리 안쪽 진한 줄 edge(반지름 몫 stripe[0]~[1], 0.82~0.96 안에서) · 천 두께 thick · 매끈함(굴리는 공 반지름 ball) · 주름 folds
     //  w·d = 손에 들려 있을 때 펼친 크기(m)
-    blanket: { w: 0.34, d: 0.28, color: '#efc9b4', skirt: 0.05, thick: 0.008, ball: 0.032, folds: 0.006 },
-    // 컷 카메라(고양이 자리에서 m): pos·look · span = 보는 점 거리에서 화면 가로에 담을 폭(m) · 세로 화면은 back 배 뒤로, spanTall 폭 · push = 컷 동안 다가가는 몫
-    //  컷 1 = 소파 정면 약간 위(눈높이 약 1.08 m, 고양이에서 약 1.65 m) · 컷 3 = 넓게(소파·고양이·앞쪽 화분)
-    cut1: { pos: [0.05, 0.655, -1.55] as readonly number[], look: [0.06, 0.075, 0] as readonly number[], span: 1.2, back: 1.2, spanTall: 0.8, push: 0.05 },
-    // 컷 2 = 얼굴·담요 가까이: 머리 쪽(소파 앞으로 섞음)에서 dist m · 위 up m · 옆으로 side 도
-    cut2: { dist: 0.62, up: 0.3, side: -22, span: 0.62, back: 1.4, spanTall: 0.56, push: 0.06 },
-    cut3: { pos: [-0.67, 0.925, -2.67] as readonly number[], look: [-0.12, -0.005, -0.37] as readonly number[], span: 2.9, back: 1.25, spanTall: 1.5, push: 0.04 },
+    blanket: { size: 0.38, shift: 0.035, neck: 0.55, dome: 0.85, w: 0.4, d: 0.34, color: '#a9d4ef', edge: '#6fa7d3', stripe: [0.86, 0.93] as readonly number[],
+      thick: 0.008, ball: 0.032, folds: 0.006 },
+    // 잠든 숨: period 초마다 몸(과 담요)이 amp 몫만큼 부풀었다 줆(옆은 그 0.6배) · 모양 키 breath 는 0 ~ morph 로 같이
+    breath: { period: 2.5, amp: 0.008, morph: 0.7 },
+    // 컷 카메라(3차, endDreamCam.ts) — pc = 가로 화면, tall = 세로 화면(폰). push = 컷 동안 다가가는 몫
+    //  컷 1·3: 고양이 자리(cat x,y,z)에서 pos·look(m) · span = 보는 점 거리에서 화면 가로에 담을 폭(m)
+    //  컷 2(가까이): 고양이 가운데에서 dist m · 고양이 얼굴 높이보다 up m 위 · 머리 쪽에서 yaw 도 돈 자리(아빠에서 먼 쪽 = 3/4 각도)
+    //   frac = 고양이 몸이 화면 가로에서 차지하는 몫(시야를 이에 맞춤) · lift = 보는 점을 위로 m
+    cams: {
+      // 컷 1 = 소파 정면 약간 위(아빠가 들어와 덮는 동안)
+      cut1: { pc: { pos: [0.05, 0.655, -1.55] as readonly number[], look: [0.06, 0.075, 0] as readonly number[], span: 1.2 },
+        tall: { pos: [0.08, 0.72, -1.45] as readonly number[], look: [0.07, 0.07, 0] as readonly number[], span: 0.7 }, push: 0.05 },
+      cut2: { pc: { dist: 0.6, up: 0.25, yaw: 40, frac: 0.45, lift: 0 }, tall: { dist: 0.6, up: 0.25, yaw: 40, frac: 0.7, lift: 0 }, push: 0.05 },
+      // 컷 3 = 넓게(소파·고양이·앞쪽 화분, 고양이가 가운데 1/3) · 세로 화면은 소파 고양이 쪽 끝으로 옮기고 시야 넓게
+      cut3: { pc: { pos: [-0.67, 0.925, -2.67] as readonly number[], look: [-0.12, -0.005, -0.37] as readonly number[], span: 2.5 },
+        tall: { pos: [-0.6, 1.05, -2.0] as readonly number[], look: [-0.2, 0.0, -0.35] as readonly number[], span: 1.35 }, push: 0.04 },
+    },
   },
   // 실패 엔딩(endFail.ts)
   carrier: { size: [0.5, 0.46, 0.72] as readonly number[], color: '#9cc6bb', push: [0.3, 1.9] as readonly number[], close: [1.9, 2.4] as readonly number[], card: 3.8 },
