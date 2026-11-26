@@ -22,7 +22,7 @@ export interface CarryView { dad: THREE.Vector3; dadYaw: number; catYaw: number 
 export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld) {
   let yaw = 0, pitch: number = CM.pitch * D2R, zk = 1, eff: number = CM.dist, basePitch = CM.pitch;
   const tgt = new THREE.Vector3(), focus = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), dir2 = new THREE.Vector3(), probe = new THREE.Vector3();
-  let init = false, wideNow = 0, lift = 0;
+  let init = false, wideNow = 0, lift = 0, dragT = -1e9; // dragT = 사용자가 마지막으로 끌어 돌린 때(ms)
   // 안겨 가는 동안 카메라: cw = 그 구도의 몫(0~1) · cYaw·cPitch·cDist·cFocus = 그 구도 · aim = 고른 방향 · handT = 마지막으로 끌어 돌린 뒤 지난 시간
   let carrying = false, cw = 0, cYaw = 0, cPitch = 0, cDist = 0, aim = 0, aimOk = false, pickT = 0, handT = 99;
   const cFocus = new THREE.Vector3(), cWant = new THREE.Vector3();
@@ -103,6 +103,7 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
       tgt.set(catX, catY, catZ); init = true;
     },
     rotate(dx: number, dy: number) {
+      dragT = performance.now();
       if (carrying) { // 안겨 가는 동안: 그 구도를 돌림(잠깐 스스로 고르기를 쉼)
         cYaw -= dx * 0.0055; cPitch = THREE.MathUtils.clamp(cPitch + dy * 0.0045, -10 * D2R, 70 * D2R); handT = 0; return;
       }
@@ -111,6 +112,11 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
     },
     zoom(k: number) { zk = THREE.MathUtils.clamp(zk * k, CM.min / (CM.dist * tall()), CM.max / CM.dist); },
     /** 벽 타는 중: 카메라 방향을 고양이가 보는 쪽(면)으로 천천히 돌림 → 카메라가 방 쪽에서 몸을 봄 */
+    /** 부드러운 따라 돌기(빅캣 lab/market/bigcat.ts): 사용자가 끌어 돌린 뒤 hold 초 동안은 쉼 · rate = 1/초 */
+    follow(catYaw: number, dt: number, rate: number, hold = 1.5) {
+      if (carrying || performance.now() - dragT < hold * 1000) return;
+      yaw += Math.atan2(Math.sin(catYaw - yaw), Math.cos(catYaw - yaw)) * (1 - Math.exp(-dt * rate));
+    },
     face(catYaw: number, dt: number) { yaw += Math.atan2(Math.sin(catYaw - yaw), Math.cos(catYaw - yaw)) * (1 - Math.exp(-dt * 2)); },
     /** 품에서 빠져나옴(뿌리치기): 원래 카메라 방향을 안겨 가던 구도 방향으로 바꿔 둠 → 돌아오는 동안 아빠 몸 뒤로 돌아가지 않고 옆으로 뛰어내리는 고양이를 그대로 봄 */
     release() { if (cw > 0.01) yaw = cYaw; },

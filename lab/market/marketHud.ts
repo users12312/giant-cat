@@ -70,6 +70,8 @@ export interface MarketRoundHooks {
   restart(): void;
   /** (다음 담당) 빅캣 몸길이(m) — 있으면 결과 카드 몸길이 줄에 '빅캣' 칸을 더함 */
   bigLen?(): number | null;
+  /** 빅캣 20초 동안 부순 수(lab/market/bigcat.ts) — 있으면 결과 카드에 '빅캣 와장창' 줄 */
+  bigCount?(): number | null;
   /** 위 띠 '광장 천창 아래로' 를 보일 때(기본 천창 끝 장면을 기다리는 동안만 — setFull 로 끝을 바꿔 끼우면 안 보임) */
   skyHint?(): boolean;
 }
@@ -126,6 +128,7 @@ export function createMarketRound(h: MarketRoundHooks) {
     const sec = Math.round(t);
     const rows: [string, string][] = [['크기', G.name()], ['말썽', `${Math.round(G.total * 100)}%`], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['먹은 것', `${ate}개`], ['최고 연쇄', `${best}`], ['상인에게 잡힘', `${caughtN}번`]];
     const F = h.from;
+    const bc = h.bigCount?.(); if (bc) rows.splice(4, 0, ['빅캣 와장창', `${bc}개`]);
     if (F) rows.unshift(['거실', `${Math.floor(F.t / 60)}분 ${Math.round(F.t % 60)}초 · 깬 것 ${F.broken}개`]);
     const lens: [string, number][] = [['아기', LEN(RULES.houseSize.stages[0].scale)], ['어른', LEN(ST[G.stage].scale)]];
     const big = h.bigLen?.(); if (big) lens.push(['빅캣', big]); // 빅캣 20초(다음 담당)가 붙으면

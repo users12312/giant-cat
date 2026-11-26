@@ -47,6 +47,7 @@ export function createDust(scene: THREE.Scene) {
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.name = 'bigcat_dust';
   scene.add(mesh);
+  let warm = 0;
   const live: { p: THREE.Vector3; v: THREE.Vector3; t: number; life: number; s0: number; s1: number; r: number; vr: number; a: number }[] = [];
   return {
     /** (at) 둘레에 n 장 · k = 크기 배수 */
@@ -77,6 +78,7 @@ export function createDust(scene: THREE.Scene) {
         n++;
       }
       if (!n) { A[0] = 0; n = 1; } // 늘 한 장(투명)
+      mesh.visible = live.length > 0 || ++warm < 4; // 처음 몇 화면은 셰이더 만들기용으로 그리고, 그 뒤로는 먼지가 있을 때만(그리기 호출 아낌)
       g.instanceCount = n;
       for (const a of [aP, aS, aA, aR]) a.needsUpdate = true;
     },

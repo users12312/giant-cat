@@ -215,12 +215,17 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   }
   reset();
 
-  let acc = 0;
+  let acc = 0, fadeLock = false, maxSteps = 6; // maxSteps = 한 화면에 계산 걸음 상한(느린 화면이 걸음을 더 불러 더 느려지는 것 막기)
+  const FAR = new THREE.Vector3(0, 1e5, 0);
   const script: (Partial<MoveInput> & { n: number; started?: boolean })[] = [];
   return {
     cat, cam, sfx, meter,
     /** 몸 반투명 정도(1 = 그대로, 시험용) */
     get fadeAlpha() { return fade.alpha; },
+    /** true = 카메라가 가까워도 몸을 반투명하게 하지 않음(빅캣 — 화면은 카메라 자리로 해결) */
+    setFadeLock(on: boolean) { fadeLock = on; },
+    /** 한 화면 계산 걸음 상한(기본 6 · 빅캣 = 무거운 물리라 낮춤: 아주 느린 화면에선 잠깐 느리게 흐름) */
+    setMaxSteps(n: number) { maxSteps = n; },
     get state() { return s; },
     /** 고양이 발 자리(세상 좌표) */
     catPos: (out = new THREE.Vector3()) => out.set(s.x, s.y, s.z),
@@ -280,7 +285,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       if (growing) { inp = { mx: 0, mz: 0, run: false, jump: false, paw: false, jumpHeld: false }; pendJump = pendPaw = false; } // 쑥 커지는 0.6초는 멈춰 섬
       if (leapT > 0) { if (s.mode !== 'air') leapT -= dt; inp = { mx: 0, mz: 0, run: false, jump: false, paw: false, jumpHeld: false }; pendJump = pendPaw = false; } // 뿌리치고 뛰어내리는 중(+착지 뒤 잠깐)
       let n = 0;
-      while (acc >= STEP && n < 6) {
+      while (acc >= STEP && n < maxSteps) {
         if (script.length) { // 시험 도구 대본(영상용)
           const c = script[0];
           inp = { mx: c.mx ?? 0, mz: c.mz ?? 0, run: !!c.run, jump: !c.started && !!c.jump, paw: !c.started && !!c.paw, jumpHeld: c.jumpHeld ?? true };
@@ -289,7 +294,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
         } else { inp.jump = pendJump; inp.paw = pendPaw; pendJump = pendPaw = false; }
         simStep(inp); inp.jump = inp.paw = false; acc -= STEP; n++;
       }
-      if (n === 6) acc = 0;
+      if (n === maxSteps) acc = 0;
       this.camUpdate(dt);
     },
     camUpdate(dt: number) {
@@ -303,7 +308,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
         carryView.dadYaw = Math.atan2(cv.x, cv.z); carryView.catYaw = s.yaw; cv0 = carryView;
       }
       cam.update(dt, s.x, camY, s.z, cv0);
-      fade.update(camera.position, s, MV.height, MV.half + MV.radius * 0.5);
+      fade.update(fadeLock ? FAR : camera.position, s, MV.height, MV.half + MV.radius * 0.5);
     },
     /** 시험용: 같은 입력으로 n 걸음 */
     sim(n: number, inp: Partial<MoveInput> = {}) {

@@ -11,7 +11,7 @@ export const BIG_CAT_RULES = {
   // 빅캣 한 칸(shared/houseScale useStages): 걷기·뛰기 m/s · 점프 높이(무거운 쿵 — 머리 끝 2.55 + 0.8 = 3.35, 처마·철골 보 4.0 아래 · 내려앉으면 둘레 와르르) · 카메라(뒤 dist m · 보는 점 height m · 내려다보는 각 pitch 도 · 화면 각)
   stage: {
     name: '빅캣', scale: SCALE, walk: 3.4, run: 7.2, acc: 1.7, turn: 0.95, jump: 0.8, fwd: 1.6, climb: 1, maxUp: 1.2, reach: 2,
-    cam: { dist: 6.2, min: 2.6, max: 9, height: 1.9, pitch: 10, pad: 0.25, fov: 72, fovTall: 84, near: 0.12, tallDist: 1.25, tallHeight: 1.05, wide: 8 },
+    cam: { dist: 6.2, min: 2.6, max: 9, height: 1.9, pitch: 10, pad: 0.25, fov: 72, fovTall: 84, near: 0.12, tallDist: 1.35, tallHeight: 0.82, wide: 8 },
   } as SizeStage,
   // 커지기: secs 초 동안 1.0 → scale(로그로) · 빛 번쩍(flash 초) · 우르르(rumble 초) · 카메라가 뒤로 물러남
   grow: { secs: 1.5, flash: 0.55, rumble: 1.6, over: 0.06, squash: 0.1, wobble: 3 },
@@ -39,12 +39,26 @@ export const BIG_CAT_RULES = {
     // 조각 몸: 튀김(바닥에 부딪혀 남는 위 빠르기 몫) · 미끄럼 줄어듦(1/초) · 도는 것 줄어듦(1/초) · 이보다 느리면 눕혀 재움(settle 초)
     bounce: 0.22, slide: 5, roll: 4, rest: 0.35, settle: 0.28,
     kick: 1.4, // 누운 조각을 고양이가 밟고 지나가면 고양이 빠르기의 이 몫으로 차임
+    thick: 0.035, back: 0.55, edge: 0.4, // 열린 면(천막·판 한 장) 두께(m) · 뒷면·옆 띠 밝기 몫(종잇장처럼 안 보이게)
+    pushPerFrame: 3, // 무너진 구역의 물건을 한 화면에 이만큼씩 밂(한꺼번에 깨우면 물리 한 걸음이 길어져 멈칫)
     light: 0.42, near: 1.1, // 조각 재질: 구운 빛이 이보다 어둡지 않게(뒤집힌 판 밑면이 새까맣지 않게) · 카메라에서 이 거리(m) 안 조각은 안 그림(화면을 가리지 않게)
+    item: 0.55, // 움직이는 물건(cannon)은 조각보다 덜 날림(오래 튀면 물리가 무거움)
     produce: 0.9, // 진열(귤·사과·생선·배추·무)은 조각보다 이만큼 더 세게 튐
   },
   // 화면 흔들림(trauma 0~1, 흔들림 = 세기² × amp m · 줄어듦 1/초): 발걸음 step · 와르르 crash · 착지 land · 커지기 grow
   shake: { amp: 0.32, decay: 1.5, step: 0.16, crash: 0.22, land: 0.7, grow: 0.55, stride: 1.9 },
   dust: { max: 80, life: 1.8, size: [1.1, 3.6] as readonly [number, number], alpha: 0.75, color: '#d9ccb8' }, // 납작한 뭉게 판(장 수 상한 · 초 · 처음→끝 크기 m · 진하기 · 색)
+  // 카메라(조작 카메라 위에 얹음): 고양이가 이 빠르기(m/s) 넘게 움직이면 등 뒤로 부드럽게 따라 돎(1/초, 사용자가 끌어 돌리면 hold 초 쉼) · 높이 상한 maxY(4 m 철골 보 밑 검은 띠 방지)
+  //  maxSteps = 한 화면 물리 걸음 상한(느린 폰에서 와르르 때 걸음이 쌓여 더 느려지는 것 막기)
+  camera: { followFrom: 1, follow: 1.3, hold: 1.6, maxY: 3.2, maxSteps: 3 },
+  // 장면 손질(bigcatScene): 머리 위 철골·트러스(꼭짓점 y 범위 · 날뛰는 곳 위 zone)는 카메라에서 melt[0] m 안이면 안 보이고 melt[1] m 까지 점점 성기게 ·
+  //  바닥 자국 덮개(치운 붙박이 자리 + margin m, 가장자리 흐림 soft m, 진하기 · 나타나는 초 · 색 · 장 수 상한)
+  scene: {
+    zone: [[7.5, 15.5, -28.6, 0.6], [15.0, 21.0, -19.0, -6.0]] as readonly (readonly [number, number, number, number])[], y: [3.6, 5.2] as readonly [number, number], melt: [2.2, 2.9] as readonly [number, number], mats: ['pal'] as readonly string[],
+    patches: 220, patchMargin: 0.14, patchSoft: 0.22, patchAlpha: 0.88, patchIn: 0.7, patchColor: '#a59a88',
+  },
+  // 상인 도망 몸놀림(bigcatFlee): 깜짝 초 · 빠르기 m/s · 붙는 가속 · 도는 빠르기(1/초) · 걷기 동작 한 바퀴 거리(빠르기/이것 = 재생 배속) · 허리 숙임(도)
+  fleeRun: { shock: 0.55, speed: 2.7, accel: 6, turn: 8, stride: 0.95, lean: 16 },
   // 끝: 시간이 다 되면 천창 가운데로 자동으로 뜀(최대 autoRun 초) → 천창 끝 장면(lab/market/marketEnd.ts)
   end: { autoRun: 4, sky: [13.2, -9.6] as readonly [number, number] },
   // 상인 도망 자리(날뛰는 곳 밖: 옆길·가로길 끝·북 뒷골목) — 고양이에서 가장 먼 곳으로 뜀

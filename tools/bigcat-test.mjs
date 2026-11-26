@@ -33,7 +33,7 @@ async function run(kind) {
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await page.goto(`${base}/lab/market.html?fs=0${phone ? '&device=touch' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__market && window.__bigcat, null, { timeout: 120000 });
-  await page.waitForTimeout(3500); // 끝 장면 세트 받기(2.5초 뒤) · 카드 지나감
+  await page.waitForTimeout(Number(process.env.WAIT ?? 10000)); // 끝 장면 세트 받기(2.5초 뒤) · 카드 지나감 · 처음 깨짐 준비(실제 놀이에선 몇 분 뒤에 가득 참)
   // 재기: 초당 화면(1초 칸) · 그리기·삼각형 가장 많을 때 · 고양이 가장 낮은 높이 · 잡힘
   await page.evaluate(() => {
     const m = window.__market, R = window.__marketR, B = window.__bigcat;
@@ -41,9 +41,10 @@ async function run(kind) {
     const tick = () => {
       w.cur++;
       const now = performance.now();
-      if (B.active && B.phase !== 'end') w.maxDt = Math.max(w.maxDt, now - w.last);
+      if (B.active && B.phase !== 'end' && !w.shot) w.maxDt = Math.max(w.maxDt, now - w.last); // 사진 찍는 화면은 뺌(찍기가 화면을 멈춤)
+      if (w.shot > 0) { w.shot--; w.dirty = true; }
       w.last = now;
-      if (now - w.t0 >= 1000) { if (B.active && B.phase !== 'end') { w.fr.push(w.cur * 1000 / (now - w.t0)); w.frp = (w.frp ?? '') + B.phase[0] + Math.round(w.cur * 1000 / (now - w.t0)) + ' '; } w.cur = 0; w.t0 = now; }
+      if (now - w.t0 >= 1000) { if (B.active && B.phase !== 'end' && !w.dirty) { w.fr.push(w.cur * 1000 / (now - w.t0)); w.frp = (w.frp ?? '') + B.phase[0] + Math.round(w.cur * 1000 / (now - w.t0)) + ' '; } w.cur = 0; w.t0 = now; w.dirty = false; }
       if (B.active && B.phase !== 'end') { const r = R.info.render; w.calls = Math.max(w.calls, r.calls); w.tris = Math.max(w.tris, r.triangles); w.minY = Math.min(w.minY, m.player.state.y, m.player.state.ground); if (m.player.held) w.held++; }
       if (w.phases[w.phases.length - 1] !== B.phase) w.phases.push(B.phase);
       requestAnimationFrame(tick);
@@ -55,7 +56,8 @@ async function run(kind) {
   let si = 0, pi = 0, rageT = null;
   while (si < SHOTS.length || pi < PLAN.length) {
     const el = (Date.now() - t0) / 1000;
-    if (si < SHOTS.length && el >= SHOTS[si]) { await page.screenshot({ path: `${OUT}/${kind}-${String(si).padStart(2, '0')}.png` }); si++; continue; }
+    if (si < SHOTS.length && el >= SHOTS[si] && process.env.SHOTS === '0') { si++; continue; }
+    if (si < SHOTS.length && el >= SHOTS[si]) { await page.evaluate(() => { window.__bcw.shot = 6; }); await page.screenshot({ path: `${OUT}/${kind}-${String(si).padStart(2, '0')}.png` }); si++; continue; }
     if (rageT === null && (await page.evaluate(() => window.__bigcat.phase)) === 'rage') rageT = el;
     if (rageT !== null && pi < PLAN.length && el - rageT >= PLAN[pi][0]) {
       const e = PLAN[pi], turn = e.length > 2 ? e[1].turn : null, sc = e[e.length - 1];

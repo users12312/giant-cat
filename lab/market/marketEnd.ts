@@ -244,9 +244,10 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
       // 3) 카메라: 지금 자리 → 지붕 위(뒤쪽 위에서 내려다봄)
       const uc = Math.min(1, t / E.camSecs), ec = ease(uc);
       const a = yaw0 + 0.6; // 고양이 얼굴 앞 비스듬히(몸은 돌리지 않음 — 커지는 동안 돌리면 등뼈 돌림이 쌓임)
-      tmp.set(cx + Math.sin(a) * E.camBack, E.camUp, cz + Math.cos(a) * E.camBack);
+      const tall = camera.aspect < 1, back = E.camBack * (tall ? 1.55 : 1); // 세로 화면: 가로가 좁아 얼굴이 잘림 → 더 멀리·조금 위에서, 보는 점을 머리 쪽으로
+      tmp.set(cx + Math.sin(a) * back, E.camUp + (tall ? 1.6 : 0), cz + Math.cos(a) * back);
       camera.position.lerpVectors(from, tmp, ec);
-      look.set(cx, s.ground + E.rise * er + E.look, cz);
+      look.set(cx + (tall ? Math.sin(yaw0) * 1.1 : 0), s.ground + E.rise * er + E.look - (tall ? 1.3 : 0), cz + (tall ? Math.cos(yaw0) * 1.1 : 0));
       tmp.lerpVectors(fromLook, look, ec);
       camera.lookAt(tmp);
       if (camera.far < 300) { camera.far = 400; camera.updateProjectionMatrix(); }

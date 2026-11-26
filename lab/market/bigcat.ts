@@ -14,6 +14,8 @@ import type { Market } from './marketWorld';
 import type { MarketProps } from './marketProps';
 import { createBreaker } from './bigcatBreak';
 import { createDust, createBigSfx, createBigHud } from './bigcatFx';
+import { createFlee } from './bigcatFlee';
+import { createOverhead, createFloorPatches } from './bigcatScene';
 
 const BC = RULES.bigCat, MR = RULES.houseMarket, SH = BC.shake;
 type Phase = 'idle' | 'wait' | 'grow' | 'rage' | 'run' | 'end';
@@ -31,6 +33,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
         sfx.crash(power, n);
         trauma = Math.min(1, trauma + SH.crash * (domino ? 0.45 : 1));
       },
+      onFloor: (foot) => floor.show(foot),
       onLand(at, v, size) { // 큰 조각만 먼지(잦으면 거름)
         if (clock - landT > 0.6) { landT = clock; landN = 0; }
         if (++landN > 6) return;
@@ -39,7 +42,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
       },
     },
   });
-  setTimeout(() => { if (phase === 'idle') breaker.build(); }, 1500); // 부서질 조각은 시장이 뜬 뒤 쉴 때 미리 만들어 둠(시작 순간 멈칫 줄임)
+  setTimeout(() => { if (phase === 'idle') { breaker.build(); over.build(); } }, 1500); // 부서질 조각은 시장이 뜬 뒤 쉴 때 미리 만들어 둠(시작 순간 멈칫 줄임)
   // 진열 장식 고르기(marketProps.cullDeco)는 빅캣 동안 쉼: 조각으로 날아가는 인스턴스를 이 모듈이 직접 씀
   const cull0 = o.props.cullDeco.bind(o.props);
   o.props.cullDeco = (c, f) => { if (phase === 'idle') cull0(c, f); };
@@ -47,7 +50,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
   let humanBoxes: Solid[] = [];
   let phase: Phase = 'idle', t = 0, clock = 0, k0 = 1, trauma = 0, did = false, moved = false;
   let lastSwipe: object | null = null, airTop = -1, stepDist = 0, lastX = 0, lastZ = 0, runT = 0;
-  const flee: { h: NonNullable<MarketPlay['npc']>['list'][number]['h']; path: { x: number; z: number }[]; lx: number; lz: number; chk: number; alt: number }[] = [];
+  const flee = createFlee(api), over = createOverhead(o.scene, o.market), floor = createFloorPatches(o.scene);
   const tv = new THREE.Vector3(), cat = new THREE.Vector3();
 
   function begin() {
@@ -57,51 +60,15 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
     trauma = SH.grow;
     useStages([BC.stage], BC.scale * 1.05, false);
     setCatScale(k0);
-    breaker.arm();
+    over.arm(); breaker.arm(); // 철골 먼저 접고 → 부서짐 쪽이 접힌 삼각형을 한 번에 빼냄
+    p.setFadeLock(true); p.setMaxSteps(BC.camera.maxSteps); // 큰 몸은 반투명으로 만들지 않음(화면은 카메라 자리·머리 위 철골 녹이기로)
     api.physics.setStage(3); // 쌀자루·손수레·상자 벽도 밀림
     const ws = api.world.solids;
     humanBoxes = ws.filter((s) => s.name === 'human');
     for (const b of humanBoxes) ws.splice(ws.indexOf(b), 1);
     ws.push(...walls);
     api.mw.focus(p.state.x, p.state.z, true);
-    startFlee();
-  }
-
-  /** 상인: 기겁 → 고양이에서 가장 먼 도망 자리로 뜀(사람 조작 머리로 바꿔 길 따라 몲 — 잡기 없음) */
-  function startFlee() {
-    flee.length = 0;
-    if (!api.npc) return;
-    const c = p.catPos();
-    for (const x of api.npc.list) {
-      const h = x.h, m = h.brain.mover;
-      h.setDriver('player'); h.icon('shock', 2.4);
-      const spots = [...BC.flee].sort((a, b) => Math.hypot(b[0] - c.x, b[1] - c.z) - Math.hypot(a[0] - c.x, a[1] - c.z) + (Math.hypot(a[0] - m.pos.x, a[1] - m.pos.z) - Math.hypot(b[0] - m.pos.x, b[1] - m.pos.z)) * 0.5);
-      let path: { x: number; z: number }[] = [];
-      for (const [fx, fz] of spots) { const r = h.nav.path({ x: m.pos.x, z: m.pos.z }, { x: fx, z: fz }); if (r && r.length) { path = r.slice(); break; } }
-      flee.push({ h, path, lx: m.pos.x, lz: m.pos.z, chk: 0, alt: 0 });
-    }
-  }
-  function steerFlee(dt: number) {
-    const c = p.catPos();
-    for (const f of flee) {
-      const m = f.h.brain.mover, inp = f.h.input;
-      while (f.path.length && Math.hypot(f.path[0].x - m.pos.x, f.path[0].z - m.pos.z) < 0.35) f.path.shift();
-      if ((f.chk += dt) > 0.5) { // 모서리에 걸려 안 움직이면 가로만·세로만으로 비껴 봄
-        f.alt = f.path.length && Math.hypot(m.pos.x - f.lx, m.pos.z - f.lz) < 0.12 ? (f.alt + 1) % 3 : 0;
-        f.chk = 0; f.lx = m.pos.x; f.lz = m.pos.z;
-      }
-      if (f.path.length) {
-        let dx = f.path[0].x - m.pos.x, dz = f.path[0].z - m.pos.z;
-        if (f.alt === 1) dz *= 0.1; else if (f.alt === 2) dx *= 0.1;
-        const l = Math.hypot(dx, dz) || 1; inp.x = dx / l; inp.z = dz / l; inp.run = true;
-        if (f.alt === 2 && f.chk > 0.25) { m.pos.x += inp.x * 1.1 * dt; m.pos.z += inp.z * 1.1 * dt; } // 그래도 걸리면 모서리를 살짝 비집고 지나감(드묾)
-      }
-      else { // 다 옴: 서서 고양이 쪽을 봄(떨며)
-        inp.x = inp.z = 0; inp.run = false;
-        const want = Math.atan2(c.x - m.pos.x, c.z - m.pos.z);
-        m.yaw += Math.atan2(Math.sin(want - m.yaw), Math.cos(want - m.yaw)) * (1 - Math.exp(-dt * 4));
-      }
-    }
+    flee.start();
   }
 
   /** 몸·앞발·착지로 부숨 + 발걸음 쿵 */
@@ -142,6 +109,15 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
     if (p.scriptLeft() < 3) p.script([{ mx: dx / d, mz: dz / d, run: d > 2.5, n: 4 }]);
   }
 
+  /** 카메라 다듬기(조작 카메라가 놓은 뒤): 움직이면 부드럽게 등 뒤로 따라 돎(끌어 돌리면 잠깐 쉼) · 철골 보 밑으로 높이 제한(보는 점은 그대로) */
+  function frame(dt: number) {
+    const s = p.state, CC = BC.camera;
+    if (phase !== 'grow' && s.mode === 'move' && s.speed > CC.followFrom) p.cam.follow(s.yaw, dt, CC.follow, CC.hold);
+    if (!moved || camera.position.y <= CC.maxY) return;
+    const H = HR.cam.height * (camera.aspect < 1 ? HR.cam.tallHeight : 1);
+    camera.position.y = CC.maxY;
+    camera.lookAt(tv.set(s.x, s.ground + H, s.z));
+  }
   /** 흔들림(끝 장면 동안은 marketEnd 카메라 그대로): 조작이 놓은 카메라 자리에 더함(다음 화면에 카메라가 다시 계산 — 쌓이지 않음) */
   function shake(dt: number) {
     trauma = Math.max(0, trauma - SH.decay * dt);
@@ -176,6 +152,8 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
     start() { if (phase === 'idle') phase = 'wait'; },
     /** 결과 카드 몸길이(m): 빅캣을 했으면 */
     len: () => (did ? BC.scale * 0.5 : null),
+    /** 결과 카드 '빅캣 와장창'(부순 조각 수) */
+    count: () => (did ? breaker.broken : null),
     /** 매 화면(api.update 뒤, 그리기 전): 흔들림은 카메라 자리에 더함(다음 화면에 카메라가 다시 계산) */
     update(dt: number) {
       clock += dt;
@@ -204,9 +182,9 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
         hud.set(0, breaker.broken);
         runToSky(dt);
       }
-      if (phase === 'grow' || phase === 'rage' || phase === 'run') steerFlee(dt);
+      if (phase === 'grow' || phase === 'rage' || phase === 'run') { flee.update(dt); frame(dt); }
       breaker.update(dt);
-      dust.update(dt);
+      dust.update(dt); floor.update(dt);
       shake(dt);
     },
     /** [한 판 더](marketPlay restart 맨 앞): 모두 되돌림 */
@@ -218,15 +196,14 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
       for (const w of walls) { const i = ws.indexOf(w); if (i >= 0) ws.splice(i, 1); }
       for (const b of humanBoxes) if (!ws.includes(b)) ws.push(b);
       humanBoxes = [];
-      for (const f of flee) { f.h.input.x = f.h.input.z = 0; f.h.input.run = false; f.h.setDriver('ai'); }
-      flee.length = 0;
+      flee.reset(); over.reset(); floor.reset(); p.setFadeLock(false); p.setMaxSteps(6);
       useStages(MR.stages, MR.maxScale, MR.wallClimb);
       setCatScale(MR.stages[0].scale); api.physics.resizeCat(); p.setGrowing(false);
     },
     /** 시험·사진용: (x,y,z) 에 먼지 n 장 */
     puff: (x: number, y: number, z: number, n = 6, k = 1.3) => dust.puff(new THREE.Vector3(x, y, z), n, k),
     info: () => ({ phase, t: +t.toFixed(2), k: +catScale().toFixed(2), trauma: +trauma.toFixed(2), dust: dust.count(), hud: hud.state(), ...breaker.info(),
-      flee: flee.map((f) => ({ left: f.path.length, x: +f.h.brain.mover.pos.x.toFixed(1), z: +f.h.brain.mover.pos.z.toFixed(1) })) }),
+      flee: flee.info(), overhead: over.count(), patches: floor.count(), camY: +camera.position.y.toFixed(2), alpha: p.fadeAlpha }),
   };
 }
 export type Bigcat = ReturnType<typeof createBigcat>;

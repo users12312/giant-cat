@@ -13,6 +13,7 @@ import type { Solid } from '../../shared/houseWorld';
 import type { Market } from './marketWorld';
 import type { MarketProps } from './marketProps';
 import type { HousePhysics } from '../house/catPhysics';
+import { compactIndex } from './bigcatScene';
 
 const B = RULES.bigCat.break;
 const inZone = (x: number, z: number) => B.zone.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
@@ -26,7 +27,7 @@ interface Piece {
   region: Region; state: 0 | 1 | 2 | 3; // 0 제자리 · 1 날아감 · 2 눕는 중 · 3 잠
   still: number; flat: THREE.Quaternion | null; c0: THREE.Vector3; q0: THREE.Quaternion;
 }
-interface Region { x0: number; x1: number; z0: number; z1: number; cx: number; cz: number; pieces: Piece[]; broken: boolean; bodies: CANNON.Body[]; hop: number }
+interface Region { x0: number; x1: number; z0: number; z1: number; cx: number; cz: number; pieces: Piece[]; broken: boolean; bodies: CANNON.Body[]; hop: number; foot: Solid[] }
 
 /** 조각 재질 = 원래 재질 복사 + 구운 빛 바닥값(뒤집힌 밑면이 새까맣지 않게) + 카메라 코앞 조각은 안 그림. 같은 원래 재질은 한 번만 */
 const mats = new Map<THREE.Material, THREE.Material>();
@@ -35,8 +36,9 @@ function debrisMat(src: THREE.Material) {
   if (m) return m;
   const c = src.clone();
   c.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'varying float vBcD;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vBcD = -mvPosition.z;');
-    sh.fragmentShader = 'varying float vBcD;\n' + sh.fragmentShader
+    sh.vertexShader = 'attribute float bcShade;\nvarying float vBcD;\nvarying float vBcS;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vBcD = -mvPosition.z; vBcS = bcShade;');
+    sh.fragmentShader = 'varying float vBcD;\nvarying float vBcS;\n' + sh.fragmentShader
+      .replace('reflectedLight.indirectDiffuse *= diffuseColor.rgb;', 'reflectedLight.indirectDiffuse *= diffuseColor.rgb * vBcS;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n  if (vBcD < ${B.near.toFixed(2)}) discard;`)
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, vec3(${B.light.toFixed(2)}));\n  #include <aomap_fragment>`);
   };
@@ -50,6 +52,8 @@ export interface BreakEvents {
   onBreak(at: THREE.Vector3, n: number, power: number, domino: boolean): void;
   /** 조각이 바닥에 세게 떨어짐(먼지·소리, 부르는 쪽이 횟수 조절) */
   onLand(at: THREE.Vector3, v: number, size: number): void;
+  /** 구역이 무너지며 바닥에 닿아 있던 붙박이(좌판·상자·자루) 자리가 드러남(구운 그늘 덮기) */
+  onFloor?(foot: Solid[]): void;
 }
 
 export function createBreaker(o: { scene: THREE.Scene; market: Market; props: MarketProps; physics: HousePhysics; stat: Solid[]; ev: BreakEvents }) {
@@ -60,6 +64,8 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
   const bodyOut: CANNON.Body[] = [];
   let walls: Solid[] = [], world: CANNON.World | null = null, built = false, ready = false, broken = 0;
   const queue: { r: Region; t: number; power: number; dx: number; dz: number; hop: number }[] = [];
+  const pushQ: { id: string; v: THREE.Vector3 }[] = [];
+  const emptied: (() => void)[] = [];
   let clock = 0;
   const m4 = new THREE.Matrix4(), tv = new THREE.Vector3(), tq = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
 
@@ -74,7 +80,7 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
   function regionAt(x: number, z: number, map: Map<string, Region>) {
     const C = B.cell, i = Math.floor(x / C), j = Math.floor(z / C), key = i + ',' + j;
     let r = map.get(key);
-    if (!r) { r = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, cx: (i + 0.5) * C, cz: (j + 0.5) * C, pieces: [], broken: false, bodies: [], hop: 0 }; map.set(key, r); regions.push(r); }
+    if (!r) { r = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, cx: (i + 0.5) * C, cz: (j + 0.5) * C, pieces: [], broken: false, bodies: [], hop: 0, foot: [] }; map.set(key, r); regions.push(r); }
     return r;
   }
 
@@ -93,7 +99,7 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
     const t0 = performance.now();
     const map = new Map<string, Region>();
     o.market.group.updateMatrixWorld(true);
-    type Comp = { mesh: number; tris: number[]; min: THREE.Vector3; max: THREE.Vector3 };
+    type Comp = { mesh: number; tris: number[]; min: THREE.Vector3; max: THREE.Vector3; open: [number, number][] };
     const comps: Comp[] = [];
     const srcs: { m: THREE.Mesh; W: Float32Array; sel: number[] }[] = [];
     o.market.group.traverse((ob) => {
@@ -124,12 +130,23 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
       for (const t of sel) {
         const r = find(idx.getX(t));
         let c = byRoot.get(r);
-        if (!c) { c = { mesh: mi, tris: [], min: new THREE.Vector3(1e9, 1e9, 1e9), max: new THREE.Vector3(-1e9, -1e9, -1e9) }; byRoot.set(r, c); }
+        if (!c) { c = { mesh: mi, tris: [], min: new THREE.Vector3(1e9, 1e9, 1e9), max: new THREE.Vector3(-1e9, -1e9, -1e9), open: [] }; byRoot.set(r, c); }
         c.tris.push(t);
         for (let k = 0; k < 3; k++) { const i = idx.getX(t + k); tv.set(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]); c.min.min(tv); c.max.max(tv); }
       }
+      // 열린 면(천막·판 한 장): 한 삼각형에만 쓰인 가장자리 → 두께(뒷면 + 옆 띠)를 붙임
+      const canon = (i: number) => weld.get(`${Math.round(W[i * 3] * 1000)},${Math.round(W[i * 3 + 1] * 1000)},${Math.round(W[i * 3 + 2] * 1000)}`)!;
       const keep: number[] = [];
-      for (const c of byRoot.values()) { if (c.max.y < B.flat) continue; comps.push(c); keep.push(...c.tris); }
+      for (const c of byRoot.values()) {
+        if (c.max.y < B.flat) continue;
+        const ed = new Map<string, [number, number] | null>();
+        for (const t of c.tris) for (let k = 0; k < 3; k++) {
+          const a = idx.getX(t + k), b = idx.getX(t + (k + 1) % 3), ca = canon(a), cb = canon(b), key = ca < cb ? ca + '_' + cb : cb + '_' + ca;
+          ed.set(key, ed.has(key) ? null : [a, b]);
+        }
+        for (const e of ed.values()) if (e) c.open.push(e);
+        comps.push(c); keep.push(...c.tris);
+      }
       srcs.push({ m, W, sel: keep });
     });
     // 조각: 큰 덩어리는 홀로, 작은 것은 piece 칸으로 묶음(재질이 달라도 한 조각)
@@ -151,8 +168,11 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
     // 조각 덩어리(원래 덩어리마다): 조각 차례로 삼각형을 늘어놓음(조각마다 이어진 범위)
     srcs.forEach((s, mi) => {
       const g0 = s.m.geometry, idx = g0.index!, uv = g0.getAttribute('uv'), uv1 = g0.getAttribute('uv1');
-      const nT = s.sel.length, P = new Float32Array(nT * 9), L = new Float32Array(nT * 9);
+      let nT = 0;
+      for (const c of comps) if (c.mesh === mi) nT += c.open.length ? c.tris.length * 2 + c.open.length * 2 : c.tris.length;
+      const P = new Float32Array(nT * 9), L = new Float32Array(nT * 9), SH = new Float32Array(nT * 3);
       const U = uv ? new Float32Array(nT * 6) : null, U1 = uv1 ? new Float32Array(nT * 6) : null;
+      const TH = B.thick, nv = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
       const pos = new THREE.BufferAttribute(P, 3); pos.setUsage(THREE.DynamicDrawUsage);
       const d: Debris = { mesh: null as unknown as THREE.Mesh, pos, local: L, lo: 1e9, hi: -1 };
       let v = 0;
@@ -160,12 +180,29 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
         const start = v;
         for (const c of parts) {
           if (c.mesh !== mi) continue;
-          for (const t of c.tris) for (let k = 0; k < 3; k++) {
-            const i = idx.getX(t + k);
-            for (let a = 0; a < 3; a++) { P[v * 3 + a] = s.W[i * 3 + a]; L[v * 3 + a] = s.W[i * 3 + a] - p.c.getComponent(a); }
+          const put = (i: number, off: number, sh: number) => { // 꼭짓점 하나(off = 면 법선 nv 반대쪽으로 민 거리)
+            for (let a = 0; a < 3; a++) { const w = s.W[i * 3 + a] - nv.getComponent(a) * off; P[v * 3 + a] = w; L[v * 3 + a] = w - p.c.getComponent(a); }
             if (U && uv) { U[v * 2] = uv.getX(i); U[v * 2 + 1] = uv.getY(i); }
             if (U1 && uv1) { U1[v * 2] = uv1.getX(i); U1[v * 2 + 1] = uv1.getY(i); }
-            v++;
+            SH[v++] = sh;
+          };
+          const normal = (a: number, b: number, cc: number) => {
+            e1.set(s.W[b * 3] - s.W[a * 3], s.W[b * 3 + 1] - s.W[a * 3 + 1], s.W[b * 3 + 2] - s.W[a * 3 + 2]);
+            e2.set(s.W[cc * 3] - s.W[a * 3], s.W[cc * 3 + 1] - s.W[a * 3 + 1], s.W[cc * 3 + 2] - s.W[a * 3 + 2]);
+            nv.crossVectors(e1, e2).normalize();
+          };
+          const triN = new Map<number, THREE.Vector3>();
+          for (const t of c.tris) {
+            const a = idx.getX(t), b = idx.getX(t + 1), cc = idx.getX(t + 2);
+            nv.set(0, 0, 0); put(a, 0, 1); put(b, 0, 1); put(cc, 0, 1);
+            if (!c.open.length) continue;
+            normal(a, b, cc); triN.set(a, nv.clone()); triN.set(b, nv.clone()); triN.set(cc, nv.clone());
+            put(a, TH, B.back); put(cc, TH, B.back); put(b, TH, B.back); // 뒷면(어둡게)
+          }
+          for (const [a, b] of c.open) { // 옆 띠(더 어둡게): a → b 가장자리를 뒤로 민 a'·b' 와 이음
+            nv.copy(triN.get(a) ?? triN.get(b) ?? nv);
+            put(a, 0, B.edge); put(a, TH, B.edge); put(b, TH, B.edge);
+            put(a, 0, B.edge); put(b, TH, B.edge); put(b, 0, B.edge);
           }
         }
         if (v > start) p.ranges.push({ d, start, count: v - start });
@@ -174,6 +211,7 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
       g.setAttribute('position', pos);
       if (U) g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
       if (U1) g.setAttribute('uv1', new THREE.BufferAttribute(U1, 2));
+      g.setAttribute('bcShade', new THREE.BufferAttribute(SH, 1));
       const mesh = new THREE.Mesh(g, debrisMat(s.m.material as THREE.Material));
       mesh.name = 'bigcat_debris'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
       d.mesh = mesh; debris.push(d);
@@ -202,6 +240,12 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
     for (const s of o.stat) {
       if (s.name === 'shop' || s.name === 'roof' || s.y1 > B.yMax + 0.1 || !inZone((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2)) continue;
       cut.push(s);
+      if (s.y0 < 1) { // 바닥 자국(구운 그늘) 덮개 자리: 가장 가까운 구역이 무너질 때
+        const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
+        let best: Region | null = null, bd = 1e9;
+        for (const r of regions) { const d = Math.hypot(r.cx - cx, r.cz - cz); if (d < bd) { bd = d; best = r; } }
+        if (best && bd < B.cell) best.foot.push(s);
+      }
       const cx = (s.x0 + s.x1) / 2, cy = (s.y0 + s.y1) / 2, cz = (s.z0 + s.z1) / 2;
       const body = statics.find((b) => Math.abs(b.position.x - cx) < 1e-3 && Math.abs(b.position.y - cy) < 1e-3 && Math.abs(b.position.z - cz) < 1e-3);
       if (!body) continue;
@@ -222,6 +266,10 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
     const touched = new Set<THREE.BufferAttribute>();
     for (const u of undo) { const a = u.idx.getX(u.t); u.idx.setX(u.t + 1, a); u.idx.setX(u.t + 2, a); touched.add(u.idx); }
     for (const i of touched) i.needsUpdate = true;
+    o.market.group.traverse((ob) => { // 접은 삼각형을 뺀 색인으로(그리는 삼각형 줄임) · 다 빠진 덩어리는 안 그림(그리기 호출 아낌)
+      const m = ob as THREE.Mesh, ix = m.isMesh ? m.geometry.index : null;
+      if (ix && touched.has(ix as THREE.BufferAttribute)) emptied.push(compactIndex(m));
+    });
     for (const d of debris) { d.mesh.position.y = 0; d.mesh.updateMatrix(); d.mesh.visible = true; }
     for (const d of o.props.decos) {
       (d.im.instanceMatrix.array as Float32Array).set(d.mats); d.im.count = d.pos.length; d.im.instanceMatrix.needsUpdate = true;
@@ -236,14 +284,13 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
     if (r.broken) return 0;
     r.broken = true; r.hop = hop;
     for (const b of r.bodies) if (b.world) { b.world.removeBody(b); bodyOut.push(b); }
-    // 받침이 빠진 물건: 깨우고 날림
+    // 받침이 빠진 물건: 밀어 날림(한 화면에 몇 개씩 — 한꺼번에 깨우면 물리 한 걸음이 길어져 멈칫)
     for (const it of o.physics.items()) {
-      if (it.broken || it.eaten || it.y > B.yMax || it.x < r.x0 - 0.4 || it.x > r.x1 + 0.4 || it.z < r.z0 - 0.4 || it.z > r.z1 + 0.4) continue;
-      const t = o.physics.byId(it.id);
+      if (it.broken || it.eaten || it.y > B.yMax || it.x < r.x0 - 0.4 || it.x > r.x1 + 0.4 || it.z < r.z0 - 0.4 || it.z > r.z1 + 0.4 || pushQ.some((q) => q.id === it.id)) continue;
       const ox = from ? it.x - from.x : 0, oz = from ? it.z - from.z : 0, ol = Math.hypot(ox, oz) || 1;
-      t?.push(tv.set((dx * 0.6 + ox / ol * 0.4) * power * B.produce, power * B.up * (0.6 + Math.random() * 0.6), (dz * 0.6 + oz / ol * 0.4) * power * B.produce));
+      pushQ.push({ id: it.id, v: new THREE.Vector3((dx * 0.6 + ox / ol * 0.4) * power * B.item, power * B.up * B.item * (0.6 + Math.random() * 0.6), (dz * 0.6 + oz / ol * 0.4) * power * B.item) });
     }
-    if (world) for (const b of world.bodies) if (b.type === CANNON.Body.DYNAMIC && b.position.x > r.x0 - 0.6 && b.position.x < r.x1 + 0.6 && b.position.z > r.z0 - 0.6 && b.position.z < r.z1 + 0.6) b.wakeUp();
+    if (r.foot.length) o.ev.onFloor?.(r.foot);
     for (const p of r.pieces) {
       p.state = 1; p.still = 0;
       const ox = from ? p.c.x - from.x : p.c.x - r.cx, oz = from ? p.c.z - from.z : p.c.z - r.cz, ol = Math.hypot(ox, oz) || 1;
@@ -397,6 +444,7 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
         queue.splice(i, 1);
         smash(q.r, q.power, q.dx, q.dz, null, q.hop);
       }
+      for (const q of pushQ.splice(0, B.pushPerFrame)) o.physics.byId(q.id)?.push(q.v);
       const n = dt > 1 / 45 ? 2 : 1, h = dt / n;
       for (const p of pieces) {
         if (p.state === 0 || p.state === 3) continue;
@@ -418,6 +466,7 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
       ready = false;
       const touched = new Set<THREE.BufferAttribute>();
       for (const u of undo) { u.idx.setX(u.t + 1, u.b); u.idx.setX(u.t + 2, u.c); touched.add(u.idx); }
+      for (const u of emptied.splice(0).reverse()) u(); // 원래 색인으로(그 전에 접은 것을 펴 둠)
       for (const i of touched) i.needsUpdate = true;
       for (const p of pieces) {
         p.c.copy(p.c0); p.q.copy(p.q0); p.v.set(0, 0, 0); p.w.set(0, 0, 0); p.state = 0; p.still = 0; p.flat = null;
@@ -430,7 +479,7 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
       for (const b of bodyOut) if (world && !b.world) world.addBody(b);
       bodyOut.length = 0;
       for (const r of regions) { r.broken = false; r.hop = 0; }
-      queue.length = 0; broken = 0;
+      queue.length = 0; pushQ.length = 0; broken = 0;
     },
   };
 }

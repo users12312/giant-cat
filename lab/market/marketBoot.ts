@@ -44,7 +44,7 @@ export async function bootMarket(o: BootOpts) {
   // 말썽 가득 → 빅캣 20초(lab/market/bigcat.ts) → 천창 끝 장면 · `?bigcat=0` = 예전처럼 바로 천창 끝(시험 tools/market-play-test.mjs)
   const big = createBigcat({ api, scene, market, props });
   if (q.get('bigcat') !== '0') api.setFull(() => big.start());
-  api.bigLen = () => big.len();
+  api.bigLen = () => big.len(); api.bigCount = () => big.count();
   api.onRestart = () => big.reset();
   Object.assign(window as unknown as Record<string, unknown>, { __market: api, __marketR: renderer, __bigcat: big }); // 시험 도구(tools/market-play-test.mjs · bigcat-test.mjs)
   const resize = () => {
