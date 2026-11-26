@@ -24,9 +24,9 @@
 .ghost { display: inline-flex; align-items: center; min-height: 48px; padding: 0 6px; color: #fff; font: 700 16px/1 var(--text); text-decoration: underline; text-underline-offset: 5px; }
 .ghost:hover { color: #ffd9a0; }
 @media (max-width: 640px) {
-  .hero { min-height: min(86vh, 640px); }
-  .hero-bg { object-position: 44% 40%; }
-  .hero::after { background: linear-gradient(0deg, rgba(30, 16, 6, .86) 0%, rgba(30, 16, 6, .55) 45%, rgba(30, 16, 6, .1) 80%); }
+  .hero { min-height: min(calc(100vh - 56px), 780px); }
+  .hero-bg { object-position: 36% 20%; }
+  .hero::after { background: linear-gradient(0deg, rgba(24, 12, 4, .94) 0%, rgba(24, 12, 4, .86) 38%, rgba(24, 12, 4, .45) 54%, rgba(24, 12, 4, 0) 72%); }
   .hero-in { padding-top: 40px; }
   .start { width: 100%; min-height: 60px; }
 }
