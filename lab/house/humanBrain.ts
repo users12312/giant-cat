@@ -41,6 +41,8 @@ export interface HumanWorld {
   holdCat?(hand: THREE.Object3D | null, pose?: 'carry' | 'lap'): void;
   /** (있으면) 안긴·안길 고양이 배 밑 받침점 둘(앞 = 가슴 밑 · 뒤 = 엉덩이 밑, 세계): 아빠 두 손이 여기에(humanPickup) */
   catHoldPoints?(): readonly [THREE.Vector3, THREE.Vector3] | null;
+  /** (있으면) 안긴 고양이 버둥 세기 0~1(뿌리치기 lab/catmove/catWriggle.ts): 아빠 팔이 같이 흔들림 */
+  catWriggle?(): number;
   /** (있으면) 고양이 방석 자리: 안아서 여기로 데려가 내려놓음 */
   bed?(): THREE.Vector3;
   /** (있으면) 모든 물건(서 있는 것 포함). fragile = 깨지는 것, down = 떨어짐. 안전장치·소파 빈자리 고르기에 씀 */
@@ -55,7 +57,7 @@ export interface HumanWorld {
   safeSpot?(): THREE.Vector3;
 }
 
-export type Mood = 'routine' | 'hear' | 'investigate' | 'spot' | 'chase' | 'grab' | 'sigh' | 'cleanup' | 'search' | 'peek' | 'giveup' | 'pet' | 'flop' | 'guard' | 'evening' | 'surprise' | 'block' | 'backoff' | 'flee' | 'lookup' | 'chair' | 'stow';
+export type Mood = 'routine' | 'hear' | 'investigate' | 'spot' | 'chase' | 'grab' | 'sigh' | 'cleanup' | 'search' | 'peek' | 'giveup' | 'pet' | 'flop' | 'guard' | 'evening' | 'surprise' | 'block' | 'backoff' | 'flee' | 'lookup' | 'chair' | 'stow' | 'escaped';
 
 export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: (k: IconKind, secs?: number) => void) {
   const m: Mover = { pos: body.root.position, yaw: body.root.rotation.y, v: 0, pose: 'stand' };
@@ -446,6 +448,17 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
     testChase() { naughtyT = now; seeMeter = 1.2; lastSeenT = now; lastSeen.copy(world.catPos()); spot(); },
     seen: () => seen,
     onPhone: () => onPhone,
+    /** 안고 가던 고양이가 뿌리치고 빠져나감(lab/house/catEscape.ts): 손을 놓고 휘청 → 고개 젓고 한숨 → 치우기·일과(수납장 치우기는 안 함).
+     *  경계도 조금 오름 · grace 초 동안 못 보고 못 들음(다시 못 잡음). 안고 가는 중이 아니면 false */
+    escape() {
+      if (mood !== 'pet' || final) return false;
+      body.holdAt(null); seeMeter = 0; caughtT = now - H.grab.grace + H.wriggle.grace; alert.set(alert.value + H.wriggle.alert); icon('shock', 1.3);
+      setPlan('escaped', [Rx.stumble(), S.anim('Idle_No_Loop', { secs: 1.3, fade: 0.3, at: [{ t: 0.25, fn: () => body.sigh() }], each: () => { body.lookAt(cat, 0.8); } }),
+        S.call(() => { if (world.propsDown().length) startCleanup(false); else startRoutine(); })]);
+      return true;
+    },
+    /** 잡은(또는 빠져나간) 뒤 못 보는 남은 시간(초, 시험용) */
+    graceLeft: () => Math.max(0, H.grab.grace - (now - caughtT)),
     /** 시험용: 지금 하던 일을 버리고 일과 n 번으로 */
     forceRoutine(n: number) { routineIdx = n; startRoutine(); },
     /** 시험용: 시작 직후 몰두 시간 건너뛰기 */

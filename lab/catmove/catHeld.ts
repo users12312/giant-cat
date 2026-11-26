@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { HR } from '../../shared/houseScale';
 import { rotateWorld } from './catIk';
 import type { CatState } from '../../shared/houseMove';
+import { WRIGGLE_BONES } from './catWriggle';
 
 const BELLY = 0.37; // 어깨·엉덩이 관절 높이 → 배 밑까지(모델 단위)
 const BEHIND = 0.12; // 앞 받침점 = 어깨 관절에서 이만큼 뒤(앞다리 바로 뒤 가슴 밑)
@@ -18,7 +19,7 @@ export function createHeld(root: THREE.Object3D, bones: Map<string, THREE.Bone>)
   const hq = new THREE.Quaternion(), q = new THREE.Quaternion();
   let side = 1, swing = 0, swingV = 0, first = true;
   // 늘어뜨리는 뼈: 동작에 그 뼈 줄이 없으면 믹서가 되돌리지 않아 돌림이 쌓이므로, 돌리기 전 값을 기억했다가 다음 화면 동작 전에 되돌림
-  const DANGLE = ['upperarm_L', 'upperarm_R', 'thigh_L', 'thigh_R', 'tail1', 'tail2', 'tail3'];
+  const DANGLE = ['upperarm_L', 'upperarm_R', 'thigh_L', 'thigh_R', 'tail1', 'tail2', 'tail3', ...WRIGGLE_BONES.filter((n) => !n.startsWith('tail2'))]; // + 버둥 몸짓 뼈(catWriggle)
   const saved = new Map<string, THREE.Quaternion>();
   const mid = (n1: string, n2: string, out: THREE.Vector3) => { B(n1)?.getWorldPosition(a); B(n2)?.getWorldPosition(b); return out.copy(a).add(b).multiplyScalar(0.5); };
   /** 배 밑 받침점 둘(세계): 앞(가슴 밑) · 뒤(엉덩이 밑) */
@@ -37,8 +38,8 @@ export function createHeld(root: THREE.Object3D, bones: Map<string, THREE.Bone>)
     start(s: CatState, held: THREE.Object3D) { side = Math.sign(wrap(s.yaw - dadYaw(held))) || 1; swing = swingV = 0; first = true; saved.clear(); },
     /** 내려놓음: 기억한 뼈 값을 되돌림 */
     stop() { for (const [n, sq] of saved) B(n)?.quaternion.copy(sq); saved.clear(); },
-    /** 손 자리(held)에 받침점 가운데를 맞춤. pose = 동작을 입힘(applyPose) */
-    place(s: CatState, held: THREE.Object3D, dt: number, pose: (dt: number) => void) {
+    /** 손 자리(held)에 받침점 가운데를 맞춤. pose = 동작을 입힘(applyPose) · after = 늘어뜨린 뒤 더 얹을 몸짓(버둥, L·F = 고양이 왼쪽·앞) */
+    place(s: CatState, held: THREE.Object3D, dt: number, pose: (dt: number) => void, after?: (L: THREE.Vector3, F: THREE.Vector3) => void) {
       held.getWorldPosition(k);
       const want = dadYaw(held) + side * Math.PI / 2;
       s.yaw += wrap(want - s.yaw) * (1 - Math.exp(-dt * 6));
@@ -61,6 +62,7 @@ export function createHeld(root: THREE.Object3D, bones: Map<string, THREE.Bone>)
       for (const n of ['upperarm_L', 'upperarm_R']) { turn(B(n), L, -0.1); turn(B(n), F, swing); }
       for (const n of ['thigh_L', 'thigh_R']) { turn(B(n), L, -0.2); turn(B(n), F, swing * 1.2); }
       turn(B('tail1'), L, -0.75); turn(B('tail1'), F, swing * 1.4); turn(B('tail2'), L, -0.3); turn(B('tail3'), L, -0.15);
+      after?.(L, F);
     },
   };
 }

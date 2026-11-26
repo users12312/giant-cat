@@ -20,8 +20,13 @@ export function makePickup(c: Ctx) {
     body.bones.spine3.getWorldPosition(out);
     return out.addScaledVector(fwd(), P.front + P.frontK * catScale()).setY(out.y - P.below + Math.sin(t * 3) * 0.012);
   }
-  /** 고양이를 붙이는 자리(held)를 이 세계 점으로 */
-  function holdHere(p: THREE.Vector3) { body.root.updateMatrixWorld(); inv.copy(body.root.matrixWorld).invert(); body.holdAt(tmp.copy(p).applyMatrix4(inv)); }
+  /** 고양이를 붙이는 자리(held)를 이 세계 점으로. 고양이가 버둥거리면(world.catWriggle) 팔째 흔들림(뿌리치기, HOUSE_HUMAN.wriggle.shake) */
+  function holdHere(p: THREE.Vector3) {
+    body.root.updateMatrixWorld(); inv.copy(body.root.matrixWorld).invert(); tmp.copy(p);
+    const a = (world.catWriggle?.() ?? 0) * H.wriggle.shake, t = performance.now() / 1000;
+    if (a > 1e-4) tmp.addScaledVector(left(), Math.sin(t * 19) * a).addScaledVector(fwd(), Math.sin(t * 13 + 1) * a * 0.5).setY(tmp.y + Math.sin(t * 23 + 2) * a * 0.6);
+    body.holdAt(tmp.applyMatrix4(inv));
+  }
   /** 손바닥이 target 에 오게(손목 뼈 목표 = target - 지금 손바닥과 손목 차이) */
   function palm(side: 'L' | 'R', target: THREE.Vector3, w: number) {
     const hand = side === 'L' ? body.bones.handL : body.bones.handR, pm = side === 'L' ? body.bones.palmL : body.bones.palmR;

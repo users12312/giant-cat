@@ -18,6 +18,7 @@ import { buildShelves } from './catShelf';
 import { buildMore } from './catMore';
 import { createMark } from './houseMark';
 import { createEat } from './catEat';
+import { createEscape } from './catEscape';
 import { RULES } from '../../shared/rules';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { captureProbe, applyEnv, contactShadow } from './houseLight';
@@ -151,7 +152,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: CAT_START.yaw };
   const g = grow = createGrow({ player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => !!round?.over });
   const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] }, () => {}); // 옛 말썽은 판정만(게이지 = 넘어뜨린 물건만, 계획 v4)
-  type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void; alertLevel?: () => number } };
+  type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void; alertLevel?: () => number; escape?: () => boolean } };
   let humanRef: HumanRef | null = null;
   round = createRound({
     player: p,
@@ -220,6 +221,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     // 큰 고양이(3단계 이상)는 들어 올리지 않음(아빠 담당이 catStage() 로 단계별 반응을 붙이기 전까지 안전장치: 잡히면 방석에서 다시)
     holdCat: (hand, pose) => { if (hand && g.stage < 2) { wasHeld = true; p.hold(hand, pose); } else if (!hand) p.hold(null); },
     catHoldPoints: () => p.holdPoints(), // 배 밑 받침점(아빠 두 손 자리, lab/catmove/catHeld.ts)
+    catWriggle: () => (p.held ? p.wriggle.act : 0), // 버둥 세기(아빠 팔이 같이 흔들림)
     bed: () => new THREE.Vector3(CAT_BED.x, CAT_BED.h, CAT_BED.z),
     // 안전장치: 아빠가 깨지는 물건을 벽 쪽 바닥에 내려놓음 / 소파 자리 물건을 옮겨 놓음
     props: () => physics.allProps(),
@@ -242,8 +244,10 @@ export async function createCatHouse(o: CatHouseOpts) {
     },
   };
 
+  // 뿌리치기: 안겨 가는 동안 연타 → 빠져나와 옆으로 뛰어내림(방석에 내려놓는 '잡힘'이 아니므로 wasHeld 를 지움)
+  const escape = createEscape({ player: p, world, camera: o.camera, dad: () => humanRef, stage: () => g.stage, over: () => !!round?.over, onFree: () => { wasHeld = false; } });
   const api = {
-    player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera, eat,
+    player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera, eat, escape,
     /** 물건이 떨어지거나 쓰러지거나 깨질 때마다(시작 안내가 사라짐) */
     onNaughty(fn: () => void) { naughtyCbs.push(fn); },
     /** 4단계 고양이가 현관문에 닿음 → 끝 장면(메인이 붙임). 안 붙이면 지금은 항복 장면으로 이김 */
@@ -267,6 +271,7 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (this.manual) p.camUpdate(dt); else p.update(dt);
       const rd = physics.ride(p.state.x, p.state.ground, p.state.z); // 로봇청소기에 올라타 있으면 같이 감
       if (rd && !p.held) { p.state.x += rd.dx; p.state.z += rd.dz; }
+      escape.update();
       missions.update(dt);
       round!.update(dt);
       mark.update(dt);

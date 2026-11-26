@@ -123,6 +123,14 @@ export const HOUSE_HUMAN = {
   //  bend 쭈그린 채 상체를 앞으로 숙이는 각(도, 아기 고양이 배 밑까지 손이 닿게) · squat 쭈그려 앉기(동작 섞는 시간, 초) · reachSecs·hitT 잡기 시도 길이·손이 닿는 때(초) · reach 쭈그릴 때 발에서 고양이까지(m) · step 앉으며 다가가는 빠르기(m/s) ·
   //  settle 잡고 쭈그린 채 받치는 시간 · lift·liftHeavy 일어나며 가슴께로 올리는 시간(1단계 고양이는 무거워 느리게) · follow 안은 자리 따라가는 빠르기(1/초) · downSecs 쭈그려 내려놓는 시간
   pickup: { front: 0.12, frontK: 0.1, below: 0.08, palm: 0.012, arm: 0.55, bend: 58, squat: 0.32, reachSecs: 0.75, hitT: 0.45, reach: 0.3, step: 1.1, settle: 0.3, lift: 0.95, liftHeavy: 1.4, follow: 6, downSecs: 1.0 },
+  // 뿌리치기(11-26 사장님 '잡혀도 뿌리칠 수 있게', lab/catmove/catWriggle.ts · lab/house/catEscape.ts): 안겨 있는 동안(들어 올리는 중 포함, 저녁 무릎 위는 빼고)
+  //  스페이스(폰 [점프]) 연타 · 방향키 좌우(조이스틱 좌우) 번갈아 → 버둥 게이지. 가득 = 아빠 팔에서 빠져나와 옆으로 뛰어내림.
+  //  need 가득 차기까지 누름 수(단계 0 아기 · 1 고양이 — 2단계부터는 안기지 않음) · axis 좌우로 친 것으로 셀 기울기 · idle 이만큼(초) 안 누르면 줄기 시작 · decay 그 뒤 초당 줄어듦 ·
+  //  kick 한 번 누를 때 버둥 세기 오름 · calm 버둥 세기 초당 가라앉는 빠르기 · hz 버둥 박자(초당) · shake 아빠 팔 흔들림(m, 버둥 세기 1 일 때) ·
+  //  alert 뿌리치면 경계도 더 오름 · grace 빠져나온 뒤 이만큼(초) 아빠가 못 보고 못 들음(다시 못 잡음) · 빠져나오면 '근처 물건 수납장에 치우기'는 안 함(방석까지 못 데려갔으니) ·
+  //  hop 뛰어내릴 때 위로 빠르기(m/s) · out 옆으로 착지 거리 후보(m, 가까운 것 먼저) — 둘 다 아기 값, 크면 √배율 · turn 고양이 머리 쪽에서 돌려 볼 각(도, 앞쪽 먼저) · see 카메라에서 착지 자리가 아빠 몸(이 반지름, m)에 가리면 뒤로 미룸 · lock 뛰어내리는 동안 + 이만큼(초) 조작 잠금
+  wriggle: { need: [8, 14] as readonly number[], axis: 0.5, idle: 0.4, decay: 0.2, kick: 0.45, calm: 2.2, hz: 3.4, shake: 0.03, alert: 0.1, grace: 4,
+    hop: 1.1, out: [0.6, 0.75, 0.45, 0.9, 0.3] as readonly number[], turn: [0, 25, -25, 50, -50, 80, -80, 115, -115, 150, -150, 180] as readonly number[], see: 0.3, lock: 0.25 },
   // 아빠 경계도(0~1, 화면 위 아빠 얼굴 초록·노랑·빨강 = levels 경계): catch 한 번 잡을 때 오름 · loud 큰 소리(크기 loudFrom 이상) 하나에 × 소리 크기만큼 오름 ·
   //  quiet 마지막 큰 소리 뒤 이만큼(초) 조용하면 내려가기 시작 · decay 초당 내려감 · decayHidden 숨어 있으면 초당 ·
   //  효과(경계도 1 일 때): hear 듣는 거리 × (1 + 이만큼) · react 소리·눈 반응 시간 × (1 - 이만큼) · see 알아채는 빠르기 × (1 + 이만큼)

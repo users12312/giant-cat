@@ -19,6 +19,8 @@ import { createFootLock } from './catFootLock';
 import { createLean } from './catLean';
 import { createGait } from './catGait';
 import { createHeld } from './catHeld';
+import { createWriggle } from './catWriggle';
+import type { AirState } from '../../shared/houseAir';
 import { gaitRate } from '../../shared/houseMove';
 
 const R = HR, PW = R.paw, C = R.clip, MV = R.move; // 모델 단위 길이 HR.unit 은 커지면 바뀌므로 그때그때 읽음
@@ -56,6 +58,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const lean = createLean(cat.root, bones);
   const gait = createGait(cat.root, bones); // 걸음 살리기(다리 더 뻗기·몸·꼬리·찌그러짐)
   const carried = createHeld(cat.root, bones); // 아빠 품에 안긴 자세(가로로 · 다리 늘어짐)
+  const wriggle = createWriggle(bones); // 안긴 채 버둥(뿌리치기 게이지·몸짓)
+  let leapT = 0; // 뿌리치고 뛰어내리는 동안 조작 잠금(초)
   const meter = createMeter(bones, world);
   const cam = createCatCam(camera, world);
   const fade = createFade(cat.root); // 카메라가 몸에 너무 가까우면 반투명
@@ -204,7 +208,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
 
   function reset(x = o.start.x, z = o.start.z, yawDeg = o.start.yawDeg, ground = o.start.ground ?? 0) {
     s = createCatState(x, z, yawDeg * Math.PI / 180, ground);
-    eatT = 0;
+    eatT = 0; leapT = 0;
     feet.reset(); anim.reset(); lean.reset(); gait.reset(); meter.forget(); // 점검 표(meter)는 부르는 쪽이 지움
     cam.reset(x, ground, z, s.yaw);
     applyPose(0);
@@ -233,10 +237,23 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     /** pose 'carry' = 몸을 가로질러 두 손에 얹힘(다리 늘어짐) · 'lap' = 무릎 위 식빵 */
     hold(obj: THREE.Object3D | null, pose: 'carry' | 'lap' = 'carry') {
       if (!obj || pose !== 'carry') carried.stop();
+      if (obj !== held) wriggle.reset();
       held = obj; heldPose = pose; acc = 0;
       if (obj) { s.mode = pose === 'lap' ? 'loaf' : 'move'; s.t = 0; s.speed = 0; if (pose === 'carry') carried.start(s, obj); }
     },
     get held() { return !!held; },
+    get heldPose() { return heldPose; },
+    /** 버둥(뿌리치기): need·on 은 밖에서(lab/house/catEscape.ts), gauge·act·full 을 읽음 */
+    wriggle,
+    /** 뿌리치고 빠져나옴: 품에서 떨어져 이 빠르기(m/s)로 뛰어내림(갈 곳은 부르는 쪽이 고름) · lock 초 동안 조작 잠금 */
+    breakFree(vx: number, vy: number, vz: number, lock: number) {
+      carried.stop(); wriggle.reset(); held = null; acc = 0;
+      feet.reset(); lean.reset(); cam.release();
+      const air: AirState = { vx, vy, vz, v0: Math.max(0.5, vy), g0: s.y, cut: true, boost: 0, thrust: 0, coyote: 0, hit: null };
+      s.air = air; s.ground = s.y; s.speed = Math.hypot(vx, vz); s.jump = null; s.jumpBuf = 0; s.pawBuf = 0;
+      s.mode = 'air'; s.t = 0; s.events.push('air');
+      leapT = lock; pendJump = pendPaw = false;
+    },
     /** 배 밑 받침점 둘(앞 = 앞다리 뒤 가슴 밑 · 뒤 = 엉덩이 밑, 세계 좌표): 아빠 두 손이 여기에 */
     holdPoints: () => carried.points(new THREE.Vector3(), new THREE.Vector3()),
     /** 커지는 중(lab/house/catGrow.ts가 매 화면): 모델을 지금 배율(HR.unit)로 맞추고 vis(늘어남 넘침)·sy(위아래 찌그러짐, 부피 그대로)를 얹음.
@@ -252,8 +269,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     update(dt: number) {
       if (held) { // 안겨 가는 동안: 손 자리를 따라감(carry = 가로로 두 손에 얹혀 다리 늘어짐 · lap = 식빵)
         s.t += dt; s.restClock += dt;
-        input.read();
-        if (heldPose === 'carry') { lean.reset(); carried.place(s, held, dt, applyPose); } // 몸 휨(도는 빠르기)은 끔: 안긴 채 돌 때 등뼈 돌림이 쌓이지 않게
+        const pad = input.read();
+        if (heldPose === 'carry') { wriggle.input(pad, dt); lean.reset(); carried.place(s, held, dt, applyPose, (L, F) => wriggle.pose(L, F)); } // 몸 휨(도는 빠르기)은 끔: 안긴 채 돌 때 등뼈 돌림이 쌓이지 않게
         else { held.getWorldPosition(tmp); s.x = tmp.x; s.z = tmp.z; s.y = s.ground = tmp.y - 0.04; applyPose(dt); }
         this.camUpdate(dt);
         return;
@@ -261,6 +278,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       acc += dt;
       let inp = moveInput();
       if (growing) { inp = { mx: 0, mz: 0, run: false, jump: false, paw: false, jumpHeld: false }; pendJump = pendPaw = false; } // 쑥 커지는 0.6초는 멈춰 섬
+      if (leapT > 0) { if (s.mode !== 'air') leapT -= dt; inp = { mx: 0, mz: 0, run: false, jump: false, paw: false, jumpHeld: false }; pendJump = pendPaw = false; } // 뿌리치고 뛰어내리는 중(+착지 뒤 잠깐)
       let n = 0;
       while (acc >= STEP && n < 6) {
         if (script.length) { // 시험 도구 대본(영상용)

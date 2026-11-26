@@ -112,6 +112,8 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
     zoom(k: number) { zk = THREE.MathUtils.clamp(zk * k, CM.min / (CM.dist * tall()), CM.max / CM.dist); },
     /** 벽 타는 중: 카메라 방향을 고양이가 보는 쪽(면)으로 천천히 돌림 → 카메라가 방 쪽에서 몸을 봄 */
     face(catYaw: number, dt: number) { yaw += Math.atan2(Math.sin(catYaw - yaw), Math.cos(catYaw - yaw)) * (1 - Math.exp(-dt * 2)); },
+    /** 품에서 빠져나옴(뿌리치기): 원래 카메라 방향을 안겨 가던 구도 방향으로 바꿔 둠 → 돌아오는 동안 아빠 몸 뒤로 돌아가지 않고 옆으로 뛰어내리는 고양이를 그대로 봄 */
+    release() { if (cw > 0.01) yaw = cYaw; },
     /** 카메라가 보는 수평 방향(이동 입력을 이 기준으로) */
     heading: () => yaw,
     /** catY = 따라갈 높이(점프 중에는 출발·착지 높이 사이를 곧게) · carry = 아빠 품에 안겨 가는 중이면 아빠 자리 */

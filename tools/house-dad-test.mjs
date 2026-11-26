@@ -1,19 +1,22 @@
 // 아빠 묶음 시험(11-26 ⑤, 실제 시간): 높은 곳에선 못 잡음(올려다봄·의자·포기) · 좁은 틈은 들여다보기만 · 상자는 근처를 뒤져 찾아냄 ·
 // 잡히면 손해(안겨 있는 동안 시계 흐름 · 근처 물건을 닫힌 수납장에 치움 · 경계도 오름) · 경계도가 조용하면 내려감. 사진 shots/dad/<장면>-NN-<기분>.png
-// 사용: BASE=http://localhost:5197 node tools/house-dad-test.mjs [fridge|tower|narrow|box|catch|alert|all]
+// 뿌리치기(wriggle): 안 누르면 그대로 안겨 감 · 스페이스 연타(아기 약 8번)·좌우 번갈아(1단계 약 14번)면 빠져나와 옆으로 뛰어내림 · 빠져나온 뒤 grace(못 봄·못 들음).
+//  사진 shots/wriggle/<pc|phone>-*.png (VP=390x844 면 폰: &device=touch, [점프] 단추를 눌러 연타)
+// 사용: BASE=http://localhost:5197 [VP=390x844] node tools/house-dad-test.mjs [fridge|tower|narrow|box|catch|alert|wriggle|all]
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 const base = process.env.BASE || 'http://localhost:5197';
 const which = process.argv[2] ?? 'all';
-mkdirSync('shots/dad', { recursive: true });
+mkdirSync('shots/dad', { recursive: true }); mkdirSync('shots/wriggle', { recursive: true });
+const [VW, VH] = (process.env.VP || '1600x900').split('x').map(Number), PHONE = VW < 700, TAG = PHONE ? 'phone' : 'pc';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let ok = 0, n = 0;
 const check = (name, pass, info) => { n++; if (pass) ok++; console.log(`${pass ? '통과' : '실패'} · ${name}${info ? ' → ' + JSON.stringify(info) : ''}`); };
 
 async function open() {
-  const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: PHONE ? 2 : 1 })).newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-  await page.goto(`${base}/lab/house.html?play=1&fs=0`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/house.html?play=1&fs=0${PHONE ? '&device=touch' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__house && window.__human, null, { timeout: 90000 });
   await page.waitForTimeout(500);
   return { page, errs };
@@ -104,6 +107,70 @@ if (which === 'alert' || which === 'all') { // 경계도: 큰 소리에 오르�
   await page.screenshot({ path: 'shots/dad/alert-hud.png' });
   if (errs.length) console.log(errs.join('\n'));
   await page.close();
+}
+if (which === 'wriggle' || which === 'all') { // 뿌리치기
+  const wst = (page) => E(page, `const s = h.player.state, p = u.root.position; return { mood: u.mood(), held: h.player.held, mode: s.mode, y: +s.y.toFixed(3), g: +s.ground.toFixed(3), cat: [+s.x.toFixed(2), +s.z.toFixed(2)], dadD: +Math.hypot(s.x - p.x, s.z - p.z).toFixed(2), gauge: +h.escape.gauge.toFixed(2), frees: h.escape.frees, grace: +u.brain.graceLeft().toFixed(1), alert: +u.brain.alert().toFixed(2), stowed: h.physics.items().filter((i) => i.eaten).length };`);
+  const waitHeld = async (page, secs = 20) => { const t0 = Date.now(); while (Date.now() - t0 < secs * 1000) { if ((await wst(page)).held) return true; await page.waitForTimeout(100); } return false; };
+  const shot = (page, nm) => page.screenshot({ path: `shots/wriggle/${TAG}-${nm}.png` });
+  /** 한 번 누르기: 'jump' = 스페이스(폰은 [점프] 단추) · 'L'/'R' = 방향키(조이스틱 좌우와 같은 입력값) */
+  const press = async (page, k) => {
+    if (k === 'jump' && PHONE) { const b = page.locator('.cp-btn.big'); await b.dispatchEvent('pointerdown'); await page.waitForTimeout(60); await b.dispatchEvent('pointerup'); return; }
+    const key = k === 'jump' ? 'Space' : k === 'L' ? 'ArrowLeft' : 'ArrowRight';
+    await page.keyboard.down(key); await page.waitForTimeout(70); await page.keyboard.up(key);
+  };
+  { // 1) 안 누르면: 그대로 안겨 방석까지(빠져나오지 않음)
+    const { page, errs } = await open();
+    await setup(page, [3.3, 0.35, 90, 0], [2.2, 1.2, 2.2]);
+    const got = await waitHeld(page);
+    const log = []; const t0 = Date.now();
+    while (Date.now() - t0 < 30000) { const st = await wst(page); log.push(st); if (!st.held) break; await page.waitForTimeout(200); }
+    await page.waitForTimeout(600); const last = await wst(page);
+    const span = log.filter((x) => x.held).length * 0.2;
+    check('뿌리치기 · 안 누르면 그대로 안겨 감(빠져나오지 않음, 방석에 내려짐)', got && span > 3 && last.frees === 0 && Math.hypot(last.cat[0] + 1.9, last.cat[1] - 0.15) < 0.45, { span, last });
+    if (errs.length) console.log(errs.join('\n'));
+    await page.close();
+  }
+  { // 2) 스페이스 연타(아기): 약 8번이면 빠져나와 옆으로 뛰어내림 → 섬 · 걸어 나감 · grace
+    const { page, errs } = await open();
+    await setup(page, [3.3, 0.35, 90, 0], [2.2, 1.2, 2.2]);
+    const got = await waitHeld(page);
+    await page.waitForTimeout(1800); // 들어 올려 안고 걷기 시작할 즈음
+    await shot(page, 'held');
+    let k = 0; const t0 = Date.now();
+    while (k < 16 && (await wst(page)).held) { await press(page, 'jump'); k++; await page.waitForTimeout(110); if (k === 5) await shot(page, 'wriggle'); }
+    const secs = (Date.now() - t0) / 1000, a = await wst(page);
+    await page.waitForTimeout(150); await shot(page, 'leap');
+    await page.waitForTimeout(1300); const b = await wst(page); await shot(page, 'landed');
+    check(`뿌리치기 · 스페이스 연타 ${k}번(${secs.toFixed(1)}초)에 빠져나옴(아기 약 8번)`, got && !a.held && a.frees === 1 && k >= 7 && k <= 9 && a.mood === 'escaped', { k, a });
+    check('뿌리치기 · 옆으로 뛰어내려 섬(공중 아님 · 땅 높이 · 아빠에게서 떨어짐)', b.mode !== 'air' && Math.abs(b.y - b.g) < 0.02 && b.dadD > 0.3, b);
+    check('뿌리치기 · 경계도 조금 오름 · 수납장 치우기 없음', b.alert > 0.34 && b.stowed === 0, b);
+    check('뿌리치기 · 빠져나온 뒤 grace(다시 못 잡음)', a.grace > 3, a);
+    await E(page, 'const s = h.player.state; h.player.script([{ n: 60, mx: Math.sin(s.yaw), mz: Math.cos(s.yaw) }]);'); // 머리 쪽으로 1초 걸어 봄
+    const c0 = b.cat; await page.waitForTimeout(1400); const c1 = (await wst(page)).cat;
+    check('뿌리치기 · 내려선 뒤 걸어 나감(벽·가구에 안 낌)', Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) > 0.1, { c0, c1 });
+    await E(page, 'const p = u.root.position.clone(); p.x += 0.4; h.player.emitNoise(p, 0.9, "shatter");');
+    const moods = []; const t1 = Date.now();
+    while (Date.now() - t1 < 1200) { moods.push((await wst(page)).mood); await page.waitForTimeout(150); }
+    check('뿌리치기 · grace 동안 큰 소리가 나도 안 쫓음', !moods.some((m) => ['hear', 'spot', 'chase', 'grab', 'pet'].includes(m)), [...new Set(moods)]);
+    if (errs.length) console.log(errs.join('\n'));
+    await page.close();
+  }
+  { // 3) 1단계 고양이: 좌우 번갈아(약 14번) · 몇 번 누르다 멈추면 게이지가 천천히 줄어듦
+    const { page, errs } = await open();
+    await E(page, 'h.grow.jumpTo(1);');
+    await setup(page, [3.3, 0.35, 90, 0], [2.0, 1.2, 2.2]);
+    const got = await waitHeld(page);
+    await page.waitForTimeout(1500);
+    for (let i = 0; i < 4; i++) { await press(page, i % 2 ? 'R' : 'L'); await page.waitForTimeout(90); }
+    const g1 = (await wst(page)).gauge; await page.waitForTimeout(1200); const g2 = (await wst(page)).gauge;
+    check('뿌리치기 · 멈추면 게이지가 천천히 줄어듦', g1 > 0.2 && g2 < g1 && g2 > 0, [g1, g2]);
+    let k = 0;
+    while (k < 30 && (await wst(page)).held) { await press(page, k % 2 ? 'R' : 'L'); k++; await page.waitForTimeout(90); if (k === 8) await shot(page, 'big-wriggle'); }
+    await page.waitForTimeout(1300); const a = await wst(page); await shot(page, 'big-landed');
+    check(`뿌리치기 · 1단계는 좌우 번갈아 ${k}번에 빠져나옴(아기보다 많이)`, got && !a.held && a.frees === 1 && k >= 9 && k <= 15 && a.mode !== 'air', { k, a });
+    if (errs.length) console.log(errs.join('\n'));
+    await page.close();
+  }
 }
 console.log(`\n${ok}/${n} 통과`);
 await browser.close();
