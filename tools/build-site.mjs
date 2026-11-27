@@ -1,11 +1,11 @@
-// 글 사이트 만들기: site/content/**/*.md → dist/ 안의 정적 HTML (게임 코드와 따로 논다. 게임 화면 game.html 은 건드리지 않는다)
+// 글 사이트 만들기: site/content/**/*.md → dist/ 안의 정적 HTML (게임 코드와 따로 논다. 게임 화면 /play/(lab/house.html)은 건드리지 않는다)
 // 사용: `npm run build` 끝에 자동으로 돈다. 따로 돌리려면 `node tools/build-site.mjs [dist 폴더]` (vite build 뒤에).
 // 만드는 것: /guide/ · /notes/ 목록과 글, /about/ 등 낱장, sitemap.xml · robots.txt · rss.xml · 404.html · (애드센스 ID 가 있으면) ads.txt
 //   + 첫 화면(dist/index.html)의 <!--site:guides--> · <!--site:latest-->(게임 속 고양이 행동 최근 3편) · <!--site:footer-->(바닥) 자리에 글 목록을 채우고, 제목·설명을 설정(homeTitle · description)으로 맞추고, 설정에 있으면 애드센스·검색엔진 확인 태그를 넣는다.
 // 글 형식: 맨 위 --- 사이에 title · description · date(YYYY-MM-DD) · updated(고친 날) · order(게임 방법 순서) · cover(/site/img/…) · faq(true 면 질문 구조 정보)
 //   · seoTitle(있으면 <title>·og:title 에 그대로 쓴다. 뒤에 " · 빅캣"을 붙이지 않는다. 화면의 h1·목록·빵부스러기는 title 그대로)
 // 끝에 검사한다: 제목·설명 빠짐, 설명 길이(40~80자, 네이버 권고), 두 페이지의 <title> 겹침, 깨진 안쪽 링크·그림 → 하나라도 있으면 실패(exit 1).
-// 사이트맵에는 game.html 을 넣지 않는다(게임 화면은 검색 결과에 올리지 않는 페이지).
+// 사이트맵에는 게임 화면(/play/)을 넣지 않는다(게임 화면은 검색 결과에 올리지 않는 페이지).
 import { marked } from 'marked';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -70,7 +70,7 @@ const headExtra = () => [
   CFG.naverVerify && `<meta name="naver-site-verification" content="${esc(CFG.naverVerify)}" />`,
   CFG.adsenseClient && `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(CFG.adsenseClient)}" crossorigin="anonymous"></script>`,
 ].filter(Boolean).join('\n');
-/** 광고 단위 한 칸: 승인 뒤 애드센스에서 만든 광고 단위 번호를 site.config.json adSlots 에 넣으면 그려진다(비어 있으면 빈 문자열 — 빈 상자를 남기지 않는다). game.html 에는 쓰지 않는다 */
+/** 광고 단위 한 칸: 승인 뒤 애드센스에서 만든 광고 단위 번호를 site.config.json adSlots 에 넣으면 그려진다(비어 있으면 빈 문자열 — 빈 상자를 남기지 않는다). 게임 화면(/play/)에는 쓰지 않는다 */
 const adUnit = (k) => (CFG.adsenseClient && CFG.adSlots?.[k] ? `<div class="ad"><small>광고</small><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(CFG.adsenseClient)}" data-ad-slot="${esc(CFG.adSlots[k])}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle = window.adsbygoogle || []).push({});</script></div>` : '');
 const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 const crumbs = (trail) => ld({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: trail.map(([u, n], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: abs(u) })) });
@@ -227,7 +227,7 @@ if (notes.length) hubPage('notes', notes);
 writeOut('/404.html', layout({ url: '/404.html', title: '길을 잃었어요', description: '찾는 페이지가 없어요. 처음 화면이나 게임 방법에서 다시 골라 주세요.', check: false, banner: '<h1>길을 잃었어요</h1><p class="lead">찾는 페이지가 없어요. 주소가 바뀌었거나 사라졌을 수 있어요.</p>', body: `<section class="lost"><p>아래에서 다시 골라 주세요.</p><p><a class="play big" href="/">처음 화면</a> <a class="btn-line" href="/guide/">게임 방법</a> <a class="btn-line" href="/notes/">게임 속 고양이 행동</a></p></section>` }).replace('<link rel="canonical"', '<meta name="robots" content="noindex" />\n<link rel="canonical"'));
 
 const HOME_NOTES = 3; // 첫 화면 "게임 속 고양이 행동" 최근 글 수(글이 늘면 저절로 새 글로 바뀐다)
-// 첫 화면·만든 사람들: 글 목록 채우기 + 확인 태그 (게임 화면 game.html 에는 광고 코드를 넣지 않는다)
+// 첫 화면·만든 사람들: 글 목록 채우기 + 확인 태그 (게임 화면 /play/ 에는 광고 코드를 넣지 않는다)
 for (const f of ['index.html', 'credits.html']) {
   const file = join(OUT, f);
   if (!existsSync(file)) continue;
@@ -251,7 +251,7 @@ for (const f of ['index.html', 'credits.html']) {
 // 검색엔진용 파일
 const today = new Date().toISOString().slice(0, 10);
 const lastOf = (list) => list.map((p) => p.updated || p.date || '').sort().pop() || today;
-// game.html 은 넣지 않는다(검색에 올리지 않는 게임 화면). 404 도 넣지 않는다
+// 게임 화면(/play/)은 넣지 않는다(검색에 올리지 않는 게임 화면). 404 도 넣지 않는다
 const urls = [['/', today], ['/credits.html', today], ...(guide.length ? [['/guide/', today]] : []), ...(notes.length ? [['/notes/', lastOf(notes)]] : []), ...all.map((p) => [p.url, p.updated || p.date || today])];
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `<url><loc>${abs(u)}</loc><lastmod>${d}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /lab/\n\nSitemap: ${abs('/sitemap.xml')}\n`);

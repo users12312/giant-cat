@@ -7,11 +7,7 @@
     "build": "tsc --noEmit && vite build && node tools/build-site.mjs",
     "site": "node tools/build-site.mjs",
     "check": "tsc --noEmit",
-    "shot": "node tools/shot.mjs",
-    "test:climb": "node tools/run-ts.mjs tools/climb-sim.ts",
-    "test:nation": "node tools/run-ts.mjs tools/nation-unit.ts",
-    "test:nation-server": "node tools/run-ts.mjs tools/nation-cases.mjs",
-    "test:room": "node tools/run-ts.mjs tools/room-cases.mjs"
+    "shot": "node tools/shot.mjs"
   },
   "dependencies": {
     "@fontsource/jua": "^5.0.0",
