@@ -250,7 +250,7 @@ def build(m):
         bk_green=H.mat('bk_green', '#7d8f74', rough=0.8), bk_cream=H.mat('bk_cream', '#ddd0b6', rough=0.8), bk_rust=H.mat('bk_rust', '#b0674a', rough=0.8),
         bk_navy=H.mat('bk_navy', '#3f5670', rough=0.8), bk_ochre=H.mat('bk_ochre', '#cf9f55', rough=0.8), pages=H.mat('pages', '#efe7d6', rough=0.9),
         clay=H.mat('clay', '#b98466', rough=0.6), binA=H.mat('binA', '#545a5e', rough=0.95, sheen=0.3), binB=H.mat('binB', '#cbb894', rough=0.95, sheen=0.3),
-        charcoal=H.mat('charcoal', '#34363a', rough=0.5), seatfab=H.mat('seatfab', '#4a4e53', rough=0.95, sheen=0.3), keys=H.mat('keys', '#c9c6bf', rough=0.6),
+        charcoal=H.mat('charcoal', '#34363a', rough=0.5), seatfab=H.mat('seatfab', '#77746f', rough=0.95, sheen=0.3), keys=H.mat('keys', '#c9c6bf', rough=0.6),
         paper=H.mat('paper', '#f7f5f0', rough=0.9),
     ))
     out = shells(m) + window(m) + bookcase(m) + desk(m) + chair(m) + rug(m) + things(m)
