@@ -385,6 +385,10 @@ async function runPersona(browser, key) {
   await P.shot('끝');
   P.end = true; await mon;
   const rec = await page.evaluate(() => ({ b: window.__pt.b, gaps: window.__pt.gaps })).catch(() => ({ b: [], gaps: [] }));
+  // 와르르(lab/house/catChain.ts 기록: 물건 사건이 이어진 덩어리) — 거실에서 몇 번 · 사이 초(시작 → 첫 와르르 포함) 가운데값
+  const wr = await page.evaluate(() => window.__chain?.info().bursts ?? []).catch(() => []);
+  const wGaps = wr.map((x, i) => +(x.t - (i ? wr[i - 1].t : 0)).toFixed(1)), wSorted = [...wGaps].sort((a, b) => a - b);
+  const wMed = wSorted.length ? wSorted[wSorted.length >> 1] : null;
   const secs = +P.now().toFixed(1);
   await ctx.close().catch(() => {});
   const f = rec.b.map((x) => x.f), min = f.length ? Math.min(...f) : null, minRow = rec.b.find((x) => x.f === min);
@@ -395,6 +399,7 @@ async function runPersona(browser, key) {
     이름: def.name, 기기: phone ? '폰' : 'PC', 계획초: Math.round(def.secs * SCALE), 걸린초: secs, 진행: best, 단계_처음_본_초: P.reach, 카드: P.cards,
     오류: P.errs, 끼임: P.stucks, 갇힘: P.stucks.filter((s) => !s.빠져나옴).length, 사진: P.shots + 1,
     fps: { 최저: min, 최저_단계: minRow?.s ?? null, 평균: f.length ? +(f.reduce((a, b) => a + b, 0) / f.length).toFixed(1) : null, 단계별_최저: byStage, 칸수: f.length, 느린_칸_30미만: f.filter((x) => x < 30).length, 긴_화면_200ms_넘는: rec.gaps.length, 가장_긴_화면_ms: rec.gaps.reduce((a, g) => Math.max(a, g.ms), 0) },
+    와르르: { 횟수: wr.length, 간격: wGaps, 가운데값: wMed, 장치: wr.map((x) => x.groups.join('+') || '낱개') },
     창크기: P.resizes, 탭숨김: P.hides, 한판더연타: P.restart, 메모: P.notes, 마지막카드: last ?? null, 실행시각: new Date().toISOString(),
   };
 }
@@ -410,7 +415,7 @@ try { for (const k of keys) results[k] = await runPersona(browser, k); } finally
 
 const rows = keys.map((k) => { const r = results[k]; return {
   이름: r.이름, 기기: r.기기, '걸린 초': `${r.걸린초}/${r.계획초}`, 진행: r.진행 + (r.마지막카드 ? `(카드 ${r.마지막카드.끝상태 ?? '-'}${r.마지막카드.등급 ? ' ' + r.마지막카드.등급 : ''})` : ''),
-  '콘솔 오류': r.오류.length, '끼임(갇힘)': `${r.끼임.length}(${r.갇힘})`, 'fps 최저': r.fps.최저 === null ? '-' : `${r.fps.최저}${r.fps.최저_단계 ? ' ' + r.fps.최저_단계 : ''}`, 'fps 평균': r.fps.평균 ?? '-',
+  '콘솔 오류': r.오류.length, '끼임(갇힘)': `${r.끼임.length}(${r.갇힘})`, 'fps 최저': r.fps.최저 === null ? '-' : `${r.fps.최저}${r.fps.최저_단계 ? ' ' + r.fps.최저_단계 : ''}`, 'fps 평균': r.fps.평균 ?? '-', '와르르(간격 가운데)': `${r.와르르.횟수}(${r.와르르.가운데값 ?? '-'}초)`,
 }; });
 console.log('\n=== 페르소나 시험 요약 ==='); console.table(rows);
 for (const k of keys) {

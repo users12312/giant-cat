@@ -18,6 +18,8 @@ import { createRound, Round } from './catRound';
 import { createGrow, Grow, itemRule } from './catGrow';
 import { buildShelves } from './catShelf';
 import { buildMore } from './catMore';
+import { buildChainProps, chainDefs, chainMore } from './catChainProps';
+import { createChains, Chains } from './catChain';
 import { createMark } from './houseMark';
 import { createEat } from './catEat';
 import { createEscape } from './catEscape';
@@ -81,7 +83,10 @@ export async function createCatHouse(o: CatHouseOpts) {
   for (const id of ['mug', 'remote']) { const n = o.room.group.getObjectByName(id); if (n) n.visible = false; }
   const { models, scene: propsScene } = await loadItemModels();
   const shelf = buildShelves(o.scene, propsScene, models, envAt);
-  const more = buildMore(o.scene, propsScene, models, envAt); // 11-26 주방·식탁·거실·선반 물건 더(BatchedMesh)
+  const chainOn = new URLSearchParams(location.search).get('chain') !== '0'; // ?chain=0 = 와르르 장치 없이(견주기)
+  const more = buildMore(o.scene, propsScene, models, envAt, chainOn ? chainMore() : []); // 11-26 주방·식탁·거실·선반 물건 더(BatchedMesh) + 와르르 장치의 접시·컵
+  const chainP = chainOn ? buildChainProps(o.scene, envAt) : { items: [], flush() {} }; // 11-27 와르르 장치(건조대·상자 탑·공·생수병)
+  let chains: Chains | null = null;
   buildHide(o.scene, propsScene, envAt); // 11-26 ⑤ 숨을 곳 소품(택배 상자·창가 선반)
   const naughtyCbs: (() => void)[] = [];
   let player: CatPlayer | null = null;
@@ -91,7 +96,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   let eat: ReturnType<typeof createEat> | null = null;
   let topple: ReturnType<typeof createTopple> | null = null;
   const physics = createHousePhysics({
-    scene: o.scene, world, models, envAt, extra: [...shelf.items, ...more.items],
+    scene: o.scene, world, models, envAt, extra: [...shelf.items, ...more.items, ...chainP.items],
     rugAt: (x, z) => x > -0.95 && x < 1.45 && z > 0.15 && z < 1.75,
     onImpact: (mat, v, at) => {
       if (!player) return;
@@ -100,13 +105,15 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (mat === 'shatter') { player.sfx.impact('shatter', v); player.emitNoise(at, 0.9, 'shatter'); }
       else player.noiseProp(mat, v, at);
     },
-    afterSync: () => { eat?.step(1 / 60); shelf.flush(); more.flush(); topple?.step(); },
-    onEvent: (kind, id, at) => { round?.add(kind, at, id); o.quick?.event(kind, id, at); for (const f of naughtyCbs) f(); },
+    afterSync: () => { eat?.step(1 / 60); chains?.step(1 / 60); shelf.flush(); more.flush(); chainP.flush(); topple?.step(); },
+    onEvent: (kind, id, at) => { chains?.event(kind, id); round?.add(kind, at, id); o.quick?.event(kind, id, at); for (const f of naughtyCbs) f(); },
     needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
     onLocked: (id, at) => grow?.locked(id, at),
     props: bigOn ? propsScene : undefined, screenMat, // 큰 물건 모델 · 노트북 화면
   });
-  shelf.flush(); more.flush();
+  // 와르르 장치(catChain): 끝나고 여럿이 움직였으면 마무리 소리 + 말썽 하나만큼 더(이야기 판)
+  if (chainOn) chains = createChains({ physics, defs: chainDefs(), onPayoff: (_g, at) => { player?.sfx.check(); round?.add('mission', at, 'chain'); } });
+  shelf.flush(); more.flush(); chainP.flush();
 
   // ---- 넘어뜨리기 손맛(몸으로 밀기·앞발 돕기, 시장과 같이 씀 — catTopple.ts): 물리 한 걸음마다 ----
   topple = createTopple(physics, () => player);
@@ -139,7 +146,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   });
   /** 새 판: 물건·크기·고양이 자리를 처음으로(이야기 [한 판 더] · 빠른 판 [바로 한 판]) */
   function restartAll() {
-    physics.restoreAll(); g.reset(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
+    physics.restoreAll(); chains?.reset(); g.reset(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
     api.peek = null; // 끝 장면 시점 풀기
     noiseCbs.length = 0; // 옛 집사의 귀를 떼고 새 집사를 만듦
     onRestart?.();
@@ -187,7 +194,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     },
     catHide: () => { const s = p.state, h = s.mode !== 'climb' && !p.held ? hideAt(s.x, s.z, s.ground) : null; return h ? { name: h.name, kind: h.kind } : null; },
     propsDown: () => physics.propsDown(),
-    restoreProp: (id) => { physics.restoreProp(id); round?.cleaned(); },
+    restoreProp: (id) => { physics.restoreProp(id); chains?.restored(id); round?.cleaned(); }, // 장치 물건이면 장치 전체를 다시 세움(재장전)
     carryProp: (id, hand) => physics.carryProp(id, hand),
     // 아빠가 안아 나름: 고양이를 두 손 가운데에 붙임 → 방석에 내려놓음
     // 실제 크기(아기 → 어른)는 모두 안아 듦(11-26 사장님: 아빠는 끝까지 잡을 수 있게)
@@ -221,7 +228,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   // 뿌리치기: 안겨 가는 동안 연타 → 빠져나와 옆으로 뛰어내림(방석에 내려놓는 '잡힘'이 아니므로 wasHeld 를 지움)
   const escape = createEscape({ player: p, world, camera: o.camera, dad: () => humanRef, stage: () => g.stage, over: () => !!round?.over, onFree: () => { wasHeld = false; stamp('h_free'); } });
   const api = {
-    player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera, eat, escape, scene: o.scene,
+    player: p, physics, chains, human, world, missions, round: round!, grow: g, camera: o.camera, eat, escape, scene: o.scene,
     /** 새 판(빠른 판 [바로 한 판]): 이야기 [한 판 더] 와 같은 되돌리기 */
     restart: () => restartAll(),
     /** 물건이 떨어지거나 쓰러지거나 깨질 때마다(시작 안내가 사라짐) */

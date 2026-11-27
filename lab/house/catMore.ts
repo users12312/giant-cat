@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ItemModel, ItemSpec, bakedGeometry } from './catItems';
 
-type More = Omit<ItemSpec, 'view'> & { src: string; gloss?: boolean; tint?: number; color?: number };
+export type More = Omit<ItemSpec, 'view'> & { src: string; gloss?: boolean; tint?: number; color?: number };
 const KITCHEN = 0.9, TABLE = 0.72;
 /** 자리는 three 좌표(바닥 가운데 x·z, 방향 도). 조리대 윗면 0.90(앞 끝 z -1.78) · 끝 조리대(앞 끝 x 6.68) · 식탁 0.72 · 소파 0.42 · 거실장 0.40 · 선반 1.20·1.55 */
 export const MORE: More[] = [
@@ -58,11 +58,12 @@ function flatGeo(root: THREE.Object3D, color?: number) {
   return geos.length > 1 ? mergeGeometries(geos, false)! : geos[0];
 }
 
-export function buildMore(scene: THREE.Scene, props: THREE.Object3D, models: Record<string, ItemModel>, envAt: (x: number, z: number) => THREE.Texture | null) {
+/** extra = 같은 모델을 쓰는 물건 더(와르르 장치 catChainProps — 같은 BatchedMesh 에 넣어 그리기 호출이 늘지 않음) */
+export function buildMore(scene: THREE.Scene, props: THREE.Object3D, models: Record<string, ItemModel>, envAt: (x: number, z: number) => THREE.Texture | null, extra: More[] = []) {
   const items: ItemSpec[] = [];
   const geoCache = new Map<string, THREE.BufferGeometry>();
   const plan: { spec: More; geo: THREE.BufferGeometry; proxy: THREE.Object3D; key: string }[] = [];
-  for (const m of MORE) {
+  for (const m of [...MORE, ...extra]) {
     const root = props.getObjectByName('p_' + m.src);
     if (!root) { console.warn('[house] 물건 모델 없음', m.src); continue; }
     const gk = m.src + (m.color ?? '');

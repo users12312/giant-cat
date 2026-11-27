@@ -7,6 +7,7 @@ import { HOUSE_MARKET_RULES } from './rules/houseMarket';
 import { BIG_CAT_RULES } from './rules/bigCat';
 import { MARKET_ENDING_RULES } from './rules/marketEnding';
 import { QUICK_RULES } from './rules/quick';
+import { CHAIN_RULES } from './rules/chain';
 
 export const RULES = {
   house: HOUSE_RULES, // 집고양이 말썽 고양이 조작 → shared/rules/house.ts
@@ -15,5 +16,6 @@ export const RULES = {
   bigCat: BIG_CAT_RULES, // 빅캣 20초(시장 가득 → 거대해져 광장·큰길을 부숨 → 천창 끝) → shared/rules/bigCat.ts
   marketEnding: MARKET_ENDING_RULES, // 시장 끝(이김 꿈·이동장·낮잠 엔딩 · 등급 · 도장) → shared/rules/marketEnding.ts
   quick: QUICK_RULES, // 빠른 판(1분 부수기 + 강화) → shared/rules/quick.ts
+  chain: CHAIN_RULES, // 와르르 장치(줄 도미노·탑·굴러가기·쏟아짐·쓸어내기) → shared/rules/chain.ts
   houseSize: HOUSE_SIZE_RULES, // 작은 고양이 배율·속도·카메라 → shared/rules/houseSize.ts (적용 shared/houseScale.ts)
 } as const;
