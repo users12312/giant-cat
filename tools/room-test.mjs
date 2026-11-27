@@ -1,12 +1,14 @@
-// 방 늘리기 1단계 시험(11-27, docs/아파트-설계.md 7장 3단계): 복도 + 아이방.
+// 방 늘리기 시험(11-27 1단계 복도 + 아이방 · 11-28 2단계 서재 = tools/room-test-study.mjs, docs/아파트-설계.md 7장).
 //  walk  = 진짜 입력(PC WASD / 폰 조이스틱)으로 식탁 옆 → 열린 미닫이 문 → 복도 → 아이방 문 → 아이방 안. 카메라가 벽 속에 안 들어가나 · 방마다 그리기·삼각형 · 초당 화면
 //  devices = 장치 셋을 진짜 입력(다가가 앞발)으로: E 블록 탑 → F S자 도미노(연쇄) · G 교구장 공 → 복도 볼링 핀. 연쇄 크기(움직인 물건 수)
 //  dad  = 이야기 판(아빠 있음): 볼링 핀을 쓰러뜨리면 아빠가 복도에 들어와 치우고 장치를 다시 세우나
 //  quick = 빠른 판 몸 크기 +2: 아이방에서 시작하나
 // 자리 잡기만 시험 손잡이(player.reset)로, 움직임·앞발은 진짜 키·터치로. 사진 → shots/rooms/<pc|phone>-<장면>.png
-// 사용: BASE=http://localhost:5280 node tools/room-test.mjs [walk|devices|dad|quick|all] [pc|phone|both]
+//  서재: swalk(걷기·둘러보기) · sdev(책장 5칸 와르르·책상 쓸기·서류 상자 탑) · sdad(아빠가 책장 다시 세움) · squick(빠른 판 +3) · study = 넷 다
+// 사용: BASE=http://localhost:5280 node tools/room-test.mjs [walk|devices|dad|quick|study|swalk|sdev|sdad|squick|all] [pc|phone|both]
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
+import { studyTests } from './room-test-study.mjs';
 
 const base = process.env.BASE || 'http://localhost:5280';
 const mode = process.argv[2] ?? 'all', which = process.argv[3] ?? 'both';
@@ -222,14 +224,20 @@ async function runQuick(browser, kind) {
   await ctx.close();
 }
 
+const ST = studyTests({ base, OUT, wait, check, makePage, makeIO, probe, installFps, waitRooms });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const kinds = which === 'both' ? ['pc', 'phone'] : [which];
 for (const k of kinds) {
   if (mode === 'walk' || mode === 'all') await runWalk(browser, k);
   if (mode === 'devices' || mode === 'all') await runDevices(browser, k);
   if (mode === 'quick' || mode === 'all') await runQuick(browser, k);
+  const st = mode === 'study' || mode === 'all';
+  if (st || mode === 'swalk') await ST.walk(browser, k);
+  if (st || mode === 'sdev') await ST.devices(browser, k);
+  if (st || mode === 'squick') await ST.quick(browser, k);
 }
 if ((mode === 'dad' || mode === 'all')) await runDad(browser, 'pc');
+if (mode === 'sdad' || mode === 'study' || mode === 'all') await ST.dad(browser, 'pc');
 await browser.close();
 console.log(`\n통과 ${passes} · 실패 ${fails}`);
 process.exit(fails ? 1 : 0);

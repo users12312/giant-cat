@@ -2,6 +2,7 @@
 // 치수는 tools/blender/house_kids.py 와 같게 옮겨 적음(방을 고치면 여기도). 거실 뒤 벽(z -2.4) 너머: 복도 z -3.52~-2.52 · 아이방 x -2.7~-0.12, z -5.6~-2.52.
 // 쓰는 곳: catHouseWorld.houseWorld(고양이 상자표) · humanNav(아빠 길) · houseRooms(방마다 그리기·문) · catChainKids(장치 자리).
 import type { Solid } from '../../shared/houseWorld';
+import { studyWalls, studyFurniture } from './studyWorld';
 
 const B = (name: string, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, round = false): Solid => ({ name, x0, x1, z0, z1, y0, y1, round });
 /** 블렌더 좌표 사각형(x0..x1, y0..y1) 그대로 → three 상자 */
@@ -9,18 +10,19 @@ const K = (name: string, x0: number, x1: number, by0: number, by1: number, y0: n
 const KR = (name: string, cx: number, cy: number, r: number, y0: number, y1: number) => B(name, cx - r, cx + r, -cy - r, -cy + r, y0, y1, true);
 
 const HT = 2.35;
-/** 집 전체(거실 + 복도 + 아이방) 바닥 범위(three) */
-export const ROOMS_BOUNDS = { x0: -2.7, x1: 7.3, z0: -5.6, z1: 2.4, ceil: HT };
+/** 집 전체(거실 + 복도 + 아이방 + 11-28 서재) 바닥 범위(three) */
+export const ROOMS_BOUNDS = { x0: -2.7, x1: 7.3, z0: -6.2, z1: 2.4, ceil: HT };
 /** 문 구멍(three): 거실 → 복도(벽 z -2.52~-2.4) · 복도 → 아이방(벽 x -0.12~0) */
 export const DOORS = {
   living: { x0: 2.95, x1: 3.85, z0: -2.52, z1: -2.4, h: 2.1 },
   kids: { x0: -0.12, x1: 0.0, z0: -3.42, z1: -2.62, h: 2.1 },
 };
 /** 방 구역(three 바닥 사각형): 카메라·고양이가 어느 방인가(houseRooms 그리기) */
-export type Zone = 'living' | 'hall' | 'kids';
+export type Zone = 'living' | 'hall' | 'kids' | 'study';
 export function zoneAt(x: number, z: number): Zone {
   if (z > -2.46) return 'living';
-  return x < -0.06 ? 'kids' : 'hall';
+  if (x < -0.06) return 'kids';
+  return z < -3.58 ? 'study' : 'hall'; // 서재 문 구멍(벽 z -3.64~-3.52) 가운데에서 나눔
 }
 
 /** 벽(문 구멍 빼고)·안 지은 곳(서재 자리·그 너머)을 채운 상자 — 고양이·아빠·카메라·물리가 같이 봄 */
@@ -29,8 +31,8 @@ function walls(): Solid[] {
   return [
     B('wall', -2.7, L.x0, L.z0, L.z1, 0, HT), B('wall', L.x1, 7.3, L.z0, L.z1, 0, HT), B('wallTop', L.x0, L.x1, L.z0, L.z1, L.h, HT),
     B('wall', D.x0, D.x1, D.z1, -2.52, 0, HT), B('wall', D.x0, D.x1, -3.52, D.z0, 0, HT), B('wallTop', D.x0, D.x1, D.z0, D.z1, D.h, HT),
-    B('wall', -0.12, 7.3, -5.6, -3.52, 0, HT), // 복도 북쪽(서재 자리 — 다음 방) · 아이방 동쪽 벽 북쪽
-    B('wall', 4.9, 7.3, -3.52, -2.52, 0, HT), // 복도 동쪽 끝 너머
+    B('wall', 4.9, 7.3, -3.64, -2.52, 0, HT), // 복도 동쪽 끝 너머
+    ...studyWalls(), // 11-28 복도 북쪽 벽(서재 문 구멍) · 서재 벽 · 안 지은 곳(studyWorld.ts)
   ];
 }
 
@@ -51,14 +53,15 @@ function furniture(): Solid[] {
     K('desk', -2.36, -1.76, 3.55, 4.35, 0.392, 0.45),
     ...[[-2.31, 3.6], [-1.81, 3.6], [-2.31, 4.3], [-1.81, 4.3]].map(([x, y]) => KR('deskLeg', x, y, 0.022, 0, 0.42)),
     KR('stool', -2.06, 3.3, 0.15, 0, 0.28),
-    // 교구장(0.62) · 러그(1.2 cm) · 열린 아이방 문짝(남쪽 벽에 붙음) · 닫힌 서재 문(복도 북쪽 벽에서 3 cm)
+    // 교구장(0.62) · 러그(1.2 cm) · 열린 아이방 문짝(남쪽 벽에 붙음)
     K('toyShelf', -2.62, -1.32, 2.52, 2.84, 0, 0.62), K('kidsRug', -1.85, -0.45, 3.25, 4.45, 0, 0.012),
-    K('kdoorLeaf', -0.92, -0.13, 2.56, 2.61, 0, 2.09), K('sdoor', 1.3, 2.15, 3.49, 3.52, 0, 2.09),
+    K('kdoorLeaf', -0.92, -0.13, 2.56, 2.61, 0, 2.09),
+    ...studyFurniture(), // 11-28 서재 가구
   ];
   return s;
 }
 
-/** 복도·아이방 상자 전부(벽 + 가구) */
+/** 복도·아이방·서재 상자 전부(벽 + 가구) */
 export function roomSolids(): Solid[] { return [...walls(), ...furniture()]; }
 /** 문이 닫혀 있는 동안 막는 상자(자산을 다 받으면 houseRooms 가 뺌) */
 export const DOOR_SHUT: Solid = { name: 'doorShut', x0: DOORS.living.x0, x1: DOORS.living.x1, z0: DOORS.living.z0, z1: DOORS.living.z1, y0: 0, y1: HT };

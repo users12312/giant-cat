@@ -14,7 +14,7 @@ HALL = dict(x0=0.0, x1=4.9, y0=2.52, y1=3.52)
 KIDS = dict(x0=-2.7, x1=-0.12, y0=2.52, y1=5.6)
 LDOOR = dict(x0=2.95, x1=3.85, h=2.1)      # 거실 → 복도 문 구멍(벽 y 2.40~2.52) — 미닫이 문짝은 거실 쪽 움직이는 물체(house_kitchen)
 KDOOR = dict(y0=2.62, y1=3.42, h=2.1)      # 복도 → 아이방 문 구멍(벽 x -0.12~0)
-SDOOR = dict(x0=1.3, x1=2.15)              # 서재 문(복도 북쪽 벽, 닫힘 — 다음 방)
+SDOOR = dict(x0=1.3, x1=2.15)              # 서재 문(복도 북쪽 벽 y 3.52~3.64 — 방은 house_study.py)
 KWIN = dict(y0=3.35, y1=4.55, z0=0.72, z1=2.1, x=-2.82)   # 아이방 창(바깥 벽 x -2.7, 깊이 0.2)
 LEDGE = dict(x0=-2.72, x1=-2.42, y0=3.25, y1=4.65, z=0.72)  # 안쪽 넓은 창대(고양이 앉는 곳)
 BUNK = dict(x0=-2.68, x1=-0.70, y0=4.62, y1=5.58, low=0.42, top=1.36, rail=1.62)
@@ -104,11 +104,12 @@ def shells(m):
     # 복도 벽: 남(거실 쪽, 문 구멍) · 북(서재 문은 닫힌 문짝이 덮음) · 동 끝 · 서 끝(아이방 문 구멍)
     W = m['wall']
     hall += wall('hall_s', 'x', h['y0'], h['x0'], h['x1'], (0, 1, 0), [(ld['x0'], ld['x1'], 0, ld['h'])], W)
-    hall += wall('hall_n', 'x', h['y1'], h['x0'], h['x1'], (0, -1, 0), [], W)
+    hall += wall('hall_n', 'x', h['y1'], h['x0'], h['x1'], (0, -1, 0), [(SDOOR['x0'], SDOOR['x1'], 0, 2.1)], W)  # 11-28 서재 문 구멍(문짝은 house_study 의 움직이는 물체)
     hall += wall('hall_e', 'y', h['x1'], h['y0'], h['y1'], (-1, 0, 0), [], W)
     hall += wall('hall_w', 'y', h['x0'], h['y0'], h['y1'], (1, 0, 0), [(kd['y0'], kd['y1'], 0, kd['h'])], W)
     hall += jamb('ldoor_jamb', ld['x0'], R.Y1, ld['x1'], h['y0'], ld['h'], m['white'])
     hall += jamb('kdoor_jamb', k['x1'], kd['y0'], h['x0'], kd['y1'], kd['h'], m['white'])
+    hall += jamb('sdoor_jamb', SDOOR['x0'], h['y1'], SDOOR['x1'], h['y1'] + T, 2.1, m['white'])
     # 아이방 벽: 서(바깥, 창 구멍) · 남 · 북 · 동(문 구멍) — 연한 세이지 벽지
     KW = m['kwall']
     kids += wall('kids_w', 'y', k['x0'], k['y0'], k['y1'], (1, 0, 0), [(KWIN['y0'], KWIN['y1'], KWIN['z0'], KWIN['z1'])], KW)
@@ -155,10 +156,9 @@ def door_leaf(name, size, at, m, lever_side, rot=None):
 
 
 def hall_things(m):
-    """복도: 닫힌 서재 문(다음 방) · 켜진 천장등"""
+    """복도: 서재 문선 · 켜진 천장등"""
     h, s = HALL, SDOOR
-    out = casing('sdoor_case', 'x', h['y1'], s['x0'], s['x1'], 2.1, -1, m['white'])
-    out.append(door_leaf('sdoor', (s['x1'] - s['x0'] - 0.01, 0.04, 2.09), ((s['x0'] + s['x1']) / 2, h['y1'] - 0.01, 0), m, -1))
+    out = casing('sdoor_case', 'x', h['y1'], s['x0'], s['x1'], 2.1, -1, m['white'])  # 문짝은 house_study.door(움직이는 물체)
     out += art(m, 3.4, h['y1'] - 0.012, 1.3, 0.62, 0.8, -1)  # 거실 문 맞은편 큰 그림(거실에서 문으로 보임)
     x, y = HALL_LAMP
     out.append(lathe('hall_lamp_rim', [(0.0, R.HT - 0.045), (0.15, R.HT - 0.045), (0.155, R.HT - 0.03), (0.155, R.HT), (0.0, R.HT)], (x, y, 0), 28, m['white']))

@@ -203,3 +203,16 @@ edge = np.minimum(np.minimum(u, 1.4 - u), np.minimum(v, 1.2 - v))
 kr[edge < 0.07] *= hexc('#f3ede2') / hexc('#d8e2e4')
 kr[(edge > 0.1) & (edge < 0.112)] *= hexc('#efd48f') / hexc('#d8e2e4')
 save(np.asarray(Image.fromarray((np.clip(kr, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS), np.float32) / 255, 'krug.jpg')
+
+# ---- 서재(11-28, tools/blender/house_study.py) ----
+# 21) 호두나무 무늬목(책장·책상 상판·액자): 오크 무늬목 결을 짙은 호두색으로(대비를 조금 키움)
+wv = ov / ov.mean(axis=(0, 1))
+wv = 1.0 + (wv - 1.0) * 1.35
+save(np.asarray(Image.fromarray((np.clip(wv * hexc('#7a5639'), 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS), np.float32) / 255, 'walnut.jpg')
+# 22) 서재 러그(짙은 청회색 니트 + 크림 테두리 띠 둘). 한 장 = 러그 전체(2.1 × 1.6 m)
+sr = hexc('#5b6670')[None, None, :] * k4[..., None]
+u, v = xx / W2 * 2.1, yy / H2 * 1.6
+edge = np.minimum(np.minimum(u, 2.1 - u), np.minimum(v, 1.6 - v))
+sr[(edge > 0.08) & (edge < 0.1)] *= hexc('#e8dcc4') / hexc('#5b6670')
+sr[(edge > 0.125) & (edge < 0.133)] *= hexc('#cf9f55') / hexc('#5b6670')
+save(np.asarray(Image.fromarray((np.clip(sr, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS), np.float32) / 255, 'srug.jpg')

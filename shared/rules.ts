@@ -9,6 +9,7 @@ import { MARKET_ENDING_RULES } from './rules/marketEnding';
 import { QUICK_RULES } from './rules/quick';
 import { CHAIN_RULES } from './rules/chain';
 import { ROOMS_RULES } from './rules/rooms';
+import { STUDY_RULES } from './rules/study';
 
 export const RULES = {
   house: HOUSE_RULES, // 집고양이 말썽 고양이 조작 → shared/rules/house.ts
@@ -19,5 +20,6 @@ export const RULES = {
   quick: QUICK_RULES, // 빠른 판(1분 부수기 + 강화) → shared/rules/quick.ts
   chain: CHAIN_RULES, // 와르르 장치(줄 도미노·탑·굴러가기·쏟아짐·쓸어내기) → shared/rules/chain.ts
   rooms: ROOMS_RULES, // 방 늘리기(복도·아이방: 받기·문·장치 E·F·G) → shared/rules/rooms.ts
+  study: STUDY_RULES, // 방 늘리기 2단계(서재: 받기·문·장치 I·J·K) → shared/rules/study.ts
   houseSize: HOUSE_SIZE_RULES, // 작은 고양이 배율·속도·카메라 → shared/rules/houseSize.ts (적용 shared/houseScale.ts)
 } as const;
