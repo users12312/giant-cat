@@ -74,7 +74,7 @@ async function waitRooms(page) {
 // ---------------- 거실 → 복도 → 아이방 걷기 ----------------
 async function runWalk(browser, kind) {
   const phone = kind === 'phone';
-  const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?play=1&fs=0&stats=1&butler=0${phone ? '&device=touch' : ''}`);
+  const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?play=1&fs=0&stats=1&butler=0${phone ? '&device=touch' : ''}${process.env.EXTRA ?? ''}`);
   await page.waitForFunction(() => window.__house, null, { timeout: 120000 });
   const tLoad = Date.now();
   await waitRooms(page);
@@ -134,7 +134,7 @@ const KIDS_DEV = [
 ];
 async function runDevices(browser, kind) {
   const phone = kind === 'phone';
-  const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?play=1&fs=0&stats=1&butler=0${phone ? '&device=touch' : ''}`);
+  const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?play=1&fs=0&stats=1&butler=0${phone ? '&device=touch' : ''}${process.env.EXTRA ?? ''}`);
   await page.waitForFunction(() => window.__house && window.__chain, null, { timeout: 120000 });
   await waitRooms(page);
   const io = makeIO(page, phone, cdp);

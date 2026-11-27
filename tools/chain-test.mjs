@@ -72,7 +72,14 @@ function makeIO(page, phone, cdp) {
       const pts = touching && this.p ? [this.p] : [];
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...pts, { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 2 }] });
       await wait(60);
-      await cdp.send('Input.dispatchTouchEvent', { type: pts.length ? 'touchEnd' : 'touchEnd', touchPoints: pts });
+      await this.regrip(pts);
+    },
+    /** 단추 손가락을 뗀 뒤 조이스틱 손가락을 다시 잡음(CDP touchEnd 는 남은 손가락까지 떼어 버려 걷기가 멈춤 → 봇이 높은 곳 길에서 서 버림) */
+    async regrip(pts) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      if (!pts.length) return;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: JX, y: JY, id: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pts[0]] });
     },
     async jump(hold = 380) { // 꾹 누른 시간 = 높이(톡 누르면 낮게만 뜀)
       if (!phone) { await page.keyboard.down('Space'); await wait(hold); await page.keyboard.up('Space'); return; }
@@ -80,7 +87,7 @@ function makeIO(page, phone, cdp) {
       const pts = touching && this.p ? [this.p] : [];
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...pts, { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 3 }] });
       await wait(hold);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: pts });
+      await this.regrip(pts);
     },
   };
 }
@@ -188,7 +195,8 @@ async function runDevices(browser, kind) {
   const trig2 = await trigger(page, io, D);
   await page.evaluate((k) => { window.__house.peek = { ...k, yaw: k.yaw * Math.PI / 180, pitch: k.pitch * Math.PI / 180 }; }, D.peek);
   for (let i = 0; i < 4; i++) { await wait(400); await page.screenshot({ path: `${OUT}/${kind}-boxes2-${i}.png` }); }
-  await wait(7500);
+  // 와르르가 끝나 기록될 때까지(병이 오래 구르면 폰에서 7초를 넘김) 최대 16초 기다림
+  for (let i = 0; i < 32 && (await page.evaluate(() => window.__chain.info().runs.filter((r) => r.group === '상자 탑').length)) < 2; i++) await wait(500);
   await page.evaluate(() => { window.__house.peek = null; });
   if (process.env.DBG) console.log('trig2', trig2, JSON.stringify(await page.evaluate(() => [window.__chain.info().parts.slice(2), window.__house.grow.stats?.(), window.__house.player.state.x, window.__house.player.state.z])));
   const again = await page.evaluate(() => window.__chain.info().runs.filter((r) => r.group === '상자 탑'));

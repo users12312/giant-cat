@@ -110,5 +110,6 @@ export function contactShadow(sx: number, sz: number, opacity = 0.55) {
   }));
   m.rotation.x = -Math.PI / 2;
   m.renderOrder = 1;
+  m.userData.blob = opacity; // houseBatch.mergeBlobs: 움직이지 않는 것은 한 번에 그림
   return m;
 }

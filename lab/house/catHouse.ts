@@ -22,6 +22,8 @@ import { buildChainProps, chainDefs, chainMore } from './catChainProps';
 import { createChains, Chains } from './catChain';
 import { buildKidsProps, kidsDefs, createKidsAssist } from './catChainKids';
 import { createRooms, Rooms } from './houseRooms';
+import { createLod } from './houseLod';
+import { createAutoBatch, mergeBlobs } from './houseBatch';
 import { createChainFx, ChainFx } from './catChainFx';
 import { createMark } from './houseMark';
 import { createEat } from './catEat';
@@ -128,7 +130,8 @@ export async function createCatHouse(o: CatHouseOpts) {
   kidsA = createKidsAssist(physics);
   shelf.flush(); more.flush(); chainP.flush(); kidsP.flush();
   // 복도·아이방: 물리 뒤에 만듦(문 막힘 상자는 고양이·아빠만 보고 물리 몸은 없음) · RULES.rooms.load 초 뒤 받음, 이야기 판은 받자마자 문을 엶(?rooms=0 = 거실만)
-  rooms = createRooms({ renderer: o.renderer, scene: o.scene, camera: o.camera, room: o.room, world });
+  const lod = createLod({ renderer: o.renderer, scene: o.scene, camera: o.camera, skip: [] }); // 멀리 있는 모양 줄이기(세상 5만 삼각형)
+  rooms = createRooms({ renderer: o.renderer, scene: o.scene, camera: o.camera, room: o.room, world, lod, toys: kidsP });
   rooms.onEnv((e) => kidsP.setEnv(e ?? pMid.env));
   if (new URLSearchParams(location.search).get('rooms') !== '0') setTimeout(() => void rooms!.load().then(() => { if (!o.quick) rooms!.setOpen(true); }), RULES.rooms.load * 1000);
 
@@ -140,6 +143,10 @@ export async function createCatHouse(o: CatHouseOpts) {
     start: { x: CAT_BED.x, z: CAT_BED.z, yawDeg: CAT_START.yaw, ground: CAT_BED.h }, // 처음엔 내 방석(집사 눈에 안 띄는 안전한 자리)에서
   });
   const p = player;
+  lod.skip.push(p.cat.root);
+  const batch = createAutoBatch({ scene: o.scene, skip: [p.cat.root, o.room.group] }); // 그리기 호출 줄이기: 질감 없는 물건을 묶어 그림
+  batch.build(o.scene);
+  for (const c of o.scene.children) lod.add(c, c === o.room.group); // 구운 방은 칸으로 나눔 · 고양이는 그대로
   applyEnv(p.cat.root, pMid.env, 0.85);
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
   const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: CAT_START.yaw };
@@ -183,6 +190,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   let onRestart: (() => void) | null = null;
   const blob = contactShadow(0.36, 0.24, 0.5); // 배율 1 크기 → 매 화면 지금 배율로 줄임
   o.scene.add(blob);
+  mergeBlobs(o.scene, [blob]); // 움직이지 않는 바닥 그늘은 한 번에
   let envNow = pMid.env;
 
   // ---- 4단계 현관문: 집사에게 알리고, 끝 장면(메인 onReachDoor)이 없으면 지금은 항복 장면으로 이김 ----
@@ -302,6 +310,8 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (e !== envNow) { envNow = e; applyEnv(p.cat.root, e, 0.85); }
       fx?.shake(dtReal); // 카메라 자리가 정해진 뒤 흔들기
       rooms?.update(dtReal); // 문 · 방마다 그리기(카메라 자리가 다 정해진 뒤)
+      batch.update(); // 묶어 그리는 물건 자리·보임
+      lod.update(); // 멀리 있는 모양 줄이기 · 구운 방 칸 화면 밖 빼기(맨 끝)
     },
   };
   return api;

@@ -7,6 +7,12 @@ export const ROOMS_RULES = {
   //  문 둘 너머까지 다 그리면 budget(세상 삼각형)을 넘을 때는 한쪽을 '문틈 그림 판'(문 구멍에서 dist m 떨어져 미리 찍은 그림)으로
   portal: { margin: 0.05, dist: 2.2 },
   budget: 50000,
+  // 멀리 있는 모양 줄이기(lab/house/houseLod.ts): 줄인 모양의 어긋남이 화면에서 px 픽셀 아래일 때만 바꿈(눈에 안 보임).
+  //  ratios = 줄이는 단계(원래의 몫) · keep = 앞 단계보다 이만큼도 안 줄면 그만 · maxErr m = 한 단계 어긋남 상한
+  //  minTris = 이보다 작은 모양은 그대로 · 구운 방 덩어리(chunkMin 삼각형 넘는 것)는 cell × cellY m 칸으로 나눔(margin m = 칸 상자 부풀림, minChunk = 줄일 칸 최소 삼각형)
+  //  w* = 줄일 때 속성 무게(법선·UV·라이트맵 UV·꼭짓점 색) · slice ms = 화면마다 만드는 데 쓰는 시간
+  lod: { px: 2, ratios: [0.5, 0.25, 0.12] as readonly number[], keep: 0.85, maxErr: 0.05, minTris: 150, chunkMin: 1500, cell: 0.9, cellY: 1.2, margin: 0.05, minChunk: 24,
+    wNormal: 0.25, wUv: 1, wUv1: 4, wColor: 0.05, slice: 6, glossRough: 0.4, glossK: 10 }, // glossRough 보다 반질한 재질은 법선 무게 × glossK
   // 아이방·복도 물건 점수(id 끝 숫자를 뗀 이름 → 필요 크기·점수, houseMission.items 와 같은 뜻)
   items: {
     kblock: { need: 0, pts: 0.3 }, domino: { need: 0, pts: 0.15 }, xylo: { need: 0, pts: 1 }, // 블록 탑 · S자 도미노 · 장난감 실로폰

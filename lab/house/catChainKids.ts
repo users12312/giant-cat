@@ -11,7 +11,7 @@ import { RULES } from '../../shared/rules';
 import type { ItemSpec } from './catItems';
 import type { PartDef } from './catChain';
 import type { HousePhysics } from './catPhysics';
-import { KIDS_SPOTS as S } from './kidsWorld';
+import { KIDS_SPOTS as S, zoneAt } from './kidsWorld';
 
 const RR = RULES.rooms;
 const COL = { birch: 0xe8d2ab, mint: 0xa9cbb9, butter: 0xefd48f, coral: 0xe5917a, sky: 0x9fc2d9, cream: 0xf4eee2 };
@@ -143,10 +143,11 @@ export function buildKidsProps(scene: THREE.Scene) {
   pinSpots().forEach(([x, z], i) => items.push({ id: `pin${i + 1}`, label: '볼링 핀', shape: { kind: 'cyl', r: PIN.r, h: PIN.h }, mass: PIN.mass, mat: 'plastic', at: [x, z, 0], y: 0, view: add('pin') }));
 
   const m4 = new THREE.Matrix4();
+  let kidsOn = true; // 아이방을 안 그릴 땐 아이방 안 장난감도 안 그림(houseRooms — 복도 볼링 핀만)
   function flush() {
-    for (const x of list) { bm.setMatrixAt(x.id, m4.compose(x.proxy.position, x.proxy.quaternion, x.size)); bm.setVisibleAt(x.id, x.proxy.visible); }
+    for (const x of list) { bm.setMatrixAt(x.id, m4.compose(x.proxy.position, x.proxy.quaternion, x.size)); bm.setVisibleAt(x.id, x.proxy.visible && (kidsOn || zoneAt(x.proxy.position.x, x.proxy.position.z) !== 'kids')); }
   }
-  return { items, flush, mesh: bm, setEnv(env: THREE.Texture | null) { mat.envMap = env; mat.needsUpdate = true; } };
+  return { items, flush, mesh: bm, showKids(on: boolean) { if (on !== kidsOn) { kidsOn = on; flush(); } }, setEnv(env: THREE.Texture | null) { mat.envMap = env; mat.needsUpdate = true; } };
 }
 
 type Body = { id: string; body: CANNON.Body; broken: boolean; hand: unknown };

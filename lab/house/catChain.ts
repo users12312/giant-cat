@@ -283,7 +283,21 @@ export function createChains(o: ChainOpts) {
       }
       arm(p); p.grace = clock + C.done.grace;
     }
+    clearHomes(group);
     live.delete(group);
+  }
+  /** 다시 세운 자리에 굴러와 있는 다른 물건(사과·귤·볼펜 등)은 제자리로: 겹친 채 두면 그 물건이 깨어날 때 다시 세운 컵이 밀려 저절로 무너짐 */
+  function clearHomes(group: string) {
+    const mine = parts.filter((q) => q.def.group === group).flatMap((q) => q.its).filter((it) => !it.broken && !it.hand);
+    const ids = new Set(parts.flatMap((q) => q.its.map((it) => it.id)));
+    for (const it of mine) it.body.updateAABB();
+    for (const x of o.physics.items()) {
+      if (ids.has(x.id) || x.big || x.broken) continue;
+      const b = o.physics.bodyOf(x.id); if (!b || b.hand) continue;
+      b.body.updateAABB();
+      const B = b.body.aabb, gap = 0.002;
+      if (mine.some((it) => { const A = it.body.aabb; return A.lowerBound.x < B.upperBound.x - gap && A.upperBound.x > B.lowerBound.x + gap && A.lowerBound.y < B.upperBound.y - gap && A.upperBound.y > B.lowerBound.y + gap && A.lowerBound.z < B.upperBound.z - gap && A.upperBound.z > B.lowerBound.z + gap; })) o.physics.restoreProp(x.id);
+    }
   }
   /** 빠른 판: 끝나고 after 초 · 고양이가 멀면 저절로 다시 세움 */
   function autoReset() {

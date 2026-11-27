@@ -25,8 +25,8 @@ export const MORE: More[] = [
   { id: 'plate3', label: '접시', src: 'plate', gloss: true, shape: { kind: 'cyl', r: 0.11, h: 0.022 }, mass: 0.35, mat: 'ceramic', breakable: true, at: [4.3, -1.24, 0], y: TABLE },
   { id: 'cup3', label: '컵', src: 'cup', gloss: true, shape: { kind: 'cyl', r: 0.036, h: 0.09 }, mass: 0.2, mat: 'ceramic', breakable: true, at: [3.86, -0.95, 0], y: TABLE },
   { id: 'bowl', label: '과일 그릇', src: 'bowl', gloss: true, shape: { kind: 'cyl', r: 0.1, h: 0.065 }, mass: 0.45, mat: 'ceramic', breakable: true, at: [3.98, -0.56, 0], y: TABLE },
-  { id: 'apple2', label: '사과', src: 'apple', shape: { kind: 'ball', r: 0.036 }, mass: 0.2, mat: 'fruit', at: [3.87, -0.27, 0], y: TABLE },
-  { id: 'tangerine2', label: '귤', src: 'tangerine', shape: { kind: 'ball', r: 0.028 }, mass: 0.1, mat: 'fruit', at: [4.0, -0.21, 0], y: TABLE },
+  { id: 'apple2', label: '사과', src: 'apple', shape: { kind: 'ball', r: 0.036 }, mass: 0.2, mat: 'fruit', at: [3.86, -0.37, 0], y: TABLE }, // 컵 줄(뒷줄 z -0.2) 뒤 · 과일 그릇 앞(겹치면 다시 세운 컵이 깨어나 밀려남)
+  { id: 'tangerine2', label: '귤', src: 'tangerine', shape: { kind: 'ball', r: 0.028 }, mass: 0.1, mat: 'fruit', at: [3.98, -0.37, 0], y: TABLE },
   // ---- 거실 ----
   { id: 'remote2', label: '리모컨', src: 'remote', shape: { kind: 'box', x: 0.045, y: 0.019, z: 0.17 }, mass: 0.15, mat: 'plastic', at: [0.15, 1.62, 70], y: 0.42 }, // 소파 위
   { id: 'cushion2', label: '쿠션', src: 'cushion', color: 0x9fb69c, shape: { kind: 'box', x: 0.3, y: 0.1, z: 0.3 }, mass: 0.4, mat: 'soft', at: [-0.12, 1.84, 12], y: 0.42 },

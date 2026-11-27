@@ -10,12 +10,13 @@ import type { HouseWorld } from '../../shared/houseWorld';
 import { addGloss, type Room } from './houseRoom';
 import { captureProbe } from './houseLight';
 import { DOORS, DOOR_SHUT, zoneAt, type Zone } from './kidsWorld';
+import type { Lod } from './houseLod';
 
 const RR = RULES.rooms;
 const LIVING_LAYER = 1, KIDS_LAYER = 2;
 interface KidsMeta { lm: { file: string; range: number; size: number }; shared: string[]; window: { x: number; zmin: number; zmax: number; ymin: number; ymax: number } }
 
-export interface RoomsOpts { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; room: Room; world: HouseWorld }
+export interface RoomsOpts { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; room: Room; world: HouseWorld; lod?: Lod; toys?: { mesh: THREE.Object3D; showKids(on: boolean): void } } // toys = 아이방·복도 장난감 그림(그 방을 그릴 때만)
 
 export function createRooms(o: RoomsOpts) {
   const leaf = o.room.group.getObjectByName('living_door');
@@ -40,7 +41,7 @@ export function createRooms(o: RoomsOpts) {
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4();
   const seen = { living: true, hall: false, kids: false, impLiving: false, impKids: false };
   const tris = { living: 0, hall: 0, kids: 0 };
-  const triOf = (g: THREE.Object3D) => { let t = 0; g.traverse((m) => { const mm = m as THREE.Mesh; if (mm.isMesh && mm.name !== 'sky' && !o.room.outside.includes(mm)) { const gg = mm.geometry; t += (gg.index ? gg.index.count : gg.getAttribute('position').count) / 3; } }); return Math.round(t); };
+  const triOf = (g: THREE.Object3D) => { let t = 0; g.traverse((m) => { const mm = m as THREE.Mesh; if (mm.isMesh && mm.name !== 'sky' && !o.room.outside.includes(mm)) { const gg = mm.geometry; t += mm.userData.fullTris ?? (gg.index ? gg.index.count : gg.getAttribute('position').count) / 3; } }); return Math.round(t); }; // houseLod 가 칸으로 나눈 것은 원래 수
   // 문틈 그림 판(설계 6장): 세상 예산을 넘을 때 문 두 개 너머 방은 문 구멍 자리에 미리 찍은 그림 한 장으로(방 하나만 그림)
   type Imp = { mesh: THREE.Mesh; rt: THREE.WebGLRenderTarget; cam: THREE.PerspectiveCamera; layer: number; made: boolean };
   function makeImp(w: number, h: number, at: THREE.Vector3, rotY: number, from: THREE.Vector3, layer: number): Imp {
@@ -56,8 +57,11 @@ export function createRooms(o: RoomsOpts) {
   function capture(im: Imp) {
     const kv = groups.kids?.visible ?? false;
     if (groups.kids) groups.kids.visible = true;
+    const tv = o.toys?.mesh.visible ?? false; if (o.toys) { o.toys.mesh.visible = true; o.toys.showKids(true); }
+    o.lod?.full(); // 다른 카메라로 찍음: 줄인 모양·뺀 칸 없이
     o.renderer.setRenderTarget(im.rt); o.renderer.render(o.scene, im.cam); o.renderer.setRenderTarget(null);
     if (groups.kids) groups.kids.visible = kv;
+    if (o.toys) o.toys.mesh.visible = tv;
     im.made = true;
   }
   let imps: { living: Imp; kids: Imp } | null = null;
@@ -115,6 +119,7 @@ export function createRooms(o: RoomsOpts) {
     o.scene.add(gltf.scene);
     groups.hall = hall ?? null; groups.kids = kids ?? null;
     // 빛 탐침(방이 다 보이는 채로 찍음): 아이방 · 복도 → 마루 반사·장난감·고양이
+    o.lod?.full();
     const pk = captureProbe(o.renderer, o.scene, new THREE.Vector3(...RR.probes.kids as [number, number, number]));
     const ph = captureProbe(o.renderer, o.scene, new THREE.Vector3(...RR.probes.hall as [number, number, number]));
     for (const g of gloss) { g.u.value = pk.cube; g.u2.value = pk.cube; g.on.value = 1; }
@@ -134,6 +139,7 @@ export function createRooms(o: RoomsOpts) {
       kids: makeImp(D.z1 - D.z0, D.h, new THREE.Vector3(D.x0, D.h / 2, cz), Math.PI / 2, new THREE.Vector3(D.x0 + RR.portal.dist, D.h / 2, cz), KIDS_LAYER),
     };
     capture(imps.kids);
+    o.lod?.add(gltf.scene, true); // 아이방·복도 구운 덩어리도 칸으로
     loaded = true;
     console.log('[rooms] 복도·아이방', ((performance.now() - t0) / 1000).toFixed(1) + 's');
   }
@@ -166,7 +172,7 @@ export function createRooms(o: RoomsOpts) {
         openK = THREE.MathUtils.clamp(openK + Math.sign(openWant - openK) * dt / RR.open, 0, 1);
         setLeaf(); syncShut();
       }
-      if (!loaded) return;
+      if (!loaded) { if (o.toys) o.toys.mesh.visible = o.camera.position.z < -2.46; return; } // 받기 전: 거실에선 문 너머 장난감 안 그림
       // 방마다 그리기: 카메라가 있는 방 + 화면에 든 열린 문 너머
       const cam = o.camera;
       cam.updateMatrixWorld();
@@ -186,6 +192,7 @@ export function createRooms(o: RoomsOpts) {
       if (L) cam.layers.enable(LIVING_LAYER); else cam.layers.disable(LIVING_LAYER);
       if (groups.hall) groups.hall.visible = seen.hall;
       if (groups.kids) groups.kids.visible = K;
+      if (o.toys) { o.toys.mesh.visible = K || seen.hall; o.toys.showKids(K); } // 장난감(블록·도미노·볼링 핀)은 아이방·복도를 그릴 때만(아이방 것은 아이방을 그릴 때만)
       if (imps) { imps.living.mesh.visible = seen.impLiving; imps.kids.mesh.visible = seen.impKids; }
     },
     /** 시험 숫자: 지금 그리는 세상 삼각형(구운 방들) */
