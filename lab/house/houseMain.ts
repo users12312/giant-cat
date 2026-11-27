@@ -114,6 +114,10 @@ async function main() {
       touchUi: matchMedia('(pointer: coarse)').matches || q.get('device') === 'touch',
     });
     (window as unknown as { __house: unknown }).__house = h;
+    if (quick && q.get('rooms') !== '0') { // 빠른 판 아이방 단계(rules quick.stage.kids): 판 전에 복도·아이방을 받아 둠(거실 단계는 판 시작 뒤 뒤에서)
+      const { load } = await import('../quick/quickSave');
+      if (load().lv.size >= RULES.quick.stage.kids) await h.rooms.load();
+    }
     loadStep(0.8);
     if (q.get('butler') !== '0') { // 움직이는 집사: 일과 → 소리 듣고 옴 → 보면 쫓음 → 잡으면 방석으로 → 물건 치움
       human = await createHuman(scene, room, h.human, { env: pBut.env });

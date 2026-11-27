@@ -8,8 +8,8 @@ export const QUICK_RULES = {
   // 동전: 물건 점수(add[일] × pts) × mul, 반올림 · 가장 작아도 min · 먹기 = 먹기 점수 × eat ·
   //  연쇄(window 초 안에 이어짐) 개수가 chain[i] 이상이면 ×(i+2) — ×2·×3 글씨 · 빅캣 조각 하나 = big
   coin: { mul: 1.5, min: 1, eat: 0.6, window: 1.6, chain: [3, 6] as readonly number[], big: 1 },
-  // 무대 열쇠(몸 크기 단계): 이 단계부터 시장에서 시작 · 빅캣으로 시장 60초
-  stage: { market: 5, bigcat: 8 },
+  // 무대 열쇠(몸 크기 단계): kids 단계부터 아이방에서 시작(거실 무대 안, 11-27 방 늘리기) · 이 단계부터 시장에서 시작 · 빅캣으로 시장 60초
+  stage: { kids: 2, market: 5, bigcat: 8 },
   maxLv: 20,
   // 강화 값: 도전 = round(base × grow^지금 단계) · 안전 = 도전 × safeMul(성공 100%)
   cost: { base: 12, grow: 1.3, safeMul: 2 },
@@ -28,6 +28,8 @@ export const QUICK_RULES = {
   size: [0.4, 0.5, 0.6, 0.7, 1.0] as readonly number[],
   // 거실 시작 자리: 방석 앞 낮은 상(catHouseWorld TRAY) 왼쪽 바닥에서 상 위 머그를 바라봄 — 몸 앞끝이 상에서 gap × (배율/0.4) m 떨어지게(첫 앞발이 바로 닿음) · z · 방향 도(90 = +x)
   start: { z: 0.8, yaw: 90, gap: 0.03 },
+  // 아이방 시작 자리(three x·z · 방향 도): 문 안쪽에서 블록 탑·S자 도미노를 봄(lab/house/kidsWorld.ts)
+  kidsStart: { x: -0.75, z: -3.0, yaw: -112 },
   // 시장 시작 자리(three x·z · 방향 도, 0 = 남쪽 · 발 높이 y): 입구 안 왼쪽 과일 좌판 위, 귤 줄을 바로 앞에 두고
   marketStart: { x: 9.6, z: -5.05, yaw: 0, y: 0.85 },
   bigSecs: 58.5, // 빅캣 판: 날뛰는 시간(커지는 1.5초 포함 판 60초에 맞춤 — rules/bigCat.ts secs 를 빠른 판 동안만 이 값으로)
