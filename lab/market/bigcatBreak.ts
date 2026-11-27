@@ -14,38 +14,10 @@ import type { Market } from './marketWorld';
 import type { MarketProps } from './marketProps';
 import type { HousePhysics } from '../house/catPhysics';
 import { compactIndex } from './bigcatScene';
+import { buildDebris, appendThick, resetDebris, refreshBounds, createStepper, createDecoCull, type Debris, type Piece, type Region, type Comp } from './bigcatPieces';
 
 const B = RULES.bigCat.break;
 const inZone = (x: number, z: number) => B.zone.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
-
-interface Debris { mesh: THREE.Mesh; pos: THREE.BufferAttribute; local: Float32Array; lo: number; hi: number }
-interface Range { d: Debris; start: number; count: number }
-type Deco = MarketProps['decos'][number];
-interface Piece {
-  c: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; he: THREE.Vector3; size: number;
-  ranges: Range[]; deco: { d: Deco; i: number; off: THREE.Vector3 } | null;
-  region: Region; state: 0 | 1 | 2 | 3; // 0 제자리 · 1 날아감 · 2 눕는 중 · 3 잠
-  still: number; flat: THREE.Quaternion | null; c0: THREE.Vector3; q0: THREE.Quaternion;
-}
-interface Region { x0: number; x1: number; z0: number; z1: number; cx: number; cz: number; pieces: Piece[]; broken: boolean; bodies: CANNON.Body[]; hop: number; foot: Solid[] }
-
-/** 조각 재질 = 원래 재질 복사 + 구운 빛 바닥값(뒤집힌 밑면이 새까맣지 않게) + 카메라 코앞 조각은 안 그림. 같은 원래 재질은 한 번만 */
-const mats = new Map<THREE.Material, THREE.Material>();
-function debrisMat(src: THREE.Material) {
-  let m = mats.get(src);
-  if (m) return m;
-  const c = src.clone();
-  c.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'attribute float bcShade;\nvarying float vBcD;\nvarying float vBcS;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vBcD = -mvPosition.z; vBcS = bcShade;');
-    sh.fragmentShader = 'varying float vBcD;\nvarying float vBcS;\n' + sh.fragmentShader
-      .replace('reflectedLight.indirectDiffuse *= diffuseColor.rgb;', 'reflectedLight.indirectDiffuse *= diffuseColor.rgb * vBcS;')
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n  if (vBcD < ${B.near.toFixed(2)}) discard;`)
-      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, vec3(${B.light.toFixed(2)}));\n  #include <aomap_fragment>`);
-  };
-  c.customProgramCacheKey = () => 'bcdebris';
-  mats.set(src, c);
-  return c;
-}
 
 export interface BreakEvents {
   /** 구역이 무너짐: 자리 · 조각 수 · 세기(먼지·소리·흔들림) */
@@ -67,7 +39,9 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
   const pushQ: { id: string; v: THREE.Vector3 }[] = [];
   const emptied: (() => void)[] = [];
   let clock = 0;
-  const m4 = new THREE.Matrix4(), tv = new THREE.Vector3(), tq = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const m4 = new THREE.Matrix4(), tv = new THREE.Vector3();
+  const stepper = createStepper(() => walls, (at, v, size) => o.ev.onLand(at, v, size));
+  const decoCull = createDecoCull(B.decoFar); // 빅캣 동안 먼 진열은 안 그림(세상 삼각형 5만)
 
   /** 재질 이름(구운 면) · 전구(빛 안 받는 밝은 면 = 'lamp') */
   function matName(m: THREE.Mesh) {
@@ -85,7 +59,7 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
   }
 
   function newPiece(c: THREE.Vector3, he: THREE.Vector3, region: Region): Piece {
-    const p: Piece = { c, v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), he, size: Math.max(he.x, he.y, he.z) * 2, ranges: [], deco: null, region, state: 0, still: 0, flat: null, c0: c.clone(), q0: new THREE.Quaternion() };
+    const p: Piece = { c, v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), he, size: Math.max(he.x, he.y, he.z) * 2, ranges: [], nFront: 0, thick: [], deco: null, region, state: 0, still: 0, flat: null, c0: c.clone(), q0: new THREE.Quaternion() };
     region.pieces.push(p); pieces.push(p);
     region.x0 = Math.min(region.x0, c.x - he.x); region.x1 = Math.max(region.x1, c.x + he.x);
     region.z0 = Math.min(region.z0, c.z - he.z); region.z1 = Math.max(region.z1, c.z + he.z);
@@ -99,7 +73,6 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
     const t0 = performance.now();
     const map = new Map<string, Region>();
     o.market.group.updateMatrixWorld(true);
-    type Comp = { mesh: number; tris: number[]; min: THREE.Vector3; max: THREE.Vector3; open: [number, number][] };
     const comps: Comp[] = [];
     const srcs: { m: THREE.Mesh; W: Float32Array; sel: number[] }[] = [];
     o.market.group.traverse((ob) => {
@@ -166,61 +139,18 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
       plan.push({ p: newPiece(c, he, regionAt(c.x, c.z, map)), parts });
     }
     // 조각 덩어리(원래 덩어리마다): 조각 차례로 삼각형을 늘어놓음(조각마다 이어진 범위)
+    //  앞면은 늘 그리고, 두께(열린 면의 뒷면·옆 띠)는 따로 모아 두었다가 무너질 때 붙임(bigcatPieces)
     srcs.forEach((s, mi) => {
-      const g0 = s.m.geometry, idx = g0.index!, uv = g0.getAttribute('uv'), uv1 = g0.getAttribute('uv1');
-      let nT = 0;
-      for (const c of comps) if (c.mesh === mi) nT += c.open.length ? c.tris.length * 2 + c.open.length * 2 : c.tris.length;
-      const P = new Float32Array(nT * 9), L = new Float32Array(nT * 9), SH = new Float32Array(nT * 3);
-      const U = uv ? new Float32Array(nT * 6) : null, U1 = uv1 ? new Float32Array(nT * 6) : null;
-      const TH = B.thick, nv = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
-      const pos = new THREE.BufferAttribute(P, 3); pos.setUsage(THREE.DynamicDrawUsage);
-      const d: Debris = { mesh: null as unknown as THREE.Mesh, pos, local: L, lo: 1e9, hi: -1 };
-      let v = 0;
-      for (const { p, parts } of plan) {
-        const start = v;
-        for (const c of parts) {
-          if (c.mesh !== mi) continue;
-          const put = (i: number, off: number, sh: number) => { // 꼭짓점 하나(off = 면 법선 nv 반대쪽으로 민 거리)
-            for (let a = 0; a < 3; a++) { const w = s.W[i * 3 + a] - nv.getComponent(a) * off; P[v * 3 + a] = w; L[v * 3 + a] = w - p.c.getComponent(a); }
-            if (U && uv) { U[v * 2] = uv.getX(i); U[v * 2 + 1] = uv.getY(i); }
-            if (U1 && uv1) { U1[v * 2] = uv1.getX(i); U1[v * 2 + 1] = uv1.getY(i); }
-            SH[v++] = sh;
-          };
-          const normal = (a: number, b: number, cc: number) => {
-            e1.set(s.W[b * 3] - s.W[a * 3], s.W[b * 3 + 1] - s.W[a * 3 + 1], s.W[b * 3 + 2] - s.W[a * 3 + 2]);
-            e2.set(s.W[cc * 3] - s.W[a * 3], s.W[cc * 3 + 1] - s.W[a * 3 + 1], s.W[cc * 3 + 2] - s.W[a * 3 + 2]);
-            nv.crossVectors(e1, e2).normalize();
-          };
-          const triN = new Map<number, THREE.Vector3>();
-          for (const t of c.tris) {
-            const a = idx.getX(t), b = idx.getX(t + 1), cc = idx.getX(t + 2);
-            nv.set(0, 0, 0); put(a, 0, 1); put(b, 0, 1); put(cc, 0, 1);
-            if (!c.open.length) continue;
-            normal(a, b, cc); triN.set(a, nv.clone()); triN.set(b, nv.clone()); triN.set(cc, nv.clone());
-            put(a, TH, B.back); put(cc, TH, B.back); put(b, TH, B.back); // 뒷면(어둡게)
-          }
-          for (const [a, b] of c.open) { // 옆 띠(더 어둡게): a → b 가장자리를 뒤로 민 a'·b' 와 이음
-            nv.copy(triN.get(a) ?? triN.get(b) ?? nv);
-            put(a, 0, B.edge); put(a, TH, B.edge); put(b, TH, B.edge);
-            put(a, 0, B.edge); put(b, TH, B.edge); put(b, 0, B.edge);
-          }
-        }
-        if (v > start) p.ranges.push({ d, start, count: v - start });
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', pos);
-      if (U) g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
-      if (U1) g.setAttribute('uv1', new THREE.BufferAttribute(U1, 2));
-      g.setAttribute('bcShade', new THREE.BufferAttribute(SH, 1));
-      const mesh = new THREE.Mesh(g, debrisMat(s.m.material as THREE.Material));
-      mesh.name = 'bigcat_debris'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
-      d.mesh = mesh; debris.push(d);
-      o.scene.add(mesh);
+      const d = buildDebris(s, mi, comps, plan), idx = s.m.geometry.index!;
+      debris.push(d);
+      o.scene.add(d.mesh);
       for (const t of s.sel) undo.push({ idx, t, b: idx.getX(t + 1), c: idx.getX(t + 2) });
-      mesh.visible = false;
+      d.mesh.visible = false;
     });
-    // 진열 장식: 구역 안 인스턴스마다 조각 하나(원래 차례로 다시 씀 — 이제부터 이 인스턴싱은 여기서 그림)
+    for (const p of pieces) p.nFront = p.ranges.length;
+    // 진열 장식: 구역 안 인스턴스마다 조각 하나(원래 차례로 다시 씀 — 이제부터 이 인스턴싱은 여기서 그림 · 먼 것은 decoCull 이 뺌)
     for (const d of o.props.decos) {
+      decoCull.kind(d);
       d.im.geometry.computeBoundingBox();
       const bb = d.im.geometry.boundingBox!, bc = bb.getCenter(new THREE.Vector3()), hs = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5).max(new THREE.Vector3(0.03, 0.03, 0.03));
       d.pos.forEach((at, i) => {
@@ -230,7 +160,8 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
         m4.decompose(pp, q, s);
         const c = bc.clone().applyQuaternion(q).add(pp);
         const p = newPiece(c, hs.clone(), regionAt(c.x, c.z, map));
-        p.q.copy(q); p.q0.copy(q); p.deco = { d, i, off: bc.clone().negate() };
+        p.q.copy(q); p.q0.copy(q); p.deco = { d, i, slot: i, off: bc.clone().negate() };
+        decoCull.add(d, i, p);
       });
     }
     // 고양이를 막던 좌판·상자·천막 상자(붙박이)는 뺌(빅캣은 못 막음) · 물건 받침(cannon 붙박이 몸)은 그 구역이 무너질 때 뺌
@@ -270,12 +201,9 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
       const m = ob as THREE.Mesh, ix = m.isMesh ? m.geometry.index : null;
       if (ix && touched.has(ix as THREE.BufferAttribute)) emptied.push(compactIndex(m));
     });
-    for (const d of debris) { d.mesh.position.y = 0; d.mesh.updateMatrix(); d.mesh.visible = true; }
-    for (const d of o.props.decos) {
-      (d.im.instanceMatrix.array as Float32Array).set(d.mats); d.im.count = d.pos.length; d.im.instanceMatrix.needsUpdate = true;
-      if (d.cols && d.im.instanceColor) { (d.im.instanceColor.array as Float32Array).set(d.cols); d.im.instanceColor.needsUpdate = true; }
-      d.im.frustumCulled = false;
-    }
+    for (const d of debris) { d.mesh.position.y = 0; d.mesh.updateMatrix(); d.mesh.visible = true; d.mesh.frustumCulled = true; } // 화면 밖 덩어리는 안 그림(둘레 상자는 조각을 따라 넓힘)
+    for (const d of o.props.decos) d.im.frustumCulled = false;
+    decoCull.all(); // 진열: 원래 차례로 모두 → 다음 화면부터 카메라 둘레 decoFar 안 것만
     for (const s of cut) { const i = o.stat.indexOf(s); if (i >= 0) { removedSolids.push({ s, at: i }); o.stat.splice(i, 1); } }
   }
 
@@ -291,7 +219,9 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
       pushQ.push({ id: it.id, v: new THREE.Vector3((dx * 0.6 + ox / ol * 0.4) * power * B.item, power * B.up * B.item * (0.6 + Math.random() * 0.6), (dz * 0.6 + oz / ol * 0.4) * power * B.item) });
     }
     if (r.foot.length) o.ev.onFloor?.(r.foot);
+    decoCull.touch();
     for (const p of r.pieces) {
+      if (p.state === 0 && !p.deco) appendThick(p); // 두께는 무너질 때부터 그림
       p.state = 1; p.still = 0;
       const ox = from ? p.c.x - from.x : p.c.x - r.cx, oz = from ? p.c.z - from.z : p.c.z - r.cz, ol = Math.hypot(ox, oz) || 1;
       const k = (p.deco ? B.produce : 1) * (0.55 + Math.random() * 0.7) / Math.sqrt(Math.max(1, p.size));
@@ -312,67 +242,20 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
     return r.pieces.length;
   }
 
-  /** 가게 덩어리·바깥 벽에 막힘(조각 가운데로만) */
-  function wallPush(p: Piece) {
-    for (const s of walls) {
-      if (p.c.y < s.y0 || p.c.x < s.x0 || p.c.x > s.x1 || p.c.z < s.z0 || p.c.z > s.z1) continue;
-      const a = p.c.x - s.x0, b = s.x1 - p.c.x, c = p.c.z - s.z0, d = s.z1 - p.c.z, m = Math.min(a, b, c, d);
-      if (m === a) { p.c.x = s.x0; p.v.x = -Math.abs(p.v.x) * 0.3; } else if (m === b) { p.c.x = s.x1; p.v.x = Math.abs(p.v.x) * 0.3; }
-      else if (m === c) { p.c.z = s.z0; p.v.z = -Math.abs(p.v.z) * 0.3; } else { p.c.z = s.z1; p.v.z = Math.abs(p.v.z) * 0.3; }
-    }
-    if (p.c.x < 0.4) { p.c.x = 0.4; p.v.x = Math.abs(p.v.x) * 0.3; } else if (p.c.x > 33.6) { p.c.x = 33.6; p.v.x = -Math.abs(p.v.x) * 0.3; }
-    if (p.c.z < -29.6) { p.c.z = -29.6; p.v.z = Math.abs(p.v.z) * 0.3; } else if (p.c.z > -0.4) { p.c.z = -0.4; p.v.z = -Math.abs(p.v.z) * 0.3; }
-  }
-
-  const g = RULES.house.props.g;
-  let landT = 0;
-  function stepPiece(p: Piece, dt: number) {
-    if (p.state === 1) {
-      p.v.y -= g * dt;
-      p.c.addScaledVector(p.v, dt);
-      const wl = p.w.length();
-      if (wl > 1e-4) { tq.setFromAxisAngle(tv.copy(p.w).divideScalar(wl), wl * dt); p.q.premultiply(tq).normalize(); }
-      wallPush(p);
-    }
-    m4.makeRotationFromQuaternion(p.q);
-    const e = m4.elements, ext = Math.abs(e[1]) * p.he.x + Math.abs(e[5]) * p.he.y + Math.abs(e[9]) * p.he.z;
-    if (p.c.y - ext <= 0) {
-      p.c.y = ext;
-      if (p.v.y < -1.2) {
-        if (p.v.y < -3 && clock - landT > 0.05) { landT = clock; o.ev.onLand(p.c, -p.v.y, p.size); }
-        p.v.y = -p.v.y * B.bounce;
-        p.w.multiplyScalar(0.7).add(tv.set(p.v.z, 0, -p.v.x).multiplyScalar(1.5 / Math.max(0.3, p.size))); // 구르기
-      } else p.v.y = Math.max(0, p.v.y);
-      const f = Math.exp(-B.slide * dt), fr = Math.exp(-B.roll * dt);
-      p.v.x *= f; p.v.z *= f; p.w.multiplyScalar(fr);
-      if (p.state === 1 && p.v.length() < B.rest && p.w.length() < 2.2) {
-        p.still += dt;
-        if (p.still > 0.12) { // 가장 아래를 향한 면이 바닥에 닿게 눕힘
-          const hs = [p.he.x, p.he.y, p.he.z], sc = [0, 1, 2].map((i) => Math.sqrt(Math.abs(e[i * 4 + 1])) / (hs[i] + 0.03)), k = sc.indexOf(Math.max(...sc)); // 얇은 쪽이 아래로(선 널빤지도 눕힘)
-          const dir = tv.set(e[k * 4], e[k * 4 + 1], e[k * 4 + 2]).normalize();
-          const want = dir.y > 0 ? up : tv.clone().set(0, -1, 0);
-          p.flat = new THREE.Quaternion().setFromUnitVectors(dir.clone(), want).multiply(p.q);
-          p.state = 2; p.v.set(0, 0, 0); p.w.set(0, 0, 0); p.still = 0;
-        }
-      } else p.still = 0;
-    }
-    if (p.state === 2 && p.flat) {
-      p.still += dt;
-      p.q.slerp(p.flat, Math.min(1, dt / B.settle * 2.5));
-      if (p.still > B.settle) { p.q.copy(p.flat); p.state = 3; p.flat = null; }
-    }
-  }
-
+  const mo = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), lo3 = new THREE.Vector3(), hi3 = new THREE.Vector3();
+  /** 조각 자리 → 그리는 꼭짓점(진열이면 그 칸의 인스턴스 행렬) · 덩어리 둘레 상자를 넓힘 */
   function write(p: Piece) {
     if (p.deco) {
-      const { d, i, off } = p.deco;
-      m4.compose(p.c, p.q, tv.set(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(off.x, off.y, off.z));
-      m4.toArray(d.im.instanceMatrix.array as Float32Array, i * 16);
+      const { d, slot, off } = p.deco;
+      if (slot < 0) { decoCull.touch(); return; } // 지금 안 그리는 칸: 다음 화면에 다시 고름
+      m4.compose(p.c, p.q, one).multiply(mo.makeTranslation(off.x, off.y, off.z));
+      m4.toArray(d.im.instanceMatrix.array as Float32Array, slot * 16);
       d.im.instanceMatrix.needsUpdate = true;
       return;
     }
     m4.makeRotationFromQuaternion(p.q);
-    const e = m4.elements;
+    const e = m4.elements, rad = p.he.length() + B.thick;
+    lo3.set(p.c.x - rad, p.c.y - rad, p.c.z - rad); hi3.set(p.c.x + rad, p.c.y + rad, p.c.z + rad);
     for (const r of p.ranges) {
       const P = r.d.pos.array as Float32Array, L = r.d.local;
       for (let v = r.start; v < r.start + r.count; v++) {
@@ -382,6 +265,7 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
         P[v * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + p.c.z;
       }
       r.d.lo = Math.min(r.d.lo, r.start); r.d.hi = Math.max(r.d.hi, r.start + r.count);
+      if (!r.d.bb.containsPoint(lo3) || !r.d.bb.containsPoint(hi3)) { r.d.bb.expandByPoint(lo3).expandByPoint(hi3); r.d.bbDirty = true; }
     }
   }
 
@@ -435,27 +319,30 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
       }
       return n;
     },
-    update(dt: number) {
+    /** 매 화면 · cam = 진열 고르기 기준(카메라 자리, null = 모두 그림) */
+    update(dt: number, cam: THREE.Vector3 | null = null) {
       if (!ready) return;
-      clock += dt;
+      clock += dt; stepper.tick(dt);
       for (let i = queue.length - 1; i >= 0; i--) {
         const q = queue[i];
         if (clock < q.t) continue;
         queue.splice(i, 1);
         smash(q.r, q.power, q.dx, q.dz, null, q.hop);
       }
+      decoCull.cull(cam); // 무너짐 뒤에 고름(새로 날아가는 진열이 이번 화면부터 보이게)
       for (const q of pushQ.splice(0, B.pushPerFrame)) o.physics.byId(q.id)?.push(q.v);
       const n = dt > 1 / 45 ? 2 : 1, h = dt / n;
       for (const p of pieces) {
         if (p.state === 0 || p.state === 3) continue;
-        for (let k = 0; k < n; k++) stepPiece(p, h);
+        for (let k = 0; k < n; k++) stepper.step(p, h);
         write(p);
       }
-      for (const d of debris) {
+      for (const d of debris) { // 바뀐 범위만 올림(화면 밖이라 못 올린 범위는 쌓였다가 그릴 때 같이 — 지우지 않음)
         if (d.hi < 0) continue;
-        d.pos.clearUpdateRanges(); d.pos.addUpdateRange(d.lo * 3, (d.hi - d.lo) * 3); d.pos.needsUpdate = true;
+        d.pos.addUpdateRange(d.lo * 3, (d.hi - d.lo) * 3); d.pos.needsUpdate = true;
         d.lo = 1e9; d.hi = -1;
       }
+      refreshBounds(debris);
     },
     /** 날아가는 조각 수(시험·성능) */
     flying: () => pieces.reduce((a, p) => a + (p.state === 1 || p.state === 2 ? 1 : 0), 0),
@@ -468,12 +355,18 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
       for (const u of undo) { u.idx.setX(u.t + 1, u.b); u.idx.setX(u.t + 2, u.c); touched.add(u.idx); }
       for (const u of emptied.splice(0).reverse()) u(); // 원래 색인으로(그 전에 접은 것을 펴 둠)
       for (const i of touched) i.needsUpdate = true;
+      resetDebris(debris, pieces); // 붙인 두께를 뗌 · 둘레 상자 처음으로
       for (const p of pieces) {
         p.c.copy(p.c0); p.q.copy(p.q0); p.v.set(0, 0, 0); p.w.set(0, 0, 0); p.state = 0; p.still = 0; p.flat = null;
         if (!p.deco) write(p);
       }
+      refreshBounds(debris);
       for (const d of debris) { d.mesh.visible = false; d.pos.clearUpdateRanges(); d.pos.needsUpdate = true; d.lo = 1e9; d.hi = -1; }
-      for (const d of o.props.decos) { (d.im.instanceMatrix.array as Float32Array).set(d.mats); d.im.instanceMatrix.needsUpdate = true; d.im.frustumCulled = true; }
+      decoCull.reset();
+      for (const d of o.props.decos) {
+        (d.im.instanceMatrix.array as Float32Array).set(d.mats); d.im.count = d.pos.length; d.im.instanceMatrix.needsUpdate = true; d.im.frustumCulled = true;
+        if (d.cols && d.im.instanceColor) { (d.im.instanceColor.array as Float32Array).set(d.cols); d.im.instanceColor.needsUpdate = true; } // 고르며 섞은 색 차례도 원래대로(이제 marketProps.cullDeco 가 고름)
+      }
       for (const { s, at } of removedSolids.reverse()) o.stat.splice(Math.min(at, o.stat.length), 0, s);
       removedSolids.length = 0;
       for (const b of bodyOut) if (world && !b.world) world.addBody(b);

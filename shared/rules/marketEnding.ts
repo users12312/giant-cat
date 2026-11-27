@@ -10,6 +10,8 @@ export const MARKET_ENDING_RULES = {
   grade: { mischief: 40, big: 30, bigFull: 120, time: 30, caught: 10, S: 80, A: 62, B: 45, failMax: 'B' as 'B' | 'C' },
   /** 도장 '빅캣 와장창' 기준(부순 조각 수) */
   bigStamp: 60,
+  /** 도장 저장(localStorage) 상한: 글자 수 · 배열 길이 — 넘거나 깨지면 지우고 빈 도장판으로(보안 점검 r3) */
+  stampStore: { maxChars: 8192, maxItems: 100 },
   // 이김 엔딩(marketEnd 의 솟기 뒤, endWin.ts): 시간은 끝 장면 시작부터 잰 초
   win: {
     hopAt: 2.6, hop: 0.9, hopUp: 1.4, // 솟은 뒤 천창 옆 지붕으로 폴짝(초 · 걸리는 초 · 위로 m)
@@ -57,7 +59,25 @@ export const MARKET_ENDING_RULES = {
         tall: { pos: [-0.6, 1.05, -2.0] as readonly number[], look: [-0.2, 0.0, -0.35] as readonly number[], span: 1.35 }, push: 0.04 },
     },
   },
-  // 실패 엔딩(endFail.ts)
-  carrier: { size: [0.5, 0.46, 0.72] as readonly number[], color: '#9cc6bb', push: [0.3, 1.9] as readonly number[], close: [1.9, 2.4] as readonly number[], card: 3.8 },
-  nap: { yawn: 2.0, lie: 1.5, curl: 1.2, card: 6.0, dusk: 0.6, push: 0.3 }, // 낮잠: 카메라를 고양이 쪽으로 이 몫만큼 다가감
+  // 실패 엔딩 1 = 이동장(endCarrier.ts): 이동장 크기 w·h·d · 문 창살 수·굵기(m) · 자리 = 입구(houseMarket start)에서 북쪽 back m
+  //  상인이 서는 곳 = 문 앞 boss m · 고양이를 내려놓는 곳 = 문 앞 mouth m · 안에서 문을 보는 고양이 = 문에서 face m 안쪽
+  //  t = 장면 시작부터 초: 안고 있음 → lower 부터 쭈그려 내려놓음 → put 에 놓음 → push 동안 걸어 들어감 → close 동안 문 닫힘 → cut 에 창살 가까운 컷 → card
+  carrier: {
+    size: [0.5, 0.46, 0.72] as readonly number[], color: '#9cc6bb', bars: 6, bar: 0.012,
+    back: 1.05, boss: 0.8, mouth: 0.24, face: 0.27, pushLean: 26, // pushLean = 쭈그려 밀 때 상체 숙임(도)
+    aside: [0.9, 0.55] as readonly number[], // 가까운 컷 동안 상인이 비켜 서는 곳(이동장에서 옆 m · 문 앞 m, 카메라 반대쪽)
+    t: { lower: 1.6, put: 2.6, push: [2.8, 4.1] as readonly number[], close: [4.1, 4.6] as readonly number[], cut: 5.2, card: 7.4 },
+    // 넓은 컷: 카메라 높이 y(가로 · 세로 화면) · 보는 점 높이 look · 문 쪽(+z)에서 돈 후보 각(도, 앞 것부터 — 막히면 다음) ·
+    //  거리 = 상인 머리·이동장이 화면 margin 몫 안에 다 들어오는 거리(min~max m로 자름) · 컷 동안 다가가는 몫 push
+    wide: { y: [1.3, 1.45] as readonly number[], look: 0.85, yaws: [62, -62, 48, -48, 76, -76, 35, -35] as readonly number[], min: 2.2, max: 4.8, margin: 0.8, push: 0.06 },
+    // 가까운 컷: 문 앞 dist m(가로 · 세로) · 높이 y · 후보 각(도) · 세로로 담는 폭 span m(가로 · 세로 화면) · 고양이 얼굴 높이 look · 다가가는 몫 push · 눈 깜빡임(컷 뒤 초)
+    close: { dist: [0.62, 0.75] as readonly number[], y: 0.27, yaws: [14, -14, 26, -26, 0] as readonly number[], span: [0.44, 0.72] as readonly number[], look: 0.2, push: 0.08, blink: 1.0 },
+  },
+  // 실패 엔딩 2 = 낮잠(endFail.ts): 하품·엎드리기·몸 말기(초, 이김 엔딩 napPose 그대로) · card 초에 결과 카드 · 밝기 몫 dusk
+  //  카메라: 고양이 둘레를 orbit 초 동안 sweep 도(반 바퀴) · 고양이 몸 span m 가 화면 가로의 frac 몫(가로 · 세로 화면) · 내려다보는 각 elev(도) · 보는 점 높이 look
+  //  처음 blend 초 동안 놀이 카메라에서 이어짐 · 돌 방향 = 막힘을 samples 곳 재어 덜 막힌 쪽
+  nap: { yawn: 2.0, lie: 1.5, curl: 1.2, card: 6.0, dusk: 0.6,
+    orbit: 10, sweep: 180, span: 0.55, frac: [0.33, 0.5] as readonly number[], elev: 24, look: 0.14, blend: 1.2, samples: 7 },
+  // 결과 카드 뒤 장면 어둡게(0~1, 카드 쪽이 더 어두움) · 이김(꿈 컷)은 조금만
+  cardDim: { fail: 0.42, win: 0.22 },
 } as const;

@@ -227,7 +227,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     /** 몸 반투명 정도(1 = 그대로, 시험용) */
     get fadeAlpha() { return fade.alpha; },
     /** true = 카메라가 가까워도 몸을 반투명하게 하지 않음(빅캣 — 화면은 카메라 자리로 해결) */
-    setFadeLock(on: boolean) { fadeLock = on; },
+    setFadeLock(on: boolean) { fadeLock = on; if (on) fade.update(FAR, s, MV.height, MV.half + MV.radius * 0.5); }, // 켤 때 바로 그대로(엔딩은 update 를 안 부름)
     /** 한 화면 계산 걸음 상한(기본 6 · 빅캣 = 무거운 물리라 낮춤: 아주 느린 화면에선 잠깐 느리게 흐름) */
     setMaxSteps(n: number) { maxSteps = n; },
     get state() { return s; },

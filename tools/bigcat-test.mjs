@@ -1,6 +1,6 @@
 // 빅캣 20초 시험(lab/market.html — lab/market/bigcat.ts · bigcatBreak.ts · bigcatFx.ts): 말썽 게이지를 억지로 채움 → 실제 시간으로 20초 날뜀(대본 걸음: 큰길·광장 지그재그·앞발·쿵) →
 //  자동으로 천창 → 지붕 끝 장면 → 결과 카드. 확인: 콘솔 오류 0 · 고양이가 바닥 밑으로 안 빠짐 · 상인이 안 잡음 · 부순 수 > N · 끝 장면 + 결과 카드('빅캣' 몸길이 줄) · [한 판 더] 되돌림 ·
-//  초당 화면(평균·가장 낮은 1초) · 그리기·삼각형(가장 많을 때). 사진 8장 + 끝 2장 → shots/bigcat/<pc|phone>-NN.png
+//  초당 화면(평균·가장 낮은 1초) · 그리기·삼각형(가장 많을 때) · 단계별(grow·rage·run·end·win) 최대와 고양이 뺀 세상(__bigcat.perf, 빅캣 동안 5만 이하·그리기 90 미만). 사진 8장 + 끝 2장 → shots/bigcat/<pc|phone>-NN.png
 // 사용: (얼린 빌드) npx vite build --outDir <임시> && npx vite preview --outDir <임시> --port 5271 →  BASE=http://localhost:5271 node tools/bigcat-test.mjs [pc|phone|all]
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
@@ -82,11 +82,25 @@ async function run(kind) {
   }
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/${kind}-09-card.png` });
-  const end = await page.evaluate(() => ({ over: window.__market.round.over, card: window.__market.round.cards().card, len: document.querySelector('.mk-len')?.textContent ?? '', info: window.__bigcat.info(), w: window.__bcw, caught: window.__market.npc?.caughtCount ?? 0 }));
+  const end = await page.evaluate(() => ({ over: window.__market.round.over, card: window.__market.round.cards().card, len: document.querySelector('.mk-len')?.textContent ?? '', info: window.__bigcat.info(), w: window.__bcw, caught: window.__market.npc?.caughtCount ?? 0,
+    perf: window.__bigcat.perf?.() ?? null, ending: window.__ending?.perf?.() ?? null }));
   const fr = end.w.fr, avg = fr.reduce((a, b) => a + b, 0) / Math.max(1, fr.length), low = Math.min(...fr);
   console.log(`[${kind}] 흐름 ${end.w.phases.join(' → ')} · 부순 조각 ${end.info.broken}/${end.info.pieces} · 무너진 구역 ${end.info.brokenRegions}/${end.info.regions}`);
   console.log(`[${kind}] 1초 칸: ${end.w.frp}`);
   console.log(`[${kind}] CPU ${thr}배 느리게 · 초당 화면 평균 ${avg.toFixed(1)} · 가장 낮은 1초 ${low.toFixed(1)} · 가장 긴 화면 ${end.w.maxDt.toFixed(0)}ms · 그리기 최대 ${end.w.calls} · 삼각형 최대 ${end.w.tris} · 상인 ${JSON.stringify(mid.flee)}`);
+  // 단계별 성능(window.__bigcat.perf — lab/market/bigcatPerf.ts): world = 그 화면 삼각형 − 그려진 고양이 삼각형 · worst = 세상이 가장 많던 화면의 덩어리별 '삼각형/물체'
+  const bp = end.perf ?? { phases: {} };
+  console.log(`[${kind}] 단계별 최대(빅캣) · 뺀 뒷면 삼각형 ${bp.backCut ?? '-'}`);
+  for (const k of ['grow', 'rage', 'run', 'end', 'win']) {
+    const v = bp.phases[k];
+    if (!v) { console.log(`  ${k}: 기록 없음`); continue; }
+    console.log(`  ${k}: 삼각형 ${v.tris} · 세상(고양이 뺌) ${v.world} · 고양이 ${v.cat} · 그리기 ${v.calls} · 화면 ${v.frames}`);
+    if (v.worst) console.log(`     세상 최대 화면: ${Object.entries(v.worst).slice(0, 12).map(([n, s]) => `${n} ${s}`).join(' · ')}`);
+  }
+  for (const [k, v] of Object.entries(end.ending?.phases ?? {})) console.log(`  엔딩 ${k}: 삼각형 ${v.tris} · 세상 ${v.world} · 그리기 ${v.calls}`);
+  const bigPh = ['grow', 'rage', 'run'].map((k) => bp.phases[k]).filter(Boolean);
+  check(`[${kind}] 빅캣 동안 세상 삼각형(고양이 뺌) 5만 이하`, bigPh.length > 0 && bigPh.every((v) => v.world <= 50000), bigPh.map((v) => v.world));
+  check(`[${kind}] 빅캣 동안 그리기 90 미만`, bigPh.length > 0 && bigPh.every((v) => v.calls < 90), bigPh.map((v) => v.calls));
   check(`[${kind}] 콘솔 오류 0`, errs.length === 0, errs.slice(0, 3));
   check(`[${kind}] 커짐 → 날뜀 → 천창 → 끝`, ['grow', 'rage', 'run', 'end'].every((p) => end.w.phases.includes(p)), end.w.phases);
   check(`[${kind}] 고양이가 바닥 밑으로 안 빠짐(가장 낮은 높이 ≥ -0.05)`, end.w.minY >= -0.05, end.w.minY);

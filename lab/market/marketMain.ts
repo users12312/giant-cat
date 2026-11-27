@@ -10,6 +10,7 @@ import { loadMarketProps } from './marketProps';
 import { captureProbe, applyEnv, contactShadow } from '../house/houseLight';
 import { createCat, type Cat } from '../../src/cat/cat';
 import { RULES } from '../../shared/rules';
+import { urlNum } from '../../shared/urlNum';
 import { bootMarket, report as reportOf } from './marketBoot';
 
 const q = new URLSearchParams(location.search);
@@ -84,9 +85,10 @@ async function main() {
   function go(name: string) {
     const s = meta.spots[name] ?? meta.spots.entry;
     pos.set(s.pos[0], s.pos[1], s.pos[2]);
-    yaw = Number(q.get('yaw') ?? s.yaw);
-    const pitch = THREE.MathUtils.degToRad(Number(q.get('pitch') ?? s.cam?.pitch ?? CAM.pitch));
-    const dist = Number(q.get('dist') ?? s.cam?.dist ?? CAM.dist);
+    // 주소 숫자는 NaN·Infinity 면 기본값, 아니면 범위 안으로(거리는 둘러보기 min·max 와 같게)
+    yaw = urlNum(q, 'yaw', s.yaw, -360, 360);
+    const pitch = THREE.MathUtils.degToRad(urlNum(q, 'pitch', s.cam?.pitch ?? CAM.pitch, -89, 89));
+    const dist = urlNum(q, 'dist', s.cam?.dist ?? CAM.dist, controls.minDistance, controls.maxDistance);
     const tgt = pos.clone().add(new THREE.Vector3(0, CAM.height, 0));
     controls.target.copy(tgt);
     camera.position.copy(tgt).addScaledVector(fwd(yaw), -dist * Math.cos(pitch)).add(new THREE.Vector3(0, dist * Math.sin(pitch), 0));

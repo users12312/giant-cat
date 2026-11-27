@@ -10,6 +10,7 @@ import { createViews } from './houseView';
 import { createHuman } from './human';
 import { createTestWorld } from './humanTestWorld';
 import { HOUSE_HUMAN as H } from '../../shared/rules/house';
+import { urlNum } from '../../shared/urlNum';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -106,9 +107,10 @@ async function main() {
   // 장면 빨리 감기(사진용)
   let bot: ((out: THREE.Vector3) => number) | undefined;
   const scene0 = q.get('scene');
-  const step = (secs: number, each?: (t: number) => void) => { for (let t = 0; t < secs; t += 1 / 30) { each?.(t); tw.update(1 / 30, camera, bot); human.update(1 / 30); } };
+  const STEP_MAX = 600; // 한 번에 빨리 감는 최대 초(Infinity·NaN 이 와도 끝나게)
+  const step = (secs: number, each?: (t: number) => void) => { const n = Number.isFinite(secs) ? Math.min(secs, STEP_MAX) : 0; for (let t = 0; t < n; t += 1 / 30) { each?.(t); tw.update(1 / 30, camera, bot); human.update(1 / 30); } };
   const put = (x: number, z: number) => tw.cat.position.set(x, 0, z);
-  const fwd = Number(q.get('t') ?? 0);
+  const fwd = urlNum(q, 't', 0, 0, 60); // 장면 빨리 감기 초(0 = 장면 기본값)
   if (scene0) {
     put(2.3, 2.1); tw.setHidden(true); // 기본: 고양이는 안 보이는 구석에
     const R: Record<string, number> = { sit: 0, window: 1, water: 2, tv: 4 };

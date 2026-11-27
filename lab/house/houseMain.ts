@@ -16,6 +16,7 @@ import { createHuman, Human } from './human';
 import { HR } from '../../shared/houseScale';
 import { createTip } from './houseTip';
 import { RULES } from '../../shared/rules';
+import { urlNum } from '../../shared/urlNum';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -75,7 +76,7 @@ async function main() {
 
   if (cat) {
     scene.add(cat.root);
-    if (q.get('probe') !== '0') applyEnv(cat.root, pCat.env, Number(q.get('catenv') ?? 0.85)); // Cycles 참고 렌더와 견줘 맞춘 값(더 세면 털이 희멀게짐)
+    if (q.get('probe') !== '0') applyEnv(cat.root, pCat.env, urlNum(q, 'catenv', 0.85, 0, 3)); // Cycles 참고 렌더와 견줘 맞춘 값(더 세면 털이 희멀게짐)
     const blob = contactShadow(0.42, 0.3, 0.5);
     blob.position.set(meta.cat.pos[0], meta.cat.pos[1] + 0.002, meta.cat.pos[2]);
     blob.rotation.z = Math.atan2(meta.cat.face[0], meta.cat.face[1]) + Math.PI / 2;

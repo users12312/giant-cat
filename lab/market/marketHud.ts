@@ -49,6 +49,8 @@ const CSS = `
 .mk-len b{height:10px;border-radius:999px;background:linear-gradient(90deg,#f6c453,#ef8a3a);min-width:6px}.mk-len span{white-space:nowrap}.mk-len em{font-style:normal;font-weight:800}
 .mk-card button{margin-top:14px;font:700 16px system-ui,"Malgun Gothic",sans-serif;padding:11px 24px;border-radius:999px;border:3px solid #4A2A14;background:#FFC94A;color:#4A2A14;box-shadow:0 3px 0 #4A2A14}
 body.clean .mk-top,body.clean .mk-hint,body.clean .mk-todo,body.clean .mk-name{display:none}
+.mk-dim{position:fixed;inset:0;z-index:35;pointer-events:none;opacity:0;transition:opacity .8s;background:linear-gradient(180deg,rgba(20,13,8,.5),#140d08 78%)}
+@media (min-width:900px) and (orientation:landscape){.mk-dim{background:linear-gradient(90deg,rgba(20,13,8,.5),#140d08 72%)}}
 `;
 /** 그림 기호(글자 없음): 시장 천막 · 생선 토막 · 무너지는 상자 탑 · 천창 아래 고양이 */
 const ICON = {
@@ -94,7 +96,8 @@ export function createMarketRound(h: MarketRoundHooks) {
   const card = document.createElement('div'); card.className = 'mk-card';
   card.innerHTML = '<div><b class="mk-grade"></b><h2></h2><p class="sub"></p><div class="mk-len"></div><table></table><div class="mk-new"></div>' +
     '<div class="mk-btns"><button>한 판 더</button><button class="mk-stampbtn">도장</button></div></div>';
-  document.body.append(top, pop, hint, name, todo, card);
+  const dim = document.createElement('div'); dim.className = 'mk-dim'; // 결과 카드 뒤 장면을 살짝 어둡게(카드 쪽이 더)
+  document.body.append(top, pop, hint, name, todo, dim, card);
   const fill = top.querySelector('.mk-bar i') as HTMLElement, bar = top.querySelector('.mk-bar') as HTMLElement, clock = top.querySelector('.mk-time') as HTMLElement;
   const stg = top.querySelector('.mk-stg') as HTMLElement;
   const G = h.grow;
@@ -150,9 +153,10 @@ export function createMarketRound(h: MarketRoundHooks) {
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
     grade = fillCard(card, { kind, total: G.total, big: h.bigCount?.() ?? null, caught: caughtN, t, secs: RR.secs }); // 등급·새 도장·[도장 n/30]
     card.classList.add('on'); h.sfx.done(); hint.classList.remove('on');
+    const DM = RULES.marketEnding.cardDim; dim.style.opacity = String(kind === 'win' ? DM.win : DM.fail);
   }
   (card.querySelector('button') as HTMLButtonElement).onclick = () => {
-    card.classList.remove('on');
+    card.classList.remove('on'); dim.style.opacity = '0';
     t = 0; over = null; frozen = false; chain = 0; chainT = -99; best = 0; broken = 0; ate = 0; maxT = -1; caughtN = 0; grade = null;
     done.fill(false); for (const s of slots) s.classList.remove('done');
     h.restart(); show(); intro();
@@ -216,7 +220,7 @@ export function createMarketRound(h: MarketRoundHooks) {
     stats: () => ({ t: +t.toFixed(1), over, chain, best, broken, ate, caught: caughtN, done: [...done], stage: G.stage, ratio: +G.ratio.toFixed(3), total: +G.total.toFixed(3), maxed: G.maxed, from: !!h.from }),
     skipTo(sec: number) { t = sec; },
     /** 시험용: 카드가 보이나 */
-    cards: () => ({ name: name.classList.contains('on'), todo: todo.classList.contains('on'), small: todo.classList.contains('small'), card: card.classList.contains('on'), hint: hint.classList.contains('on') }),
+    cards: () => ({ name: name.classList.contains('on'), todo: todo.classList.contains('on'), small: todo.classList.contains('small'), card: card.classList.contains('on'), hint: hint.classList.contains('on'), dim: +(dim.style.opacity || 0) }),
   };
 }
 export type MarketRound = ReturnType<typeof createMarketRound>;

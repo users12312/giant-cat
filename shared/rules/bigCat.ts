@@ -44,7 +44,11 @@ export const BIG_CAT_RULES = {
     light: 0.42, near: 1.1, // 조각 재질: 구운 빛이 이보다 어둡지 않게(뒤집힌 판 밑면이 새까맣지 않게) · 카메라에서 이 거리(m) 안 조각은 안 그림(화면을 가리지 않게)
     item: 0.55, // 움직이는 물건(cannon)은 조각보다 덜 날림(오래 튀면 물리가 무거움)
     produce: 0.9, // 진열(귤·사과·생선·배추·무)은 조각보다 이만큼 더 세게 튐
+    decoFar: 15, // 빅캣 동안 진열 장식은 카메라에서 이 거리(m) 안 것만 그림(날아가는 조각은 늘 그림) — 세상 삼각형 5만
   },
+  // 빅캣 동안(커지기·날뜀·천창으로 뜀) 카메라가 머무는 상자 [x0, x1, y0, y1, z0, z1](시장 34 × 30 m + 둘레, 높이는 철골 밑 상한 camera.maxY + 흔들림 위):
+  //  이 상자 어디에서 봐도 뒷면인 구운 면(지붕 윗면·보 윗면 등, 한쪽 면만 그리는 재질)은 안 그림(bigcatHide) — 끝 장면 전에 되돌림
+  cull: { box: [-1, 35, 0.05, 3.9, -31, 10] as readonly [number, number, number, number, number, number] },
   // 화면 흔들림(trauma 0~1, 흔들림 = 세기² × amp m · 줄어듦 1/초): 발걸음 step · 와르르 crash · 착지 land · 커지기 grow
   shake: { amp: 0.32, decay: 1.5, step: 0.16, crash: 0.22, land: 0.7, grow: 0.55, stride: 1.9 },
   dust: { max: 80, life: 1.8, size: [1.1, 3.6] as readonly [number, number], alpha: 0.75, color: '#d9ccb8' }, // 납작한 뭉게 판(장 수 상한 · 초 · 처음→끝 크기 m · 진하기 · 색)

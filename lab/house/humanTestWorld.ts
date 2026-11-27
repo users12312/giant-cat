@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { blockers, pushCapsule } from '../../shared/houseWorld';
 import { SOLIDS, ROOM } from './humanNav';
 import { HOUSE_HUMAN } from '../../shared/rules/house';
+import { urlNum } from '../../shared/urlNum';
 import type { HumanWorld } from './humanBrain';
 
 export function createTestWorld(scene: THREE.Scene) {
@@ -22,7 +23,7 @@ export function createTestWorld(scene: THREE.Scene) {
   cat.add(bodyM, head, tail);
   const CAT_RUN = 3.0, CAT_WALK = 0.9; // 뛰기 약 3 m/s
   // 고양이 단계(?stage=0..3, [ ] 키): 0 아기 0.4배(어깨 약 10 cm) · 1 고양이 0.8 · 2 큰 고양이 1.6 · 3 거대 3.0
-  let stage = Math.max(0, Math.min(3, Number(new URLSearchParams(location.search).get('stage') ?? 0)));
+  let stage = Math.round(urlNum(new URLSearchParams(location.search), 'stage', 0, 0, 3)); // NaN·Infinity 면 0
   const shape = new THREE.Group(); shape.add(...cat.children); cat.add(shape);
   const setStage = (n: number) => { stage = Math.max(0, Math.min(3, n)); shape.scale.setScalar(HOUSE_HUMAN.stage.size[stage]); };
   setStage(stage);

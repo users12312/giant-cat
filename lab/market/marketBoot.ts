@@ -9,6 +9,10 @@ import { createMarketPlay } from './marketPlay';
 import type { HouseCarry } from './marketHud';
 import { HR } from '../../shared/houseScale';
 import { createBigcat } from './bigcat';
+import { RULES } from '../../shared/rules';
+
+/** 라이트맵 파일 이름(폴더·'..' 없이 이름.그림확장자) */
+const LM_NAME = /^(?!.*\.\.)[A-Za-z0-9_-][A-Za-z0-9._-]*\.(webp|png|jpe?g|ktx2)$/;
 
 export interface BootOpts {
   renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement;
@@ -18,9 +22,12 @@ export interface BootOpts {
   catUrl?: string;
 }
 
-/** 시장이 받는 파일(meta 를 읽은 뒤): 미리 받기용 */
+/** 시장이 받는 파일(meta 를 읽은 뒤): 미리 받기용. 라이트맵은 같은 출처 base 바로 아래 그림 파일만, 최대 pre.lm 개(메타가 깨져도 엉뚱한 곳·많은 파일을 받지 않게) */
 export function marketFiles(meta: MarketMeta, base = '/models/') {
-  const lm = Object.values(meta.lm as Record<string, { file?: string }>).map((v) => v?.file).filter((f): f is string => !!f);
+  const lmIn = meta && typeof meta.lm === 'object' && meta.lm ? Object.values(meta.lm as Record<string, { file?: unknown } | null>) : [];
+  const lm = lmIn.map((v) => v?.file)
+    .filter((f): f is string => typeof f === 'string' && f.startsWith(base) && LM_NAME.test(f.slice(base.length)))
+    .slice(0, RULES.houseMarket.fromHouse.pre.lm);
   return [base + 'market.glb', base + 'market-props.glb', base + 'market-solids.json', base + 'market-person-lod.bin', ...lm];
 }
 
@@ -65,6 +72,7 @@ export async function bootMarket(o: BootOpts) {
     api.update(dt);
     big.update(dt); // 빅캣: 부서짐·먼지·흔들림(카메라를 조작 뒤에 흔듦)
     renderer.render(api.view ?? scene, camera); // 이김 엔딩 꿈(거실) 동안은 그 장면(lab/market/endWin.ts)
+    big.measure(renderer.info); // 시험 손잡이 __bigcat.perf(): 빅캣·엔딩 단계별 삼각형·그리기
     if (++frames === 30) report(renderer, o.info, q, t0, { 시장: market.group, 진열: props.group, 고양이: api.player.cat.root });
     if (q.get('stats') === '1' && frames % 15 === 0) {
       const r = renderer.info.render;

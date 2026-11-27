@@ -16,6 +16,8 @@ import { createBreaker } from './bigcatBreak';
 import { createDust, createBigSfx, createBigHud } from './bigcatFx';
 import { createFlee } from './bigcatFlee';
 import { createOverhead, createFloorPatches } from './bigcatScene';
+import { createBackHide } from './bigcatHide';
+import { createBigPerf } from './bigcatPerf';
 import { stamp } from '../../src/ui/stamps';
 
 const BC = RULES.bigCat, MR = RULES.houseMarket, SH = BC.shake;
@@ -52,10 +54,11 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
   let phase: Phase = 'idle', t = 0, clock = 0, k0 = 1, trauma = 0, did = false, moved = false;
   let lastSwipe: object | null = null, airTop = -1, stepDist = 0, lastX = 0, lastZ = 0, runT = 0;
   const flee = createFlee(api), over = createOverhead(o.scene, o.market), floor = createFloorPatches(o.scene);
+  const backs = createBackHide(o.market), perf = createBigPerf(p.cat.root, camera); // 빅캣 동안 볼 수 없는 뒷면 빼기 · 시험용 단계별 성능
   const tv = new THREE.Vector3(), cat = new THREE.Vector3();
 
   function begin() {
-    phase = 'grow'; t = 0; did = true; moved = false; k0 = catScale();
+    phase = 'grow'; t = 0; did = true; moved = false; k0 = catScale(); perf.reset();
     stamp('bigcat'); // 말썽 도장(src/ui/stamps.ts)
     api.round.freeze(true);
     hud.start(BC.grow.flash); sfx.rumble(BC.grow.rumble);
@@ -107,7 +110,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
   function runToSky(dt: number) {
     runT += dt;
     const s = p.state, [sx, sz] = BC.end.sky, dx = sx - s.x, dz = sz - s.z, d = Math.hypot(dx, dz);
-    if ((api.mw.underSky(s.x, s.z) && d < 1.6) || runT > BC.end.autoRun) { phase = 'end'; hud.stop(); api.finish(); return; }
+    if ((api.mw.underSky(s.x, s.z) && d < 1.6) || runT > BC.end.autoRun) { phase = 'end'; hud.stop(); backs.reset(); api.finish(); return; } // 뒷면 되돌린 뒤 끝 장면(지붕 위 빛 탐침·카메라가 지붕 위로)
     if (p.scriptLeft() < 3) p.script([{ mx: dx / d, mz: dz / d, run: d > 2.5, n: 4 }]);
   }
 
@@ -168,7 +171,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
       if (phase === 'grow') {
         t += dt;
         const GC = BC.cam;
-        if (!moved) { if (t < GC.at) return shake(dt); moved = true; place(); }
+        if (!moved) { if (t < GC.at) return shake(dt); moved = true; place(); backs.arm(); } // 자리 잡은 뒤: 카메라는 시장 안·철골 밑 → 볼 수 없는 뒷면 빼기
         const u = Math.min(1, (t - GC.at) / BC.grow.secs), e = ease(u), G = BC.grow;
         setCatScale(k0 * Math.pow(BC.scale / k0, e));
         api.physics.resizeCat();
@@ -191,7 +194,8 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
         runToSky(dt);
       }
       if (phase === 'grow' || phase === 'rage' || phase === 'run') { flee.update(dt); frame(dt); }
-      breaker.update(dt);
+      if (backs.on && (phase === 'end' || api.end.active)) backs.reset(); // 어떤 길로든 끝 장면이 시작됐으면 되돌림
+      breaker.update(dt, camera.position); // 진열은 카메라 둘레 것만(rules bigCat.break.decoFar)
       dust.update(dt); floor.update(dt);
       shake(dt);
     },
@@ -199,7 +203,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
     reset() {
       if (phase === 'idle') return;
       phase = 'idle'; did = false; trauma = 0; airTop = -1; lastSwipe = null;
-      hud.stop(); dust.clear(); breaker.reset();
+      hud.stop(); dust.clear(); backs.reset(); breaker.reset(); // 바꿔 끼운 색인은 나중 것부터 되돌림(뒷면 → 부서짐)
       const ws = api.world.solids;
       for (const w of walls) { const i = ws.indexOf(w); if (i >= 0) ws.splice(i, 1); }
       for (const b of humanBoxes) if (!ws.includes(b)) ws.push(b);
@@ -208,6 +212,13 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
       useStages(MR.stages, MR.maxScale, MR.wallClimb);
       setCatScale(MR.stages[0].scale); api.physics.resizeCat(); p.setGrowing(false);
     },
+    /** 그린 직후(marketBoot): 단계별 가장 많은 삼각형·그리기 기록(grow·rage·run · end = 천창 솟기 · win = 이김 엔딩 폴짝부터) */
+    measure(info: { render: { triangles: number; calls: number } }) {
+      const key = phase === 'grow' || phase === 'rage' || phase === 'run' ? phase : phase === 'end' ? (api.win.phase === 'rise' ? 'end' : 'win') : null;
+      perf.measure(key, info, api.view ?? o.scene);
+    },
+    /** 시험 손잡이(__bigcat.perf): 단계마다 { tris 최대 · calls 최대 · world = 고양이 뺀 세상 최대 · cat · worst(세상 최대 화면의 덩어리별 '삼각형/물체') } · 뺀 뒷면 삼각형 수 */
+    perf: () => ({ phases: perf.info(), backCut: backs.count() }),
     /** 시험·사진용: (x,y,z) 에 먼지 n 장 */
     puff: (x: number, y: number, z: number, n = 6, k = 1.3) => dust.puff(new THREE.Vector3(x, y, z), n, k),
     info: () => ({ phase, t: +t.toFixed(2), k: +catScale().toFixed(2), trauma: +trauma.toFixed(2), dust: dust.count(), hud: hud.state(), ...breaker.info(),

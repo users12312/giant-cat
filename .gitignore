@@ -2,7 +2,13 @@ node_modules/
 dist/
 .env
 .env.*
+!.env.example
 .dev.vars
+# 비밀 키·자격 증명 파일(보안 점검 r3)
+*.pem
+*.key
+*.p12
+credentials*.json
 .vercel
 .wrangler/
 _원본모델/

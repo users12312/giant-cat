@@ -13,14 +13,51 @@ const FH = RULES.houseMarket.fromHouse;
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 let pre: Promise<void> | null = null;
-/** 시장 자산 미리 받기(한 번만): 시장 코드 조각 → meta → 파일 하나씩(거실 화면과 다투지 않게 차례로) */
+/** 시장 자산 미리 받기(한 번만): 시장 코드 조각 → meta → 파일 하나씩(거실 화면과 다투지 않게 차례로).
+ *  상한(rules fromHouse.pre): 같은 출처 /models/ 만 · 파일 하나 mb · 합 totalMb · 전체 secs 초 — 넘으면 그만 받음(시장에서 다시 받음) */
 export function prefetchMarket() {
   if (!pre) pre = (async () => {
-    const boot = await import('../market/marketBoot');
-    const meta = await (await fetch('/models/market-meta.json')).json();
-    for (const f of boot.marketFiles(meta)) { try { await (await fetch(f)).arrayBuffer(); } catch { /* 못 받아도 시장에서 다시 받음 */ } }
+    const P = FH.pre, MB = 1048576;
+    const st = { files: 0, bytes: 0, skipped: 0, done: false }; // 시험 손잡이 window.__prefetch
+    (window as unknown as { __prefetch: unknown }).__prefetch = st;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), P.secs * 1000);
+    try {
+      const boot = await import('../market/marketBoot');
+      const r = await fetch('/models/market-meta.json', { signal: stop.signal });
+      if (!r.ok) return;
+      const meta = await r.json();
+      let left = P.totalMb * MB;
+      for (const f of boot.marketFiles(meta)) {
+        if (left <= 0 || stop.signal.aborted) break;
+        if (!sameOrigin(f)) { st.skipped++; continue; }
+        try { const n = await readCapped(f, Math.min(P.mb * MB, left), stop.signal); left -= n; st.bytes += n; if (n > 0) st.files++; else st.skipped++; } catch { st.skipped++; /* 못 받아도 시장에서 다시 받음 */ }
+      }
+    } finally { clearTimeout(timer); st.done = true; }
   })().catch(() => {});
   return pre;
+}
+
+/** 같은 출처 /models/ 아래 주소만 */
+function sameOrigin(f: string) {
+  try { const u = new URL(f, location.href); return u.origin === location.origin && u.pathname.startsWith('/models/'); } catch { return false; }
+}
+
+/** 파일 하나를 끝까지 읽어 브라우저 캐시에 둠(max 바이트를 넘으면 끊음) → 읽은 바이트 수 */
+async function readCapped(url: string, max: number, signal: AbortSignal): Promise<number> {
+  const r = await fetch(url, { signal });
+  if (!r.ok || !r.body) { await r.body?.cancel(); return 0; }
+  const len = Number(r.headers.get('content-length'));
+  if (Number.isFinite(len) && len > max) { await r.body.cancel(); return 0; }
+  const rd = r.body.getReader();
+  let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) { await rd.cancel(); break; }
+  }
+  return n;
 }
 
 export interface ToMarketCtx {

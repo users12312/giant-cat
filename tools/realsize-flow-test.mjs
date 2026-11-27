@@ -94,7 +94,7 @@ for (const kind of which === 'all' ? ['pc', 'phone'] : [which]) {
   await page.waitForFunction(() => window.__market.end.info().on, null, { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(2600);
   await shot('market-end');
-  await page.waitForFunction(() => window.__market.round.over === 'win', null, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => window.__market.round.over === 'win', null, { timeout: 70000 }) // 11-26 엔딩 약 30초(한 바퀴·잠·거실 꿈).catch(() => {});
   await page.waitForTimeout(800);
   await shot('market-card');
   const card = await page.evaluate(() => ({ over: window.__market.round.over, lens: [...document.querySelectorAll('.mk-len span')].map((e) => e.textContent), len: [...document.querySelectorAll('.mk-len em')].map((e) => e.textContent), rows: [...document.querySelectorAll('.mk-card td')].map((e) => e.textContent).slice(0, 6) }));

@@ -46,10 +46,21 @@ const fresh: string[] = [];
 function load(): Set<string> {
   if (got) return got;
   got = new Set();
+  const lim = RULES.marketEnding.stampStore;
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(KEY); } catch { return got; /* 저장소가 막혀도 이번 판 동안은 기억 */ }
+  if (raw === null) return got;
+  let ok = false;
   try {
-    const arr = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    if (Array.isArray(arr)) for (const v of arr) if (typeof v === 'string' && byId.has(v)) got.add(v);
-  } catch { /* 저장소가 막혀도 이번 판 동안은 기억 */ }
+    if (raw.length <= lim.maxChars) { // 너무 길면 읽지 않음
+      const arr: unknown = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length <= lim.maxItems) {
+        ok = true;
+        for (const v of arr) if (typeof v === 'string' && byId.has(v)) got.add(v);
+      }
+    }
+  } catch { /* 깨진 값 → 아래에서 지움 */ }
+  if (!ok) { try { localStorage.removeItem(KEY); } catch { /* 막혀도 그대로 */ } } // 손상·너무 큼 → 빈 도장판으로
   return got;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify([...load()])); } catch { /* 막혀도 그대로 */ } }
