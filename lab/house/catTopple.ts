@@ -9,6 +9,7 @@ import { RULES } from '../../shared/rules';
 import { HR, catScale } from '../../shared/houseScale';
 import type { CatPlayer } from '../catmove/catPlayer';
 import type { HousePhysics } from './catPhysics';
+import { BOOST } from '../quick/quickBoost';
 
 const TP = RULES.houseMission.topple;
 
@@ -19,12 +20,12 @@ export function createTopple(physics: HousePhysics, player: () => CatPlayer | nu
     if (!p) return;
     const s = p.state, sw = s.swipe;
     if (s.mode === 'move' && s.speed > 0.05) {
-      physics.bump(s.x, s.ground, s.z, s.yaw, s.speed, HR.move.half, HR.move.radius, HR.move.height);
+      physics.bump(s.x, s.ground, s.z, s.yaw, s.speed * BOOST.bump, HR.move.half, HR.move.radius, HR.move.height);
       const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), lk = physics.lockedNear(s.x + fx * HR.move.half, s.ground, s.z + fz * HR.move.half, HR.move.radius + 0.02);
       if (lk) physics.wobble(lk.id, fx, fz);
     }
     if (s.mode !== 'swipe' || !sw || sw.hit) return;
-    const k = catScale() / 0.4, ks = Math.sqrt(k), D = Math.PI / 180;
+    const k = catScale() / 0.4, ks = Math.sqrt(k) * BOOST.paw, D = Math.PI / 180; // BOOST = 빠른 판 앞발 힘(이야기 판 1)
     const pick = (yaw: number, cone: number) => physics.pawPick(s.x, s.ground, s.z, yaw, HR.move.half, TP.reach * k, TP.down * k, TP.up * k, cone * D);
     if (aimed !== sw) {
       aimed = sw; aimId = sw.target?.id ?? null;

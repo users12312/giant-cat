@@ -4,6 +4,7 @@
 //          ?play=1 = 놀이: 내가 조작하는 고양이(lab/catmove/catPlayer) + 물리 물건 13개(catPhysics) — catHouse.ts. 집사 연결 house.human(HumanWorld)
 //          말썽 게이지 가득 → 현관 탈출 장면(houseEscape.ts: 아빠가 쓰레기 버리러 문을 연 틈) → 같은 화면에서 시장으로 이어짐(houseToMarket.ts, 시장 자산은 거실 하는 동안 미리 받음)
 //          ?market=0 = 골목 뒤 거실 이김 카드 · ?escape=1(옛 ?outro=1) = 어른 고양이로 열어 바로 탈출 장면(시험)
+//          사이트 입구 /play/(또는 ?title=1) = 시작 화면(lab/quick/quickTitle: [빠른 판] [이야기]) · ?quick=1 = 빠른 판 바로(lab/quick/quickFlow) · ?play=1 = 이야기 바로(예전 그대로)
 // 조립: houseRoom(구운 방) → houseActors(고양이·집사) → houseLight(빛 탐침·해·그림자) → houseView(시점·회전)
 import { loadStep, loadDone } from './houseLoad'; // 맨 먼저: fetch 를 감싸 받은 양을 셈
 import * as THREE from 'three';
@@ -17,6 +18,8 @@ import { HR } from '../../shared/houseScale';
 import { createTip } from './houseTip';
 import { RULES } from '../../shared/rules';
 import { urlNum } from '../../shared/urlNum';
+import { quickView } from '../quick/quickView';
+import type { QuickHooks } from './catHouse';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -34,7 +37,11 @@ const TM = { agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping } as c
 let tm: keyof typeof TM = q.get('tm') === 'agx' ? 'agx' : 'neutral'; // Neutral 이 기본: AgX 는 고양이 털·마루가 희멀겋게 빠짐(shots/house/tonemap-agx-vs-neutral.png)
 renderer.toneMapping = TM[tm];
 
-const play = q.has('play') || location.pathname.startsWith('/play'); // 사이트 입구 /play/ = 이 페이지(vercel.json rewrite)
+const sitePlay = location.pathname.startsWith('/play'); // 사이트 입구 /play/ = 이 페이지(vercel.json rewrite)
+/** title = 시작 화면 · story = 이야기 판 · quick = 빠른 판 · null = 거실 견본(시점 단추) */
+const mode: 'title' | 'story' | 'quick' | null = q.has('quick') ? 'quick' : q.has('title') || (sitePlay && !q.has('play')) ? 'title' : q.has('play') || sitePlay ? 'story' : null;
+const play = mode !== null;
+if (mode === 'title' || mode === 'quick') { const h1 = document.querySelector('#load h1'); if (h1) h1.textContent = '빅캣'; }
 const escapeNow = q.has('escape') || q.has('outro');
 if (play && escapeNow && !q.has('stage') && !q.has('scale')) location.replace(location.href + '&stage=2'); // 탈출 장면 시험(?escape=1): 어른 고양이로 다시 엶
 if (play) { document.body.classList.add('play'); Object.assign(info.style, { top: 'auto', bottom: '4px', left: '50%', transform: 'translateX(-50%)', fontSize: '10px' }); } // 왼쪽 위는 오늘의 말썽 목록
@@ -51,7 +58,7 @@ async function main() {
   renderer.toneMappingExposure = Math.pow(2, meta.exposure);
   const [room, cat, butler] = await Promise.all([
     loadRoom(meta),
-    q.get('cat') === '0' || play ? null : loadCat(meta, catUrl(q)),
+    q.get('cat') === '0' || (play && mode !== 'title') ? null : loadCat(meta, catUrl(q)), // 시작 화면: 소파에서 조는 고양이
     q.get('butler') === '0' || play ? null : loadButler(meta), // 놀이에서는 움직이는 집사(human.ts)
   ]);
   scene.add(room.group);
@@ -74,7 +81,13 @@ async function main() {
   if (q.get('dbg') === 'nocatch') sun.catcher.visible = false;
   if (q.get('dbg') === 'lm') room.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial; if (m?.lightMap) { m.map = null; m.color.set(0xffffff); m.needsUpdate = true; } });
 
-  if (cat) {
+  if (cat && mode === 'title') { // 시작 화면: 소파 위 식빵 자세로 눈 감고 졺(빛은 소파 쪽 탐침)
+    const T = RULES.quick.title;
+    cat.root.position.set(T.cat[0], T.cat[1], T.cat[2]); cat.root.rotation.y = T.catYaw * Math.PI / 180;
+    cat.setShape('eyes_closed', 1);
+    scene.add(cat.root);
+    applyEnv(cat.root, pBut.env, 0.85);
+  } else if (cat) {
     scene.add(cat.root);
     if (q.get('probe') !== '0') applyEnv(cat.root, pCat.env, urlNum(q, 'catenv', 0.85, 0, 3)); // Cycles 참고 렌더와 견줘 맞춘 값(더 세면 털이 희멀게짐)
     const blob = contactShadow(0.42, 0.3, 0.5);
@@ -92,48 +105,65 @@ async function main() {
     }
   }
 
-  // 놀이: 고양이 조작·물리 물건(카메라는 고양이 조작이 맡음)
+  // 놀이: 고양이 조작·물리 물건(카메라는 고양이 조작이 맡음). 이야기 판·빠른 판 같이 씀(quick = 빠른 판 고리)
   let house: CatHouse | null = null;
   let human: Human | null = null;
-  if (play) {
-    house = await createCatHouse({
-      renderer, scene, camera, canvas, meta, room, catUrl: catUrl(q), withButler: !!butler,
+  const buildHouse = async (quick?: QuickHooks) => {
+    const h = house = await createCatHouse({
+      renderer, scene, camera, canvas, meta, room, catUrl: catUrl(q), withButler: !!butler, quick,
       touchUi: matchMedia('(pointer: coarse)').matches || q.get('device') === 'touch',
     });
-    (window as unknown as { __house: unknown }).__house = house;
+    (window as unknown as { __house: unknown }).__house = h;
     loadStep(0.8);
     if (q.get('butler') !== '0') { // 움직이는 집사: 일과 → 소리 듣고 옴 → 보면 쫓음 → 잡으면 방석으로 → 물건 치움
-      human = await createHuman(scene, room, house.human, { env: pBut.env });
-      house.attachHuman(human);
-      const h0 = house;
-      h0.setOnRestart(() => { // 항복·저녁 장면 뒤에는 집사를 새로 만듦
+      human = await createHuman(scene, room, h.human, { env: pBut.env });
+      h.attachHuman(human);
+      h.setOnRestart(() => { // 항복·저녁 장면 뒤에는 집사를 새로 만듦
         human?.dispose(); human = null;
-        void createHuman(scene, room, h0.human, { env: pBut.env }).then((nh) => { human = nh; h0.attachHuman(nh); (window as unknown as { __human: unknown }).__human = nh; });
+        void createHuman(scene, room, h.human, { env: pBut.env }).then((nh) => { human = nh; h.attachHuman(nh); (window as unknown as { __human: unknown }).__human = nh; });
       });
       (window as unknown as { __human: unknown }).__human = human;
     }
     resize();
-    createTip(house); // 시작 뒤 한 줄 안내(첫 말썽에 사라짐)
+    return h;
+  };
+  const stopHouse = () => { renderer.setAnimationLoop(null); human?.dispose(); human = null; };
+  const startStory = async () => {
+    const house0 = await buildHouse();
+    createTip(house0); // 시작 뒤 한 줄 안내(첫 말썽에 사라짐)
     // 말썽 게이지 가득(또는 ?escape=1 이면 바로): 판 시계 멈춤 → 현관 탈출 장면(아빠가 쓰레기 버리러 문을 엶 → 고양이가 뛰어나감 → 골목) → 시장 · [한 판 더] = 되돌림
     let escH: { stop(): void; release(): void } | null = null;
     const toMarketOn = q.get('market') !== '0';
     const goMarket = () => { // 골목 뒤 → 시장(이김 표시만, 카드는 시장 끝에 한꺼번에)
-      house!.round.winQuiet(false);
-      void import('./houseToMarket').then((t) => t.toMarket({ renderer, scene, camera, canvas, meta, house: house!, outro: escH!, q, info, catUrl: catUrl(q),
-        stopHouse: () => { renderer.setAnimationLoop(null); human?.dispose(); human = null; } }));
+      house0.round.winQuiet(false);
+      void import('./houseToMarket').then((t) => t.toMarket({ renderer, scene, camera, canvas, meta, house: house0, outro: escH!, q, info, catUrl: catUrl(q), stopHouse }));
     };
     const escape = () => {
       if (escH) return;
-      house!.round.freeze(true);
+      house0.round.freeze(true);
       void import('./houseEscape').then((o) => {
-        escH = o.playEscape({ renderer, scene, camera, room, meta, house: house!, human: () => human,
-          onDone: () => { dispatchEvent(new Event('house-outro-done')); if (toMarketOn) goMarket(); else house!.round.winQuiet(); } });
+        escH = o.playEscape({ renderer, scene, camera, room, meta, house: house0, human: () => human,
+          onDone: () => { dispatchEvent(new Event('house-outro-done')); if (toMarketOn) goMarket(); else house0.round.winQuiet(); } });
         (window as unknown as { __outro: unknown }).__outro = escH;
       });
     };
     if (toMarketOn) setTimeout(() => void import('./houseToMarket').then((t) => t.prefetchMarket()), RULES.houseMarket.fromHouse.prefetch * 1000); // 시장 자산 미리 받기(처음 받는 양에 안 들어감)
-    house.round.onAgain(() => { escH?.stop(); escH = null; });
-    house.onFull(escape); if (escapeNow) setTimeout(escape, 600);
+    house0.round.onAgain(() => { escH?.stop(); escH = null; });
+    house0.onFull(escape); if (escapeNow) setTimeout(escape, 600);
+  };
+  const startQuick = async () => {
+    const { startQuick: sq } = await import('../quick/quickFlow');
+    await sq({ renderer, scene, camera, canvas, q, info, catUrl: catUrl(q), buildHouse: (h) => buildHouse(h), stopHouse });
+  };
+  if (mode === 'story') await startStory();
+  if (mode === 'quick') await startQuick();
+  if (mode === 'title') { // 시작 화면: 고른 뒤 조는 고양이를 치우고 놀이를 만듦(받는 동안 장면은 그대로)
+    void import('../quick/quickTitle').then((t) => t.showTitle({ camera, canvas })).then(async ({ pick, close }) => {
+      if (pick === 'story') { history.replaceState(null, '', location.pathname.startsWith('/play') ? '/play/?play=1' : `${location.pathname}?play=1${q.get('fs') ? '&fs=' + q.get('fs') : ''}${q.get('device') ? '&device=' + q.get('device') : ''}`); await startStory(); }
+      else await startQuick();
+      if (cat) scene.remove(cat.root);
+      close();
+    });
   }
   const views = play ? null : createViews(meta, camera, canvas);
   const first = (q.get('view') as ViewName) || 'back';
@@ -167,6 +197,9 @@ async function main() {
   renderer.setAnimationLoop(() => {
     clock.update();
     const dt = Math.min(clock.getDelta(), 0.05);
+    quickView.tick?.(dt); // 빠른 판·시작 화면(카메라·판 시계)
+    if (quickView.scene && quickView.camera) { renderer.render(quickView.scene, quickView.camera); return; } // 강화소 받침대 장면
+    if (quickView.pause) { renderer.render(scene, camera); return; } // 정산: 멈춘 장면
     views?.update(dt);
     house?.update(dt);
     human?.update(dt);

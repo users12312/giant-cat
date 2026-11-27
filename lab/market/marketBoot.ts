@@ -10,6 +10,7 @@ import type { HouseCarry } from './marketHud';
 import { HR } from '../../shared/houseScale';
 import { createBigcat } from './bigcat';
 import { RULES } from '../../shared/rules';
+import { quickView } from '../quick/quickView';
 
 /** 라이트맵 파일 이름(폴더·'..' 없이 이름.그림확장자) */
 const LM_NAME = /^(?!.*\.\.)[A-Za-z0-9_-][A-Za-z0-9._-]*\.(webp|png|jpe?g|ktx2)$/;
@@ -20,6 +21,8 @@ export interface BootOpts {
   /** 거실에서 이어 들어옴(거실 결과) */
   from?: HouseCarry | null;
   catUrl?: string;
+  /** 빠른 판(lab/quick/quickMarket): 말썽 가득 → 빅캣을 붙이지 않음(빠른 판이 빅캣 단계에서 직접 부름) */
+  quick?: boolean;
 }
 
 /** 시장이 받는 파일(meta 를 읽은 뒤): 미리 받기용. 라이트맵은 같은 출처 base 바로 아래 그림 파일만, 최대 pre.lm 개(메타가 깨져도 엉뚱한 곳·많은 파일을 받지 않게) */
@@ -51,7 +54,7 @@ export async function bootMarket(o: BootOpts) {
   // 말썽 가득 → 빅캣 20초(lab/market/bigcat.ts) → 천창 끝 장면 · `?bigcat=0` = 예전처럼 바로 천창 끝(시험 tools/market-play-test.mjs)
   const big = createBigcat({ api, scene, market, props });
   // 엔딩(11-26 lab/market/endWin·endFail): 시험 손잡이 window.__ending(marketPlay) — 상태·건너뛰기·이동장/낮잠 바로 보기
-  if (q.get('bigcat') !== '0') api.setFull(() => big.start());
+  if (o.quick) api.setFull(() => {}); else if (q.get('bigcat') !== '0') api.setFull(() => big.start());
   api.bigLen = () => big.len(); api.bigCount = () => big.count(); api.bigOn = () => big.running; // 엔딩은 하나만(빅캣 ↔ 실패 엔딩)
   api.onRestart = () => big.reset();
   Object.assign(window as unknown as Record<string, unknown>, { __market: api, __marketR: renderer, __bigcat: big }); // 시험 도구(tools/market-play-test.mjs · bigcat-test.mjs)
@@ -69,6 +72,9 @@ export async function bootMarket(o: BootOpts) {
   renderer.setAnimationLoop(() => {
     clock.update();
     const dt = Math.min(clock.getDelta(), 0.05);
+    quickView.tick?.(dt);
+    if (quickView.scene && quickView.camera) { renderer.render(quickView.scene, quickView.camera); return; } // 빠른 판 강화소(받침대 장면)
+    if (quickView.pause) { renderer.render(api.view ?? scene, camera); return; } // 빠른 판 정산: 멈춘 장면
     api.update(dt);
     big.update(dt); // 빅캣: 부서짐·먼지·흔들림(카메라를 조작 뒤에 흔듦)
     renderer.render(api.view ?? scene, camera); // 이김 엔딩 꿈(거실) 동안은 그 장면(lab/market/endWin.ts)
@@ -79,7 +85,7 @@ export async function bootMarket(o: BootOpts) {
       o.info.textContent = `삼각형 ${r.triangles} · 그리기 ${r.calls} · 깨어 있는 물체 ${api.physics.awakeCount()}`;
     }
   });
-  return { api, scene };
+  return { api, scene, big };
 }
 
 /** 숫자 재기: 화면 한 장의 삼각형·그리기, 부분별 삼각형, 받은 양 */

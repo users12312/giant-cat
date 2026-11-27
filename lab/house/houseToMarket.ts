@@ -131,7 +131,7 @@ export async function toMarket(c: ToMarketCtx) {
 }
 
 /** 거실 장면의 GPU 자원(모양·재질·그림)을 놓음 */
-function disposeAll(scene: THREE.Scene) {
+export function disposeAll(scene: THREE.Scene) {
   const tex = new Set<THREE.Texture>();
   scene.traverse((o) => {
     const m = o as THREE.Mesh;

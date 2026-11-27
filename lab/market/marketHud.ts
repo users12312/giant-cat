@@ -155,12 +155,16 @@ export function createMarketRound(h: MarketRoundHooks) {
     card.classList.add('on'); h.sfx.done(); hint.classList.remove('on');
     const DM = RULES.marketEnding.cardDim; dim.style.opacity = String(kind === 'win' ? DM.win : DM.fail);
   }
-  (card.querySelector('button') as HTMLButtonElement).onclick = () => {
+  let quick = false; // 빠른 판(lab/quick): 시계·이동장 셈 없이 사건만 알림
+  const ears: { add?(kind: Kind, id: string | undefined, at?: THREE.Vector3): void; ate?(pts: number, id: string): void; caught?(): void }[] = [];
+  /** 새 판(결과 카드 [한 판 더] · 빠른 판 [바로 한 판]) */
+  function again() {
     card.classList.remove('on'); dim.style.opacity = '0';
     t = 0; over = null; frozen = false; chain = 0; chainT = -99; best = 0; broken = 0; ate = 0; maxT = -1; caughtN = 0; grade = null;
     done.fill(false); for (const s of slots) s.classList.remove('done');
     h.restart(); show(); intro();
-  };
+  }
+  (card.querySelector('button') as HTMLButtonElement).onclick = again;
   G.on((e, stage) => {
     if (e === 'start') popUp(`쑥! ${ST[Math.min(ST.length - 1, stage + 1)].name}`);
     if (e === 'max') { maxT = t; popUp('말썽 가득!'); }
@@ -171,9 +175,15 @@ export function createMarketRound(h: MarketRoundHooks) {
     get over() { return over; },
     get time() { return t; },
     intro,
+    again,
+    /** 빠른 판: 시장 시계가 안 가고(낮잠 엔딩 없음) 잡힌 횟수를 안 셈(이동장 엔딩 없음) — 시간·동전은 빠른 판이 셈 */
+    setQuick(on: boolean) { quick = on; },
+    /** 사건 듣기(빠른 판 동전): 물건 사건 · 먹기 · 상인에게 잡힘 */
+    listen(e: (typeof ears)[number]) { ears.push(e); },
     /** 물건이 떨어짐·쓰러짐·깨짐 → 게이지(연쇄 배수) · 상자가 무너지면 할 일 칸 2 */
     add(kind: Kind, _at?: THREE.Vector3, id?: string) {
       if (over || frozen) return;
+      for (const e of ears) e.add?.(kind, id, _at);
       if (kind === 'break') broken++;
       if (t - chainT <= RR.chainWindow) chain++; else chain = 1;
       chainT = t; best = Math.max(best, chain);
@@ -187,6 +197,7 @@ export function createMarketRound(h: MarketRoundHooks) {
     /** 떨어진 먹을 것을 먹음 → 게이지 + '냠!' · 생선이면 할 일 칸 1 */
     ate(pts: number, id: string) {
       if (over) return;
+      for (const e of ears) e.ate?.(pts, id);
       ate++;
       G.add(pts);
       if (/fish|mackerel/.test(id)) { mark(0); stamp('m_fish'); }
@@ -194,7 +205,7 @@ export function createMarketRound(h: MarketRoundHooks) {
       show();
     },
     /** 상인에게 잡혀 입구로 옮겨짐(게이지는 merchants 가 깎음) */
-    caught() { if (over) return; caughtN++; stamp('m_caught'); popUp(caughtN >= RULES.marketEnding.catchMax ? '잡혔다!' : '잡혔다! 입구로'); show(); },
+    caught() { if (over) return; for (const e of ears) e.caught?.(); if (quick) return; caughtN++; stamp('m_caught'); popUp(caughtN >= RULES.marketEnding.catchMax ? '잡혔다!' : '잡혔다! 입구로'); show(); },
     /** 상인에게 잡힌 횟수(이동장 엔딩 판정) */
     get caughtCount() { return caughtN; },
     /** 끝 장면 동안 시계 멈춤 */
@@ -208,7 +219,7 @@ export function createMarketRound(h: MarketRoundHooks) {
     grade: () => grade,
     /** 매 화면: 시간 · 말썽 가득 뒤 endWait 초 = 끝 장면을 부르라고 알림(true) */
     update(dt: number) {
-      if (over || frozen) return false;
+      if (over || frozen || quick) return false;
       t += dt;
       show();
       if (t >= RR.secs) { // 시간 끝: 낮잠 엔딩(장면 뒤 lose) · 장면이 없으면 바로 카드

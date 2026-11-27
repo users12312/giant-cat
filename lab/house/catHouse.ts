@@ -34,7 +34,10 @@ export type { HumanWorld };
 export interface CatHouseOpts {
   renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement;
   meta: HouseMeta; room: Room; catUrl: string; withButler: boolean; touchUi: boolean;
+  /** 빠른 판(lab/quick): 물건 사건·먹기·잡힘을 알림. 있으면 말썽 게이지로 자라지 않고, 아빠 항복(이김)도 없음 */
+  quick?: QuickHooks;
 }
+export interface QuickHooks { event(kind: 'fall' | 'topple' | 'break' | 'mission', id: string, at: THREE.Vector3): void; ate(pts: number, at: THREE.Vector3): void; caught(): void }
 
 export async function createCatHouse(o: CatHouseOpts) {
   const world = houseWorld(o.withButler);
@@ -98,7 +101,7 @@ export async function createCatHouse(o: CatHouseOpts) {
       else player.noiseProp(mat, v, at);
     },
     afterSync: () => { eat?.step(1 / 60); shelf.flush(); more.flush(); topple?.step(); },
-    onEvent: (kind, id, at) => { round?.add(kind, at, id); for (const f of naughtyCbs) f(); },
+    onEvent: (kind, id, at) => { round?.add(kind, at, id); o.quick?.event(kind, id, at); for (const f of naughtyCbs) f(); },
     needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
     onLocked: (id, at) => grow?.locked(id, at),
     props: bigOn ? propsScene : undefined, screenMat, // 큰 물건 모델 · 노트북 화면
@@ -116,7 +119,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   applyEnv(p.cat.root, pMid.env, 0.85);
   p.cat.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.receiveShadow = true; });
   const start = { x: CAT_BED.x, z: CAT_BED.z, yaw: CAT_START.yaw };
-  const g = grow = createGrow({ player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => !!round?.over, door: false, topFill: true }); // 마지막(어른) 구간도 채움 → 'max' = 말썽 가득
+  const g = grow = createGrow({ player: p, physics, world, camera: o.camera, scene: o.scene, canvas: o.canvas, paused: () => !!round?.over || !!o.quick, door: false, topFill: true }); // 빠른 판은 판 도중 자라지 않음(크기 = 몸 크기 단계) // 마지막(어른) 구간도 채움 → 'max' = 말썽 가득
   const missions = createMissions(p, physics, { x: o.meta.butler.pos[0], z: o.meta.butler.pos[2] }, () => {}); // 옛 말썽은 판정만(게이지 = 넘어뜨린 물건만, 계획 v4)
   type HumanRef = { root: THREE.Object3D; mood(): string; brain?: { giveUp?: () => void; eveningCuddle?: (cat: THREE.Vector3) => void; forceRoutine?: (n: number) => void; alertLevel?: () => number; escape?: () => boolean } };
   let humanRef: HumanRef | null = null;
@@ -127,22 +130,24 @@ export async function createCatHouse(o: CatHouseOpts) {
     giveUp: () => { const g = humanRef?.brain?.giveUp; if (g) { g(); return true; } return false; },
     cuddle: () => { const c = humanRef?.brain?.eveningCuddle; if (c) { c(p.catPos()); return true; } return false; }, // 아빠가 고양이를 안고 소파에서 TV
     grow: g, labelOf: (id) => physics.labelOf(id), massOf: (id) => physics.items().find((i) => i.id === id)?.mass,
-    restart: () => {
-      physics.restoreAll(); g.reset(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
-      api.peek = null; // 끝 장면 시점 풀기
-      noiseCbs.length = 0; // 옛 집사의 귀를 떼고 새 집사를 만듦
-      onRestart?.();
-    },
+    restart: () => restartAll(),
     // 끝 장면: 0.5초 동안 어두워졌다 밝아지며 소파와 아빠를 넓게 잡은 고정 시점으로 끊어 넘김(돌거나 흔들리지 않음)
     cinema: () => {
       fade.style.opacity = '1';
       setTimeout(() => { api.peek = { x: 0.45, y: 0.62, z: 1.75, d: 2.5, yaw: 0, pitch: 0.24 }; fade.style.opacity = '0'; }, 260);
     },
   });
+  /** 새 판: 물건·크기·고양이 자리를 처음으로(이야기 [한 판 더] · 빠른 판 [바로 한 판]) */
+  function restartAll() {
+    physics.restoreAll(); g.reset(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
+    api.peek = null; // 끝 장면 시점 풀기
+    noiseCbs.length = 0; // 옛 집사의 귀를 떼고 새 집사를 만듦
+    onRestart?.();
+  }
   missions.attach(() => g.stage, () => round!.stats().biggest);
   round.onFull(() => dispatchEvent(new Event('house-mischief-full')));
   const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !p.held && !round?.over, o.camera);
-  eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts) => round?.ate(pts) }); // 떨어진 먹을 것 옆에서 F = 먹기 // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
+  eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts) => { round?.ate(pts); o.quick?.ate(pts, p.catPos()); } }); // 떨어진 먹을 것 옆에서 F = 먹기 // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
   // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히
   // (11-23 LDK: 옛 오른쪽 벽이 트였으므로 식탁 쪽 뒤 벽 아래 — 벽시계 밑)
@@ -196,9 +201,10 @@ export async function createCatHouse(o: CatHouseOpts) {
     chairs: () => physics.items().filter((i) => i.id.startsWith('chair') && !i.toppled && !i.broken).map((i) => ({ id: i.id, pos: new THREE.Vector3(i.x, 0, i.z) })),
     stowProp: (id) => physics.stowProp(id),
     safeSpot: () => SAFE[safeN++ % SAFE.length].clone(),
-    onGiveUp: () => round?.forceWin(), // 집사 쪽 '스스로 드러눕기'가 빠질 때까지: 드러누우면 가득 찬 것으로
+    onGiveUp: () => { if (!o.quick) round?.forceWin(); }, // 집사 쪽 '스스로 드러눕기'가 빠질 때까지: 드러누우면 가득 찬 것으로
     onNoise: (cb) => { noiseCbs.push(cb); },
     onCaught: () => {
+      o.quick?.caught(); // 빠른 판: 판 시간 -5초
       if (wasHeld) { wasHeld = false; p.reset(CAT_BED.x, CAT_BED.z, CAT_START.yaw, CAT_BED.h); round?.lost(RULES.houseMission.grow.lose); return; } // 안겨 와서 방석에 내려짐 + 게이지 조금 깎임
       if (caughtBusy) return;
       caughtBusy = true;
@@ -215,7 +221,9 @@ export async function createCatHouse(o: CatHouseOpts) {
   // 뿌리치기: 안겨 가는 동안 연타 → 빠져나와 옆으로 뛰어내림(방석에 내려놓는 '잡힘'이 아니므로 wasHeld 를 지움)
   const escape = createEscape({ player: p, world, camera: o.camera, dad: () => humanRef, stage: () => g.stage, over: () => !!round?.over, onFree: () => { wasHeld = false; stamp('h_free'); } });
   const api = {
-    player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera, eat, escape,
+    player: p, physics, human, world, missions, round: round!, grow: g, camera: o.camera, eat, escape, scene: o.scene,
+    /** 새 판(빠른 판 [바로 한 판]): 이야기 [한 판 더] 와 같은 되돌리기 */
+    restart: () => restartAll(),
     /** 물건이 떨어지거나 쓰러지거나 깨질 때마다(시작 안내가 사라짐) */
     onNaughty(fn: () => void) { naughtyCbs.push(fn); },
     /** (옛 4단계) 고양이가 현관문에 닿음 → 끝 장면. 지금 놀이엔 안 씀(door: false) */
