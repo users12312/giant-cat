@@ -2,6 +2,7 @@
  * 웹 오디오 API 효과음. 대부분 오실레이터·노이즈·필터로 실시간 합성하고,
  * 냥님 목소리(야옹·그르릉·골골)만 녹음 파일(public/sounds/*.mp3)을 쓴다.
  */
+import { createSamples } from './samples';
 
 const MUTE_KEY = 'giant-cat-mute';
 const MAX_VOICES = 16;
@@ -58,6 +59,8 @@ export function createSfx(): Sfx {
     const stored = localStorage.getItem(MUTE_KEY);
     if (stored) muted = stored === '1';
   } catch {}
+
+  const sx = createSamples(() => ctx, () => masterGain);
 
   function getCtx(): AudioContext {
     if (!ctx) {
@@ -265,6 +268,7 @@ export function createSfx(): Sfx {
 
   function coin(volume = 1) {
     unlock();
+    if (sx.play('coin', 0.6 * volume, 1.2)) return;
     playTone(1200, 0.08, 'sine', 0.2 * volume);
     setTimeout(() => playTone(1600, 0.08, 'sine', 0.15 * volume), 40);
   }
@@ -434,6 +438,7 @@ export function createSfx(): Sfx {
 
   function uiTap(volume = 1) {
     unlock();
+    if (sx.play('ui', 0.5 * volume)) return;
     playTone(1000, 0.03, 'sine', 0.1 * volume);
   }
 

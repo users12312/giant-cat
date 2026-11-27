@@ -1,6 +1,8 @@
 // 집고양이 놀이 소리(모두 코드 합성, 녹음 없음 → 출처 표기 불필요). 사람 목소리 같은 소리 금지 · 낮고 굵은 '아저씨' 소리 금지:
 // 뽁(점프 뜸) · 통(착지, 높을수록 조금 크게) · 톡(앞발 닿음) · 물건마다 떨어지는 소리(컵 땡그랑 · 공 통통 · 리모컨 탁).
 
+import { createSamples } from '../../src/audio/samples';
+
 export function createCatSfx() {
   let ctx: AudioContext | null = null, out: GainNode | null = null;
   const unlock = () => {
@@ -12,6 +14,7 @@ export function createCatSfx() {
     if (ctx.state === 'suspended') void ctx.resume();
   };
   addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
+  const sx = createSamples(() => ctx, () => out);
 
   function tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0) {
     if (!ctx || !out) return;
@@ -41,14 +44,15 @@ export function createCatSfx() {
     /** 통: 말랑한 발바닥 착지(높은 데서 내려오면 조금 크게, 그래도 가볍게) */
     land(drop: number) {
       const k = Math.min(1, 0.45 + Math.max(0, drop) * 0.7) * vk, j = jitter();
+      if (sx.play('thud', 0.45 * k, 1.6 * pk)) return;
       tone('sine', 330 * j, 190 * j, 0.11, 0.2 * k); noise(0.05, 900, 0.9, 0.08 * k);
     },
     /** 톡: 앞발이 물건에 닿음 */
-    tap() { const j = jitter0(); tone('triangle', 1250 * j, 900 * j, 0.06, 0.18); noise(0.02, 4200, 2, 0.05); },
+    tap() { if (sx.play('wood', 0.35, 1.5)) return; const j = jitter0(); tone('triangle', 1250 * j, 900 * j, 0.06, 0.18); noise(0.02, 4200, 2, 0.05); },
     /** 말썽 하나 해냄: 맑은 띵-띵(위로) */
-    check() { tone('sine', 1320, 1320, 0.16, 0.16); tone('sine', 1760, 1760, 0.22, 0.14, 0.09); tone('triangle', 2640, 2640, 0.12, 0.04, 0.09); },
+    check() { if (sx.play('ok', 0.55, 1.1, 0.02)) return; tone('sine', 1320, 1320, 0.16, 0.16); tone('sine', 1760, 1760, 0.22, 0.14, 0.09); tone('triangle', 2640, 2640, 0.12, 0.04, 0.09); },
     /** 오늘의 말썽 끝: 짧은 오르는 가락 */
-    done() { [784, 988, 1175, 1568].forEach((f, i) => { tone('sine', f, f, 0.22, 0.13, i * 0.1); tone('triangle', f * 2, f * 2, 0.1, 0.03, i * 0.1); }); },
+    done() { if (sx.play('ok', 0.7, 0.95, 0.02)) return; [784, 988, 1175, 1568].forEach((f, i) => { tone('sine', f, f, 0.22, 0.13, i * 0.1); tone('triangle', f * 2, f * 2, 0.1, 0.03, i * 0.1); }); },
     /** 몸 크기(배율 k, 1단계 0.4 기준)에 맞춰 발소리 음·크기를 바꿈(커질 때 매 화면) */
     size(k: number) { const r = Math.max(1, k / 0.4); pk = Math.max(0.75, r ** -0.14); vk = Math.min(1.35, r ** 0.15); },
     /** 쑥 커짐: 부드럽게 위로 미끄러지는 방울 두 겹 + 반짝(짧고 작게, 사람 소리 같지 않게) */
@@ -62,7 +66,13 @@ export function createCatSfx() {
     swish() { noise(0.12, 2400, 0.7, 0.05); },
     /** 물건이 부딪힘(세기 = 속도 m/s). 종류: cup·ceramic 땡그랑 · ball·yarn 통통 · fruit 퐁 · remote·plastic 탁 · paper 퍽 · soft 폭 · wood 톡 · shatter 와장창(작게) */
     impact(kind: string, v: number) {
-      const k = Math.min(1, v / 3), j = jitter0(0.08);
+      const k = Math.min(1, v / 3), j = jitter0(0.08), vol = 0.25 + 0.75 * k; // 세게 부딪힐수록 크게
+      const real: Record<string, [string, number, number]> = {
+        cup: ['ceramic', 0.8, 1], ceramic: ['ceramic', 0.8, 1], wood: ['wood', 0.85, 1], shatter: ['shatter', 0.9, 1], metal: ['metal', 0.8, 1],
+        remote: ['plastic', 0.8, 1], plastic: ['plastic', 0.8, 1], paper: ['thud', 0.6, 1.3], book: ['thud', 0.75, 1.15],
+      };
+      const r = real[kind];
+      if (r && sx.play(r[0], r[1] * vol, r[2])) return;
       switch (kind) {
         case 'cup': case 'ceramic':
           tone('sine', 2150 * j, 2050 * j, 0.32, 0.12 * k + 0.02); tone('sine', 3380 * j, 3300 * j, 0.22, 0.06 * k + 0.01); noise(0.03, 5000, 2, 0.06 * k); break;
