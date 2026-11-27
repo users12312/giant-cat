@@ -71,7 +71,10 @@ def shell(m):
     out.append(quad('cbox_side', [(X0 + CB, Y0, HT), (X0 + CB, Y0, HT + 0.12), (X0 + CB, Y1, HT + 0.12), (X0 + CB, Y1, HT)], m['ceil']))
     WT = HT + 0.12
     walls = [
-        ('wall_back', [(X1, Y1, 0), (X0, Y1, 0), (X0, Y1, WT), (X1, Y1, WT)]),
+        # 11-27: 뒤 벽 x 2.95~3.85 = 복도 문 구멍(높이 2.1, house_kids.py) → 세 조각
+        ('wall_back', [(2.95, Y1, 0), (X0, Y1, 0), (X0, Y1, WT), (2.95, Y1, WT)]),
+        ('wall_back2', [(X1, Y1, 0), (3.85, Y1, 0), (3.85, Y1, WT), (X1, Y1, WT)]),
+        ('wall_back3', [(3.85, Y1, 2.1), (2.95, Y1, 2.1), (2.95, Y1, WT), (3.85, Y1, WT)]),
         ('wall_front', [(X0, Y0, 0), (2.75, Y0, 0), (2.75, Y0, WT), (X0, Y0, WT)]),   # 11-24: x 2.75~4.10 는 현관으로 트임(house_entry.py)
         ('wall_front2', [(4.10, Y0, 0), (X1, Y0, 0), (X1, Y0, WT), (4.10, Y0, WT)]),
         ('wall_left_a', [(X0, Y1, 0), (X0, w['y1'], 0), (X0, w['y1'], WT), (X0, Y1, WT)]),
@@ -107,7 +110,8 @@ def shell(m):
         out.append(ob)
     # 걸레받이(흰색, 높이 8 cm) · 천장 몰딩은 생략(커튼 박스가 그 역할)
     bb = 0.08
-    out += [rbox('base_back', (4.3 - X0, 0.015, bb), ((X0 + 4.3) / 2, Y1 - 0.0075, bb / 2), 0.004, 2, m['white']),
+    out += [rbox('base_back', (2.89 - X0, 0.015, bb), ((X0 + 2.89) / 2, Y1 - 0.0075, bb / 2), 0.004, 2, m['white']),
+            rbox('base_back2', (4.3 - 3.91, 0.015, bb), ((3.91 + 4.3) / 2, Y1 - 0.0075, bb / 2), 0.004, 2, m['white']),
             rbox('base_front', (2.75 - X0, 0.015, bb), ((X0 + 2.75) / 2, Y0 + 0.0075, bb / 2), 0.004, 2, m['white']),
             rbox('base_front2', (6.7 - 4.10, 0.015, bb), ((4.10 + 6.7) / 2, Y0 + 0.0075, bb / 2), 0.004, 2, m['white'])]
     return out

@@ -13,6 +13,7 @@ import house_room as R
 
 args = dict(a.split('=') for a in sys.argv[sys.argv.index('--') + 1:]) if '--' in sys.argv else {}
 LM = int(args.get('lm', 3072))
+KLM = int(args.get('klm', 2048))    # 복도·아이방 라이트맵(11-27)
 SAMPLES = int(args.get('samples', 384))
 PUB = os.path.join(H.ROOT, 'public', 'models')
 LEAVES = os.path.join(H.WORK, 'dl', 'plant2', 'potted_plant_02_1k.gltf')
@@ -30,6 +31,7 @@ EXPOSURE = 0.45          # 노출(스톱). three toneMappingExposure = 2^EXPOSUR
 LAMP_PANEL, LAMP_PEND, LAMP_LED = 18.0, 6.0, 4.0
 LAMP_COL, PEND_COL = (1.0, 0.87, 0.72), (1.0, 0.78, 0.55)
 LAMP_GLOW = 6.0          # 빛 나는 면(Cycles 방출 세기)
+HALL_LAMP = 9.0          # 복도 천장등(켜 둠 — 창 없는 복도가 굴처럼 어둡지 않게, W)
 
 # 놓을 자리(블렌더 좌표) — three 는 meta 에서 받음
 CAT = dict(pos=(-0.42, -0.5, R.RUG['h']), face=(0.35, 1.0), length=0.62)
@@ -288,30 +290,91 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     setup_cycles(SAMPLES)
     parts = R.build(LEAVES)
+    import house_kids as KD  # 11-27 복도·아이방: 같은 장면에서 굽고(빛이 문으로 오감) 라이트맵은 따로
+    kd = KD.build(parts['mats'])
     lights()
+    kids_lights(KD)
     import house_entry as EN  # 현관 센서등(켜짐): 작은 원판 빛
     sl = bpy.data.lights.new('lamp_sensor', 'AREA'); sl.shape = 'DISK'; sl.size = 0.16; sl.energy = 3.0; sl.color = LAMP_COL
     H.link(bpy.data.objects.new('lamp_sensor', sl)).location = (EN.SENSOR[0], EN.SENSOR[1], R.HT - 0.045)
     room = H.join(parts['baked'], 'room')
     H.tag(room, H.BAKED)
-    npal = H.palettize([room], keep={'black', 'lamp'})  # 단색 재질 → 팔레트 한 장(그리기 횟수 줄이기)
-    bpy.context.view_layer.objects.active = room
-    bpy.ops.object.select_all(action='DESELECT'); room.select_set(True)
-    bpy.ops.object.material_slot_remove_unused()
-    print('PALETTE', npal, 'colors · room materials', [mm.name for mm in room.data.materials])
-    print('TRIS room', H.tris(room), 'dyn', [(o.name, H.tris(o)) for o in parts['dyn']], 'curtains', sum(H.tris(o) for o in parts['curtains']))
+    kroom = H.join(kd['hall'] + kd['kids'], 'kidsroom')
+    H.tag(kroom, H.BAKED)
+    npal = H.palettize([room, kroom], keep={'black', 'lamp'})  # 단색 재질 → 팔레트 한 장(그리기 횟수 줄이기, 거실·아이방 같은 그림)
+    for ob in (room, kroom):
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True)
+        bpy.ops.object.material_slot_remove_unused()
+    print('PALETTE', npal, 'colors · room materials', [mm.name for mm in room.data.materials], 'kids', [mm.name for mm in kroom.data.materials])
+    print('TRIS room', H.tris(room), 'kids+hall', H.tris(kroom), 'dyn', [(o.name, H.tris(o)) for o in parts['dyn']], 'curtains', sum(H.tris(o) for o in parts['curtains']))
     lightmap_uv(room)
+    lightmap_uv(kroom)
     cycles_only_mats(parts['mats'])
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(H.WORK, 'house.blend'))
     if args.get('nobake'):
         write_meta(1.0)
         return
+    if args.get('kidsonly'):  # 복도·아이방만 다시 굽기(거실 라이트맵·glb·meta 는 그대로 — 거실은 문 너머 빛만 조금 다를 수 있음)
+        img = bake(kroom, KLM)
+        krng = save_lightmap(img, 'house-kids-lm')
+        export_kids(kroom, krng, KD)
+        return
     img = bake(room, LM)
     rng = save_lightmap(img)
+    bpy.data.images.remove(img)
+    img = bake(kroom, KLM)
+    krng = save_lightmap(img, 'house-kids-lm')
     bpy.data.images.remove(img)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(H.WORK, 'house.blend'))
     export_glb([room] + parts['dyn'] + parts['curtains'] + [parts['out']], os.path.join(H.WORK, 'house-room.glb'))
     write_meta(rng)
+    export_kids(kroom, krng, KD)
+
+
+def kids_lights(KD):
+    """아이방 창 포털(해·하늘이 이 창으로 들어옴) + 복도 천장등(켜짐, 원판 면광)"""
+    w = KD.KWIN
+    pl = bpy.data.lights.new('portal_kids', 'AREA'); pl.shape = 'RECTANGLE'
+    pl.size, pl.size_y = w['z1'] - w['z0'], w['y1'] - w['y0']
+    pl.cycles.is_portal = True
+    po = H.link(bpy.data.objects.new('portal_kids', pl))
+    po.location = (KD.KIDS['x0'] - R.WALL - 0.01, (w['y0'] + w['y1']) / 2, (w['z0'] + w['z1']) / 2)
+    po.rotation_euler = (0, math.radians(-90), 0)
+    hl = bpy.data.lights.new('lamp_hall', 'AREA'); hl.shape = 'DISK'; hl.size = 0.26; hl.energy = HALL_LAMP; hl.color = LAMP_COL
+    H.link(bpy.data.objects.new('lamp_hall', hl)).location = (KD.HALL_LAMP[0], KD.HALL_LAMP[1], R.HT - 0.056)
+
+
+def export_kids(kroom, krng, KD):
+    """복도·아이방: 한 라이트맵으로 구운 덩어리를 x 로 나눠(복도 'hall' · 아이방 'kids' — three 가 방마다 켜고 끔) 내보냄.
+    거실과 같은 질감(마루·벽지)은 아주 작은 그림으로 바꿔 내보내고 three 가 거실 것을 다시 씀(내려받는 양 줄이기)"""
+    import bmesh
+    bpy.ops.object.select_all(action='DESELECT'); kroom.select_set(True); bpy.context.view_layer.objects.active = kroom
+    bpy.ops.object.mode_set(mode='EDIT')
+    bm = bmesh.from_edit_mesh(kroom.data)
+    for f in bm.faces:
+        f.select = f.calc_center_median().x < -0.07
+    bmesh.update_edit_mesh(kroom.data)
+    bpy.ops.mesh.separate(type='SELECTED')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    kids = [o for o in bpy.context.selected_objects if o != kroom][0]
+    kroom.name, kids.name = 'hall', 'kids'
+    H.tag(kids, H.BAKED)
+    print('TRIS hall', H.tris(kroom), 'kids', H.tris(kids))
+    tiny = bpy.data.images.new('shared_tiny', 4, 4, alpha=False)
+    saved = []
+    for mn in ('floor', 'wall'):
+        n = bpy.data.materials[mn].node_tree.nodes.get('albedo')
+        saved.append((n, n.image)); n.image = tiny
+    export_glb([kroom, kids], os.path.join(H.WORK, 'house-kids.glb'))
+    for n, im in saved:
+        n.image = im
+    w = KD.KWIN
+    meta = dict(lm=dict(file='/models/house-kids-lm.webp', range=round(krng, 4), size=KLM), shared=['floor', 'wall'],
+                window=dict(x=w['x'], zmin=-w['y1'], zmax=-w['y0'], ymin=w['z0'], ymax=w['z1']))
+    with open(os.path.join(PUB, 'house-kids-meta.json'), 'w', encoding='utf-8') as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
+    print('META kids', meta)
 
 
 def entry_meta():

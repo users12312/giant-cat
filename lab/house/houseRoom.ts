@@ -98,6 +98,10 @@ export async function loadRoom(meta: HouseMeta, base = '/models/'): Promise<Room
     }
   });
 
+  // 11-27 복도 미닫이 문짝(구울 때는 벽 속 = 열림): 처음엔 닫아 둠. 여는 것은 houseRooms(열린 자리 = userData.open)
+  const door = gltf.scene.getObjectByName('living_door');
+  if (door) { door.userData.open = door.position.clone(); door.position.x += 0.92; }
+
   // 창 유리(아주 옅게, 비스듬히 보면 반사) + 하늘
   const w = meta.window;
   const gw = w.zmax - w.zmin, gh = w.ymax - w.ymin;
@@ -130,7 +134,7 @@ export async function loadRoom(meta: HouseMeta, base = '/models/'): Promise<Room
 }
 
 /** 반사 얹기: 세계 위치를 넘겨받아 반사 방향 → 환경 큐브(밉으로 흐림) × 프레넬. glass 면 알파도 프레넬로 */
-function addGloss(mat: THREE.MeshBasicMaterial, g: { k: number; lod: number }, glass = false) {
+export function addGloss(mat: THREE.MeshBasicMaterial, g: { k: number; lod: number }, glass = false) {
   const u = { value: null as THREE.Texture | null }, u2 = { value: null as THREE.Texture | null };
   const on = { value: 0 };
   mat.onBeforeCompile = (sh) => {

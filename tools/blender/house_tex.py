@@ -186,3 +186,20 @@ co = load('concrete_floor_01', 512)
 save(recolor(co, hexc('#a9a6a0'), 0.35), 'concrete.jpg', 84)
 # 16) 바깥 미장 벽(베이지): beige_wall_001 결. 한 장 = 2 m
 save(recolor(load('beige_wall_001', 512), hexc('#d9cbb2'), 1.6), 'plaster.jpg', 86)
+
+# ---- 아이방(11-27, tools/blender/house_kids.py) ----
+# 17) 아이방 벽지: 거실 벽지 결 그대로, 아주 연한 세이지
+save(hexc('#e3eadf')[None, None, :] * (wd + noise * 0.05)[..., None], 'kwall.jpg')
+# 18) 자작(이층 침대·서랍장 상판·책상): 오크 무늬목 결을 더 밝고 노르스름하게
+save(np.asarray(Image.fromarray((np.clip(ov / ov.mean(axis=(0, 1)) * hexc('#e4cda6'), 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS), np.float32) / 255, 'birch.jpg')  # 512 = 아이방 받는 양 줄이기
+# 19) 아이 이불(하늘빛 리넨 결)
+save(recolor(load('rough_linen', 512), hexc('#bcd3e2'), 0.9), 'kbed.jpg')
+# 20) 아이방 러그(연한 하늘 회색 니트 + 크림 테두리 띠). 한 장 = 러그 전체(1.4 × 1.2 m)
+kr = hexc('#d8e2e4')[None, None, :] * k4[..., None]
+H2, W2 = kr.shape[:2]
+yy, xx = np.mgrid[0:H2, 0:W2]
+u, v = xx / W2 * 1.4, yy / H2 * 1.2
+edge = np.minimum(np.minimum(u, 1.4 - u), np.minimum(v, 1.2 - v))
+kr[edge < 0.07] *= hexc('#f3ede2') / hexc('#d8e2e4')
+kr[(edge > 0.1) & (edge < 0.112)] *= hexc('#efd48f') / hexc('#d8e2e4')
+save(np.asarray(Image.fromarray((np.clip(kr, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS), np.float32) / 255, 'krug.jpg')

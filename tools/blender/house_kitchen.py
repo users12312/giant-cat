@@ -252,16 +252,27 @@ def wall_things(m):
     for (ln, ang) in ((0.09, 60), (0.12, -40)):
         a = math.radians(ang)
         out.append(rbox('clock_hand', (0.006, 0.004, ln), (CX + math.sin(a) * ln / 2, CY + 0.034, 1.85 + math.cos(a) * ln / 2), 0.0, 1, m['gap'], rot=(0, a, 0)))
-    # 방문(11-24: 앞 벽 자리가 현관이 되어 뒤 벽으로): 0.9 × 2.1 m, 흰 문틀(문선) + 문짝 + 레버 손잡이
+    # 방문(11-24: 앞 벽 자리가 현관이 되어 뒤 벽으로): 0.9 × 2.1 m, 흰 문틀(문선). 11-27: 구멍을 뚫고(복도·아이방 house_kids.py) 문짝은 미닫이(living_door)
     dx0, dx1, dh = 2.95, 3.85, 2.1
     y = R.Y1
     out += [rbox('door_casing_l', (0.06, 0.02, dh + 0.06), (dx0 - 0.03, y - 0.01, (dh + 0.06) / 2), 0.004, 1, m['white']),
             rbox('door_casing_r', (0.06, 0.02, dh + 0.06), (dx1 + 0.03, y - 0.01, (dh + 0.06) / 2), 0.004, 1, m['white']),
-            rbox('door_casing_t', (dx1 - dx0 + 0.12, 0.02, 0.06), ((dx0 + dx1) / 2, y - 0.01, dh + 0.03), 0.004, 1, m['white']),
-            rbox('door_leaf', (dx1 - dx0 - 0.01, 0.04, dh - 0.01), ((dx0 + dx1) / 2, y - 0.012, (dh - 0.01) / 2), 0.004, 2, m['cab'])]
-    out.append(rbox('door_rose', (0.055, 0.012, 0.055), (dx0 + 0.08, y - 0.038, 1.0), 0.02, 3, m['steel']))
-    out.append(rbox('door_lever', (0.13, 0.022, 0.018), (dx0 + 0.13, y - 0.055, 1.0), 0.008, 2, m['steel']))
+            rbox('door_casing_t', (dx1 - dx0 + 0.12, 0.02, 0.06), ((dx0 + dx1) / 2, y - 0.01, dh + 0.03), 0.004, 1, m['white'])]
     return out
+
+
+def living_door(m, mvc):
+    """복도 미닫이 문짝(움직이는 물체 'living_door', 원점 = 닫힌 자리 바닥 가운데): 흰 판 + 양면 오목 손잡이.
+    굽는 동안은 벽 속(열림, 서쪽 0.92 m)에 두고, three 가 닫힌 자리 ↔ 벽 속으로 밀어 엶(lab/house/houseRooms.ts)"""
+    dx0, dx1, dh, t = 2.95, 3.85, 2.1, 0.035
+    yc = R.Y1 + 0.06
+    parts = [rbox('ld_leaf', (dx1 - dx0 - 0.01, t, dh - 0.01), ((dx0 + dx1) / 2, yc, (dh - 0.01) / 2), 0.004, 2, m['cab'])]
+    for s in (-1, 1):
+        parts.append(rbox('ld_pull', (0.03, 0.006, 0.16), (dx1 - 0.08, yc + s * (t / 2 + 0.001), 1.0), 0.004, 1, m['gap']))
+    ob = H.vc_join_at(parts, 'living_door', mvc, ((dx0 + dx1) / 2, yc, 0))
+    ob.location.x -= 0.92  # 굽는 동안 = 열림(벽 속)
+    tag(ob, DYN)
+    return ob
 
 
 def build(m):
@@ -284,5 +295,5 @@ def build(m):
     baked.append(rbox('dishwasher', (0.02, dw, TOP - CT - 0.035 - 0.103), (RUN_B['x0'] + 0.01, y0 + dw / 2, 0.103 + (TOP - CT - 0.138) / 2), 0.003, 1, m['steel']))
     baked.append(rbox('dw_bar', (0.03, dw - 0.12, 0.016), (RUN_B['x0'] - 0.012, y0 + dw / 2, TOP - CT - 0.09), 0.006, 2, m['steel']))
     baked += counters(m) + cooktop(m) + uppers(m) + fridge_pantry(m) + kitchen_window(m) + counter_things(m) + dining(m) + wall_things(m)
-    dyn = laptop(m, mvc)
+    dyn = laptop(m, mvc) + [living_door(m, mvc)]
     return baked, dyn
