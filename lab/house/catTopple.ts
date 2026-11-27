@@ -11,7 +11,7 @@ import type { CatPlayer } from '../catmove/catPlayer';
 import type { HousePhysics } from './catPhysics';
 import { BOOST } from '../quick/quickBoost';
 
-const TP = RULES.houseMission.topple;
+const TP = RULES.houseMission.topple, SW = RULES.houseMission.swat;
 
 export function createTopple(physics: HousePhysics, player: () => CatPlayer | null) {
   let aimed: object | null = null, aimId: string | null = null;
@@ -24,6 +24,7 @@ export function createTopple(physics: HousePhysics, player: () => CatPlayer | nu
       const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), lk = physics.lockedNear(s.x + fx * HR.move.half, s.ground, s.z + fz * HR.move.half, HR.move.radius + 0.02);
       if (lk) physics.wobble(lk.id, fx, fz);
     }
+    if (s.swat && !s.swat.hit) swatStep(p);
     if (s.mode !== 'swipe' || !sw || sw.hit) return;
     const k = catScale() / 0.4, ks = Math.sqrt(k) * BOOST.paw, D = Math.PI / 180; // BOOST = 빠른 판 앞발 힘(이야기 판 1)
     const pick = (yaw: number, cone: number) => physics.pawPick(s.x, s.ground, s.z, yaw, HR.move.half, TP.reach * k, TP.down * k, TP.up * k, cone * D);
@@ -42,6 +43,37 @@ export function createTopple(physics: HousePhysics, player: () => CatPlayer | nu
     const dx = t.pos.x - s.x, dz = t.pos.z - s.z, l = Math.hypot(dx, dz) || 1;
     t.push(new THREE.Vector3(dx / l * TP.push * ks, TP.lift * ks, dz / l * TP.push * ks));
     p.sfx.tap(); p.emitNoise(t.pos, 0.15, 'paw');
+  }
+  /** 뛰면서 앞발(RULES.houseMission.swat): 시작에 앞(달리는 만큼 앞)의 물건을 골라 앞발 쪽을 정하고, 맞는 순간 옆·앞으로 날림(+ 위로 톡 · 빙글 · 고양이 빠르기) */
+  function swatStep(p: CatPlayer) {
+    const s = p.state, sw = s.swat!, k = catScale() / 0.4, D = Math.PI / 180;
+    const air = s.mode === 'air' && s.air, feet = air ? s.y : s.ground;
+    const vx = air ? s.air!.vx : Math.sin(s.yaw) * s.speed, vz = air ? s.air!.vz : Math.cos(s.yaw) * s.speed;
+    const pick = (lead: number, cone: number) => physics.pawPick(s.x + vx * lead, feet, s.z + vz * lead, s.yaw, HR.move.half, SW.reach * k, SW.down * k, SW.up * k, cone * D);
+    const lx = Math.cos(s.yaw), lz = -Math.sin(s.yaw); // 고양이 왼쪽
+    if (!sw.picked) {
+      sw.picked = true;
+      const t = pick(SW.lead, SW.cone);
+      if (t) { sw.id = t.id; sw.side = (t.pos.x - s.x) * lx + (t.pos.z - s.z) * lz >= 0 ? 1 : -1; }
+    }
+    if (sw.t < SW.dur * SW.hit) return;
+    sw.hit = true;
+    let t = sw.id ? physics.byId(sw.id) : undefined;
+    if (t) { // 그새 지나쳤으면 지금 앞에서 다시 고름(넉넉히)
+      const dx = t.pos.x - s.x, dz = t.pos.z - s.z, bear = Math.abs(Math.atan2(dx * lx + dz * lz, dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)));
+      if (Math.hypot(dx, dz) - t.r > HR.move.half + SW.reach * k * 1.4 || bear > (SW.cone + 25) * D) t = undefined;
+    }
+    t ??= pick(0, SW.cone) ?? undefined;
+    if (!t) return; // 허공(쉭 소리는 시작에 이미)
+    const m = physics.massOf(t.id), mf = THREE.MathUtils.clamp(Math.sqrt(SW.mass / m), SW.heavy, SW.light), ks = Math.sqrt(k) * BOOST.paw * mf;
+    const side = (t.pos.x - s.x) * lx + (t.pos.z - s.z) * lz >= 0 ? 1 : -1; // 물건이 있는 쪽 바깥으로
+    let dx = lx * side * SW.side + Math.sin(s.yaw) * SW.fwd, dz = lz * side * SW.side + Math.cos(s.yaw) * SW.fwd;
+    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    t.push(new THREE.Vector3(dx * SW.push * ks + vx * SW.carry * mf, SW.pop * ks, dz * SW.push * ks + vz * SW.carry * mf));
+    const sp = SW.spin * Math.min(1, mf); // 가벼운 것은 빙글빙글(바닥에 닿는 쪽 축으로 + 제자리 돌기)
+    physics.spin(t.id, dz * sp * 0.8, (Math.random() - 0.5) * sp, -dx * sp * 0.8);
+    p.sfx.tap(); p.emitNoise(t.pos, 0.15, 'paw');
+    s.events.push('hit');
   }
   /** 지금 앞발로 칠 물건(서 있고 앞발 칠 수 있을 때, 앞쪽 ±cone 안 가장 가까운 것 · 붙박이 제외) */
   function focus() {

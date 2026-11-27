@@ -77,6 +77,12 @@ export const HOUSE_MISSION_RULES = {
   //  가장 가까운 것)을 대신 침 — 몸 앞끝에서 reach 안 · 발보다 down 아래 ~ up 위까지(낮은 스툴 위는 바닥에서도 닿음) · 고양이에서 먼 쪽으로 push m/s + 위로 lift
   // 몸으로 밀기: 걷거나 뛰다 몸 앞이 작은 물건에 닿아 있는 동안 물건을 가는 쪽으로 bump × 내 빠르기(최소 bumpMin m/s)까지 밀어 냄(bumpGap 초마다 다시 봄)
   // 못 넘기는 물건: 닿거나 치면 wobble 초 동안 wobbleDeg 도 흔들림(같은 물건은 1초에 한 번)
+  // 뛰면서 앞발(11-27 사장님 '뛰어다니면서도 앞발로 쳐서 날아가게'): 방향을 누른 채 움직이는 중(빠르기 moveFrom m/s 넘음) 앞발 = 멈추지 않고 한쪽 앞발을 휘두름(걸음 위에 얹음, 공중에서도).
+  //  길이는 아기(0.4) 기준 m → 배율 비례, 빠르기는 √비례 × 빠른 판 앞발 힘(BOOST.paw) · dur = 휘두름(초) · hit = 맞는 순간(dur 의 몫) ·
+  //  reach = 몸 앞끝에서 닿는 거리 · lead = 달리는 빠르기 × 이 초만큼 앞에서 고름(지나치기 전에) · cone = 앞쪽 ±도(넉넉히 = 폰에서 잘 맞음) · up·down = 발 기준 위·아래 ·
+  //  push = 날리는 빠르기(m/s) · side·fwd = 방향 섞기(앞발이 오는 쪽 바깥 · 앞) · pop = 위로 톡(m/s) · carry = 고양이 빠르기를 이 몫만큼 더함 ·
+  //  mass = 기준 무게(kg): 빠르기 × √(mass/무게) 를 heavy~light 로 자름(가벼운 건 멀리 날고 무거운 건 미끄러지거나 기울기만) · spin = 도는 빠르기(rad/s, 가벼운 것)
+  swat: { moveFrom: 0.05, dur: 0.26, hit: 0.45, reach: 0.15, lead: 0.1, cone: 70, up: 0.2, down: 0.05, push: 2.1, side: 1, fwd: 0.55, pop: 1.3, carry: 0.55, mass: 0.25, light: 1.5, heavy: 0.3, spin: 14 },
   topple: { cone: 45, turn: 80, reach: 0.14, up: 0.17, down: 0.04, push: 1.9, lift: 0.55, at: 66, bump: 1.1, bumpMin: 0.35, bumpGap: 0.03, wobble: 0.5, wobbleDeg: 5 },
   // 넘어뜨릴 수 있는 물건 표시(lab/house/houseMark.ts): 가까이(range m, 아기 기준 · 고양이 배율에 비례) · 밑이 발보다 up m 이하(배율 비례)인 움직일 수 있는 물건에 빛 판(최대 max 개 = 그리기 max 번) ·
   //  scale·hotScale = 물건 크기의 몇 배 · minSize = 가장 작은 지름 m · alpha·hotAlpha = 짙기(앞발로 칠 물건이 hot) · colors = 깨지는 것(fragile) / 그 밖(plain)

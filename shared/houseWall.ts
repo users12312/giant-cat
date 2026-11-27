@@ -10,7 +10,7 @@ import { HouseWorld, Solid, surfaceAt, ceilingAt, pushCapsule, bodyBlockers } fr
 const CL = RULES.houseSize.climb, MV = HR.move, D2R = Math.PI / 180;
 
 export interface Wall { nx: number; nz: number; p: number; a0: number; a1: number; y0: number; top: number; open: boolean; hang: boolean }
-export interface WallGrip { wall: Wall; v: number; side: number; phase: number } // 오르는 빠르기(+ 위) · 옆 빠르기 · 동작 위상
+export interface WallGrip { wall: Wall; v: number; side: number; phase: number; run?: { t: number; T: number; v0: number; off: number } } // 오르는 빠르기(+ 위) · 옆 빠르기 · 동작 위상 · run = 두 번째 점프로 후다닥 오르는 중(지난 시간·오르는 시간·처음 빠르기·면에서 아직 남은 거리 → 빨리 줄여 붙음)
 
 const U = () => HR.unit;
 const isX = (wl: Wall) => wl.nx !== 0; // 면이 x = p 에 있음(옆 축 = z)
@@ -45,7 +45,7 @@ export function findWall(w: HouseWorld, x: number, y: number, z: number, dx: num
   tryFace(1, 0, w.x0, w.z0, w.z1, 0, w.ceil, false); tryFace(-1, 0, w.x1, w.z0, w.z1, 0, w.ceil, false);
   tryFace(0, 1, w.z0, w.x0, w.x1, 0, w.ceil, false); tryFace(0, -1, w.z1, w.x0, w.x1, 0, w.ceil, false);
   for (const s of w.solids) {
-    if (s.round || s.name?.startsWith('item:') || s.y1 <= y + MV.stepUp || s.y0 >= y + MV.height) continue;
+    if (s.round || s.name?.startsWith('item:') || s.name === 'human' || s.y1 <= y + MV.stepUp || s.y0 >= y + MV.height) continue;
     tryFace(-1, 0, s.x0, s.z0, s.z1, s.y0, s.y1, true); tryFace(1, 0, s.x1, s.z0, s.z1, s.y0, s.y1, true);
     tryFace(0, -1, s.z0, s.x0, s.x1, s.y0, s.y1, true); tryFace(0, 1, s.z1, s.x0, s.x1, s.y0, s.y1, true);
   }
@@ -109,13 +109,13 @@ function topSpot(w: HouseWorld, wl: Wall, a: number, h: number, inward: boolean,
   return null;
 }
 
-/** 붙어 있는 한 걸음. up·side = 면 기준 입력(-1~1, 위·오른쪽 +). pos.y = 뿌리 높이 */
-export function gripStep(g: WallGrip, pos: { x: number; y: number; z: number }, w: HouseWorld, up: number, side: number, dt: number): GripResult {
+/** 붙어 있는 한 걸음. up·side = 면 기준 입력(-1~1, 위·오른쪽 +). pos.y = 뿌리 높이 · force = 오르는 빠르기를 이 값으로 바로(후다닥 오르기, 입력 안 봄) */
+export function gripStep(g: WallGrip, pos: { x: number; y: number; z: number }, w: HouseWorld, up: number, side: number, dt: number, force?: number): GripResult {
   const wl = g.wall, sp = HR.air.climb;
   const wantV = Math.abs(up) > 0.15 ? Math.sign(up) * sp * Math.min(1, Math.abs(up)) : 0;
   const wantS = Math.abs(side) > 0.15 ? Math.sign(side) * sp * CL.side * Math.min(1, Math.abs(side)) : 0;
   const k = Math.min(1, dt * 12);
-  g.v += (wantV - g.v) * k; g.side += (wantS - g.side) * k;
+  if (force !== undefined) { g.v = force; g.side *= 1 - k; } else { g.v += (wantV - g.v) * k; g.side += (wantS - g.side) * k; }
   const a = sideOf(wl, pos.x, pos.z), yawIn = wallYaw(wl);
   // 옆: 면을 볼 때 오른쪽 = (-cos yaw, sin yaw) 의 옆 축 몫
   const rs = isX(wl) ? Math.sin(yawIn) : -Math.cos(yawIn);
@@ -149,6 +149,6 @@ export function gripStep(g: WallGrip, pos: { x: number; y: number; z: number }, 
   pos.x = p.x; pos.z = p.z; pos.y = ny;
   // 동작 위상 = 움직인 거리(너무 빠르면 1초 cycle 바퀴까지)
   const dist = Math.hypot(g.v, g.side) * dt, stride = CL.stride * U();
-  g.phase = (((g.phase + Math.sign(g.v || g.side) * Math.min(dist / stride, CL.cycle * dt)) % 1) + 1) % 1;
+  g.phase = (((g.phase + Math.sign(g.v || g.side) * Math.min(dist / stride, (g.run ? RULES.houseSize.scramble.cycle : CL.cycle) * dt)) % 1) + 1) % 1;
   return { k: 'stay' };
 }

@@ -21,6 +21,7 @@ import { createGait } from './catGait';
 import { createStride } from './catStride';
 import { createHeld } from './catHeld';
 import { createWriggle } from './catWriggle';
+import { createSwatPose } from './catSwat';
 import type { AirState } from '../../shared/houseAir';
 import { gaitRate } from '../../shared/houseMove';
 
@@ -61,6 +62,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   const stride = createStride(cat, bones, world); // 발 디딤(실제 고양이 박자, 디딘 발은 바닥에 그대로)
   const carried = createHeld(cat.root, bones); // 아빠 품에 안긴 자세(가로로 · 다리 늘어짐)
   const wriggle = createWriggle(bones); // 안긴 채 버둥(뿌리치기 게이지·몸짓)
+  const swat = createSwatPose(bones); // 뛰면서 앞발(한쪽 앞발만 걸음 위에)
+  const swatAim = new THREE.Vector3();
   let leapT = 0; // 뿌리치고 뛰어내리는 동안 조작 잠금(초)
   const meter = createMeter(bones, world);
   const cam = createCatCam(camera, world);
@@ -148,7 +151,9 @@ export async function createCatPlayer(o: CatPlayerOpts) {
   }
   function lookStep() {
     const t = s.mode === 'swipe' && s.swipe?.target ? props.byId(s.swipe.target.id) : undefined;
+    const st = s.swat?.id ? props.byId(s.swat.id) : undefined;
     if (eatT > 0) cat.setLookTarget(eatAt, true);
+    else if (st) cat.setLookTarget(look.set(st.pos.x, st.pos.y + st.h * 0.5, st.pos.z), true);
     else if (t) cat.setLookTarget(look.set(t.pos.x, t.pos.y + 0.03, t.pos.z), true);
     else if (s.mode === 'air' && s.air && Math.hypot(s.air.vx, s.air.vz) > 0.1) { const a = 0.6 * Math.sqrt(catScale() / 0.4), l = Math.hypot(s.air.vx, s.air.vz); cat.setLookTarget(look.set(s.x + s.air.vx / l * a, s.y + Math.max(-0.3, Math.min(0.3, s.air.vy * 0.08)) * catScale() / 0.4, s.z + s.air.vz / l * a), true); } // 나는 쪽 앞(오를 땐 조금 위)
     else if (s.mode === 'climb' && s.climb) cat.setLookTarget(look.set(s.x + s.climb.wall.nx * 0.3, s.y + 0.6, s.z + s.climb.wall.nz * 0.3), true);
@@ -168,8 +173,9 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     stride.pose(s, dt); // 다리 모양(다리마다 자기 위상으로 동작 읽기)
     gait.apply(s, dt, stride); // 몸·꼬리
     stride.place(s, dt); // 발 자리(디딘 발 그대로·든 발 포물선)
-    feet.apply(dt, s.mode === 'air' || s.mode === 'climb' || growing || !!held, s.mode === 'swipe' ? 'FL' : undefined, s.mode === 'turn' ? 2.2 : gait.hold(s) + lean.calm, s.mode === 'move' ? gait.lift : undefined); // 커지는 동안은 발 고정을 풂(발이 옛 자리에 붙들리지 않게)
+    feet.apply(dt, s.mode === 'air' || s.mode === 'climb' || growing || !!held, s.mode === 'swipe' ? 'FL' : swat.leg(s), s.mode === 'turn' ? 2.2 : gait.hold(s) + lean.calm, s.mode === 'move' ? gait.lift : undefined); // 커지는 동안은 발 고정을 풂(발이 옛 자리에 붙들리지 않게)
     if (s.mode !== 'climb' && !held) feet.tailClamp();
+    if (s.swat && !held) { const t = s.swat.id ? props.byId(s.swat.id) : undefined; swat.apply(s, t ? swatAim.set(t.pos.x, t.pos.y + Math.min(t.h * 0.5, MV.height * 0.35), t.pos.z) : null); }
     eatPose();
     swipeStep();
   }
@@ -187,6 +193,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
     applyPose(STEP);
     for (const e of s.events) {
       if (e === 'air') sfx.takeoff();
+      if (e === 'swat') sfx.swish();
       if (e.startsWith('land:')) {
         const drop = Number(e.slice(5));
         sfx.land(drop);
@@ -312,7 +319,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
         carryView.dadYaw = Math.atan2(cv.x, cv.z); carryView.catYaw = s.yaw; cv0 = carryView;
       }
       if (s.mode === 'move') cam.setRun(stride.mix.gallop * stride.on); else if (s.mode !== 'air' && s.mode !== 'takeoff') cam.setRun(0); // 뛸 때 화면 각 조금 넓힘(뛰다 뜬 동안은 그대로)
-      cam.update(dt, s.x, camY, s.z, cv0);
+      const off = s.mode === 'climb' && s.climb ? HR.cam.pad + 0.04 : 0; // 벽에 붙음: 보는 점을 면 밖으로(면에 붙은 보는 점이 가구 막힘 상자 안이라 카메라가 몸속으로 당겨지던 것)
+      cam.update(dt, s.x + (s.climb?.wall.nx ?? 0) * off, camY, s.z + (s.climb?.wall.nz ?? 0) * off, cv0);
       fade.update(fadeLock ? FAR : camera.position, s, MV.height, MV.half + MV.radius * 0.5);
     },
     /** 시험용: 같은 입력으로 n 걸음 */

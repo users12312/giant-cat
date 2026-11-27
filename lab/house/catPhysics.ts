@@ -284,6 +284,9 @@ export function createHousePhysics(o: PhysicsOpts) {
       });
     },
     byId: (id: string): PushTarget | undefined => items.find((i) => i.id === id && !i.broken),
+    /** 맞은 물건 돌리기(뛰면서 앞발로 날릴 때 빙글) · 무게(kg) */
+    spin(id: string, x: number, y: number, z: number) { const it = items.find((i) => i.id === id && !i.broken && !i.big && !i.locked); if (it) it.body.angularVelocity.set(x, y, z); },
+    massOf: (id: string) => items.find((i) => i.id === id)?.spec.mass ?? 0.3,
     step(dt: number) {
       clock += dt;
       w.step(dt);

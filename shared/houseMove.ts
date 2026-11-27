@@ -10,12 +10,14 @@ import { strideHz } from './houseGait';
 import { AirState, launch, fallOff, airStep } from './houseAir';
 import { WallGrip, findWall, gripStep, canGrip, wallPoint, wallYaw, wallMax, sideOf, rootFromFeet } from './houseWall';
 
-const R = HR, C = R.clip, MV = R.move, PW = R.paw, AIR = RULES.houseSize.air, D2R = Math.PI / 180;
+const R = HR, C = R.clip, MV = R.move, PW = R.paw, AIR = RULES.houseSize.air, SW = RULES.houseMission.swat, D2R = Math.PI / 180;
 
 export type Mode = 'move' | 'stop' | 'turn' | 'takeoff' | 'air' | 'land' | 'swipe' | 'sitDown' | 'sit' | 'lieDown' | 'loaf' | 'standUp' | 'climb';
 export interface MoveInput { mx: number; mz: number; run: boolean; jump: boolean; paw: boolean; jumpHeld?: boolean; padX?: number; padY?: number } // padX·padY = 카메라 안 거친 손 입력(벽에서 W/S = 위아래, A/D = 옆)
 /** 앞발로 칠 수 있는 물건(바닥 가운데 x,z, 밑면 높이 y, 반지름 r, 높이 h) */
 export interface PawTarget { id: string; x: number; y: number; z: number; r: number; h: number }
+/** 뛰면서 앞발(RULES.houseMission.swat): 지난 시간 · 앞발 쪽(1 = 왼앞발, -1 = 오른앞발) · 겨눈 물건(lab 쪽이 고름) · 맞힘 · 골랐나 */
+export interface Swat { t: number; side: 1 | -1; id: string | null; hit: boolean; picked: boolean }
 
 export interface CatState {
   x: number; y: number; z: number; yaw: number; ground: number;
@@ -27,6 +29,8 @@ export interface CatState {
   turn: { dir: 1 | -1; yaw0: number; scale: number } | null;
   jump: { vx: number; vz: number } | null; // 누른 순간 정한 뛰는 수평 빠르기(누르는 쪽, 없으면 바라보는 쪽) — 서 있으면 웅크린 뒤 이대로 뜸
   swipe: { target: PawTarget | null; yaw0: number; yaw1: number; hit: boolean } | null;
+  swat: Swat | null; // 움직이면서 한쪽 앞발 휘두름(상태와 따로, 걸음 위에 얹음)
+  runUsed: boolean; runArm: boolean; // 이번에 뜬 동안 두 번째 점프(벽 타고 오르기)를 이미 씀 · 눌렀는데 면이 조금 멀어 닿는 대로 붙으려고 기다림
   stand: 'sit' | 'loaf'; toLie: boolean; // 앉았다 일어나 식빵으로 가는 길인가
   climb: WallGrip | null; // 벽 타기(방 벽·가구 옆면·커튼): 면 · 오르는 속도(+ 위) · 옆 속도 · 동작 위상 — shared/houseWall.ts
   wallPush: number; gripCd: number; // 땅에서 면 쪽으로 밀고 있는 시간 · 다시 붙기까지 남은 시간(벽 점프·떨어진 뒤)
@@ -61,7 +65,7 @@ export function turnAngle(f: number) {
 export function createCatState(x: number, z: number, yaw: number, ground = 0): CatState {
   return {
     x, y: ground, z, yaw, ground, speed: 0, mode: 'move', t: 0, walkPhase: 0, runPhase: 0, idleT: 0, restClock: 0,
-    stop: null, turn: null, jump: null, swipe: null, stand: 'sit', toLie: false, queued: null, jumpBuf: 0, pawBuf: 0, climb: null, wallPush: 0, gripCd: 0, air: null, land: null, events: [],
+    stop: null, turn: null, jump: null, swipe: null, swat: null, runUsed: false, runArm: false, stand: 'sit', toLie: false, queued: null, jumpBuf: 0, pawBuf: 0, climb: null, wallPush: 0, gripCd: 0, air: null, land: null, events: [],
   };
 }
 
@@ -137,6 +141,32 @@ function startGrip(s: CatState, w: HouseWorld, dx: number, dz: number, feet: num
   return true;
 }
 
+/** 두 번째 점프 = 벽 타고 오르기(RULES.houseSize.scramble): 누르는 쪽(없으면 바라보는 쪽) 앞 세운 면에 붙어 후다닥 오름.
+ *  벽 타기가 꺼진 곳(시장)도 됨 — 오르는 높이가 정해져 있어 지붕까지는 못 감 */
+function startScramble(s: CatState, w: HouseWorld, mx: number, mz: number, far: number, look = false) {
+  const SC = RULES.houseSize.scramble, CL = RULES.houseSize.climb, k = catScale();
+  if (k > RULES.houseSize.climbMax || s.gripCd > 0 || s.runUsed) return false;
+  const m = Math.hypot(mx, mz);
+  const dx = m > 0.05 ? mx / m : Math.sin(s.yaw), dz = m > 0.05 ? mz / m : Math.cos(s.yaw);
+  const wl = findWall(w, s.x, s.y, s.z, dx, dz, MV.half + SC.reach * far * k / 0.4);
+  if (!wl) return false;
+  if (look) { // 찾기만(기억해 두고 닿으면 붙음) + 면 쪽으로 몸을 던짐(앞 빠르기를 lunge 까지)
+    const a = s.air;
+    if (a) { const L = SC.lunge * Math.sqrt(k / 0.4), v = -(a.vx * wl.nx + a.vz * wl.nz); if (v < L) { a.vx -= wl.nx * (L - v); a.vz -= wl.nz * (L - v); } }
+    return true;
+  }
+  const a = sideOf(wl, s.x, s.z), y = Math.max(s.y, rootFromFeet(wl.y0));
+  if (!wl.open && y > wallMax(wl)) return false; // 방 벽 꼭대기(천장) 가까이: 붙을 곳 없음
+  if (!canGrip(w, wl, a, Math.min(y, wallMax(wl)))) return false;
+  const p = wallPoint(wl, a, CL.face * R.unit + CL.gap);
+  const gain = Math.min(SC.max, SC.gain * Math.sqrt(k / 0.4)), v0 = 2 * gain / SC.time; // 처음 v0 → 끝 0 으로 줄면 gain 만큼 오름
+  const off = Math.max(0, (s.x - p.x) * wl.nx + (s.z - p.z) * wl.nz); // 몸이 서며 면으로 붙는 거리: 한 번에 옮기지 않고 몇 걸음에 걸쳐
+  s.climb = { wall: wl, v: v0, side: 0, phase: 0, run: { t: 0, T: SC.time, v0, off } };
+  s.x = p.x + wl.nx * off; s.z = p.z + wl.nz * off; s.y = y; s.yaw = wallYaw(wl); s.speed = 0; s.air = null; s.wallPush = 0; s.runUsed = true;
+  setMode(s, 'climb'); s.events.push('scramble');
+  return true;
+}
+
 /** 점프(내 맘대로): 누르는 쪽(없으면 바라보는 쪽)으로, 걷던 빠르기(서 있었으면 fwd)로. 높이는 누른 시간(houseAir).
  *  움직이는 중이면 웅크림 없이 바로, 서 있으면 아주 짧게 웅크렸다(takeoff) 뜀 */
 function startJump(s: CatState, w: HouseWorld, mx: number, mz: number) {
@@ -164,8 +194,17 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
   if (inp.jump) s.jumpBuf = AIR.buffer;
   if (inp.paw) s.pawBuf = R.paw.buffer;
   s.jumpBuf = Math.max(0, s.jumpBuf - dt); s.pawBuf = Math.max(0, s.pawBuf - dt); s.gripCd = Math.max(0, s.gripCd - dt);
-  const jumpNow = s.jumpBuf > 0, pawNow = s.pawBuf > 0;
+  const jumpNow = s.jumpBuf > 0;
+  let pawNow = s.pawBuf > 0;
   const busy = mag > 0.05 || jumpNow || pawNow;
+  if (s.mode !== 'air' && s.mode !== 'climb' && s.mode !== 'takeoff') s.runUsed = s.runArm = false;
+  if (s.swat) { s.swat.t += dt; if (s.swat.t >= SW.dur || !['move', 'stop', 'air', 'land'].includes(s.mode)) s.swat = null; }
+  // 뛰면서 앞발: 방향을 누른 채 움직이는 중(또는 공중)이면 멈추지 않고 한쪽 앞발 휘두름
+  if (pawNow && !s.swat && ((s.mode === 'move' && mag > 0.05 && s.speed > SW.moveFrom) || s.mode === 'air')) {
+    s.pawBuf = 0; s.queued = null;
+    s.swat = { t: 0, side: 1, id: null, hit: false, picked: false };
+    s.events.push('swat'); pawNow = false;
+  }
 
   switch (s.mode) {
     case 'move': {
@@ -268,6 +307,12 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
       break;
     case 'air': {
       const a = s.air!;
+      // 두 번째 점프: 앞에 세운 면이 있으면 벽 타고 후다닥 오름(없으면 아무 일 없음 — 미리 누른 점프로 남아 착지에서 뜀)
+      //  면이 조금 멀면(arm 안) 눌러 둔 것으로 기억하고 닿는 대로 붙음 — 순간이동 없이 날아가 붙게
+      if (jumpNow && a.coyote <= 0 && !s.runUsed) {
+        if (startScramble(s, w, inp.mx, inp.mz, 1)) { s.jumpBuf = 0; break; }
+        if (startScramble(s, w, inp.mx, inp.mz, RULES.houseSize.scramble.arm, true)) { s.jumpBuf = 0; s.runArm = true; }
+      } else if (s.runArm && startScramble(s, w, inp.mx, inp.mz, 1)) break;
       if (jumpNow && a.coyote > 0) { // 가장자리에서 막 떨어진 참: 아직 점프 받음
         s.jumpBuf = 0; s.y = s.ground = a.g0;
         s.speed = Math.hypot(a.vx, a.vz); startJump(s, w, inp.mx, inp.mz); if ((s.mode as Mode) === 'takeoff') takeOff(s, w);
@@ -325,9 +370,25 @@ export function stepCat(s: CatState, inp: MoveInput, w: HouseWorld, dt: number, 
         break;
       }
       const pos = { x: s.x, y: s.y, z: s.z };
-      const r = gripStep(g, pos, w, up, side, dt);
+      let force: number | undefined;
+      if (g.run) { // 후다닥 오르는 중: 처음 빠르고 끝에 멈춤(입력 안 봄)
+        g.run.t += dt;
+        const u = Math.min(1, g.run.t / g.run.T);
+        force = g.run.v0 * (1 - u);
+        if (u >= 1) {
+          if (wallClimb() && up > 0.3) { g.run = undefined; force = undefined; } // 거실: 위로 누르고 있으면 그대로 벽에 붙어 계속 오름
+          else { // 못 올라섬: 놓고 미끄러지듯 떨어짐
+            const fy = s.y + CL.foot * R.unit;
+            s.climb = null; s.y = fy; s.gripCd = CL.again; s.jump = null;
+            s.air = fallOff(fy, wl.nx * RULES.houseSize.scramble.out, wl.nz * RULES.houseSize.scramble.out); s.air.coyote = 0;
+            setMode(s, 'air');
+            break;
+          }
+        }
+      }
+      const r = gripStep(g, pos, w, up, side, dt, force);
       s.speed = Math.hypot(g.v, g.side);
-      if (r.k === 'stay') { s.x = pos.x; s.y = pos.y; s.z = pos.z; break; }
+      if (r.k === 'stay') { const o = g.run ? (g.run.off *= Math.exp(-dt * 30)) : 0; s.x = pos.x + wl.nx * o; s.y = pos.y; s.z = pos.z + wl.nz * o; break; }
       s.climb = null;
       if (r.k === 'top' || r.k === 'down') { // 올라섬 · 내려섬
         s.x = r.x; s.z = r.z; s.y = s.ground = r.y; s.yaw = r.yaw; s.speed = 0; s.idleT = 0;
