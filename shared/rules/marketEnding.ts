@@ -29,14 +29,14 @@ export const MARKET_ENDING_RULES = {
   // 거실 꿈(endDream.ts): 어둠 뒤 wait 초 안에 못 띄우면 결과 카드로 · 밝기 몫 · 컷 길이(초) · '꿈이었을까?' 는 마지막 컷 caption 초 뒤
   //  결과 카드는 컷 3 이 끝난 뒤에만(그때 글은 카드와 안 겹치는 자리로 옮김)
   dream: {
-    wait: 7, exposure: 0.62, fadeIn: 0.9, shots: [3.8, 3.8, 4.6] as readonly number[], caption: 0.6,
+    wait: 7, exposure: 0.62, fadeIn: 0.9, shots: [4.6, 4.0, 4.6] as readonly number[], caption: 0.6, // 컷 1 안에 다 덮고 손을 뗌(컷 2 엔 팔이 안 들어옴 · 11-27)
     cat: [0.12, 0.425, 1.72, 200] as readonly number[], // 소파 위 아기 고양이 자리 x, y, z, 바라보는 쪽(도)
     seat: 0.42, // 소파 앉는 면 높이(담요 가장자리가 닿는 곳)
-    pot: [-0.35, 0.012, 0.85] as readonly number[], // 깨진 화분(러그 위, 소파 앞 왼쪽 — 컷 3 에서 앞쪽 작게, 아빠 길과 반대쪽)
+    pot: [-0.1, 0.012, 1.15] as readonly number[], // 깨진 화분(러그 위, 소파 바로 앞 고양이 왼쪽 — 컷 3 앞쪽 가장자리, 아빠 길과 반대쪽 · 11-27 소파 쪽으로 당김)
     // 아빠: from(컷 1 화면 오른쪽 밖) → to(소파 앞, 고양이 오른쪽)에서 쭈그려 덮음 → exit(컷 3 화면 오른쪽 밖)로 나감 (x, z) · 빠르기 m/s · 허리 숙임(도)
     //  face = 덮을 때 바라보는 쪽(도, 0 = 소파 +z) · 아래 시간은 걸어 도착한 뒤 초: 쭈그림 · 덮기 시작 · 다 덮음 · 일어섬 · 한숨 · 나가기
     dad: { from: [1.45, 0.75] as readonly number[], to: [0.5, 1.15] as readonly number[], exit: [2.4, 0.9] as readonly number[], speed: 0.62, lean: 38, face: -30,
-      crouch: 0.35, cover: 0.95, covered: 3.4, stand: 3.9, sigh: 4.3, leave: 5.2 },
+      crouch: 0.3, cover: 0.7, covered: 2.7, stand: 3.1, sigh: 3.4, leave: 3.8 }, // 다 덮음 = 컷 1 끝(4.6초) 전 · 나가기 끝 = 컷 3 시작 전
     // 담요(3차, endBlanket.ts): 고양이보다 큰 둥근 천 지름 size m · 가운데를 몸 가운데에서 머리 반대쪽(엉덩이 쪽)으로 shift m
     //  머리 쪽 살은 '머리까지 거리 − 머리 반지름 × neck' 에서 멈춤(머리·귀는 밖) · 몸 위 볼록 높이 = 몸 꼭대기 × dome 몫(가장자리로 갈수록 소파 면으로)
     //  색 = color 하나 + 가장자리 안쪽 진한 줄 edge(반지름 몫 stripe[0]~[1], 0.82~0.96 안에서) · 천 두께 thick · 매끈함(굴리는 공 반지름 ball) · 주름 folds
@@ -50,13 +50,15 @@ export const MARKET_ENDING_RULES = {
     //  컷 2(가까이): 고양이 가운데에서 dist m · 고양이 얼굴 높이보다 up m 위 · 머리 쪽에서 yaw 도 돈 자리(아빠에서 먼 쪽 = 3/4 각도)
     //   frac = 고양이 몸이 화면 가로에서 차지하는 몫(시야를 이에 맞춤) · lift = 보는 점을 위로 m
     cams: {
-      // 컷 1 = 소파 정면 약간 위(아빠가 들어와 덮는 동안)
-      cut1: { pc: { pos: [0.05, 0.655, -1.55] as readonly number[], look: [0.06, 0.075, 0] as readonly number[], span: 1.2 },
-        tall: { pos: [0.08, 0.72, -1.45] as readonly number[], look: [0.07, 0.07, 0] as readonly number[], span: 0.7 }, push: 0.05 },
+      // 컷 1 = 고양이 왼쪽 옆에서 조금 위(아빠가 들어와 덮는 동안 — 아빠는 고양이 너머에 쭈그려 고양이를 못 가림, 11-27):
+      //  가로 화면 = 왼쪽 위에 아빠 · 오른쪽 아래에 고양이 · 세로 화면 = 고양이 가운데(아빠 몸은 화면 밖, 손·담요만 가장자리에서)
+      cut1: { pc: { pos: [-1.35, 0.55, -0.45] as readonly number[], look: [0.12, 0.15, -0.25] as readonly number[], span: 1.08 },
+        tall: { pos: [-1.35, 0.6, -0.45] as readonly number[], look: [0.08, 0.1, -0.15] as readonly number[], span: 0.58 }, push: 0.05 },
       cut2: { pc: { dist: 0.6, up: 0.25, yaw: 40, frac: 0.45, lift: 0 }, tall: { dist: 0.6, up: 0.25, yaw: 40, frac: 0.7, lift: 0 }, push: 0.05 },
-      // 컷 3 = 넓게(소파·고양이·앞쪽 화분, 고양이가 가운데 1/3) · 세로 화면은 소파 고양이 쪽 끝으로 옮기고 시야 넓게
-      cut3: { pc: { pos: [-0.67, 0.925, -2.67] as readonly number[], look: [-0.12, -0.005, -0.37] as readonly number[], span: 2.5 },
-        tall: { pos: [-0.6, 1.05, -2.0] as readonly number[], look: [-0.2, 0.0, -0.35] as readonly number[], span: 1.35 }, push: 0.04 },
+      // 컷 3 = 서서 내려다본 넓은 컷(고양이 = 화면 가로 15% 넘게, 앞쪽 가장자리에 깨진 화분 — 11-27 소파 쪽으로 당김):
+      //  가로 화면 = 앞 오른쪽 위(고양이 왼쪽 1/3 · 화분 오른쪽 아래) · 세로 화면 = 앞 왼쪽 위(고양이 위쪽 · 화분 아래)
+      cut3: { pc: { pos: [0.695, 1.03, -0.744] as readonly number[], look: [-0.077, -0.131, -0.2] as readonly number[], span: 1.06 },
+        tall: { pos: [-0.242, 0.819, -0.52] as readonly number[], look: [-0.11, -0.087, -0.285] as readonly number[], span: 0.57 }, push: 0.04 },
     },
   },
   // 실패 엔딩 1 = 이동장(endCarrier.ts): 이동장 크기 w·h·d · 문 창살 수·굵기(m) · 자리 = 입구(houseMarket start)에서 북쪽 back m
@@ -77,7 +79,9 @@ export const MARKET_ENDING_RULES = {
   //  카메라: 고양이 둘레를 orbit 초 동안 sweep 도(반 바퀴) · 고양이 몸 span m 가 화면 가로의 frac 몫(가로 · 세로 화면) · 내려다보는 각 elev(도) · 보는 점 높이 look
   //  처음 blend 초 동안 놀이 카메라에서 이어짐 · 돌 방향 = 막힘을 samples 곳 재어 덜 막힌 쪽
   nap: { yawn: 2.0, lie: 1.5, curl: 1.2, card: 6.0, dusk: 0.6,
-    orbit: 10, sweep: 180, span: 0.55, frac: [0.33, 0.5] as readonly number[], elev: 24, look: 0.14, blend: 1.2, samples: 7 },
+    orbit: 10, sweep: 180, span: 0.55, frac: [0.33, 0.5] as readonly number[], elev: 24, look: 0.14, blend: 1.2, samples: 7,
+    // 빛(11-27): 주광 = 카메라 쪽에서 side 도 돈 곳 · 위 up 도 · 세기 k / 테두리 = 카메라 반대쪽(뒤)에서 — 구운 시장 빛만으론 바닥 색에 묻혀 반투명처럼 보였음
+    key: { k: 1.5, color: '#ffe6c8', side: 40, up: 50 }, rim: { k: 1.1, color: '#ffd3a0', side: 30, up: 35 } },
   // 결과 카드 뒤 장면 어둡게(0~1, 카드 쪽이 더 어두움) · 이김(꿈 컷)은 조금만
   cardDim: { fail: 0.42, win: 0.22 },
 } as const;

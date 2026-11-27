@@ -13,6 +13,7 @@ import type { MarketPlay } from './marketPlay';
 import type { Market } from './marketWorld';
 import type { MarketProps } from './marketProps';
 import { createBreaker } from './bigcatBreak';
+import { createViewCone } from './viewCone';
 import { createDust, createBigSfx, createBigHud } from './bigcatFx';
 import { createFlee } from './bigcatFlee';
 import { createOverhead, createFloorPatches } from './bigcatScene';
@@ -28,8 +29,9 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
   const { api } = o, p = api.player, camera = api.camera;
   const dust = createDust(o.scene), sfx = createBigSfx(), hud = createBigHud();
   let landN = 0, landT = 0;
+  const cone = createViewCone(camera); // 진열 화면 밖 빼기(그리기 90)
   const breaker = createBreaker({
-    scene: o.scene, market: o.market, props: o.props, physics: api.physics, stat: api.mw.all(),
+    scene: o.scene, market: o.market, props: o.props, physics: api.physics, stat: api.mw.all(), cone,
     ev: {
       onBreak(at, n, power, domino) {
         dust.puff(at, domino ? 2 : 5, domino ? 1 : 1.3);
@@ -195,7 +197,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
       }
       if (phase === 'grow' || phase === 'rage' || phase === 'run') { flee.update(dt); frame(dt); }
       if (backs.on && (phase === 'end' || api.end.active)) backs.reset(); // 어떤 길로든 끝 장면이 시작됐으면 되돌림
-      breaker.update(dt, camera.position); // 진열은 카메라 둘레 것만(rules bigCat.break.decoFar)
+      cone.update(); breaker.update(dt, camera.position); // 진열은 카메라 둘레·화면 안 것만(rules bigCat.break.decoFar · houseMarket.viewPad)
       dust.update(dt); floor.update(dt);
       shake(dt);
     },

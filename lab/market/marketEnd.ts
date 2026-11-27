@@ -227,6 +227,7 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
     o.daylight(new THREE.Vector3(cx, 9, cz + 3)); // 지붕 위에서 본 하늘·지붕 빛 → 고양이가 밖에서 밝게
     if (set) set.group.visible = false; // 시장 안에 있는 동안은 안 그림(삼각형 아낌)
     yaw0 = s.yaw;
+    p.setFadeLock(true); // 엔딩(솟기·지붕·꿈) 동안 몸은 늘 불투명(카메라가 가까웠던 채로 시작해도 — 11-27 반투명 엔딩)
     win?.begin();
   }
   function breakGlass() { if (burst) return; burst = true; for (const g of glass) g.visible = false; hideFrame(); }
@@ -309,7 +310,7 @@ export function createMarketEnd(o: { player: CatPlayer; camera: THREE.Perspectiv
       if (set) { set.group.visible = false; set.sky.visible = false; }
       for (const u of undo.reverse()) { u.idx.setX(u.t + 1, u.b); u.idx.setX(u.t + 2, u.c); u.idx.needsUpdate = true; }
       undo.length = 0;
-      p.setGrowing(false);
+      p.setGrowing(false); p.setFadeLock(false);
     },
     info: () => ({ on, t: +t.toFixed(2), y: +p.cat.root.position.y.toFixed(2), cam: +camera.position.y.toFixed(2), glassHidden: glass.length > 0 && !glass[0].visible, glass: glass.length, set: !!set, outside }),
   };

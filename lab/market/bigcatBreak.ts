@@ -13,6 +13,7 @@ import type { Solid } from '../../shared/houseWorld';
 import type { Market } from './marketWorld';
 import type { MarketProps } from './marketProps';
 import type { HousePhysics } from '../house/catPhysics';
+import type { ViewCone } from './viewCone';
 import { compactIndex } from './bigcatScene';
 import { buildDebris, appendThick, resetDebris, refreshBounds, createStepper, createDecoCull, type Debris, type Piece, type Region, type Comp } from './bigcatPieces';
 
@@ -28,7 +29,7 @@ export interface BreakEvents {
   onFloor?(foot: Solid[]): void;
 }
 
-export function createBreaker(o: { scene: THREE.Scene; market: Market; props: MarketProps; physics: HousePhysics; stat: Solid[]; ev: BreakEvents }) {
+export function createBreaker(o: { scene: THREE.Scene; market: Market; props: MarketProps; physics: HousePhysics; stat: Solid[]; ev: BreakEvents; cone?: ViewCone }) {
   const regions: Region[] = [], pieces: Piece[] = [], debris: Debris[] = [];
   const undo: { idx: THREE.BufferAttribute; t: number; b: number; c: number }[] = [];
   const cut: Solid[] = []; // 고양이를 막던 붙박이(빅캣 동안 뺌)
@@ -41,7 +42,7 @@ export function createBreaker(o: { scene: THREE.Scene; market: Market; props: Ma
   let clock = 0;
   const m4 = new THREE.Matrix4(), tv = new THREE.Vector3();
   const stepper = createStepper(() => walls, (at, v, size) => o.ev.onLand(at, v, size));
-  const decoCull = createDecoCull(B.decoFar); // 빅캣 동안 먼 진열은 안 그림(세상 삼각형 5만)
+  const decoCull = createDecoCull(B.decoFar, o.cone ?? null); // 빅캣 동안 먼 진열·화면 밖 진열은 안 그림(세상 삼각형 5만 · 그리기 90)
 
   /** 재질 이름(구운 면) · 전구(빛 안 받는 밝은 면 = 'lamp') */
   function matName(m: THREE.Mesh) {

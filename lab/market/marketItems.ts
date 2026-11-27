@@ -1,5 +1,5 @@
 // 시장 움직이는 물건 110자리(market-meta.json props, 모델 18종 market-props.glb) → 거실 물리(lab/house/catPhysics.ts)가 받는 ItemSpec 목록 + 그리기.
-// 그리기: 종류마다 InstancedMesh 한 번(18번). 물리는 대리 물체(view)를 옮기고 flush 가 인스턴스 행렬을 옮겨 적음(거실 catMore 와 같은 흐름).
+// 그리기: 18종을 BatchedMesh 하나로 한 번(11-27, 전엔 종류마다 InstancedMesh 18번). 물리는 대리 물체(view)를 옮기고 flush 가 행렬을 옮겨 적음(거실 catMore 와 같은 흐름).
 // 모양: 모델 둘레 상자(원점 = 바닥 가운데)에서 — 공(귤·사과·양배추) · 원기둥(양동이·대야·그릇 탑·시루·의자·소쿠리) · 상자(그 밖). 모양 가운데로 옮긴 모델을 그림.
 // 밝기: 놓인 자리 둘레의 구운 빛(marketProps.lightAt)을 인스턴스 색으로(미리보기와 같음). 깨지는 것(그릇 탑·시루)은 거실 catShatter 가 원래 모양을 잘라 조각을 만듦.
 // 점수·필요 크기·먹기 = shared/rules/houseMarket.ts items(종류 이름 · 광장 앞 상자 벽은 'wallcrate').
@@ -44,38 +44,49 @@ export function marketRule(id: string) {
 export function buildMarketItems(scene: THREE.Scene, meta: MarketMeta, props: MarketProps, env: (x: number, z: number) => THREE.Texture | null) {
   const items: ItemSpec[] = [];
   const models: Record<string, ItemModel> = {};
-  const mat = propMat();
-  const byKind = new Map<string, { im: THREE.InstancedMesh; list: { proxy: THREE.Object3D; i: number }[]; cols: Float32Array | null }>();
   const plan = new Map<string, MarketMeta['props']>();
   for (const p of meta.props) { if (!plan.has(p.m)) plan.set(p.m, []); plan.get(p.m)!.push(p); }
-  const count: Record<string, number> = {};
-  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  // 모양(종류마다 가운데로 옮김) → 한 BatchedMesh 크기
+  const geos = new Map<string, { geo: THREE.BufferGeometry; c: THREE.Vector3; sz: THREE.Vector3; bb: THREE.Box3 }>();
+  let nV = 0, nI = 0, nInst = 0;
   for (const [kind, list] of plan) {
-    const K = KINDS[kind], g0 = props.geos.get(kind);
-    if (!K || !g0) { console.warn('[market] 물건 모양 없음', kind); continue; }
+    const g0 = props.geos.get(kind);
+    if (!KINDS[kind] || !g0) { console.warn('[market] 물건 모양 없음', kind); continue; }
     g0.computeBoundingBox();
     const bb = g0.boundingBox!, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
-    const geo = g0.clone().translate(-c.x, -c.y, -c.z); // 모양 가운데 = 물리 몸 가운데
-    const im = new THREE.InstancedMesh(geo, mat, list.length);
-    im.name = 'mi_' + kind; im.frustumCulled = false;
-    const rows: { proxy: THREE.Object3D; i: number }[] = [];
+    const geo = sameAttrs(g0.clone().translate(-c.x, -c.y, -c.z)); // 모양 가운데 = 물리 몸 가운데
+    geos.set(kind, { geo, c, sz, bb });
+    nV += geo.getAttribute('position').count; nI += geo.index!.count; nInst += list.length;
+  }
+  const bm = new THREE.BatchedMesh(nInst, nV, nI, propMat());
+  bm.name = 'mi_items'; bm.frustumCulled = false; bm.sortObjects = false; // 물건마다 화면 밖이면 안 그림(perObjectFrustumCulled) · 모두 한 번에 그림
+  const rows: { proxy: THREE.Object3D; id: number; shown: boolean }[] = [];
+  const count: Record<string, number> = {};
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  let tris = 0;
+  for (const [kind, list] of plan) {
+    const K = KINDS[kind], G = geos.get(kind);
+    if (!K || !G) continue;
+    const { geo, c, sz, bb } = G, gid = bm.addGeometry(geo);
     const R = Math.max(sz.x, sz.z) / 2;
     const shape: ItemSpec['shape'] = K.shape === 'ball' ? { kind: 'ball', r: Math.max(sz.x, sz.y, sz.z) / 2 }
       : K.shape === 'cyl' ? { kind: 'cyl', r: R, h: sz.y } : { kind: 'box', x: sz.x, y: sz.y, z: sz.z };
-    list.forEach((p, i) => {
+    list.forEach((p) => {
       const base = isWall(p) ? 'wallcrate' : kind;
       const id = base + (count[base] = (count[base] ?? -1) + 1);
       const r = p.r, cx = c.x * Math.cos(r) + c.z * Math.sin(r), cz = -c.x * Math.sin(r) + c.z * Math.cos(r);
       const proxy = new THREE.Object3D();
       items.push({ id, label: K.label, shape, mass: K.mass, mat: K.mat, breakable: K.breakable, at: [p.p[0] + cx, p.p[2] + cz, r * 180 / Math.PI], y: p.p[1] + (bb.min.y + 0.0) , view: proxy });
       // 처음 자리 행렬(물리가 첫 걸음 전에도 보이게)
+      const iid = bm.addInstance(gid);
       q.setFromAxisAngle(up, r);
       M.compose(new THREE.Vector3(p.p[0] + cx, p.p[1] + c.y, p.p[2] + cz), q, new THREE.Vector3(1, 1, 1));
-      im.setMatrixAt(i, M);
+      bm.setMatrixAt(iid, M);
       const col = props.lightAt(p.p[0], p.p[1], p.p[2], R + 0.1);
       if (p.c) col.multiply(new THREE.Color(p.c));
-      im.setColorAt(i, col);
-      rows.push({ proxy, i });
+      bm.setColorAt(iid, col);
+      rows.push({ proxy, id: iid, shown: true });
+      tris += geo.index!.count / 3;
       if (K.breakable) { // 깨질 때 자를 원래 모양(꼭짓점 색 × 재질 색 = 흰색)
         const mm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
         const e = env(p.p[0], p.p[2]); if (e) mm.envMap = e;
@@ -83,32 +94,34 @@ export function buildMarketItems(scene: THREE.Scene, meta: MarketMeta, props: Ma
         models[id] = { obj, shards: [obj] };
       }
     });
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    scene.add(im);
-    byKind.set(kind, { im, list: rows, cols: im.instanceColor ? (im.instanceColor.array as Float32Array).slice() : null });
   }
+  scene.add(bm);
   let view: THREE.Vector3 | null = null, far2 = Infinity;
-  /** 물리 걸음마다: 대리 물체 자리 → 인스턴스 행렬(먹는 중 작아짐). 먹거나 깨진 것 · 카메라에서 far m 넘는 것(setView)은 빼고 앞쪽에 모아 count 를 줄임(세상 삼각형 5만) */
+  /** 물리 걸음마다: 대리 물체 자리 → 인스턴스 행렬(먹는 중 작아짐). 먹거나 깨진 것 · 카메라에서 far m 넘는 것(setView)은 안 그림(세상 삼각형 5만) ·
+   *  화면 밖은 BatchedMesh 가 물건마다 뺌 — 18종이 그리기 한 번(11-27 빅캣 그리기 90) */
   function flush() {
-    for (const { im, list, cols } of byKind.values()) {
-      let n = 0;
-      const C = im.instanceColor?.array as Float32Array | undefined;
-      for (const r of list) {
-        const pr = r.proxy;
-        if (!pr.visible || (view && pr.position.distanceToSquared(view) > far2)) continue;
-        M.compose(pr.position, pr.quaternion, pr.scale);
-        im.setMatrixAt(n, M);
-        if (C && cols && n !== r.i) C.set(cols.subarray(r.i * 3, r.i * 3 + 3), n * 3);
-        n++;
-      }
-      im.count = n;
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    for (const r of rows) {
+      const pr = r.proxy, show = pr.visible && !(view && pr.position.distanceToSquared(view) > far2);
+      if (show !== r.shown) { bm.setVisibleAt(r.id, show); r.shown = show; }
+      if (!show) continue;
+      M.compose(pr.position, pr.quaternion, pr.scale);
+      bm.setMatrixAt(r.id, M);
     }
   }
-  /** 그릴 거리: 카메라 자리(매 화면 같은 벡터를 읽음) · far m(Infinity = 다 그림) */
-  function setView(cam: THREE.Vector3 | null, far = Infinity) { view = cam; far2 = far * far; }
-  const tris = [...byKind.values()].reduce((a, { im }) => a + (im.geometry.index ? im.geometry.index.count : im.geometry.getAttribute('position').count) / 3 * im.count, 0);
-  return { items, models, flush, setView, count: items.length, tris: Math.round(tris), meshes: [...byKind.values()].map((b) => b.im) };
+  /** 그릴 거리: 카메라 자리(매 화면 같은 벡터를 읽음) · far m(Infinity = 다 그림). 다 그림으로 바뀌면 바로 다시 씀 */
+  function setView(cam: THREE.Vector3 | null, far = Infinity) {
+    const all = !cam && !!view;
+    view = cam; far2 = far * far;
+    if (all) flush();
+  }
+  return { items, models, flush, setView, count: items.length, tris: Math.round(tris), meshes: [bm] };
+}
+
+/** BatchedMesh 는 모양들의 속성이 같아야 함: 색이 없으면 흰색 · 색인이 없으면 0..n */
+function sameAttrs(g: THREE.BufferGeometry) {
+  const n = g.getAttribute('position').count;
+  if (!g.getAttribute('color')) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+  if (!g.index) g.setIndex([...Array(n).keys()]);
+  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
+  return g;
 }

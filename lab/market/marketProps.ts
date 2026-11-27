@@ -34,7 +34,13 @@ export function propMat() {
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = 'varying float vShade;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      vec3 nW = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+      #if defined( USE_BATCHING )
+        vec3 nW = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * normal);
+      #elif defined( USE_INSTANCING )
+        vec3 nW = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+      #else
+        vec3 nW = normalize(mat3(modelMatrix) * normal);
+      #endif
       vShade = mix(0.5, 1.0, nW.y * 0.5 + 0.5);`);
     sh.fragmentShader = 'varying float vShade;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vShade;');
   };

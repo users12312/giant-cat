@@ -182,7 +182,8 @@ export async function createMarketPlay(o: MarketPlayOpts) {
       if (!owned) sfx.update(dt); // 엔딩 장면 동안 시장 바탕 소리 쉼
       if (!ending() && !p.held && hideAt(s.x, s.z, s.ground)?.kind === 'narrow') stamp('m_hide');
       if (!end.active) o.props.cullDeco(o.camera.position, MR.decoFar); // 먼 진열 장식은 안 그림(세상 삼각형 5만)
-      items.setView(end.active ? null : o.camera.position, MR.itemFar);
+      items.setView(end.active ? null : o.camera.position, MR.itemFar); // 화면 밖 물건은 BatchedMesh 가 뺌
+      if (owned) items.flush(); // 엔딩이 고양이를 쥔 동안은 물리 걸음이 안 불러 줌(카메라가 돌면 다시 골라야)
       if (peek && !ending()) { // 상자 벽 비추기: 고양이 쪽 위에서 상자 벽을 봄
         peek.t += dt;
         const u = Math.min(1, peek.t / 0.6) * Math.min(1, (MR.gate.secs - peek.t) / 0.6);

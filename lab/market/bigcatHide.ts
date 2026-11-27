@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import type { Market } from './marketWorld';
+import { fitBounds } from './bigcatScene';
 
 const C = RULES.bigCat.cull;
 
@@ -46,7 +47,8 @@ export function createBackHide(market: Market) {
         g.setIndex(keep.length ? new THREE.BufferAttribute(big ? new Uint32Array(keep) : new Uint16Array(keep), 1) : null);
         if (!keep.length) m.visible = false;
         cut += idx.count / 3 - keep.length / 3;
-        undo.push(() => { g.setIndex(idx); m.visible = vis; });
+        const fit = fitBounds(g, keep); // 남은 면만 감싸는 둘레(화면 밖이면 그리기 호출도 빠짐)
+        undo.push(() => { g.setIndex(idx); fit(); m.visible = vis; });
       });
     },
     /** 되돌림(끝 장면 시작 전 · [한 판 더]) — 바꿔 끼운 차례 거꾸로 */

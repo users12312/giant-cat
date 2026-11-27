@@ -18,7 +18,23 @@ export function compactIndex(mesh: THREE.Mesh) {
   const vis = mesh.visible;
   g.setIndex(keep.length ? new THREE.BufferAttribute(orig.count > 65535 || g.getAttribute('position').count > 65535 ? new Uint32Array(keep) : new Uint16Array(keep), 1) : null);
   if (!keep.length) mesh.visible = false;
-  return () => { g.setIndex(orig); mesh.visible = vis; };
+  const fit = fitBounds(g, keep);
+  return () => { g.setIndex(orig); fit(); mesh.visible = vis; };
+}
+
+/** 남은 삼각형(keep 색인)만 감싸는 둘레 구·상자로(11-27): 반쪽 시장 크기 둘레가 그대로면 몇 개 안 남은 덩어리도 화면 밖에서 안 빠져 그리기 호출을 씀.
+ *  되돌리는 함수(원래 둘레) */
+export function fitBounds(g: THREE.BufferGeometry, keep: number[]) {
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  if (!g.boundingBox) g.computeBoundingBox();
+  const s0 = g.boundingSphere!.clone(), b0 = g.boundingBox!.clone();
+  if (keep.length) {
+    const pa = g.getAttribute('position'), box = new THREE.Box3(), v = new THREE.Vector3();
+    for (const i of keep) box.expandByPoint(v.fromBufferAttribute(pa, i));
+    g.boundingBox!.copy(box);
+    box.getBoundingSphere(g.boundingSphere!);
+  }
+  return () => { g.boundingSphere!.copy(s0); g.boundingBox!.copy(b0); };
 }
 
 /** 머리 위 철골: build(쉴 때 미리) · arm(빅캣 시작 — 부서짐 arm 보다 먼저: 접은 삼각형 빼기는 그쪽이 한 번에) · reset([한 판 더]) */

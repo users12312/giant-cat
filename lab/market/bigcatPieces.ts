@@ -9,6 +9,7 @@ import type * as CANNON from 'cannon-es';
 import { RULES } from '../../shared/rules';
 import type { Solid } from '../../shared/houseWorld';
 import type { MarketProps } from './marketProps';
+import type { ViewCone } from './viewCone';
 
 const B = RULES.bigCat.break;
 
@@ -207,8 +208,8 @@ export function createStepper(walls: () => Solid[], onLand: (at: THREE.Vector3, 
 }
 
 /** 진열 장식 고르기(빅캣 동안 — 원래 marketProps.cullDeco 대신): 카메라에서 far m 안 것 + 날아가는(눕는) 조각만 앞쪽 칸에 모아 count 를 줄임.
- *  카메라가 0.5 m 넘게 움직였거나 조각이 새로 움직이기 시작했을 때(touch)만 다시 고름 */
-export function createDecoCull(far: number) {
+ *  cone 이 있으면 화면 밖 것도 뺌(11-27 그리기 90 — 다 빠진 종류는 그리기 호출 없음) · 카메라가 0.5 m 넘게 움직였거나 돌았거나 조각이 새로 움직이기 시작했을 때(touch)만 다시 고름 */
+export function createDecoCull(far: number, cone: ViewCone | null = null) {
   const kinds = new Map<Deco, (Piece | null)[]>();
   const last = new THREE.Vector3(1e9, 0, 0), m4 = new THREE.Matrix4(), mo = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
   let dirty = true, on = false;
@@ -226,7 +227,8 @@ export function createDecoCull(far: number) {
       let n = 0;
       d.pos.forEach((at, i) => {
         const p = list[i];
-        if (cam && !(p && (p.state === 1 || p.state === 2)) && (p ? p.c : at).distanceToSquared(cam) > f2) { if (p) p.deco!.slot = -1; return; }
+        const w = p ? p.c : at;
+        if (cam && !(p && (p.state === 1 || p.state === 2)) && (w.distanceToSquared(cam) > f2 || (cone && !cone.sees(w, 0.4)))) { if (p) p.deco!.slot = -1; return; } // 멀거나 화면 밖(11-27)
         put(d, i, n++, p);
       });
       d.im.count = n; d.im.visible = n > 0; // 하나도 없으면 그리기 호출도 뺌
@@ -243,7 +245,8 @@ export function createDecoCull(far: number) {
     all() { on = false; lay(null); },
     cull(cam: THREE.Vector3 | null) {
       if (!cam) { if (on) { on = false; lay(null); } return; }
-      if (on && !dirty && cam.distanceToSquared(last) < 0.25) return;
+      const mv = cone ? cone.moved(0.5) : cam.distanceToSquared(last) >= 0.25; // 0.5 m 넘게 움직였거나 (화면 고르기면) 돌았을 때만
+      if (on && !dirty && !mv) return;
       on = true; dirty = false; last.copy(cam);
       lay(cam);
     },

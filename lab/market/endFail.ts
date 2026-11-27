@@ -2,7 +2,7 @@
 //  · 이동장 = 시장에서 상인에게 catchMax 번 잡힘(merchants → marketPlay onCaught): 장면은 endCarrier.ts(안고 → 넣고 → 문 닫힘 → 창살 사이 얼굴) → 결과 카드
 //  · 낮잠 = 시장 시간이 끝남(marketHud timeUp, 빅캣 못 감): 그 자리에서 하품 → 엎드려 몸 말고 잠(이김 엔딩과 같은 napPose) · 카메라가 고양이 둘레를 천천히 반 바퀴
 //    (고양이 = 화면 가로 1/3 쯤, 돌 방향은 막힘이 적은 쪽) · 해가 기울어 어두워짐 · 상인들은 서서 쳐다봄 → 결과 카드
-// 엔딩 동안 몸 반투명 끔(catPlayer.setFadeLock) · 조작 고양이는 장면 동안 쉼(ownsCat) · 상인 머리도 쉼(createCrowd) · 누르면(탭·클릭·스페이스) 건너뛰기.
+// 엔딩 동안 몸 반투명 끔(catPlayer.setFadeLock) · 낮잠은 주광·테두리 빛을 잠깐 더함(바닥 색에 안 묻히게) · 조작 고양이는 장면 동안 쉼(ownsCat) · 상인 머리도 쉼(createCrowd) · 누르면(탭·클릭·스페이스) 건너뛰기.
 // 숫자 shared/rules/marketEnding.ts carrier·nap.
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
@@ -35,6 +35,24 @@ export function createFailEnd(o: FailOpts) {
   // 낮잠 카메라: 도는 가운데 · 처음 각 · 방향(+1/-1) · 거리 · 막힌 곳 수(시험용)
   const napC = new THREE.Vector3();
   let a0 = 0, sgn = 1, napD = 1, napBad = 0;
+  // 낮잠 빛(11-27): 시장은 구운 빛 + 바닥 높이 빛 탐침만이라 해 질 녘 엎드린 고양이가 바닥 색에 묻혀 반투명처럼 보였음 →
+  //  카메라 쪽 위에서 비추는 주광 + 뒤에서 테두리 빛(빛 받는 재질 = 고양이·상인뿐, 구운 시장은 그대로) · 장면 동안만
+  const key = new THREE.DirectionalLight(NP.key.color, 0), rim = new THREE.DirectionalLight(NP.rim.color, 0);
+  key.name = 'nap_key'; rim.name = 'nap_rim';
+  function lights(on: boolean) {
+    for (const l of [key, rim]) { if (on) o.scene.add(l, l.target); else { o.scene.remove(l, l.target); l.intensity = 0; } }
+  }
+  /** 카메라 자리(cam)에서 본 쪽으로 빛을 놓음(w = 켜지는 몫 0~1) */
+  function aimLights(w: number) {
+    const a = Math.atan2(cam.position.x - napC.x, cam.position.z - napC.z);
+    const place = (l: THREE.DirectionalLight, yaw: number, up: number) => {
+      const e = up * D2R;
+      l.position.set(napC.x + Math.sin(yaw) * Math.cos(e) * 3, napC.y + Math.sin(e) * 3, napC.z + Math.cos(yaw) * Math.cos(e) * 3);
+      l.target.position.copy(napC);
+    };
+    place(key, a + NP.key.side * D2R, NP.key.up); place(rim, a + Math.PI - NP.rim.side * D2R, NP.rim.up);
+    key.intensity = NP.key.k * w; rim.intensity = NP.rim.k * w;
+  }
 
   function card() {
     if (carded || !kind) return;
@@ -50,6 +68,7 @@ export function createFailEnd(o: FailOpts) {
   /** 낮잠: 조작을 넘겨받음(땅에 섰을 때) · 도는 거리 = 고양이 몸이 화면 가로의 frac 몫 · 방향 = 막힘 적은 쪽 */
   function ownNap() {
     owned = true; pt = 0;
+    lights(true);
     const s = p.state;
     cat0.set(s.x, s.ground, s.z); catYaw = s.yaw;
     cam0.copy(cam.position); cam.getWorldDirection(look0).multiplyScalar(cam0.distanceTo(cat0)).add(cam0);
@@ -77,6 +96,7 @@ export function createFailEnd(o: FailOpts) {
     cam.position.lerpVectors(cam0, tv, w);
     look.lerpVectors(look0, napC, w); cam.lookAt(look);
     o.renderer.toneMappingExposure = e0 * (1 - (1 - NP.dusk) * sm(pt / NP.card)); // 해가 기울어 어두워짐
+    aimLights(sm(pt / NP.blend));
     o.crowd.update(dt, napC, 0);
     if (pt >= NP.card) card();
   }
@@ -122,7 +142,7 @@ export function createFailEnd(o: FailOpts) {
       if (!kind) return;
       offSkip?.(); offSkip = null; cineOn(false);
       o.renderer.toneMappingExposure = e0;
-      p.setFadeLock(false);
+      p.setFadeLock(false); lights(false);
       if (p.held) p.hold(null);
       poser.release(); o.crowd.release(); carrier.reset();
       kind = null; owned = false;
