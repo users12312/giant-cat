@@ -172,6 +172,8 @@ export function createShatter(o: ShatterCtx) {
 
   return {
     spawn, clear, warm,
+    /** 큰 착지 먼지(와르르 — catChainFx): 깨짐과 같은 둥근 먼지만(자국 없음) */
+    dust: (x: number, y: number, z: number, r: number) => fx.burst('', x, y, z, r, undefined, 0, 0),
     step(dt: number) {
       if (warmG && warmN >= 3) { fx.warmDone(); o.scene.remove(warmG); warmG = null; } // 재질은 지우지 않음(지우면 셰이더도 같이 버려짐)
       for (const b of breaks) {

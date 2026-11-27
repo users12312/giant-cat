@@ -62,17 +62,21 @@ export function createCatSfx() {
     },
     /** 꿈쩍 않음: 무거운 물건에 막힘(낮고 짧은 '툭', 작게) */
     nope() { tone('sine', 260, 200, 0.08, 0.1); noise(0.03, 600, 1, 0.04); },
+    /** 쿵: 큰 와르르(멈칫 순간) — 낮은 통 + 짧은 바람(사람 소리 아님) */
+    boom(k = 1) { if (!sx.play('thud', Math.min(1, 0.7 * k), 0.78, 0.03)) { tone('sine', 150, 70, 0.32, 0.26 * k); } noise(0.22, 520, 0.6, 0.07 * k, 0.01); },
+    /** 뽁: 장치가 저절로 다시 세워짐(빠른 판) — 작고 높은 방울 둘 */
+    pop() { tone('sine', 700, 1300, 0.08, 0.1); tone('sine', 900, 1700, 0.07, 0.06, 0.07); },
     /** 휙: 앞발을 허공에 */
     swish() { noise(0.12, 2400, 0.7, 0.05); },
     /** 물건이 부딪힘(세기 = 속도 m/s). 종류: cup·ceramic 땡그랑 · ball·yarn 통통 · fruit 퐁 · remote·plastic 탁 · paper 퍽 · soft 폭 · wood 톡 · shatter 와장창(작게) */
-    impact(kind: string, v: number) {
-      const k = Math.min(1, v / 3), j = jitter0(0.08), vol = 0.25 + 0.75 * k; // 세게 부딪힐수록 크게
+    impact(kind: string, v: number, rate = 1, volK = 1) { // rate·volK = 와르르 덩어리를 따라 음·크기가 오름(catChainFx tone)
+      const k = Math.min(1, v / 3), j = jitter0(0.08) * rate, vol = (0.25 + 0.75 * k) * volK; // 세게 부딪힐수록 크게
       const real: Record<string, [string, number, number]> = {
         cup: ['ceramic', 0.8, 1], ceramic: ['ceramic', 0.8, 1], wood: ['wood', 0.85, 1], shatter: ['shatter', 0.9, 1], metal: ['metal', 0.8, 1],
         remote: ['plastic', 0.8, 1], plastic: ['plastic', 0.8, 1], paper: ['thud', 0.6, 1.3], book: ['thud', 0.75, 1.15],
       };
       const r = real[kind];
-      if (r && sx.play(r[0], r[1] * vol, r[2])) return;
+      if (r && sx.play(r[0], Math.min(1, r[1] * vol), r[2] * rate)) return;
       switch (kind) {
         case 'cup': case 'ceramic':
           tone('sine', 2150 * j, 2050 * j, 0.32, 0.12 * k + 0.02); tone('sine', 3380 * j, 3300 * j, 0.22, 0.06 * k + 0.01); noise(0.03, 5000, 2, 0.06 * k); break;

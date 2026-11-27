@@ -1,32 +1,44 @@
 // 와르르 장치 5종(docs/아파트-설계.md 2장): ① 줄 도미노 · ② 탑 무너짐 · ③ 굴러가기 · ④ 쏟아짐 · ⑤ 쓸어내기.
 // 장치 = 물리 물건 id 몇 개 + 종류별 '연쇄 돕기'(물리만으로는 잘 안 이어지는 것을 살짝 밀어 줌). 물건 자체는 catPhysics 의 같은 물건 흐름(떨어짐·깨짐·소리·게이지).
 // 한 장치는 여러 조각(part)일 수 있음: 같은 group(예: 상자 탑 → 공 → 생수병 줄)이 이어지면 '연쇄 ×2·×3'.
-// 숫자 shared/rules/chain.ts. 물리 몸은 physics.byId 가 돌려주는 물건(몸 body·제자리 home)을 그대로 씀 — catPhysics 를 고치지 않으려고(나중에 bodyOf 손잡이로 바꾸면 좋음).
-// 아빠가 장치 물건 하나를 치우면(restored) 그 장치 전체를 다시 세움 = 재장전. 시험 손잡이 window.__chain(기록: 장치 한 번마다 · 와르르 덩어리마다).
+// 숫자 shared/rules/chain.ts. 물리 몸은 physics.bodyOf 가 돌려주는 물건(몸 body·제자리 home)을 그대로 씀.
+// 아빠가 장치 물건 하나를 치우면(restored) 그 장치 전체를 다시 세움 = 재장전. 빠른 판은 끝난 뒤 고양이가 멀리 있으면 저절로 다시 세움(통 튀어나옴).
+// 탑은 맞기 전까지 굳힘(고양이가 가까이 오면 풀림). 시험 손잡이 window.__chain(기록: 장치 한 번마다 · 와르르 덩어리마다).
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RULES } from '../../shared/rules';
-import type { HousePhysics } from './catPhysics';
+import type { HousePhysics, ItemBody } from './catPhysics';
 
 const C = RULES.chain;
 type V2 = [number, number];
-interface It { id: string; body: CANNON.Body; home: CANNON.Vec3; homeQ: CANNON.Quaternion; broken: boolean; eaten?: boolean; hand: unknown; toppled: boolean; mesh: THREE.Object3D; spec: { mass: number } }
+type It = ItemBody;
 export type PartDef = { name: string; group: string } & (
   | { kind: 'domino'; ids: string[]; dir: V2 }
-  | { kind: 'tower'; ids: string[]; dir: V2 } // 아래 → 위
+  | { kind: 'tower'; ids: string[]; dir: V2; alt?: V2 } // 아래 → 위 · alt = 고양이가 dir 쪽에 서서 밀 때 넘어질 쪽
   | { kind: 'roll'; ids: [string]; target: string[]; from?: string } // 굴러가 닿을 것(먼저 선 것) · from = 이 조각이 시작되면 같이 돎
   | { kind: 'spill'; ids: string[]; dir: V2; slots: { p: [number, number, number]; q: [number, number, number, number] }[] } // ids[0] = 받침, 나머지 = 속(받침 좌표 slots)
   | { kind: 'sweep'; ids: string[]; dir: V2; out: V2 });
-interface Part { def: PartDef; its: It[]; state: 'armed' | 'run' | 'done'; t0: number; still: number; due: Map<It, number>; pushed: Set<It>; locked: Set<It>; tip: number; awakeMax: number; i0: number }
+interface Part { def: PartDef; its: It[]; state: 'armed' | 'run' | 'done'; t0: number; t1: number; still: number; due: Map<It, number>; pushed: Set<It>; locked: Set<It>; tip: number; awakeMax: number; i0: number; dir: V2; again: boolean; grace: number }
 export interface ChainRun { group: string; t0: number; dur: number; moved: number; total: number; parts: string[]; awakeMax: number }
 
 const upOf = (q: CANNON.Quaternion) => 1 - 2 * (q.x * q.x + q.z * q.z);
-const G_ITEM = 1, G_ALL = 15; // catPhysics 의 충돌 무리(물건 · 막힘·물건·고양이·조각)
+const G_ITEM = 1, G_CAT = 4, G_ALL = 15; // catPhysics 의 충돌 무리(물건 · 고양이 · 막힘·물건·고양이·조각)
 
-export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayoff?(group: string, at: THREE.Vector3, moved: number): void }) {
+export interface ChainOpts {
+  physics: HousePhysics; defs: PartDef[];
+  /** 고양이 발 자리 · 몸 배율(탑 풀기 · 저절로 다시 세우기 거리) */
+  cat?: () => { x: number; z: number; k: number };
+  /** true = 빠른 판(끝난 장치를 저절로 다시 세움) */
+  quick?: () => boolean;
+  onPayoff?(group: string, at: THREE.Vector3, moved: number): void;
+  /** 저절로 다시 세움(빠른 판) */
+  onRearm?(group: string, at: THREE.Vector3): void;
+}
+export function createChains(o: ChainOpts) {
   let clock = 0;
-  const find = (id: string) => o.physics.byId(id) as unknown as It | undefined;
-  const parts: Part[] = o.defs.map((def) => ({ def, its: def.ids.map(find).filter((x): x is It => !!x), state: 'armed', t0: 0, still: 0, due: new Map(), pushed: new Set(), locked: new Set(), tip: -1, awakeMax: 0, i0: 0 }));
+  const find = (id: string) => { const it = o.physics.bodyOf(id); return it && !it.broken ? it : undefined; };
+  const parts: Part[] = o.defs.map((def) => ({ def, its: def.ids.map(find).filter((x): x is It => !!x), state: 'armed', t0: 0, t1: 0, still: 0, due: new Map(), pushed: new Set(), locked: new Set(), tip: -1, awakeMax: 0, i0: 0, dir: [1, 0], again: false, grace: 0 }));
+  const pops: { mesh: THREE.Object3D; t: number }[] = [];
   const runs: ChainRun[] = [], bursts: { t: number; n: number; items: number; dur: number; groups: string[] }[] = [];
   const live = new Map<string, { t0: number; parts: Set<string>; awakeMax: number }>();
   const tmpQ = new CANNON.Quaternion(), tmpV = new CANNON.Vec3();
@@ -47,6 +59,10 @@ export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayo
     b.type = CANNON.Body.DYNAMIC; b.mass = it.spec.mass; b.updateMassProperties();
     b.collisionFilterGroup = G_ITEM; b.collisionFilterMask = G_ALL; b.wakeUp();
   }
+  // ---- ② 탑: 맞기 전엔 굳힘(움직이지 않는 몸, 부딪힘은 그대로) ----
+  function freeze(it: It) { const b = it.body; b.velocity.setZero(); b.angularVelocity.setZero(); b.type = CANNON.Body.STATIC; b.mass = 0; b.updateMassProperties(); b.aabbNeedsUpdate = true; }
+  function thaw(it: It) { const b = it.body; b.type = CANNON.Body.DYNAMIC; b.mass = it.spec.mass; b.updateMassProperties(); b.sleep(); }
+  const catFar = (p: Part) => { const c = o.cat?.(), h = p.its[0]?.home; return c && h ? Math.hypot(c.x - h.x, c.z - h.z) - c.k * 0.5 : 99; };
   function armSpill(p: Part) {
     const pose = { p: new CANNON.Vec3(), q: new CANNON.Quaternion() };
     const h = p.its[0].body; h.position.copy(p.its[0].home); h.quaternion.copy(p.its[0].homeQ);
@@ -72,8 +88,9 @@ export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayo
   }
 
   function arm(p: Part) {
-    p.state = 'armed'; p.due.clear(); p.pushed.clear(); p.tip = -1; p.still = 0; p.awakeMax = 0;
-    if (p.def.kind === 'spill') armSpill(p);
+    p.state = 'armed'; p.due.clear(); p.pushed.clear(); p.tip = -1; p.still = 0; p.awakeMax = 0; p.again = false;
+    if (p.def.kind === 'spill') { armSpill(p); p.its[0].body.collisionFilterMask = G_ALL; }
+    if (p.def.kind === 'tower') { for (const it of p.locked) thaw(it); p.locked.clear(); }
   }
   parts.forEach(arm);
 
@@ -94,28 +111,51 @@ export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayo
     h.velocity.set(dx * C.spill.kick, C.spill.up, dz * C.spill.kick);
     h.angularVelocity.set(dz * C.spill.spin, 0, -dx * C.spill.spin); // 넘어질 쪽으로 기울며 굴러떨어짐(축 = 위 × 방향)
   }
+  /** 탑 한 칸을 넘어질 쪽으로 기울이며 밂(층마다 더 세게 — 위 칸이 멀리 날고 아래 칸은 그 자리에 쓰러짐) */
+  function tip(it: It, dx: number, dz: number, i: number, bottom: boolean, k = 1) {
+    if (it.broken || it.hand) return;
+    const b = it.body, f = (1 + 0.3 * i) * k, w = C.tower.spin * f * (bottom ? 0.8 : 1);
+    b.wakeUp();
+    const v = bottom ? C.tower.slide * k : C.tower.push * f;
+    b.velocity.x += dx * v; b.velocity.z += dz * v; b.velocity.y += bottom ? 0 : C.tower.up;
+    b.angularVelocity.set(b.angularVelocity.x + dz * w, b.angularVelocity.y + (Math.random() - 0.5) * 1.5, b.angularVelocity.z - dx * w); // 축 = 위 × 방향
+  }
   function start(p: Part) {
     if (p.state !== 'armed') return;
     p.state = 'run'; p.t0 = clock; p.still = 0;
     const g = live.get(p.def.group) ?? { t0: clock, parts: new Set<string>(), awakeMax: 0 };
     g.parts.add(p.def.name); live.set(p.def.group, g);
     const d = p.def;
-    if (d.kind === 'tower') { // 움직인 가장 낮은 칸부터 위를 차례로
-      p.its.forEach((it, i) => p.due.set(it, clock + i * C.tower.stagger)); // 아래부터 위로 차례로(위로 갈수록 세게)
+    if (d.kind === 'tower') { // 아래부터 위로 차례로(위로 갈수록 세게)
+      for (const it of p.locked) thaw(it); p.locked.clear();
+      p.its.forEach((it, i) => p.due.set(it, clock + i * C.tower.stagger));
+      // 넘어질 쪽: 기본(줄 쪽) — 고양이가 그쪽에 서서 밀면 방 쪽으로(벽·고양이 몸에 막혀 아래 칸이 서 있던 흠)
+      const c = o.cat?.(), h = p.its[0].home;
+      const dir: V2 = c && (c.x - h.x) * d.dir[0] + (c.z - h.z) * d.dir[1] > 0.12 ? d.alt ?? [-d.dir[0] * 0.3, 1] : d.dir, l = Math.hypot(dir[0], dir[1]);
+      p.dir = [dir[0] / l, dir[1] / l];
     }
     if (d.kind === 'spill') {
       kickHolder(p); p.tip = clock;
     }
     if (d.kind === 'sweep') { // 움직인 것부터 줄 양쪽 끝까지 차례로(먼 쪽 먼저 퍼지는 게 아니라 이웃부터)
-      const i0 = p.i0 = Math.max(0, p.its.findIndex((it) => moving(it)));
-      p.its.forEach((it, i) => { if (i !== i0) p.due.set(it, clock + Math.abs(i - i0) * C.sweep.gap); });
+      const i0 = p.i0 = Math.max(0, p.its.findIndex((it) => moving(it))), a0 = along(p.its[i0], d.dir);
+      p.its.forEach((it, i) => { if (i !== i0) p.due.set(it, clock + Math.abs(along(it, d.dir) - a0) * C.sweep.gap); }); // 줄 1 m 당 gap 초(두 줄이면 가까운 것부터)
     }
     for (const q of parts) if (q !== p && q.state === 'armed' && q.def.kind === 'roll' && q.def.from === d.name) start(q); // 탑이 무너지면 위의 공도 굴러감
   }
 
+  const along = (it: It, dir: V2) => it.home.x * dir[0] + it.home.z * dir[1];
   function stepPart(p: Part) {
     const d = p.def;
     if (p.state === 'armed') {
+      if (d.kind === 'tower') { // 고양이가 가까우면 풀어 둠(밀면 무너짐) · 멀면 굳힘
+        const near = catFar(p) < C.tower.wake;
+        if (near && p.locked.size) { for (const it of p.locked) thaw(it); p.locked.clear(); }
+        else if (!near && !p.locked.size && p.its.every((it) => !it.hand && !it.broken && it.body.position.distanceTo(it.home) < 0.03 && it.body.velocity.lengthSquared() < 1e-3)) {
+          for (const it of p.its) { it.body.position.copy(it.home); it.body.quaternion.copy(it.homeQ); freeze(it); p.locked.add(it); }
+        }
+      }
+      if (clock < p.grace) return; // 다시 세운 직후: 옆 물건에 살짝 밀려도 저절로 시작하지 않음
       if (d.kind === 'spill') {
         const pose = { p: new CANNON.Vec3(), q: new CANNON.Quaternion() };
         let hit = moving(p.its[0]);
@@ -139,9 +179,8 @@ export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayo
       if (clock < at) continue;
       p.due.delete(it);
       if (d.kind === 'tower') {
-        const [dx, dz] = d.dir, bottom = it === p.its[0];
-        if (bottom) { it.body.wakeUp(); it.body.velocity.x += dx * C.tower.slide; it.body.velocity.z += dz * C.tower.slide; }
-        else { topPush(it, dx, dz, C.tower.push * (1 + 0.25 * p.its.indexOf(it)), 1); it.body.velocity.y += C.tower.up; }
+        const [dx, dz] = p.dir, bottom = it === p.its[0];
+        tip(it, dx, dz, bottom ? 0 : p.its.indexOf(it), bottom);
       } else if (d.kind === 'sweep' && !it.broken && !it.hand && !away(it)) {
         const s = p.its.indexOf(it) >= p.i0 ? 1 : -1;
         it.body.wakeUp();
@@ -149,23 +188,35 @@ export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayo
         it.body.angularVelocity.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
       }
     }
-    if (d.kind === 'domino') { // 기운 것 옆(양쪽)의 선 것을 넘어지는 쪽으로
+    if (d.kind === 'tower' && !p.again && t > C.tower.again) { // 아직 제자리에 선 칸: 한 번 더 세게
+      p.again = true;
+      for (const it of p.its) if (!it.broken && !it.hand && upOf(it.body.quaternion) > 0.85) { // 미끄러졌어도 서 있으면
+        tip(it, p.dir[0], p.dir[1], 1 + p.its.indexOf(it), false, C.tower.againK);
+      }
+    }
+    if (d.kind === 'domino') { // 기운 것 옆(양쪽)의 선 것을 넘어지는 쪽으로(굽은 줄이면 그다음 것 쪽으로)
       p.its.forEach((a, i) => {
         if (a.broken || upOf(a.body.quaternion) > C.domino.upY) return;
         for (const j of [i - 1, i + 1]) {
           const b = p.its[j]; if (!b || p.pushed.has(b) || b.broken || upOf(b.body.quaternion) < C.domino.upY) continue;
-          const s = j > i ? 1 : -1;
+          const nx = p.its[j + (j > i ? 1 : -1)]; // 밀 쪽 = 이 병 → 그다음 병(줄 끝이면 앞 병 → 이 병)
+          const dx = nx ? nx.home.x - b.home.x : b.home.x - a.home.x, dz = nx ? nx.home.z - b.home.z : b.home.z - a.home.z, l = Math.hypot(dx, dz) || 1;
           if (!p.due.has(b)) p.due.set(b, clock + C.domino.gap);
-          if (clock >= p.due.get(b)!) { p.pushed.add(b); p.due.delete(b); topPush(b, d.dir[0] * s, d.dir[1] * s, C.domino.push); }
+          if (clock >= p.due.get(b)!) { p.pushed.add(b); p.due.delete(b); topPush(b, dx / l, dz / l, C.domino.push); }
         }
       });
     }
+    const hb = p.its[0]?.body, hh = p.its[0]?.home;
+    if (d.kind === 'spill' && t < C.spill.drive && Math.hypot(hb.position.x - hh.x, hb.position.z - hh.z) < C.spill.reach) { // 받침을 가장자리 밖까지 밀어 줌
+      hb.collisionFilterMask = 0; // 잠깐 아무것과도 안 부딪힘(조리대 판 모서리·고양이 몸·속 물건이 받침을 붙들어 제자리에서 통 튀던 흠) — 높이는 lift 로 붙듦
+      const v = hb.velocity; hb.wakeUp(); v.x = d.dir[0] * C.spill.kick; v.z = d.dir[1] * C.spill.kick; v.y = THREE.MathUtils.clamp((hh.y + C.spill.lift - hb.position.y) * 25, -0.5, C.spill.up);
+    }
+    else if (d.kind === 'spill' && hb.collisionFilterMask !== G_ALL) hb.collisionFilterMask = G_ALL;
     if (d.kind === 'spill' && p.locked.size) {
       const h = p.its[0];
       const tilt = Math.acos(Math.min(1, Math.max(-1, upOf(h.body.quaternion)))) * 180 / Math.PI;
       if (tilt > C.spill.tilt || h.body.position.y < h.home.y - C.spill.drop || t > C.spill.late) spillOut(p);
-      else if (t > C.spill.again && p.tip > 0 && h.body.velocity.length() < 0.3) { p.tip = -1; kickHolder(p); } // 걸려서 멈췄으면 한 번 더
-      else { // 아직 덩어리: 받침을 따라감
+      else { // 아직 덩어리: 속은 받침을 따라감
         const pose = { p: new CANNON.Vec3(), q: new CANNON.Quaternion() };
         p.its.slice(1).forEach((it, i) => { if (!p.locked.has(it)) return; slotPose(p, i, pose); it.body.position.copy(pose.p); it.body.quaternion.copy(pose.q); it.body.aabbNeedsUpdate = true; it.mesh.position.set(pose.p.x, pose.p.y, pose.p.z); it.mesh.quaternion.set(pose.q.x, pose.q.y, pose.q.z, pose.q.w); });
       }
@@ -192,7 +243,7 @@ export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayo
     const busy = awake.filter((it) => it.body.velocity.length() > C.done.stillV).length; 
     const calm = (busy === 0 || (t > 2.5 && busy <= 2) || (t > 5 && busy <= 4)) && !p.due.size && !p.locked.size; // 바닥에서 구르는 병 몇 개는 끝을 막지 않음
     p.still = calm ? p.still + 1 / 60 : 0;
-    if (p.still > C.done.still || t > C.done.max) p.state = 'done';
+    if (p.still > C.done.still || t > C.done.max) { p.state = 'done'; p.t1 = clock; }
   }
 
   function closeGroups() {
@@ -222,6 +273,35 @@ export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayo
     cur = null;
   }
 
+  /** 장치 무리 전체를 제자리로 + 다시 세움(들고 가는 중·먹은 것·except 는 빼고) · pop = 통 튀어나옴(빠른 판 저절로) */
+  function rebuild(group: string, except?: string, pop = false) {
+    for (const p of parts.filter((q) => q.def.group === group)) {
+      for (const it of p.its) if (it.id !== except && !it.hand && !it.eaten) {
+        if (p.def.kind === 'spill' && it !== p.its[0]) unlock(it);
+        o.physics.restoreProp(it.id);
+        if (pop) { it.mesh.scale.setScalar(0.01); pops.push({ mesh: it.mesh, t: -Math.random() * 0.12 }); }
+      }
+      arm(p); p.grace = clock + C.done.grace;
+    }
+    live.delete(group);
+  }
+  /** 빠른 판: 끝나고 after 초 · 고양이가 멀면 저절로 다시 세움 */
+  function autoReset() {
+    if (!o.quick?.()) return;
+    for (const g of new Set(parts.map((p) => p.def.group))) {
+      const mine = parts.filter((q) => q.def.group === g);
+      if (mine.some((q) => q.state === 'run') || !mine.some((q) => q.state === 'done')) continue;
+      if (clock - Math.max(...mine.map((q) => q.t1)) < C.autoReset.after) continue;
+      if (Math.min(...mine.map(catFar)) < C.autoReset.far || mine.some((q) => q.its.some((it) => it.hand))) continue;
+      const h = mine[0].its[0].home;
+      rebuild(g, undefined, true);
+      rearms++;
+      o.onRearm?.(g, new THREE.Vector3(h.x, h.y, h.z));
+    }
+  }
+  let rearms = 0, steps = 0;
+  const backOut = (u: number) => 1 + 2.70158 * (u - 1) ** 3 + 1.70158 * (u - 1) ** 2;
+
   const api = {
     /** 물리 한 걸음마다(catHouse afterSync) */
     step(dt = 1 / 60) {
@@ -229,6 +309,13 @@ export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayo
       for (const p of parts) stepPart(p);
       closeGroups();
       flushBurst();
+      if (++steps % 30 === 0) autoReset();
+      for (let i = pops.length - 1; i >= 0; i--) { // 통 튀어나옴(살짝 넘쳤다 제 크기)
+        const q = pops[i]; q.t += dt;
+        const u = Math.min(1, Math.max(0, q.t) / C.autoReset.pop);
+        q.mesh.scale.setScalar(Math.max(0.01, backOut(u)));
+        if (u >= 1) { q.mesh.scale.setScalar(1); pops.splice(i, 1); }
+      }
     },
     /** 물건 사건(떨어짐·쓰러짐·깨짐) — 와르르 덩어리 기록 */
     event(_kind: string, id: string) {
@@ -240,21 +327,20 @@ export function createChains(o: { physics: HousePhysics; defs: PartDef[]; onPayo
     restored(id: string) {
       const mine = parts.filter((p) => p.its.some((it) => it.id === id));
       if (!mine.length || mine.every((p) => p.state === 'armed')) { if (mine.some((p) => p.def.kind === 'spill')) mine.forEach(arm); return; }
-      const group = mine[0].def.group;
-      for (const p of parts.filter((q) => q.def.group === group)) {
-        for (const it of p.its) if (it.id !== id && !it.hand && !it.eaten) { if (p.def.kind === 'spill' && it !== p.its[0]) unlock(it); o.physics.restoreProp(it.id); }
-        arm(p);
-      }
-      live.delete(group);
+      rebuild(mine[0].def.group, id);
     },
     /** 한 판 새로(physics.restoreAll 뒤) */
-    reset() { for (const p of parts) for (const it of p.its) if (p.def.kind === 'spill' && it !== p.its[0] && it.body.type !== CANNON.Body.DYNAMIC) { unlock(it); it.body.sleep(); } parts.forEach(arm); live.clear(); cur = null; },
+    reset() {
+      for (const q of pops) q.mesh.scale.setScalar(1); pops.length = 0;
+      for (const p of parts) for (const it of p.its) if (p.def.kind === 'spill' && it !== p.its[0] && it.body.type !== CANNON.Body.DYNAMIC) { unlock(it); it.body.sleep(); }
+      parts.forEach(arm); live.clear(); cur = null;
+    },
     /** 장치 물건 id 전부(시험·표시) */
     ids: () => parts.flatMap((p) => p.its.map((it) => it.id)),
     /** 시험 손잡이: 장치 상태·기록 */
     info: () => ({
-      clock: +clock.toFixed(2), runs: [...runs], bursts: [...bursts],
-      parts: parts.map((p) => ({ name: p.def.name, group: p.def.group, kind: p.def.kind, state: p.state, n: p.its.length, moved: p.its.filter(away).length, awakeMax: p.awakeMax,
+      clock: +clock.toFixed(2), runs: [...runs], bursts: [...bursts], rearms,
+      parts: parts.map((p) => ({ name: p.def.name, group: p.def.group, kind: p.def.kind, state: p.state, n: p.its.length, moved: p.its.filter(away).length, awakeMax: p.awakeMax, frozen: p.def.kind === 'tower' ? p.locked.size : 0,
         at: p.its[0] ? [+p.its[0].home.x.toFixed(2), +p.its[0].home.y.toFixed(2), +p.its[0].home.z.toFixed(2)] : null })),
     }),
   };

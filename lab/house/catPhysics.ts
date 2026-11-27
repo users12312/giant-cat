@@ -25,6 +25,8 @@ const BREAK_V = 2.4;          // 이보다 세게 부딪히면 깨짐(m/s, 러�
 const TP = RULES.houseMission.topple;
 const G_ITEM = 1, G_STATIC = 2, G_CAT = 4, G_SHARD = 8;
 
+/** 와르르 장치(catChain)가 보는 물건 몸(bodyOf) */
+export interface ItemBody { id: string; body: CANNON.Body; home: CANNON.Vec3; homeQ: CANNON.Quaternion; broken: boolean; eaten?: boolean; hand: THREE.Object3D | null; toppled: boolean; mesh: THREE.Object3D; spec: { mass: number } }
 interface Item extends PushTarget {
   r: number; h: number;
   spec: ItemSpec; body: CANNON.Body; mesh: THREE.Object3D; home: CANNON.Vec3; homeQ: CANNON.Quaternion;
@@ -284,6 +286,10 @@ export function createHousePhysics(o: PhysicsOpts) {
       });
     },
     byId: (id: string): PushTarget | undefined => items.find((i) => i.id === id && !i.broken),
+    /** 물건 몸·제자리(와르르 장치 catChain) — 깨진 것도 돌려줌 */
+    bodyOf: (id: string): ItemBody | undefined => items.find((i) => i.id === id),
+    /** 둥근 먼지 퐁(와르르 큰 착지 — catChainFx) */
+    dust: (x: number, y: number, z: number, r: number) => shat.dust(x, y, z, r),
     /** 맞은 물건 돌리기(뛰면서 앞발로 날릴 때 빙글) · 무게(kg) */
     spin(id: string, x: number, y: number, z: number) { const it = items.find((i) => i.id === id && !i.broken && !i.big && !i.locked); if (it) it.body.angularVelocity.set(x, y, z); },
     massOf: (id: string) => items.find((i) => i.id === id)?.spec.mass ?? 0.3,

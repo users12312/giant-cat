@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ItemModel, ItemSpec, bakedGeometry } from './catItems';
 
-export type More = Omit<ItemSpec, 'view'> & { src: string; gloss?: boolean; tint?: number; color?: number };
+export type More = Omit<ItemSpec, 'view'> & { src: string; gloss?: boolean; tint?: number; color?: number; zone?: { key: string; env: number } }; // zone = 따로 그릴 묶음(그 자리 빛 탐침 · 반사 세기 env)
 const KITCHEN = 0.9, TABLE = 0.72;
 /** 자리는 three 좌표(바닥 가운데 x·z, 방향 도). 조리대 윗면 0.90(앞 끝 z -1.78) · 끝 조리대(앞 끝 x 6.68) · 식탁 0.72 · 소파 0.42 · 거실장 0.40 · 선반 1.20·1.55 */
 export const MORE: More[] = [
@@ -69,8 +69,8 @@ export function buildMore(scene: THREE.Scene, props: THREE.Object3D, models: Rec
     const gk = m.src + (m.color ?? '');
     if (!geoCache.has(gk)) geoCache.set(gk, flatGeo(root, m.color));
     const proxy = new THREE.Object3D();
-    plan.push({ spec: m, geo: geoCache.get(gk)!, proxy, key: (m.at[0] > 2.9 ? 'k' : 'l') + (m.gloss ? 'g' : 'm') });
-    const { src: _s, gloss: _g, tint: _t, color: _c, ...spec } = m;
+    plan.push({ spec: m, geo: geoCache.get(gk)!, proxy, key: (m.zone?.key ?? (m.at[0] > 2.9 ? 'k' : 'l')) + (m.gloss ? 'g' : 'm') });
+    const { src: _s, gloss: _g, tint: _t, color: _c, zone: _z, ...spec } = m;
     items.push({ ...spec, view: proxy });
     if (m.breakable) { // 깨질 조각: p_<src>_s<n>
       const shards: THREE.Mesh[] = [];
@@ -84,8 +84,8 @@ export function buildMore(scene: THREE.Scene, props: THREE.Object3D, models: Rec
     const mine = plan.filter((p) => p.key === key), geos = [...new Set(mine.map((p) => p.geo))];
     const nv = geos.reduce((a, g) => a + g.getAttribute('position').count, 0), ni = geos.reduce((a, g) => a + g.index!.count, 0);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: key[1] === 'g' ? 0.22 : 0.75 });
-    const env = key[0] === 'k' ? envAt(4.5, -1) : envAt(0.3, 1.6);
-    if (env) { mat.envMap = env; mat.envMapIntensity = 1; }
+    const z = mine[0].spec.zone, env = z ? envAt(mine[0].spec.at[0], mine[0].spec.at[1]) : key[0] === 'k' ? envAt(4.5, -1) : envAt(0.3, 1.6);
+    if (env) { mat.envMap = env; mat.envMapIntensity = z?.env ?? 1; }
     const bm = new THREE.BatchedMesh(mine.length, nv, ni, mat);
     bm.castShadow = false; bm.receiveShadow = true;
     const geoId = new Map<THREE.BufferGeometry, number>();
