@@ -91,7 +91,7 @@ export interface Cat {
 export interface CatOptions { url?: string; length?: number }
 
 export async function createCat(opts: CatOptions = {}): Promise<Cat> {
-  const url = opts.url ?? '/models/cat-temp.glb';
+  const url = opts.url ?? '/models/cat-adult.glb';
   // 모델은 gltfpack(meshopt 압축)으로 줄임 → 해제기 연결 (압축 안 된 옛 모델도 그대로 읽힘)
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
   const model = gltf.scene;
