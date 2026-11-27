@@ -274,12 +274,11 @@ export function createRooms(o: RoomsOpts) {
       const draw: Record<Room3, boolean> = { living: z === 'living', kids: z === 'kids', study: z === 'study' && sLoaded };
       const imp: Record<Room3, boolean> = { living: false, kids: false, study: false };
       const hallSeen = z === 'hall' || p[z as Room3];
-      if (z === 'hall') { for (const r of ['living', 'kids', 'study'] as Room3[]) draw[r] ||= p[r]; }
-      else if (hallSeen) {
-        // 문 둘 너머: 화면에 크게 든 차례로, 예산 안이면 그림 · 넘으면 문틈 그림 판
-        let sum = tris[z as Room3] + tris.hall;
+      if (hallSeen) {
+        // 문 너머 방: 화면에 크게 든 차례로, 예산(RR.budget) 안이면 그림 · 넘으면 문틈 그림 판(복도에 있으면 가장 크게 든 방 하나는 늘 그림)
+        let sum = (z === 'hall' ? 0 : tris[z as Room3]) + tris.hall;
         const far = (['living', 'kids', 'study'] as Room3[]).filter((r) => r !== z && p[r]).sort((a, b) => areaOf(portal[b]) - areaOf(portal[a]));
-        for (const r of far) { if (sum + tris[r] <= RR.budget) { draw[r] = true; sum += tris[r]; } else imp[r] = true; }
+        far.forEach((r, i) => { if (sum + tris[r] <= RR.budget || (z === 'hall' && i === 0)) { draw[r] = true; sum += tris[r]; } else imp[r] = true; });
       }
       seen.living = draw.living; seen.kids = draw.kids; seen.study = draw.study; seen.hall = hallSeen;
       seen.impLiving = imp.living && !!imps?.living.made; seen.impKids = imp.kids && !!imps?.kids.made; seen.impStudy = imp.study && !!imps?.study?.made;
