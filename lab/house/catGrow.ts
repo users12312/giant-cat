@@ -28,7 +28,8 @@ body.clean .hg-say{display:none}
 /** 물건 id → 필요 크기·점수(표에 없으면 need 0 · pts 1). 선반 소품(book12 등)은 'shelf:종류' */
 export function itemRule(id: string) {
   const T = RULES.houseMission.items;
-  return T[id] ?? T['shelf:' + id.replace(/\d+$/, '')] ?? RULES.chain.items[id.replace(/\d+$/, '')] ?? { need: 0, pts: 1 }; // 와르르 장치 물건(rules/chain.ts)
+  const base = id.replace(/\d+$/, '');
+  return T[id] ?? T['shelf:' + base] ?? RULES.chain.items[base] ?? RULES.rooms.items[base] ?? RULES.study.items[base] ?? { need: 0, pts: 1 }; // 와르르 장치 물건(rules/chain.ts) · 아이방·복도(rules/rooms.ts) · 서재(rules/study.ts)
 }
 
 /** 배율 k 의 몸이 (x,z,yaw) 높이 g 에 들어가나(같은 면 · 머리 위 공간·천장 · 그 높이 가구에 안 박힘). 부르는 동안만 배율을 잠깐 바꿔 봄 */

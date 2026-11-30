@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ItemModel, ItemSpec, bakedGeometry } from './catItems';
 
-export type More = Omit<ItemSpec, 'view'> & { src: string; gloss?: boolean; tint?: number; color?: number };
+export type More = Omit<ItemSpec, 'view'> & { src: string; gloss?: boolean; tint?: number; color?: number; zone?: { key: string; env: number } }; // zone = 따로 그릴 묶음(그 자리 빛 탐침 · 반사 세기 env)
 const KITCHEN = 0.9, TABLE = 0.72;
 /** 자리는 three 좌표(바닥 가운데 x·z, 방향 도). 조리대 윗면 0.90(앞 끝 z -1.78) · 끝 조리대(앞 끝 x 6.68) · 식탁 0.72 · 소파 0.42 · 거실장 0.40 · 선반 1.20·1.55 */
 export const MORE: More[] = [
@@ -25,8 +25,8 @@ export const MORE: More[] = [
   { id: 'plate3', label: '접시', src: 'plate', gloss: true, shape: { kind: 'cyl', r: 0.11, h: 0.022 }, mass: 0.35, mat: 'ceramic', breakable: true, at: [4.3, -1.24, 0], y: TABLE },
   { id: 'cup3', label: '컵', src: 'cup', gloss: true, shape: { kind: 'cyl', r: 0.036, h: 0.09 }, mass: 0.2, mat: 'ceramic', breakable: true, at: [3.86, -0.95, 0], y: TABLE },
   { id: 'bowl', label: '과일 그릇', src: 'bowl', gloss: true, shape: { kind: 'cyl', r: 0.1, h: 0.065 }, mass: 0.45, mat: 'ceramic', breakable: true, at: [3.98, -0.56, 0], y: TABLE },
-  { id: 'apple2', label: '사과', src: 'apple', shape: { kind: 'ball', r: 0.036 }, mass: 0.2, mat: 'fruit', at: [3.87, -0.27, 0], y: TABLE },
-  { id: 'tangerine2', label: '귤', src: 'tangerine', shape: { kind: 'ball', r: 0.028 }, mass: 0.1, mat: 'fruit', at: [4.0, -0.21, 0], y: TABLE },
+  { id: 'apple2', label: '사과', src: 'apple', shape: { kind: 'ball', r: 0.036 }, mass: 0.2, mat: 'fruit', at: [3.86, -0.37, 0], y: TABLE }, // 컵 줄(뒷줄 z -0.2) 뒤 · 과일 그릇 앞(겹치면 다시 세운 컵이 깨어나 밀려남)
+  { id: 'tangerine2', label: '귤', src: 'tangerine', shape: { kind: 'ball', r: 0.028 }, mass: 0.1, mat: 'fruit', at: [3.98, -0.37, 0], y: TABLE },
   // ---- 거실 ----
   { id: 'remote2', label: '리모컨', src: 'remote', shape: { kind: 'box', x: 0.045, y: 0.019, z: 0.17 }, mass: 0.15, mat: 'plastic', at: [0.15, 1.62, 70], y: 0.42 }, // 소파 위
   { id: 'cushion2', label: '쿠션', src: 'cushion', color: 0x9fb69c, shape: { kind: 'box', x: 0.3, y: 0.1, z: 0.3 }, mass: 0.4, mat: 'soft', at: [-0.12, 1.84, 12], y: 0.42 },
@@ -69,8 +69,8 @@ export function buildMore(scene: THREE.Scene, props: THREE.Object3D, models: Rec
     const gk = m.src + (m.color ?? '');
     if (!geoCache.has(gk)) geoCache.set(gk, flatGeo(root, m.color));
     const proxy = new THREE.Object3D();
-    plan.push({ spec: m, geo: geoCache.get(gk)!, proxy, key: (m.at[0] > 2.9 ? 'k' : 'l') + (m.gloss ? 'g' : 'm') });
-    const { src: _s, gloss: _g, tint: _t, color: _c, ...spec } = m;
+    plan.push({ spec: m, geo: geoCache.get(gk)!, proxy, key: (m.zone?.key ?? (m.at[0] > 2.9 ? 'k' : 'l')) + (m.gloss ? 'g' : 'm') });
+    const { src: _s, gloss: _g, tint: _t, color: _c, zone: _z, ...spec } = m;
     items.push({ ...spec, view: proxy });
     if (m.breakable) { // 깨질 조각: p_<src>_s<n>
       const shards: THREE.Mesh[] = [];
@@ -84,8 +84,8 @@ export function buildMore(scene: THREE.Scene, props: THREE.Object3D, models: Rec
     const mine = plan.filter((p) => p.key === key), geos = [...new Set(mine.map((p) => p.geo))];
     const nv = geos.reduce((a, g) => a + g.getAttribute('position').count, 0), ni = geos.reduce((a, g) => a + g.index!.count, 0);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: key[1] === 'g' ? 0.22 : 0.75 });
-    const env = key[0] === 'k' ? envAt(4.5, -1) : envAt(0.3, 1.6);
-    if (env) { mat.envMap = env; mat.envMapIntensity = 1; }
+    const z = mine[0].spec.zone, env = z ? envAt(mine[0].spec.at[0], mine[0].spec.at[1]) : key[0] === 'k' ? envAt(4.5, -1) : envAt(0.3, 1.6);
+    if (env) { mat.envMap = env; mat.envMapIntensity = z?.env ?? 1; }
     const bm = new THREE.BatchedMesh(mine.length, nv, ni, mat);
     bm.castShadow = false; bm.receiveShadow = true;
     const geoId = new Map<THREE.BufferGeometry, number>();

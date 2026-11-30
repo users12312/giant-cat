@@ -1,0 +1,18 @@
+{
+ "lm": {
+  "file": "/models/house-kids-lm.webp",
+  "range": 3.1789,
+  "size": 2048
+ },
+ "shared": [
+  "floor",
+  "wall"
+ ],
+ "window": {
+  "x": -2.82,
+  "zmin": -4.55,
+  "zmax": -3.35,
+  "ymin": 0.72,
+  "ymax": 2.1
+ }
+}

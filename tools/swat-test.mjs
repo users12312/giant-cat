@@ -141,25 +141,37 @@ for (const kind of which === 'all' ? ['pc', 'phone'] : [which]) {
   const movedReal = Math.max(...tray1.map((b) => { const a = tray0.find((x) => x.id === b.id); return Math.hypot(b.x - a.x, b.z - a.z); }));
   check(`${kind} F 진짜 입력(${phone ? '조이스틱 + [앞발]' : 'W+Shift+F'})으로 달리며 앞발 → 상 위 물건이 날아감`, swatSeen && movedReal > 0.2 && minSp > 0.5, { swatSeen, moved: +movedReal.toFixed(2), minSp: +minSp.toFixed(2), at: +fz.toFixed(2) });
   await page.screenshot({ path: `${OUT}/${kind}-f-real-swat.png` });
-  // 책장: 점프 → 공중에서 한 번 더
-  await T('h.player.reset(2.5, 1.5, 0, 0); h.player.cam.reset(2.5, 0, 1.5, 0);');
-  await page.waitForTimeout(600);
-  if (!phone) {
-    await page.keyboard.down('KeyW'); await page.keyboard.down('Space'); await page.waitForTimeout(260); await page.keyboard.up('Space');
-    await page.waitForTimeout(90); await page.keyboard.press('Space');
-  } else {
-    const b = await btn('점프');
-    await touch('touchStart', [[J[0], J[1]]]); await touch('touchMove', [[J[0], J[1] - 40]]);
-    await touch('touchStart', [[J[0], J[1] - 40], b]); await page.waitForTimeout(260); await touch('touchEnd', []); await touch('touchStart', [[J[0], J[1]]]); await touch('touchMove', [[J[0], J[1] - 40]]);
-    await page.waitForTimeout(90); await touch('touchStart', [[J[0], J[1] - 40], b]); await page.waitForTimeout(60); await touch('touchEnd', []); await touch('touchStart', [[J[0], J[1]]]); await touch('touchMove', [[J[0], J[1] - 40]]);
+  // 책장: 점프 → 공중에서 한 번 더 — 청소년·어른 크기로 고정(앞 장면에서 부순 양에 따라 크기가 달라지지 않게)
+  //  어른(몸길이 0.32 m)은 책장 윗면(깊이 0.3 m)보다 길어 옆으로 돌아서 올라섬(11-27 고침: 전엔 1.14 m 에서 멈춤)
+  for (const [stage, name] of [[1, '청소년'], [2, '어른']]) {
+    if (stage === 2) { // 고정 걸음으로도 한 번(점프 → 한 번 더 → 올라섬)
+      await T('h.grow.jumpTo(2); h.manual = true;');
+      const CA = await T('return t.scramble(a[0])', { x: 2.5, z: 1.55, yaw: 0, g: 0, vy: 0.4, hold: true });
+      check(`${kind} C 어른 크기 책장 앞 두 번째 점프 → 책장 위(1.85)`, CA.run && Math.abs(CA.cat.g - 1.85) < 0.03, CA);
+      await T('h.manual = false;');
+    }
+    await T(`h.grow.jumpTo(${stage}); h.player.reset(2.5, 1.5, 0, 0); h.player.cam.reset(2.5, 0, 1.5, 0);`);
+    // 벽 타기는 화면마다 봄(어른은 위 끝이 가까워 두세 화면 만에 올라섬 — 띄엄띄엄 물으면 놓침)
+    await T("window.__climbSeen = false; const f = () => { if (h.player.state.mode === 'climb') window.__climbSeen = true; if (!window.__climbStop) requestAnimationFrame(f); }; window.__climbStop = false; requestAnimationFrame(f);");
+    await page.waitForTimeout(600);
+    if (!phone) {
+      await page.keyboard.down('KeyW'); await page.keyboard.down('Space'); await page.waitForTimeout(260); await page.keyboard.up('Space');
+      await page.waitForTimeout(90); await page.keyboard.press('Space');
+    } else {
+      const b = await btn('점프');
+      await touch('touchStart', [[J[0], J[1]]]); await touch('touchMove', [[J[0], J[1] - 40]]);
+      await touch('touchStart', [[J[0], J[1] - 40], b]); await page.waitForTimeout(260); await touch('touchEnd', []); await touch('touchStart', [[J[0], J[1]]]); await touch('touchMove', [[J[0], J[1] - 40]]);
+      await page.waitForTimeout(90); await touch('touchStart', [[J[0], J[1] - 40], b]); await page.waitForTimeout(60); await touch('touchEnd', []); await touch('touchStart', [[J[0], J[1]]]); await touch('touchMove', [[J[0], J[1] - 40]]);
+    }
+    let sawClimb = false;
+    for (let i = 0; i < 60; i++) { const m = await T('return h.player.state.mode'); sawClimb = await T('return window.__climbSeen'); if (sawClimb && m !== 'climb' && m !== 'air') break; await page.waitForTimeout(25); }
+    await T('window.__climbStop = true;');
+    if (!phone) await page.keyboard.up('KeyW'); else await touch('touchEnd', []);
+    await page.waitForTimeout(900);
+    const realC = await T('return t.st()');
+    check(`${kind} F ${name} 크기 진짜 입력(${phone ? '[점프] 두 번' : '스페이스 두 번'}) → 책장 벽 타고 책장 위`, sawClimb && Math.abs(realC.g - 1.85) < 0.03, { sawClimb, ...realC });
+    await page.screenshot({ path: `${OUT}/${kind}-f-real-bookcase${stage === 2 ? '-adult' : ''}.png` });
   }
-  let sawClimb = false;
-  for (let i = 0; i < 60; i++) { const m = await T('return h.player.state.mode'); if (m === 'climb') sawClimb = true; if (sawClimb && m !== 'climb' && m !== 'air') break; await page.waitForTimeout(25); }
-  if (!phone) await page.keyboard.up('KeyW'); else await touch('touchEnd', []);
-  await page.waitForTimeout(900);
-  const realC = await T('return t.st()');
-  check(`${kind} F 진짜 입력(${phone ? '[점프] 두 번' : '스페이스 두 번'}) → 책장 벽 타고 책장 위`, sawClimb && Math.abs(realC.g - 1.85) < 0.03, { sawClimb, ...realC });
-  await page.screenshot({ path: `${OUT}/${kind}-f-real-bookcase.png` });
 
   if (process.env.ONLY === 'house') { await ctx.close(); continue; } // 사진만 빨리 다시 볼 때
   // ===== 빠른 판 =====

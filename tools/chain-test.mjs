@@ -1,6 +1,7 @@
 // 와르르 장치 시험(11-27, docs/아파트-설계.md 7장 1단계): 거실 장치 3개(식기 건조대 · 식탁 컵 줄 · 상자 탑 → 공 → 생수병 줄)를 진짜 입력으로 건드려
 //  연쇄 크기(움직인 물건 수) · 걸린 초 · 동시에 깨어 있는 몸 · 초당 화면 · 삼각형·그리기 를 재고, 사진 줄을 shots/chain/ 에 남김.
-//  + 아빠가 하나 치우면 장치 전체가 다시 세워지나(재장전) · [한 판 더] 되돌리기.
+//  + 아빠가 하나 치우면 장치 전체가 다시 세워지나(재장전) · [한 판 더] 되돌리기 · 손맛 기록(window.__chainFx: 덩어리 크기·멈칫).
+//  빠른 판은 끝난 장치가 저절로 다시 세워진 횟수(다시세움)도 적음.
 //  quick = 빠른 판 60초를 '장치를 아는' 봇이 진짜 입력으로 놀아 와르르 간격(와르르 덩어리 사이 초, 가운데값)을 잼.
 // 자리 잡기만 시험 손잡이(player.reset)로 하고, 건드리는 건 진짜 키·터치(PC W·F / 폰 조이스틱·[앞발])로.
 // 사용: BASE=http://localhost:5278 node tools/chain-test.mjs [perf|devices|quick|all] [pc|phone|both]
@@ -8,6 +9,7 @@ import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const base = process.env.BASE || 'http://localhost:5278';
+const EXTRA = process.env.EXTRA ?? ''; // 주소 뒤에 더 붙일 것(예: &rooms=0 = 거실만)
 const mode = process.argv[2] ?? 'all', which = process.argv[3] ?? 'both';
 const OUT = 'shots/chain';
 mkdirSync(OUT, { recursive: true });
@@ -18,7 +20,7 @@ const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y)
 
 // 장치마다: 고양이 시작 자리(x, z, 방향 도, 발 높이) · 사진 시점(peek) · 어느 조각이 움직이면 방아쇠
 const DEVICES = [
-  { group: '상자 탑', part: 'boxes', start: [2.72, -1.45, 180, 0], peek: { x: 3.3, y: 0.2, z: -2.1, d: 2.0, yaw: 155, pitch: 24 } },
+  { group: '상자 탑', part: 'boxes', start: [3.45, -2.1, 270, 0], peek: { x: 2.6, y: 0.2, z: -1.4, d: 2.3, yaw: 120, pitch: 26 } }, // 옆(+x, 문 앞)에서 다가감 — 앞은 병 줄
   { group: '식기 건조대', part: 'rack', start: [6.93, -2.06, 0, 0.9], peek: { x: 6.7, y: 0.6, z: -1.4, d: 1.7, yaw: 100, pitch: 14 } },
   { group: '식탁 컵 줄', part: 'cups', start: [4.5, -0.95, -13, 0.72], peek: { x: 4.05, y: 0.4, z: 0.05, d: 1.7, yaw: 160, pitch: 16 } },
 ];
@@ -70,7 +72,14 @@ function makeIO(page, phone, cdp) {
       const pts = touching && this.p ? [this.p] : [];
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...pts, { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 2 }] });
       await wait(60);
-      await cdp.send('Input.dispatchTouchEvent', { type: pts.length ? 'touchEnd' : 'touchEnd', touchPoints: pts });
+      await this.regrip(pts);
+    },
+    /** 단추 손가락을 뗀 뒤 조이스틱 손가락을 다시 잡음(CDP touchEnd 는 남은 손가락까지 떼어 버려 걷기가 멈춤 → 봇이 높은 곳 길에서 서 버림) */
+    async regrip(pts) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      if (!pts.length) return;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: JX, y: JY, id: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pts[0]] });
     },
     async jump(hold = 380) { // 꾹 누른 시간 = 높이(톡 누르면 낮게만 뜀)
       if (!phone) { await page.keyboard.down('Space'); await wait(hold); await page.keyboard.up('Space'); return; }
@@ -78,7 +87,7 @@ function makeIO(page, phone, cdp) {
       const pts = touching && this.p ? [this.p] : [];
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...pts, { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 3 }] });
       await wait(hold);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: pts });
+      await this.regrip(pts);
     },
   };
 }
@@ -106,7 +115,7 @@ const VIEWS = { 시작: null, 넓게: { x: 3.2, y: 0.5, z: 0.2, d: 4.2, yaw: 198
 async function runPerf(browser, kind) {
   const phone = kind === 'phone', out = {};
   for (const on of [false, true]) {
-    const { ctx, page } = await makePage(browser, phone, `${base}/lab/house.html?play=1&fs=0&stats=1&butler=0${on ? '' : '&chain=0'}${phone ? '&device=touch' : ''}`);
+    const { ctx, page } = await makePage(browser, phone, `${base}/lab/house.html?play=1&fs=0${EXTRA}&stats=1&butler=0${on ? '' : '&chain=0'}${phone ? '&device=touch' : ''}`);
     await page.waitForFunction(() => window.__house, null, { timeout: 120000 });
     await wait(2500);
     await page.evaluate(installRec);
@@ -130,7 +139,7 @@ async function runPerf(browser, kind) {
 // ---------------- 장치 하나씩 ----------------
 async function runDevices(browser, kind) {
   const phone = kind === 'phone';
-  const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?play=1&fs=0&stats=1&butler=0${phone ? '&device=touch' : ''}`);
+  const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?play=1&fs=0${EXTRA}&stats=1&butler=0${phone ? '&device=touch' : ''}`);
   await page.waitForFunction(() => window.__house && window.__chain, null, { timeout: 120000 });
   await wait(2500);
   await page.evaluate(installRec);
@@ -169,6 +178,7 @@ async function runDevices(browser, kind) {
       if (moved) { h.physics.carryProp(moved.id, null); h.human.restoreProp(moved.id); }
       return { id: moved?.id ?? null, states: c.info().parts.filter((p) => mine.includes(p.name)).map((p) => p.state), moved: c.info().parts.filter((p) => mine.includes(p.name)).reduce((a, p) => a + p.moved, 0) };
     }, D.group);
+    if (process.env.DBG) for (let i = 0; i < 8; i++) { console.log('re', JSON.stringify(await page.evaluate((grp) => { const c = window.__chain, h = window.__house; const p = c.info().parts.find((q) => q.group === grp); return [p.state, p.moved, c.ids().filter((id) => c.info().parts.some((q) => q.group === grp)).map((id) => h.physics.bodyOf(id)).filter((x) => x && x.body.sleepState === 0).map((x) => [x.id, +x.body.velocity.length().toFixed(2), +x.body.position.x.toFixed(2), +x.body.position.y.toFixed(2), +x.body.position.z.toFixed(2)]).slice(0, 6), h.player.state.x.toFixed(2), h.player.state.z.toFixed(2)]; }, D.group))); await wait(60); }
     await wait(800);
     await page.evaluate((k) => { window.__house.peek = { ...k, yaw: k.yaw * Math.PI / 180, pitch: k.pitch * Math.PI / 180 }; }, D.peek);
     await wait(500);
@@ -177,12 +187,16 @@ async function runDevices(browser, kind) {
     check(`${kind} ${D.group}: 아빠가 하나 치우면 장치 전체 다시 세움`, re.id && after.every((p) => p.s === 'armed' && p.m === 0), { re, after });
     await page.evaluate(() => { window.__house.peek = null; });
   }
+  // 손맛(catChainFx): 큰 와르르마다 '×N 와르르!' 덩어리 기록 · 멈칫(느리게) 한 번
+  const fxLog = await page.evaluate(() => window.__chainFx.info().log);
+  check(`${kind} 손맛: 와르르 덩어리 3번 넘게 기록 · 가장 큰 덩어리 12개 넘게(사진 시점 동안은 흔들기·멈칫 안 함)`, fxLog.length >= 3 && Math.max(...fxLog.map((x) => x.n)) >= 12, fxLog);
   // 두 번째 판: 다시 무너뜨려도 되나(재장전 뒤 상자 탑 한 번 더)
   const D = DEVICES[0];
   const trig2 = await trigger(page, io, D);
   await page.evaluate((k) => { window.__house.peek = { ...k, yaw: k.yaw * Math.PI / 180, pitch: k.pitch * Math.PI / 180 }; }, D.peek);
   for (let i = 0; i < 4; i++) { await wait(400); await page.screenshot({ path: `${OUT}/${kind}-boxes2-${i}.png` }); }
-  await wait(7500);
+  // 와르르가 끝나 기록될 때까지(병이 오래 구르면 폰에서 7초를 넘김) 최대 16초 기다림
+  for (let i = 0; i < 32 && (await page.evaluate(() => window.__chain.info().runs.filter((r) => r.group === '상자 탑').length)) < 2; i++) await wait(500);
   await page.evaluate(() => { window.__house.peek = null; });
   if (process.env.DBG) console.log('trig2', trig2, JSON.stringify(await page.evaluate(() => [window.__chain.info().parts.slice(2), window.__house.grow.stats?.(), window.__house.player.state.x, window.__house.player.state.z])));
   const again = await page.evaluate(() => window.__chain.info().runs.filter((r) => r.group === '상자 탑'));
@@ -198,7 +212,7 @@ async function runDevices(browser, kind) {
 
 // 장치마다 길(봇): [x, z, 할 일] — go 걸어감 · jump 가까이서 뛰어오름 · paw 가까이서 앞발(장치가 움직일 때까지)
 const ROUTES = {
-  boxes: [[2.72, -1.5, 'go'], [2.72, -2.05, 'paw']],
+  boxes: [[3.4, -1.95, 'go'], [2.95, -2.12, 'paw']], // 문 앞 쪽에서 옆으로(앞은 병 줄)
   cups: [[3.2, -0.4, 'go'], [3.57, -0.4, 'jump'], [3.95, -0.3, 'jump'], [4.05, -0.16, 'paw']],
   rack: [[6.45, -1.5, 'go'], [6.5, -2.0, 'jump'], [6.93, -2.05, 'go'], [6.93, -1.7, 'paw']],
   books: [[0.6, 1.1, 'go'], [0.6, 1.75, 'jump'], [0.6, 2.18, 'jump'], [0.75, 2.3, 'jump'], [1.6, 2.3, 'paw']], // 소파 → 등받이 → 선반 → 책 줄을 따라 밀기(있던 책 도미노)
@@ -228,7 +242,7 @@ async function follow(page, io, [x, z, act], part) {
 // ---------------- 빠른 판 60초: 장치를 아는 봇 ----------------
 async function quickRound(browser, kind, rn) {
   const phone = kind === 'phone';
-  const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?title=1&fs=0${phone ? '&device=touch' : ''}`);
+  const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?title=1&fs=0${EXTRA}${phone ? '&device=touch' : ''}`);
   await page.evaluate(() => localStorage.removeItem('bigcat-quick-v1'));
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.qt.on', { timeout: 120000 });
@@ -256,18 +270,18 @@ async function quickRound(browser, kind, rn) {
     const cand = [...st.dev.filter((t) => ROUTES[t.id]), ...st.items].filter((t) => (tried.get(t.id) ?? 0) < now)
       .filter((t) => t.dev || t.y < 0.5).map((t) => ({ t, d: Math.hypot(t.x - st.s.x, t.z - st.s.z) - (t.dev ? 6 : 0) })).sort((a, b) => a.d - b.d)[0]?.t; // 장치 먼저(반짝임이 보이는 큰 것) · 그다음 낮은 물건
     if (!cand) { await io.dir(1, 0, true); await wait(300); continue; }
-    tried.set(cand.id, now + (cand.dev ? 60 : 12)); // 장치는 한 판에 한 번 노림
+    tried.set(cand.id, now + (cand.dev ? 20 : 12)); // 장치는 20초에 한 번 노림(빠른 판은 끝난 장치가 저절로 다시 세워짐)
     const route = cand.dev ? ROUTES[cand.id] : [[cand.x, cand.z, 'paw']];
     for (const step of route) { const ok = await follow(page, io, step, cand.dev && cand.id !== 'books' ? cand.id : null); if (process.env.DBG) console.log(now.toFixed(1), cand.id, step.join(','), ok, JSON.stringify(await page.evaluate(() => { const p = window.__house.player.state; return [p.x.toFixed(2), p.z.toFixed(2), p.ground.toFixed(2), p.mode]; }))); if (!ok) break; }
     if (now - lastShot > 10) { lastShot = now; await page.screenshot({ path: `${OUT}/quick-${kind}-r${rn}-${String(sn++).padStart(2, '0')}.png` }); }
   }
   await io.dir(0, 0);
-  const info = await page.evaluate(() => ({ c: window.__chain.info(), stats: window.__quick?.round.stats }));
+  const info = await page.evaluate(() => ({ c: window.__chain.info(), stats: window.__quick?.round.stats, fx: window.__chainFx?.info().log }));
   if (process.env.DBG) console.log(JSON.stringify(info.c.bursts), c0);
   const bs = info.c.bursts.filter((x) => x.t >= c0).map((x) => ({ ...x, t: +(x.t - c0).toFixed(1) }));
   const gaps = bs.map((x, i) => +(x.t - (i ? bs[i - 1].t : 0)).toFixed(1)); // 판 시작 → 첫 와르르도 간격 하나로
   const tail = +(60 - (bs.length ? bs[bs.length - 1].t : 0)).toFixed(1); // 마지막 와르르 → 판 끝(아무 일 없던 꼬리)
-  const res = { 와르르: bs.length, 처음초: bs[0]?.t ?? null, 간격: gaps, 꼬리: tail, 장치: bs.map((x) => x.groups.join('+') || '낱개').join(' · '), 동전: info.stats?.coins, 사건: info.stats?.events, 오류: errs.length };
+  const res = { 다시세움: info.c.rearms, 손맛최대: Math.max(0, ...(info.fx ?? []).map((x) => x.n)), 멈칫: (info.fx ?? []).filter((x) => x.slow).length, 와르르: bs.length, 처음초: bs[0]?.t ?? null, 간격: gaps, 꼬리: tail, 장치: bs.map((x) => x.groups.join('+') || '낱개').join(' · '), 동전: info.stats?.coins, 사건: info.stats?.events, 오류: errs.length };
   console.log(`${kind} 빠른 판 ${rn + 1}판:`, JSON.stringify(res));
   await ctx.close();
   return res;

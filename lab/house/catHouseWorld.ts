@@ -2,6 +2,7 @@
 // 치수는 tools/blender/house_room.py(거실)·house_kitchen.py(식탁·주방)·house_more.py(바구니·로봇·캣타워·책장)와 같게 옮겨 적음(방을 고치면 여기도).
 // 둥근 것(협탁·화분·기둥)은 round. 블렌더 숫자 그대로 적으려고 K(블렌더 x0,x1,y0,y1)를 씀.
 import type { HouseWorld, Solid } from '../../shared/houseWorld';
+import { roomSolids, ROOMS_BOUNDS } from './kidsWorld';
 
 const B = (name: string, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, round = false): Solid => ({ name, x0, x1, z0, z1, y0, y1, round });
 const R = (name: string, cx: number, cz: number, r: number, y0: number, y1: number) => B(name, cx - r, cx + r, cz - r, cz + r, y0, y1, true);
@@ -157,11 +158,12 @@ export function houseWorld(withButler: boolean): HouseWorld {
     B('lowTable', TRAY.x0, TRAY.x1, TRAY.z0, TRAY.z1, 0, TRAY.h),
     ...SHELVES.map((s) => B('shelf', s.x0, s.x1, SHELF_Z[0], SHELF_Z[1], s.top - 0.03, s.top)),
     ...kitchen(), ...more(), ...hideProps(),
+    ...roomSolids(), // 11-27 거실 뒤 벽(문 구멍)·복도·아이방(kidsWorld.ts) — 문은 자산을 받기 전까지 막힘(houseRooms DOOR_SHUT)
   ];
   // 견본의 앉은 집사(소파 오른쪽): 사람 몸 자리는 못 올라감. 집사 담당이 움직이는 집사로 바꾸면 이 줄은 뺀다
   if (withButler) solids.push(B('butler', 0.52, 1.04, 1.45, 2.1, 0.42, 1.35));
   // 커튼 두 폭(창가, 걷힌 가운데 칸 빼고): 발톱으로 오름. house_room.py curtains 와 같은 자리(주름 앞면)
   const climbs = [{ x: -2.56, z0: -1.93, z1: -0.55, top: 2.3 }, { x: -2.56, z0: 1.2, z1: 1.98, top: 2.3 }];
-  const b = HOUSE_BOUNDS;
+  const b = ROOMS_BOUNDS; // 거실 + 복도 + 아이방(안 지은 곳은 벽 상자로 채움)
   return { solids, x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, ceil: b.ceil, climbs };
 }

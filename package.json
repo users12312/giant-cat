@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource/jua": "^5.0.0",
     "cannon-es": "^0.20.0",
+    "meshoptimizer": "^1.1.1",
     "three": "^0.187.0"
   },
   "devDependencies": {

@@ -33,7 +33,7 @@ export const ITEMS: ItemSpec[] = [
   { id: 'yarn', label: '털실 공', shape: { kind: 'ball', r: 0.04 }, mass: 0.05, mat: 'yarn', at: [0.62, 0.95, 0] },
   // 식탁(11-23 LDK): 아빠 머그(노트북 오른쪽) · 볼펜(노트북 왼쪽). 다음 단계 '관심 끌기' 에서 씀
   { id: 'mug3', label: '아빠 머그', shape: { kind: 'cyl', r: 0.04, h: 0.095 }, mass: 0.32, mat: 'ceramic', breakable: true, at: [4.33, -0.86, -60] },
-  { id: 'pen', label: '볼펜', shape: { kind: 'box', x: 0.012, y: 0.012, z: 0.14 }, mass: 0.02, mat: 'plastic', at: [4.42, -0.15, 25] },
+  { id: 'pen', label: '볼펜', shape: { kind: 'box', x: 0.012, y: 0.012, z: 0.14 }, mass: 0.02, mat: 'plastic', at: [4.52, -0.3, 25] }, // 노트북 오른쪽(컵 줄 끝 tcup6 과 겹치지 않게)
   { id: 'mouse', label: '마우스', shape: { kind: 'box', x: 0.1, y: 0.034, z: 0.06 }, mass: 0.09, mat: 'plastic', at: [4.40, -0.67, 0] }, // 노트북 옆(11-23 방 모델 마디 → 물리 물건, house_props_big.py)
 ];
 

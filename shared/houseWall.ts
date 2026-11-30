@@ -94,9 +94,15 @@ export type GripResult =
 function topSpot(w: HouseWorld, wl: Wall, a: number, h: number, inward: boolean, side: number) {
   const yawIn = wallYaw(wl);
   if (inward) { // 가구 윗면: 면 안쪽으로 몸 반 + 조금
-    for (const d of [MV.half + 0.02, MV.half * 1.6]) {
+    for (const d of [MV.half + 0.02, MV.half * 1.6, MV.half * 0.95]) {
       const q = wallPoint(wl, a, -d);
       if (standsAt(w, q.x, q.z, yawIn, h)) return { x: q.x, z: q.z, y: h, yaw: yawIn };
+    }
+    // 윗면이 몸길이보다 얕으면(어른 고양이 · 책장 깊이 0.3 m) 옆으로 돌아서 섬(누르는 쪽 먼저, 없으면 오른쪽)
+    const right = Math.atan2(-Math.cos(yawIn), Math.sin(yawIn)), left = right + Math.PI;
+    for (const d of [MV.radius + 0.02, MV.half * 0.95, MV.half + 0.02]) {
+      const q = wallPoint(wl, a, -d);
+      for (const y of side < 0 ? [left, right] : [right, left]) if (standsAt(w, q.x, q.z, y, h)) return { x: q.x, z: q.z, y: h, yaw: y };
     }
     return null;
   }
