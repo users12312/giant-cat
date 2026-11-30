@@ -1,4 +1,4 @@
-// 넘어뜨리기 손맛(RULES.houseMission.topple, 11-23 사장님 '물건이 안 떨어져') — 거실(catHouse)·시장(lab/market/marketPlay) 같이 씀.
+// 넘어뜨리기 손맛(RULES.houseMission.topple, 11-23 결정: 물건이 안 떨어져) — 거실(catHouse)·시장(lab/market/marketPlay) 같이 씀.
 // 물리 한 걸음마다(시험 도구가 걸음을 직접 돌려도 같이) step():
 //  · 몸으로 밀기: 걷거나 뛰는 고양이 몸 앞이 닿은 작은 물건을 가는 쪽으로 밂 · 못 넘기는 것(큰 가구 포함)은 닿으면 흔들림(말풍선은 catGrow)
 //  · 앞발 돕기: 앞발 동작이 시작될 때 겨눈 것이 없으면 ±turn 도 안의 가장 가까운 물건 쪽으로 몸을 돌려 겨눔(동작의 도는 0.22초 안에) →

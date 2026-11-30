@@ -1,6 +1,6 @@
 // RULES.houseMarket: 시장 1차 판(docs/시장-설계.md v2) 숫자. 길이 m · 시간 초 · 각도 도.
 // 쓰는 곳: lab/market/marketPlay.ts(조립) · marketItems.ts(물건) · marketHud.ts(게이지·카드) · marketEnd.ts(끝 장면) · marketSfx.ts(소리).
-// 크기 계산(11-26 사장님: 놀이는 실제 크기만): 시장은 실제 크기(34 × 30 m), 고양이도 실제 크기 어른(거실 끝 단계 그대로, 배율 1.0 = 몸길이 약 0.5 m)로 시작·끝.
+// 크기 계산(11-26 결정: 놀이는 실제 크기만): 시장은 실제 크기(34 × 30 m), 고양이도 실제 크기 어른(거실 끝 단계 그대로, 배율 1.0 = 몸길이 약 0.5 m)로 시작·끝.
 //   단계 표는 거실 어른 한 칸(shared/houseScale.ts useStages). 말썽 게이지가 가득 = '가득' 신호(빅캣 20초는 다음 담당 — 지금은 천창 끝 장면).
 import { HOUSE_SIZE_RULES, type SizeStage } from './houseSize';
 
@@ -73,7 +73,7 @@ export const HOUSE_MARKET_RULES = {
     grab: [0.8, 0.95, 1.1, 0] as readonly number[], lift: 1.15, backoff: 1.4, backStep: 0.75, under: 1.0, pickReach: 0.3,
     pair: 0, shoo: { secs: 1.3, reach: 2.0, hop: 2.0, out: 1.3 }, carry: 3.0, lose: 0.1, wriggle: 2, home: 10, lod: 3.5, lodTris: 2200, hide: 17,
     intro: { at: 3.5, near: 10, latest: 12, secs: 1.6 },
-    // 손 도구로 쫓아내기(11-26 사장님 '상인에게 맞는 걸 쥐어주고 내쫓기' — 때리지 않음, lab/market/merchantTools.ts · 모델 tools/blender/market_tools.py):
+    // 손 도구로 쫓아내기(11-26 결정: 상인에게 맞는 걸 쥐어주고 내쫓기 — 때리지 않음, lab/market/merchantTools.ts · 모델 tools/blender/market_tools.py):
     //  tool: 상인마다 도구 · secs 동작 길이 · hit 이 비율에서 고양이가 놀람 · reach 이 안(m, 상인 발 → 고양이)이면 놀라 물러남 · out 물러나는 거리(m) · hop 위로 튀는 빠르기(m/s)
     //   (생선 물바가지 = 물을 떠서 휙 뿌림 · 떡 부채 = 세게 부쳐 바람 · 순찰 빗자루 = 바닥을 쓸어 밂). 잡기(grab)는 그대로 — 이건 잡기 전·못 잡을 때만
     //  calm: 쫓지 않을 때(말썽 없음) 가게 둘레에서 서성이는 고양이를 쫓아냄 — 상인과 near m 안 · 가게 앞(좌판)에서 stall m 안 · 고양이 발 높이 up m 아래(좌판 위 포함) ·

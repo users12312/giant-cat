@@ -3,7 +3,7 @@
 //   부술수록 커짐 catGrow(시장 표·끝 게이지) · 먹기 catEat · 넘어뜨릴 물건 빛 houseMark. 시장 것: 모양 marketSolids · 물건 marketItems ·
 //   게이지·카드 marketHud · 끝 장면 marketEnd · 소리 marketSfx. 숫자 shared/rules/houseMarket.ts.
 //
-// 크기 계산(11-26 사장님: 놀이는 실제 크기만): 시장도 고양이도 실제 크기 — 거실 끝 단계(어른 고양이, 배율 1.0) 한 칸 그대로(rules houseMarket.stages = useStages).
+// 크기 계산(11-26 결정: 놀이는 실제 크기만): 시장도 고양이도 실제 크기 — 거실 끝 단계(어른 고양이, 배율 1.0) 한 칸 그대로(rules houseMarket.stages = useStages).
 //   말썽 게이지(catGrow topFill: 한 구간)가 가득 = '가득' 신호(onFull · window 'market-mischief-full') → 다음 담당이 빅캣 20초를 붙임.
 //   붙이기 전 기본은 옛 천창 끝 장면(빛 고리 → 천창 아래에 서면 marketEnd, 또는 endWait 초 뒤).
 //   (옛 ×3 → ×5 판: 설계 2장의 '0.133배 줄이기' 대신 실제 크기 세상에 고양이 배율만 키움 — 물리 크기·중력을 거실과 같게 두려고. 그 까닭은 그대로 유효)

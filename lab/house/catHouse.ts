@@ -1,7 +1,7 @@
 // 거실 놀이(lab/house.html?play=1): 견본 거실에 내가 조작하는 고양이(lab/catmove/catPlayer.ts) + 물리 물건(catPhysics.ts)을 붙인다.
 // 집사 담당과 맞출 연결: HumanWorld(아래). houseMain 이 createCatHouse 를 부르고, 집사 모듈이 생기면 createHuman(house.human, …) 한 줄로 붙인다.
 // 잡히면 잠깐 어두워졌다가(또는 안겨 와서) 고양이 방석(창가 햇볕 자리)에서 다시 시작 + 말썽 게이지 조금 깎임(rules houseMission.grow.lose).
-// 말썽 게이지(catGrow, 11-26 사장님): 구간을 지나면 자람(아기 → 청소년 → 어른, human.catStage() = 집사 반응용) · 가득 = api.onFull(현관 탈출 장면, 메인 houseMain → houseEscape).
+// 말썽 게이지(catGrow, 11-26 결정): 구간을 지나면 자람(아기 → 청소년 → 어른, human.catStage() = 집사 반응용) · 가득 = api.onFull(현관 탈출 장면, 메인 houseMain → houseEscape).
 // (옛 4단계 현관문 api.onReachDoor 는 남겨 둠 — 지금 놀이엔 안 씀)
 import * as THREE from 'three';
 import { createCatPlayer, CatPlayer } from '../catmove/catPlayer';
@@ -155,7 +155,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   round.onFull(() => dispatchEvent(new Event('house-mischief-full')));
   const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !p.held && !round?.over, o.camera);
   eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts) => { round?.ate(pts); o.quick?.ate(pts, p.catPos()); } }); // 떨어진 먹을 것 옆에서 F = 먹기 // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
-  // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
+  // 안전장치(11-20 결정): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히
   // (11-23 LDK: 옛 오른쪽 벽이 트였으므로 식탁 쪽 뒤 벽 아래 — 벽시계 밑)
   const SAFE = [[3.0, -2.25], [3.25, -2.25], [2.8, -2.25], [3.5, -2.25], [3.75, -2.25], [3.95, -2.25]].map(([x, z]) => new THREE.Vector3(x, 0, z));
@@ -197,7 +197,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     restoreProp: (id) => { physics.restoreProp(id); chains?.restored(id); round?.cleaned(); }, // 장치 물건이면 장치 전체를 다시 세움(재장전)
     carryProp: (id, hand) => physics.carryProp(id, hand),
     // 아빠가 안아 나름: 고양이를 두 손 가운데에 붙임 → 방석에 내려놓음
-    // 실제 크기(아기 → 어른)는 모두 안아 듦(11-26 사장님: 아빠는 끝까지 잡을 수 있게)
+    // 실제 크기(아기 → 어른)는 모두 안아 듦(11-26 결정: 아빠는 끝까지 잡을 수 있게)
     holdCat: (hand, pose) => { if (hand) { wasHeld = true; p.hold(hand, pose); } else p.hold(null); },
     catHoldPoints: () => p.holdPoints(), // 배 밑 받침점(아빠 두 손 자리, lab/catmove/catHeld.ts)
     catWriggle: () => (p.held ? p.wriggle.act : 0), // 버둥 세기(아빠 팔이 같이 흔들림)

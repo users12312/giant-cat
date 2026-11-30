@@ -1,4 +1,4 @@
-// 말썽 도장 30개(사장님 11-26): 게임 안에서 실제로 일어나는 사건을 처음 해 보면 도장 하나. 이 브라우저(localStorage)에만 둠 — 저장이 막혀도 게임은 그대로(try/catch).
+// 말썽 도장 30개(11-26 결정): 게임 안에서 실제로 일어나는 사건을 처음 해 보면 도장 하나. 이 브라우저(localStorage)에만 둠 — 저장이 막혀도 게임은 그대로(try/catch).
 // 찍는 곳은 stamp('id') 한 줄: 거실 lab/house/catRound·catHouse · 시장 lab/market/marketHud·marketPlay·merchants·bigcat·endWin·endFail·marketCard.
 // 결과 카드(lab/market/marketCard.ts)가 이번 판에 새로 얻은 것(takeFresh)을 작게 보여 주고 [도장 n/30] → 도장판(openBoard, 둥근 도장 + 짧은 글, 못 얻은 건 흐린 물음표).
 // 시험 손잡이 window.__stamps(list·got·stamp·clear).

@@ -1,4 +1,4 @@
-// 더 많은 작은 물건(11-26 ④ '부숴 먹고 떨어뜨리는 것 늘리기'): 주방 조리대·식탁·거실·선반에 접시·컵·과일 그릇·생선·과자 봉지·시리얼·잡지·화분·냄비.
+// 더 많은 작은 물건(11-26 ④ 부숴 먹고 떨어뜨리는 것 늘리기): 주방 조리대·식탁·거실·선반에 접시·컵·과일 그릇·생선·과자 봉지·시리얼·잡지·화분·냄비.
 // 모델은 house-props.glb 의 p_<src>(tools/blender/house_props_more.py), 깨지는 것은 p_<src>_s<n> 조각. 필요 크기·점수·먹기는 shared/rules/houseMission.ts items.
 // 그림은 BatchedMesh(방 쪽 × 유광/무광, 많아야 4번 그리기): 물리는 대리 물체(view)를 옮기고 flush 가 자리를 옮겨 적음(catShelf 와 같은 흐름).
 import * as THREE from 'three';

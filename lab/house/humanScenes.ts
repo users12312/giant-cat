@@ -1,6 +1,6 @@
 // 집사(아빠)의 긴 장면들: 안아서 방석에 · 안전장치(깨지는 물건을 높은 곳으로) · 소파 앉기(빈 자리 고르기·자리 물건 치우기)
 //  · 항복 giveUp(머리 감싸기 → 비틀비틀 → 털썩 → 팔 늘어뜨림, 밖에서만 부름) · 저녁 마무리 eveningCuddle(고양이 안고 TV).
-// (안전장치 = 깨지는 물건을 벽 쪽 바닥에 내려놓기, 사장님 11-20)
+// (안전장치 = 깨지는 물건을 벽 쪽 바닥에 내려놓기, 11-20 결정)
 // 머리(humanBrain)가 ctx 를 넘겨 부르고, 돌려받은 걸음 줄(Step[])을 setPlan 으로 돌린다.
 import * as THREE from 'three';
 import { HOUSE_HUMAN as H } from '../../shared/rules/house';

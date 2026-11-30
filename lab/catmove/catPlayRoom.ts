@@ -1,5 +1,5 @@
 // 집고양이 놀이 방(시험용): 실제 치수 가구 상자 몇 개 + 물건 자리. 거실 견본(lab/house)이 들어오면 이 파일 대신 그 방의 상자를 쓴다.
-// 치수(사장님 11-19): 식탁 0.75 m · 소파 앉는 면 0.42 m · 등받이 0.85 m · TV장 0.45 m. 방 5 × 4.4 m, 천장 2.4 m.
+// 치수(11-19 결정): 식탁 0.75 m · 소파 앉는 면 0.42 m · 등받이 0.85 m · TV장 0.45 m. 방 5 × 4.4 m, 천장 2.4 m.
 import * as THREE from 'three';
 import type { HouseWorld, Solid } from '../../shared/houseWorld';
 

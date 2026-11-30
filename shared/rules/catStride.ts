@@ -1,4 +1,4 @@
-// RULES.houseSize.stride: 고양이 걸음 박자(11-26 사장님 '걷기는 여유롭게, Shift 뛰기는 제대로 된 달리기'). 쓰는 곳 shared/houseGait.ts · lab/catmove/catStride·catGait.ts.
+// RULES.houseSize.stride: 고양이 걸음 박자(11-26 결정: 걷기는 여유롭게, Shift 뛰기는 제대로 된 달리기). 쓰는 곳 shared/houseGait.ts · lab/catmove/catStride·catGait.ts.
 // 실제 고양이 숫자(어른 약 4 kg, 몸길이 0.46 m 기준):
 //  · 걷기 = 옆쪽 순서 4박(왼뒤 → 왼앞 → 오른뒤 → 오른앞). 같은 쪽 뒷발 → 앞발 사이 한 바퀴의 약 1/4(느릴 때 90°, 빠르면 20~70°),
 //    0.5 m/s 에서 한 바퀴 약 0.85초·디딘 몫 약 0.7, 빨라지면 디딘 시간만 줄고 든 시간은 거의 그대로

@@ -38,7 +38,7 @@ await reset(1.9, 1.55, 0); s = await jump(); check('바닥 → 캣타워 낮은 
 await reset(4.42, 1.62, 0); s = await jump(); check('바구니 들어가기', s, Math.abs(s.g - 0.15) < 0.02 && s.hid);
 await reset(4.42, 2.17, 180, 0.15); await jump(); s = await H('const s = h.player.state; return { g: +s.ground.toFixed(3), z: +s.z.toFixed(2) };');
 check('바구니 나오기', s, s.g < 0.02);
-// 3b) 사장님 말씀(11-23): W 를 누르고 걸으며 스페이스 → 옆(왼쪽 소파)으로 꺾이지 않고 걷던 쪽으로 곧게(톡·꾹 둘 다)
+// 3b) 11-23 결정: W 를 누르고 걸으며 스페이스 → 옆(왼쪽 소파)으로 꺾이지 않고 걷던 쪽으로 곧게(톡·꾹 둘 다)
 for (const hold of [1, 32]) {
   await reset(-0.6, 0.8, 90); await sim(20, deg(90)); const z0 = (await st()).z;
   await sim(1, { ...deg(90), jump: true, jumpHeld: hold > 1 }); await sim(80, { ...deg(90), jumpHeld: hold > 1 }); s = await st();
