@@ -31,9 +31,9 @@
 
 ![아파트 거실 장면](public/site/img/f-living.webp)
 
-시장에서는 거대한 빅캣이 되어 가게를 부숴요.
+골목을 지나 지붕 덮인 시장에 들어가요. 상인들이 쫓아내는 가게 사이를 지나다니다가, 끝에는 거대한 빅캣이 되어 시장을 부숴요.
 
-![시장에서 거대 고양이가 부수는 장면](public/site/img/f-bigcat.webp)
+![지붕 덮인 시장 장면](public/site/img/f-market.webp)
 
 ## 조작
 
