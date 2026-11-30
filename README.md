@@ -9,7 +9,9 @@
 
 ![빅캣 첫 화면](public/readme.png)
 
-(폰 세로 화면은 [public/readme-mobile.png](public/readme-mobile.png))
+게임을 열면 이런 시작 화면이 나와요. (폰 세로 화면은 [public/readme-mobile.png](public/readme-mobile.png))
+
+![빅캣 게임 시작 화면](public/readme-game.png)
 
 ## 어떤 게임인가요
 
