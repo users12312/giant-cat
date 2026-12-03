@@ -95,6 +95,6 @@ export const HOUSE_MISSION_RULES = {
   //  깨진 면 두께 rim(m, 유약 바른 것은 안쪽 흙색 크림) · 튀는 빠르기: 바깥으로 kick m/s · 위로 up[0]~up[1] m/s · 돌기 spin rad/s ·
   //  닿는 순간 둥근 먼지 puffs 개(puffLife 초) · 물·흙 자국(spill: 물건 id → 'water'·'soil', 바닥에서 깨질 때만, 집 전체 maxStains 개까지, 아빠가 치우면 사라짐)
   shatter: { pieces: 6, min: 3, maxLive: 24, life: 2.4, rim: 0.0045, kick: 0.6, up: [0.45, 1.0] as readonly number[], spin: 11, puffs: 8, puffLife: 0.5, maxStains: 6,
-    spill: { succulent: 'soil', plant: 'soil', budvase: 'water' } as Readonly<Record<string, 'water' | 'soil'>> },
+    spill: { succulent: 'soil', plant: 'soil', budvase: 'water', bpot: 'soil', bsucc: 'soil' } as Readonly<Record<string, 'water' | 'soil'>> },
   danger: 0.32, // 고양이가 깨지는 물건에서 이 거리(m) 안이면 아빠가 서둘러 와서 높은 곳으로 치움(안전장치)
 } as const;

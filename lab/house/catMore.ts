@@ -38,7 +38,7 @@ export const MORE: More[] = [
 ];
 
 /** p_<src> 를 한 덩어리로: 재질 색을 꼭짓점 색에 굽고(위치·법선·색만, 색인 있게) 원점 기준으로 */
-function flatGeo(root: THREE.Object3D, color?: number) {
+export function flatGeo(root: THREE.Object3D, color?: number) {
   root.updateWorldMatrix(true, true);
   const inv = root.matrixWorld.clone().invert(), geos: THREE.BufferGeometry[] = [];
   root.traverse((o) => {

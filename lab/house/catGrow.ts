@@ -29,7 +29,7 @@ body.clean .hg-say{display:none}
 export function itemRule(id: string) {
   const T = RULES.houseMission.items;
   const base = id.replace(/\d+$/, '');
-  return T[id] ?? T['shelf:' + base] ?? RULES.chain.items[base] ?? RULES.rooms.items[base] ?? RULES.study.items[base] ?? { need: 0, pts: 1 }; // 와르르 장치 물건(rules/chain.ts) · 아이방·복도(rules/rooms.ts) · 서재(rules/study.ts)
+  return T[id] ?? T['shelf:' + base] ?? RULES.chain.items[base] ?? RULES.rooms.items[base] ?? RULES.study.items[base] ?? RULES.bed.items[base] ?? { need: 0, pts: 1 }; // 와르르 장치 물건(rules/chain.ts) · 아이방·복도(rules/rooms.ts) · 서재(rules/study.ts) · 안방(rules/bed.ts)
 }
 
 /** 배율 k 의 몸이 (x,z,yaw) 높이 g 에 들어가나(같은 면 · 머리 위 공간·천장 · 그 높이 가구에 안 박힘). 부르는 동안만 배율을 잠깐 바꿔 봄 */

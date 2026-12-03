@@ -149,6 +149,8 @@ export function playOutro(ctx: OutroCtx) {
   if (!ctx.door && (Math.hypot(s.x - door.spot.x, s.z - door.spot.z) > 0.9 || s.ground > 0.05)) P.reset(door.spot.x, door.spot.z, door.spot.yaw * 180 / Math.PI, 0);
   const world = house.world, wz0 = world.z0, wz1 = world.z1;
   if (F > 0) world.z1 = 80; else world.z0 = -80; // 현관·골목으로 걸어 나갈 수 있게(끝나면 되돌림)
+  const shut = world.solids.filter((q) => q.name === 'entryShut'); // 11-28 현관 입구 막힘(bedWorld)도 잠깐 뺌
+  for (const q of shut) world.solids.splice(world.solids.indexOf(q), 1);
   const spill = lightSpill(door.frame.x0, door.frame.x1, e.door.z, e.floor + 0.004, -F);
   scene.add(spill);
   const hidden: THREE.Object3D[] = [];
@@ -258,7 +260,7 @@ export function playOutro(ctx: OutroCtx) {
       if (alleyReady) scene.remove(alleyReady.group, alleyReady.sky);
       scene.remove(spill);
       open(doorObj, 1, 0); open(gateObj, 1, 0);
-      world.z0 = wz0; world.z1 = wz1;
+      world.z0 = wz0; world.z1 = wz1; world.solids.push(...shut);
       house.peek = null; house.manual = false;
       touchUi(true);
     },

@@ -19,6 +19,7 @@ CB = 0.18                       # 커튼 박스 폭(천장 홈)
 RUG = dict(x0=-0.95, x1=1.45, y0=-1.75, y1=-0.15, h=0.012)
 CURTAIN_GAP = (-1.2, 0.55)       # 커튼이 걷힌 창 칸(y)
 SOFA = dict(x0=-0.85, x1=1.55, y0=-2.33, y1=-1.43, leg=0.08)
+BDOOR = dict(x0=5.62, x1=6.47, h=2.1)  # 11-28 안방 문 구멍(앞 벽, 로봇 충전대와 붙박이장 사이 — house_bed.py)
 
 
 def M():
@@ -76,7 +77,9 @@ def shell(m):
         ('wall_back2', [(X1, Y1, 0), (3.85, Y1, 0), (3.85, Y1, WT), (X1, Y1, WT)]),
         ('wall_back3', [(3.85, Y1, 2.1), (2.95, Y1, 2.1), (2.95, Y1, WT), (3.85, Y1, WT)]),
         ('wall_front', [(X0, Y0, 0), (2.75, Y0, 0), (2.75, Y0, WT), (X0, Y0, WT)]),   # 11-24: x 2.75~4.10 는 현관으로 트임(house_entry.py)
-        ('wall_front2', [(4.10, Y0, 0), (X1, Y0, 0), (X1, Y0, WT), (4.10, Y0, WT)]),
+        ('wall_front2', [(4.10, Y0, 0), (BDOOR['x0'], Y0, 0), (BDOOR['x0'], Y0, WT), (4.10, Y0, WT)]),   # 11-28: x 5.62~6.47 = 안방 문 구멍(높이 2.1)
+        ('wall_front3', [(BDOOR['x1'], Y0, 0), (X1, Y0, 0), (X1, Y0, WT), (BDOOR['x1'], Y0, WT)]),
+        ('wall_front4', [(BDOOR['x0'], Y0, BDOOR['h']), (BDOOR['x1'], Y0, BDOOR['h']), (BDOOR['x1'], Y0, WT), (BDOOR['x0'], Y0, WT)]),
         ('wall_left_a', [(X0, Y1, 0), (X0, w['y1'], 0), (X0, w['y1'], WT), (X0, Y1, WT)]),
         ('wall_left_b', [(X0, w['y0'], 0), (X0, Y0, 0), (X0, Y0, WT), (X0, w['y0'], WT)]),
         ('wall_left_c', [(X0, w['y1'], w['z1']), (X0, w['y0'], w['z1']), (X0, w['y0'], WT), (X0, w['y1'], WT)]),
@@ -113,7 +116,8 @@ def shell(m):
     out += [rbox('base_back', (2.89 - X0, 0.015, bb), ((X0 + 2.89) / 2, Y1 - 0.0075, bb / 2), 0.004, 2, m['white']),
             rbox('base_back2', (4.3 - 3.91, 0.015, bb), ((3.91 + 4.3) / 2, Y1 - 0.0075, bb / 2), 0.004, 2, m['white']),
             rbox('base_front', (2.75 - X0, 0.015, bb), ((X0 + 2.75) / 2, Y0 + 0.0075, bb / 2), 0.004, 2, m['white']),
-            rbox('base_front2', (6.7 - 4.10, 0.015, bb), ((4.10 + 6.7) / 2, Y0 + 0.0075, bb / 2), 0.004, 2, m['white'])]
+            rbox('base_front2', (BDOOR['x0'] - 0.06 - 4.10, 0.015, bb), ((4.10 + BDOOR['x0'] - 0.06) / 2, Y0 + 0.0075, bb / 2), 0.004, 2, m['white']),
+            rbox('base_front3', (6.7 - BDOOR['x1'] - 0.06, 0.015, bb), ((BDOOR['x1'] + 0.06 + 6.7) / 2, Y0 + 0.0075, bb / 2), 0.004, 2, m['white'])]
     return out
 
 

@@ -5,10 +5,12 @@
 //  quick = 빠른 판 몸 크기 +2: 아이방에서 시작하나
 // 자리 잡기만 시험 손잡이(player.reset)로, 움직임·앞발은 진짜 키·터치로. 사진 → shots/rooms/<pc|phone>-<장면>.png
 //  서재: swalk(걷기·둘러보기) · sdev(책장 5칸 와르르·책상 쓸기·서류 상자 탑) · sdad(아빠가 책장 다시 세움) · squick(빠른 판 +3) · study = 넷 다
-// 사용: BASE=http://localhost:5280 node tools/room-test.mjs [walk|devices|dad|quick|study|swalk|sdev|sdad|squick|all] [pc|phone|both]
+//  안방(11-28, tools/room-test-bed.mjs): bwalk · bdev(화분 계단·화장대 쓸기·쿠션 산) · bdad(아빠가 화분대 다시 세움) · bquick(빠른 판 +4) · bed = 넷 다
+// 사용: BASE=http://localhost:5280 node tools/room-test.mjs [walk|devices|dad|quick|study|swalk|sdev|sdad|squick|bed|bwalk|bdev|bdad|bquick|all] [pc|phone|both]
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { studyTests } from './room-test-study.mjs';
+import { bedTests } from './room-test-bed.mjs';
 
 const base = process.env.BASE || 'http://localhost:5280';
 const mode = process.argv[2] ?? 'all', which = process.argv[3] ?? 'both';
@@ -225,6 +227,7 @@ async function runQuick(browser, kind) {
 }
 
 const ST = studyTests({ base, OUT, wait, check, makePage, makeIO, probe, installFps, waitRooms });
+const BT = bedTests({ base, OUT, wait, check, makePage, makeIO, probe, installFps });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const kinds = which === 'both' ? ['pc', 'phone'] : [which];
 for (const k of kinds) {
@@ -235,9 +238,14 @@ for (const k of kinds) {
   if (st || mode === 'swalk') await ST.walk(browser, k);
   if (st || mode === 'sdev') await ST.devices(browser, k);
   if (st || mode === 'squick') await ST.quick(browser, k);
+  const bd = mode === 'bed' || mode === 'all';
+  if (bd || mode === 'bwalk') await BT.walk(browser, k);
+  if (bd || mode === 'bdev') await BT.devices(browser, k);
+  if (bd || mode === 'bquick') await BT.quick(browser, k);
 }
 if ((mode === 'dad' || mode === 'all')) await runDad(browser, 'pc');
 if (mode === 'sdad' || mode === 'study' || mode === 'all') await ST.dad(browser, 'pc');
+if (mode === 'bdad' || mode === 'bed' || mode === 'all') await BT.dad(browser, 'pc');
 await browser.close();
 console.log(`\n통과 ${passes} · 실패 ${fails}`);
 process.exit(fails ? 1 : 0);

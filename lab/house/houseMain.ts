@@ -118,6 +118,7 @@ async function main() {
       const { load } = await import('../quick/quickSave');
       if (load().lv.size >= RULES.quick.stage.kids) await h.rooms.load();
       if (load().lv.size >= RULES.quick.stage.study) await h.rooms.loadStudy(); // 11-28 서재 단계(+3)
+      if (load().lv.size >= RULES.quick.stage.bed) await h.rooms.loadBed(); // 11-28 안방 단계(+4)
     }
     loadStep(0.8);
     if (q.get('butler') !== '0') { // 움직이는 집사: 일과 → 소리 듣고 옴 → 보면 쫓음 → 잡으면 방석으로 → 물건 치움

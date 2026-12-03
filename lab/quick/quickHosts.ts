@@ -42,12 +42,15 @@ export function houseHost(house: CatHouse, round: QuickRound): QuickHost {
       setCatScale(k); house.physics.resizeCat(); house.player.setGrowing(false);
       house.physics.setStage(st + heavierOf(lv.paw)); // 앞발 힘이 세면 한 단계 큰 물건도 밀림
       house.round.freeze(true); house.round.skipTo(0); // 이야기 판 하루 시계는 쉼(빠른 판이 60초를 셈)
-      const S = RULES.quick.start, K = RULES.quick.kidsStart, SS = RULES.quick.studyStart; // 상 위 머그를 바라보고 시작(첫 앞발이 바로 닿음) · 아이방·서재 단계면 그 방(방을 다 받았을 때)
+      const S = RULES.quick.start, K = RULES.quick.kidsStart, SS = RULES.quick.studyStart, BS = RULES.quick.bedStart; // 상 위 머그를 바라보고 시작(첫 앞발이 바로 닿음) · 아이방·서재·안방 단계면 그 방(방을 다 받았을 때)
       const kids = lv.size >= RULES.quick.stage.kids && !!house.rooms?.loaded;
       const study = lv.size >= RULES.quick.stage.study && !!house.rooms?.studyLoaded;
+      const bed = lv.size >= RULES.quick.stage.bed && !!house.rooms?.bedLoaded;
       house.rooms?.setOpen(kids, true);
       house.rooms?.setStudyOpen(study, true);
-      if (study) house.player.reset(SS.x, SS.z, SS.yaw, 0);
+      house.rooms?.setBedOpen(bed, true);
+      if (bed) house.player.reset(BS.x, BS.z, BS.yaw, 0);
+      else if (study) house.player.reset(SS.x, SS.z, SS.yaw, 0);
       else if (kids) house.player.reset(K.x, K.z, K.yaw, 0);
       else house.player.reset(TRAY.x0 - S.gap * k / 0.4 - HR.move.half - HR.move.radius, S.z, S.yaw, 0);
     },

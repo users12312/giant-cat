@@ -238,8 +238,19 @@ export function createLod(o: { renderer: THREE.WebGLRenderer; scene: THREE.Scene
     }
     forced = false;
   }
+  /** root 안 구운 덩어리의 원래 삼각형(fr 이 있으면 화면 안 칸만) — 방 그리기 예산 어림(houseRooms). 칸이 아직 없으면 -1 */
+  function trisIn(root: THREE.Object3D, fr?: THREE.Frustum) {
+    let t = 0, any = false;
+    for (const c of chunked) {
+      let mine = false; for (let p: THREE.Object3D | null = c.mesh; p && !mine; p = p.parent) mine = p === root;
+      if (!mine) continue;
+      any = true;
+      for (const ch of c.chunks) if (!fr || fr.intersectsBox(ch.box)) t += ch.lv[0].length / 3;
+    }
+    return any ? t : -1;
+  }
   const api = {
-    on, add, full, update, skip: o.skip,
+    on, add, full, update, trisIn, skip: o.skip,
     /** 시험 숫자: 만든 것·남은 것·지금 줄인 수 */
     list: () => singles.map((x) => { x.mesh.updateWorldMatrix(true, false); const c = x.c.clone().applyMatrix4(x.mesh.matrixWorld); return { n: (x.mesh.parent?.name ?? '') + '/' + x.mesh.name, mat: (x.mesh.material as THREE.Material).name, at: c.toArray().map((v) => +v.toFixed(2)), cur: x.cur, tris: x.geos.map((g) => g.index!.count / 3), errs: x.errs.map((e) => +(e * x.mesh.matrixWorld.getMaxScaleOnAxis()).toExponential(1)) }; }),
     info: () => ({ on, ready, built, pending: queue.length, singles: singles.length, low: singles.filter((s) => s.cur > 0).length, batches: batches.reduce((a, b) => a + b.inst.length, 0), batchLow: batches.reduce((a, b) => a + b.inst.filter((i) => i.cur > 0).length, 0), chunks: chunked.map((c) => ({ name: c.mesh.name, n: c.chunks.length, shown: [...c.pick].filter((p) => p >= 0).length, low: [...c.pick].filter((p) => p > 0).length, tris: c.mesh.geometry.drawRange.count / 3 })) }),

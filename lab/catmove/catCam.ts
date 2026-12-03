@@ -31,6 +31,9 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
   const carryDist = () => CC.dist * (camera.aspect < 1 ? 1.3 : 1);
   const toDir = (y: number, p: number, out = dir) => out.set(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
 
+  const tmpC = new THREE.Vector3();
+  /** 점이 막힘 상자(벽·가구) 속인가(작은 물건·사람 몸은 뺌) */
+  const insideSolid = (q: THREE.Vector3) => world.solids.some((s) => !s.name?.startsWith('item:') && s.name !== 'human' && q.x > s.x0 && q.x < s.x1 && q.z > s.z0 && q.z < s.z1 && q.y > s.y0 && q.y < s.y1);
   /** f → p 사이 막힘(0~1). carry = 안겨 가는 중: 아빠 몸 상자는 빼고 창가 커튼은 막힘으로 봄(커튼 너머로 안 감) */
   function blockedAt(f: THREE.Vector3, p: THREE.Vector3, carry = false) {
     let t = 1;
@@ -160,7 +163,11 @@ export function createCatCam(camera: THREE.PerspectiveCamera, world: HouseWorld)
       const Y = yaw + wrap(cYaw - yaw) * w, P = (p0 + lift) + (cPitch - (p0 + lift)) * w, D = D0 + (cDist - D0) * w;
       want.copy(focus).addScaledVector(toDir(Y, P), D);
       const t = blockedAt(focus, want, w > 0.02);
-      const d = Math.max(0.12, D * t - 0.02);
+      let d = Math.max(0.12, D * t - 0.02);
+      if (D * t - 0.02 < 0.12) for (const k of [Math.max(0.03, D * t - 0.02), 0.01]) { // 얇은 것(열린 문짝)이 바로 뒤면 최소 거리 대신 더 가까이(문짝 속에 안 들어가게)
+        if (!insideSolid(tmpC.copy(focus).addScaledVector(toDir(Y, P), d))) break;
+        d = k;
+      }
       // 막히면 바로 당기고(벽 뚫고 보지 않게), 풀리면 천천히 물러남(커질 때도 이 빠르기로 살짝 뒤로)
       eff = d < eff ? d : eff + (d - eff) * (1 - Math.exp(-dt * 2.5));
       camera.position.copy(focus).addScaledVector(toDir(Y, P), eff);

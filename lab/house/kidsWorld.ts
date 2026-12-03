@@ -3,6 +3,7 @@
 // 쓰는 곳: catHouseWorld.houseWorld(고양이 상자표) · humanNav(아빠 길) · houseRooms(방마다 그리기·문) · catChainKids(장치 자리).
 import type { Solid } from '../../shared/houseWorld';
 import { studyWalls, studyFurniture } from './studyWorld';
+import { bedWalls, bedFurniture } from './bedWorld';
 
 const B = (name: string, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, round = false): Solid => ({ name, x0, x1, z0, z1, y0, y1, round });
 /** 블렌더 좌표 사각형(x0..x1, y0..y1) 그대로 → three 상자 */
@@ -10,16 +11,17 @@ const K = (name: string, x0: number, x1: number, by0: number, by1: number, y0: n
 const KR = (name: string, cx: number, cy: number, r: number, y0: number, y1: number) => B(name, cx - r, cx + r, -cy - r, -cy + r, y0, y1, true);
 
 const HT = 2.35;
-/** 집 전체(거실 + 복도 + 아이방 + 11-28 서재) 바닥 범위(three) */
-export const ROOMS_BOUNDS = { x0: -2.7, x1: 7.3, z0: -6.2, z1: 2.4, ceil: HT };
+/** 집 전체(거실 + 복도 + 아이방 + 11-28 서재 · 안방) 바닥 범위(three) — 앞 벽 너머(안방·현관)는 bedWorld 가 상자로 막음 */
+export const ROOMS_BOUNDS = { x0: -2.7, x1: 7.3, z0: -6.2, z1: 6.04, ceil: HT };
 /** 문 구멍(three): 거실 → 복도(벽 z -2.52~-2.4) · 복도 → 아이방(벽 x -0.12~0) */
 export const DOORS = {
   living: { x0: 2.95, x1: 3.85, z0: -2.52, z1: -2.4, h: 2.1 },
   kids: { x0: -0.12, x1: 0.0, z0: -3.42, z1: -2.62, h: 2.1 },
 };
 /** 방 구역(three 바닥 사각형): 카메라·고양이가 어느 방인가(houseRooms 그리기) */
-export type Zone = 'living' | 'hall' | 'kids' | 'study';
+export type Zone = 'living' | 'hall' | 'kids' | 'study' | 'bed';
 export function zoneAt(x: number, z: number): Zone {
+  if (z > 2.46 && x > 4.64) return 'bed'; // 11-28 안방(문 구멍 가운데에서 나눔)
   if (z > -2.46) return 'living';
   if (x < -0.06) return 'kids';
   return z < -3.58 ? 'study' : 'hall'; // 서재 문 구멍(벽 z -3.64~-3.52) 가운데에서 나눔
@@ -33,6 +35,7 @@ function walls(): Solid[] {
     B('wall', D.x0, D.x1, D.z1, -2.52, 0, HT), B('wall', D.x0, D.x1, -3.52, D.z0, 0, HT), B('wallTop', D.x0, D.x1, D.z0, D.z1, D.h, HT),
     B('wall', 4.9, 7.3, -3.64, -2.52, 0, HT), // 복도 동쪽 끝 너머
     ...studyWalls(), // 11-28 복도 북쪽 벽(서재 문 구멍) · 서재 벽 · 안 지은 곳(studyWorld.ts)
+    ...bedWalls(), // 11-28 거실 앞 벽(안방 문 구멍)·안방 벽·안 지은 곳·현관 입구(bedWorld.ts)
   ];
 }
 
@@ -57,6 +60,7 @@ function furniture(): Solid[] {
     K('toyShelf', -2.62, -1.32, 2.52, 2.84, 0, 0.62), K('kidsRug', -1.85, -0.45, 3.25, 4.45, 0, 0.012),
     K('kdoorLeaf', -0.92, -0.13, 2.56, 2.61, 0, 2.09),
     ...studyFurniture(), // 11-28 서재 가구
+    ...bedFurniture(), // 11-28 안방 가구
   ];
   return s;
 }

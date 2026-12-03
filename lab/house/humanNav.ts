@@ -2,7 +2,7 @@
 // 칸이 보이는 만큼 곧게 펴서(줄 당기기) 꺾임을 줄인다. 소파 밑은 막힘(집사는 못 들어감 → 쭈그려 들여다봄).
 // 가구 자리 = tools/blender/house_room.py 의 숫자(블렌더 y → three -z). 눈 가림은 같은 상자로 선분 검사(shared/houseWorld.segHit).
 // 11-23 LDK: 방이 식탁·주방까지(x 7.3) 넓어짐 — 새 가구는 고양이 상자표(catHouseWorld kitchen·more)를 그대로 씀(같은 숫자를 두 번 적지 않게).
-import { segHit, type Solid } from '../../shared/houseWorld';
+import { segHit, inside, type Solid } from '../../shared/houseWorld';
 import { HOUSE_HUMAN } from '../../shared/rules/house';
 import { kitchen, more, hideProps } from './catHouseWorld';
 import { roomSolids, ROOMS_BOUNDS } from './kidsWorld';
@@ -136,6 +136,20 @@ export function createNav(solids: Solid[] = SOLIDS, area?: { x0: number; x1: num
   return { path, clear, free: (p: V2) => free(idx(p)), nx, nz, block, cell: C, area: ROOM };
 }
 export type Nav = ReturnType<typeof createNav>;
+
+/** 허리 숙여 주울 자리(11-28 서재 의자 뚫던 흠): 물건 둘레 reach m 에서 길 칸이 비고, 숙인 몸(물건 쪽 앞 · 엉덩이 뒤 0.25 m, 높이 0.45~0.95)이
+ *  가구에 안 닿는 곳. dir = 물건 → 아빠 쪽 각(먼저 봄), 없으면 길 칸만 빈 곳, 그것도 없으면 null */
+export function standSpot(nav: Nav, p: V2, dir: number, reach: number, solids: Solid[] = SOLIDS): V2 | null {
+  let loose: V2 | null = null;
+  for (const k of [0, 1, -1, 2, -2, 3, -3, 4]) {
+    const a = dir + k * Math.PI / 4, sx = Math.sin(a), sz = Math.cos(a), st = { x: p.x + sx * reach, z: p.z + sz * reach };
+    if (!nav.free(st)) continue;
+    loose ??= st;
+    const hit = [-0.25, 0.3, 0.6, 0.85].some((t) => solids.some((s) => s.y0 < 0.95 && s.y1 > 0.45 && s.name !== 'human' && inside(s, st.x - sx * reach * t, st.z - sz * reach * t, 0.06)));
+    if (!hit) return st;
+  }
+  return loose;
+}
 
 /** 눈(ex,ey,ez) → 점(px,py,pz) 사이를 가구가 가리나 */
 export function blocked(ex: number, ey: number, ez: number, px: number, py: number, pz: number, solids: Solid[] = SOLIDS) {
