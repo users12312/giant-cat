@@ -74,6 +74,10 @@ for (const kind of which === 'all' ? ['pc', 'phone'] : [which]) {
   await page.waitForFunction(() => window.__toMarket?.phase === 'done' && window.__market, null, { timeout: 90000 });
   await page.waitForTimeout(600);
   await shot('tomarket-2-market-entrance');
+  // 12-03 이야기 자막('시장은 너무 넓고, 나는 너무 작아요.' — 자막 동안 고양이·상인 머리·시계가 멈춤): 끝날 때까지 기다림(?story=0 이면 바로)
+  const said = await page.evaluate(() => window.__story?.info().text ?? '');
+  await page.waitForFunction(() => !window.__market.holding, null, { timeout: 20000 });
+  check(`${kind} 시장 첫 화면 이야기 자막 뒤 조작이 돌아옴`, !(await page.evaluate(() => window.__market.holding)), said);
   const M = (code, ...a) => page.evaluate(([c, a]) => new Function('m', 'a', c)(window.__market, a), [code, a]);
   const mk0 = await M(`const t = document.querySelector('.mk-top'); return { text: t.textContent, k: m.grow.stats().k, stages: m.grow.stats().stage, from: m.round.stats().from, npc: m.npc?.list.length, house: document.querySelectorAll('.hr-top,.hr-card').length, cards: m.round.cards() };`);
   check(`${kind} 시장 시작: 어른 1.0배 · '말썽' 게이지 · 상인 3 · 거실 결과 넘김 · 거실 글자 치움`, mk0.k === 1 && /말썽/.test(mk0.text) && mk0.npc === 3 && mk0.from && mk0.house === 0, mk0);

@@ -5,6 +5,7 @@
 //          말썽 게이지 가득 → 현관 탈출 장면(houseEscape.ts: 아빠가 쓰레기 버리러 문을 연 틈) → 같은 화면에서 시장으로 이어짐(houseToMarket.ts, 시장 자산은 거실 하는 동안 미리 받음)
 //          ?market=0 = 골목 뒤 거실 이김 카드 · ?escape=1(옛 ?outro=1) = 어른 고양이로 열어 바로 탈출 장면(시험)
 //          사이트 입구 /play/(또는 ?title=1) = 시작 화면(lab/quick/quickTitle: [빠른 판] [이야기]) · ?quick=1 = 빠른 판 바로(lab/quick/quickFlow) · ?play=1 = 이야기 바로(예전 그대로)
+//          이야기 '아빠, 나 좀 봐 줘'(12-03): [시작] 뒤 시작 장면(houseIntro, ?intro=1 = 늘) · 자막 끄기 ?story=0(src/ui/storyLine)
 // 조립: houseRoom(구운 방) → houseActors(고양이·집사) → houseLight(빛 탐침·해·그림자) → houseView(시점·회전)
 import { loadStep, loadDone } from './houseLoad'; // 맨 먼저: fetch 를 감싸 받은 양을 셈
 import * as THREE from 'three';
@@ -134,9 +135,11 @@ async function main() {
     return h;
   };
   const stopHouse = () => { renderer.setAnimationLoop(null); human?.dispose(); human = null; };
-  const startStory = async () => {
+  const startStory = async (intro = q.has('intro')) => {
     const house0 = await buildHouse();
-    createTip(house0); // 시작 뒤 한 줄 안내(첫 말썽에 사라짐)
+    // 시작 장면(12-03 이야기 '아빠, 나 좀 봐 줘' — houseIntro): 시작 화면 [시작] 뒤(두 번째 판부터 자동 건너뜀) · ?intro=1 = 늘 보기(시험)
+    const introP = intro ? import('./houseIntro').then((m) => m.playIntro({ house: house0, human: () => human, camera, force: q.has('intro') })) : undefined;
+    createTip(house0, introP); // 시작 뒤 한 줄 안내(시작 장면 뒤 · 첫 말썽에 사라짐)
     // 말썽 게이지 가득(또는 ?escape=1 이면 바로): 판 시계 멈춤 → 현관 탈출 장면(아빠가 쓰레기 버리러 문을 엶 → 고양이가 뛰어나감 → 골목) → 시장 · [한 판 더] = 되돌림
     let escH: { stop(): void; release(): void } | null = null;
     const toMarketOn = q.get('market') !== '0';
@@ -165,7 +168,7 @@ async function main() {
   if (mode === 'quick') await startQuick();
   if (mode === 'title') { // 시작 화면: 고른 뒤 조는 고양이를 치우고 놀이를 만듦(받는 동안 장면은 그대로)
     void import('../quick/quickTitle').then((t) => t.showTitle({ camera, canvas })).then(async ({ pick, close }) => {
-      if (pick === 'story') { history.replaceState(null, '', location.pathname.startsWith('/play') ? '/play/?play=1' : `${location.pathname}?play=1${q.get('fs') ? '&fs=' + q.get('fs') : ''}${q.get('device') ? '&device=' + q.get('device') : ''}`); await startStory(); }
+      if (pick === 'story') { const st = q.get('story') === '0' ? '&story=0' : ''; history.replaceState(null, '', location.pathname.startsWith('/play') ? '/play/?play=1' + st : `${location.pathname}?play=1${q.get('fs') ? '&fs=' + q.get('fs') : ''}${q.get('device') ? '&device=' + q.get('device') : ''}${st}`); await startStory(true); }
       else await startQuick();
       if (cat) scene.remove(cat.root);
       close();

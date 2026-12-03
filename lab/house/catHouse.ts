@@ -197,7 +197,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   }
   missions.attach(() => g.stage, () => round!.stats().biggest);
   round.onFull(() => { fullNow = true; fx?.reset(); dispatchEvent(new Event('house-mischief-full')); });
-  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !p.held && !round?.over, o.camera);
+  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !p.held && !round?.over && !api.cine, o.camera); // 시작 장면(cine) 동안은 반짝임 없음
   eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts) => { round?.ate(pts); o.quick?.ate(pts, p.catPos()); } }); // 떨어진 먹을 것 옆에서 F = 먹기 // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
   // 안전장치(사장님 11-20): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히
@@ -295,6 +295,8 @@ export async function createCatHouse(o: CatHouseOpts) {
     setOnRestart(fn: () => void) { onRestart = fn; },
     /** 시험 도구가 걸음을 직접 돌릴 때 true(화면은 그리기만) */
     manual: false,
+    /** 이야기 시작 장면(houseIntro) 동안 true: 넘어뜨릴 물건 반짝임을 끔 */
+    cine: false,
     /** 사진용: 이 자리를 가까이서 봄(카메라를 잠깐 넘겨받음). null 이면 고양이 카메라 */
     peek: null as null | { x: number; y: number; z: number; d: number; yaw: number; pitch: number },
     update(dt: number) {

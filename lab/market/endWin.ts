@@ -1,7 +1,8 @@
 // 이김 엔딩(사장님 11-26 '마지막 끝나는 게 아쉽다' — 발표용 감동·웃음): marketEnd 가 천창을 뚫고 솟은 뒤 이어서
 //  ① 천창 옆 지붕으로 폴짝 → ② 카메라가 고양이 둘레를 천천히 한 바퀴(노을 세트 그대로) → ③ 천창 구멍으로 내려다본 시장 사람들이 고개 들어 올려다봄(머리·목 뼈)
 //  → ④ 하품 → 엎드려 몸 말고 잠(GLB 동작 yawn · stand_to_lie · loaf · sleep) · 노을이 천천히 어두워짐 → ⑤ 어둠 속에서 시장 GPU 자원을 놓고 거실 꿈(endDream)
-//  → 결과 카드. 꿈을 못 띄우면(못 받음·늦음) 다시 밝아지며 지붕 위에서 결과 카드. 누르면(탭·클릭·스페이스) 건너뛰기.
+//  → 결과 카드. 꿈을 못 띄우면(못 받음·늦음) 다시 밝아지며 지붕 위에서 결과 카드. 누르면(탭·클릭·스페이스) 건너뛰기(이야기 자막이 떠 있으면 누름 = 다음 줄).
+// 12-03 이야기 '아빠, 나 좀 봐 줘': ③ 올려다볼 때 '이제 모두가 나를 봐요.' → ③-2 두리번(wonder) '그런데… 아빠는 어디 있지?' → ④ 하품(자막 shared/rules/story.ts).
 // 조작 고양이는 폴짝부터 쉼(ownsCat — marketPlay 가 catPlayer.update 를 안 부름) · 숫자 shared/rules/marketEnding.ts win·dream.
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
@@ -10,11 +11,13 @@ import { stamp } from '../../src/ui/stamps';
 import type { CatPlayer } from '../catmove/catPlayer';
 import { createCatPoser, createCrowd, napPose, cineOn, onSkip, type Pose } from './endPose';
 import { createDream, freeGpu, prefetchDream, type Dream } from './endDream';
+import { say, hush } from '../../src/ui/storyLine';
+import { STORY_RULES as SR } from '../../shared/rules/story';
 
 const W = RULES.marketEnding.win, CS = W.crowdShot, DR = RULES.marketEnding.dream, E = RULES.houseMarket.end, D2R = Math.PI / 180;
 const sm = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-type Phase = 'rise' | 'hop' | 'orbit' | 'crowd' | 'nap' | 'dark' | 'dream' | 'card';
+type Phase = 'rise' | 'hop' | 'orbit' | 'crowd' | 'wonder' | 'nap' | 'dark' | 'dream' | 'card'; // wonder = '그런데… 아빠는 어디 있지?' 두리번(12-03 이야기)
 
 export interface WinOpts {
   player: CatPlayer; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer; scene: THREE.Scene;
@@ -37,6 +40,9 @@ export function createWinEnd(o: WinOpts) {
   const napLen = W.yawn + W.lie + W.curl, fadeAt = napLen + W.rest * 0.3, napEnd = fadeAt + W.fade + 0.1;
   let on = false, phase: Phase = 'rise', pt = 0, yaw0 = 0, e0 = 1, a0 = 0, r0 = 0, h0 = 0, faded = false, run = 0;
   let dream: Dream | null = null, offSkip: (() => void) | null = null, crowdFov = 0;
+  let said = 0; // 이야기 자막(rules story lines.roof) 띄운 줄 수
+  let skipMe = () => {}; // 꿈 자막의 [건너뛰기] → 이 엔딩 건너뛰기(begin 에서 붙임)
+  const wonderAt = new THREE.Vector3();
   let freed: THREE.Texture[] = []; // 꿈 동안 놓은 시장 그림: 결과 카드 동안 한 장씩 다시 올림([한 판 더] 첫 화면 멈춤 줄임)
   let perf: Record<string, { tris: number; calls: number }> = {};
   let catTris = 0;
@@ -71,6 +77,13 @@ export function createWinEnd(o: WinOpts) {
     for (const [k, v] of Object.entries(perf)) out[k] = { tris: v.tris, world: Math.max(0, Math.round(v.tris - (k === 'dark' ? 0 : catTris))), calls: v.calls };
     return { catTris: Math.round(catTris), phases: out };
   }
+  /** 두리번 동안 카메라(u = 0~1): 고양이 등 뒤 조금 옆 위에서 어깨 너머로 동네(아주 천천히 옆으로 돎) */
+  function wonderCam(u: number) {
+    const C2 = SR.roof.cam, k = cam.aspect < 1 ? 1 : 0, a = spotYaw + Math.PI + (C2.side[k] + 6 * u) * D2R, d = C2.back[k];
+    cam.position.set(spot.x + Math.sin(a) * d, spot.y + C2.up, spot.z + Math.cos(a) * d);
+    look.set(spot.x + Math.sin(spotYaw) * C2.ahead[k], spot.y + C2.lookUp, spot.z + Math.cos(spotYaw) * C2.ahead[k]);
+    cam.lookAt(look);
+  }
   /** 하품·눕기 동안 옆 카메라(u = 0~1) */
   function sideCam(u: number) {
     const a = spotYaw + W.side.yaw * D2R, d = W.side.dist[0] + (W.side.dist[1] - W.side.dist[0]) * sm(u);
@@ -88,7 +101,7 @@ export function createWinEnd(o: WinOpts) {
     let timer = 0;
     try {
       const d = await Promise.race([
-        createDream({ renderer: o.renderer, camera: cam, cat: p.cat, poser, chime: o.chime, onDone: () => { if (run === my) card(); }, cancelled: () => run !== my || phase !== 'dark' }),
+        createDream({ renderer: o.renderer, camera: cam, cat: p.cat, poser, chime: o.chime, onDone: () => { if (run === my) card(); }, cancelled: () => run !== my || phase !== 'dark', skip: () => skipMe() }),
         new Promise<never>((_, no) => { timer = window.setTimeout(() => no(new Error('늦음')), DR.wait * 1000); }),
       ]);
       clearTimeout(timer);
@@ -115,12 +128,12 @@ export function createWinEnd(o: WinOpts) {
     /** 폴짝부터 고양이를 이 파일이 움직임(조작 쉼) */
     get ownsCat() { return on && phase !== 'rise'; },
     begin() {
-      run++; on = true; go('rise'); faded = false; dream = null; perf = {};
+      run++; on = true; go('rise'); faded = false; dream = null; perf = {}; said = 0;
       e0 = o.renderer.toneMappingExposure;
       fade.style.transition = 'none'; fade.style.opacity = '0';
       void prefetchDream(); // 꿈 파일을 미리 받음(브라우저 캐시 — 거실에서 왔으면 이미 있음)
       cineOn(true);
-      offSkip = onSkip(() => this.skip());
+      offSkip = onSkip(() => this.skip()); skipMe = () => this.skip();
     },
     /** 매 화면(marketEnd 가 부름): t = 끝 장면 시작부터 초. true = 카메라를 이 파일이 잡음 */
     update(dt: number, t: number) {
@@ -157,7 +170,16 @@ export function createWinEnd(o: WinOpts) {
         o.crowd.update(dt, tv, CS.lean * sm(pt / 0.8));
         pose([['idle', pt + W.orbit, 1]], dt);
         p.cat.setLookTarget(look, true); // 고양이도 구멍 아래를 내려다봄
-        if (pt >= W.crowd) { endCrowd(); go('nap'); }
+        if (said < 1 && pt >= SR.roof.crowdAt) { said = 1; void say([SR.lines.roof[0]], { onSkip: () => this.skip() }); }
+        if (pt >= W.crowd) { endCrowd(); go('wonder'); }
+      } else if (phase === 'wonder') { // '그런데… 아빠는 어디 있지?': 등 뒤 어깨 너머로 동네를 보며 고개를 좌우로 돌려 두리번
+        wonderCam(pt / SR.roof.wonder);
+        if (said < 2) { said = 2; void say([SR.lines.roof[1]], { onSkip: () => this.skip() }); }
+        const u = pt / SR.roof.wonder, a = spotYaw + Math.sin(u * Math.PI * 2) * SR.roof.turn * D2R * sm(u * 3);
+        wonderAt.set(spot.x + Math.sin(a) * 12, spot.y + SR.roof.eye, spot.z + Math.cos(a) * 12);
+        p.cat.setLookTarget(wonderAt, true);
+        pose([['idle', pt + W.orbit + W.crowd, 1]], dt);
+        if (pt >= SR.roof.wonder) { p.cat.setLookTarget(null); go('nap'); }
       } else if (phase === 'nap') { // 하품 → 엎드려 몸 말고 잠 · 노을이 어두워짐
         sideCam(Math.min(1, pt / napEnd));
         const n = napPose(pt, W.yawn, W.lie, W.curl, W.orbit);
@@ -175,6 +197,7 @@ export function createWinEnd(o: WinOpts) {
     /** 건너뛰기: 마지막 모습으로 바로 결과 카드(꿈 중이면 꿈 마지막 컷) */
     skip() {
       if (!on || phase === 'card') return;
+      if (phase !== 'dream') hush();
       if (phase === 'dream') { dream?.finish(); return; }
       if (phase === 'dark') { run++; backToRoof(); return; } // 꿈 띄우는 중: 그만두고 지붕 위로
       endCrowd(); o.crowd.release();
@@ -189,7 +212,7 @@ export function createWinEnd(o: WinOpts) {
     /** [한 판 더]: 꿈 치우고 시장으로(시장 자원은 다시 그릴 때 저절로 올라감) */
     reset() {
       run++;
-      offSkip?.(); offSkip = null; cineOn(false);
+      offSkip?.(); offSkip = null; cineOn(false); hush();
       if (dream) { o.setView(null); dream.dispose(); dream = null; }
       o.setView(null);
       if (p.cat.root.parent !== o.scene) o.scene.add(p.cat.root);

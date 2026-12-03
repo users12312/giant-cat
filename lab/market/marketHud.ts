@@ -9,6 +9,7 @@ import { RULES } from '../../shared/rules';
 import type { Grow } from '../house/catGrow';
 import { stamp } from '../../src/ui/stamps';
 import { CARD_CSS, fillCard, type EndKind } from './marketCard';
+import { hush } from '../../src/ui/storyLine';
 
 const MR = RULES.houseMarket, RR = MR.round, ST = MR.stages;
 type Kind = 'fall' | 'topple' | 'break' | 'mission';
@@ -133,6 +134,7 @@ export function createMarketRound(h: MarketRoundHooks) {
   function end(kind: EndKind) {
     if (over) return;
     over = kind;
+    hush(); // 이야기 자막이 남아 있으면 카드와 안 겹치게 끊음
     if (kind === 'win') mark(2);
     const sec = Math.round(t);
     const rows: [string, string][] = [['크기', G.name()], ['말썽', `${Math.round(G.total * 100)}%`], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['먹은 것', `${ate}개`], ['최고 연쇄', `${best}`], ['상인에게 잡힘', `${caughtN}번`]];

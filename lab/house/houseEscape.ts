@@ -3,6 +3,7 @@
 //  ② 아빠가 현관문까지 걸어가 문을 엶 → 문 밖으로 나가 골목 왼쪽으로 걸어감(봉투 흔들림)
 //  ③ 아빠가 문턱을 넘으면 고양이가 뛰어나감(houseOutro.playOutro: 카메라가 뒤를 따라 문턱을 넘음 → 실제 크기 골목, 아빠 반대쪽으로 비켜 뜀) → onDone(시장으로 · houseToMarket)
 // 아빠 몸은 AI 머리(humanBrain.perform)에 이 장면 걸음을 넣어 움직임(길찾기 밖 = 현관·골목이라 곧은 걸음을 직접 씀). 숫자 RULES.houseMission.escape.
+// 12-03 이야기 '아빠, 나 좀 봐 줘': 한 줄 안내 대신 자막 세 줄(밝아질 때 · 아빠가 문 밖으로 나가 문이 열린 채일 때 — 이 줄을 escapeHold 초 본 뒤 고양이가 뜀 · 뛰어나갈 때).
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import { playOutro } from './houseOutro';
@@ -12,6 +13,8 @@ import type { HouseMeta, Room } from './houseRoom';
 import type { CatHouse } from './catHouse';
 import type { Human } from './human';
 import type { Step } from './humanSteps';
+import { say, storyOn } from '../../src/ui/storyLine';
+import { STORY_RULES as SR } from '../../shared/rules/story';
 
 const E = RULES.houseMission.escape;
 const CSS = `
@@ -63,6 +66,10 @@ export function playEscape(c: EscapeCtx) {
   const doorMax = THREE.MathUtils.degToRad(100);
   const palm = new THREE.Vector3();
   const state = { phase: 'fade' as 'fade' | 'dad' | 'run' | 'out' | 'done' };
+  // 이야기 자막(src/ui/storyLine): [건너뛰기] = 남은 줄 안 보임(장면은 그대로 흐름)
+  const story = storyOn();
+  let quiet = false, line2At = -1;
+  const line = (i: number) => { if (story && !quiet) void say([SR.lines.escape[i]], { onSkip: () => { quiet = true; } }); };
   (window as unknown as { __escape: unknown }).__escape = { state, info: () => ({ ...state, doorA: +doorA.toFixed(2), dadOut, outro: outro?.info() ?? null }) };
 
   /** 아빠 걸음: 곧게 pts 를 차례로(길찾기 밖) · 현관 한 단(e.floor) 아래로 발 높이도 · 봉투는 왼손 아래 */
@@ -137,13 +144,20 @@ export function playEscape(c: EscapeCtx) {
     outro = playOutro({
       renderer: c.renderer, scene: c.scene, camera: c.camera, room: c.room, meta: c.meta, house: h,
       door: () => (human ? doorA : Math.min(doorMax, doorA += 1 / 60 * 1.6)), gateOpen: true, side: E.side, run: E.run, outSecs: 1.6, outLight: E.outLight,
-      go: () => { const ok = human ? dadOut : doorA > 1.2; if (ok && state.phase === 'dad') { state.phase = 'run'; tip.classList.remove('on'); } return ok; },
+      go: () => {
+        const out = human ? dadOut : doorA > 1.2;
+        if (out && line2At < 0) { line2At = performance.now(); line(1); } // '현관문이 조금 열려 있어요…' — 이 줄을 잠깐 본 뒤 뜀
+        const ok = out && (!story || quiet || performance.now() - line2At > SR.escapeHold * 1000);
+        if (ok && state.phase === 'dad') { state.phase = 'run'; tip.classList.remove('on'); line(2); }
+        return ok;
+      },
       keep: () => { const hm = c.human(); return hm ? [hm.root, ...hm.extras, bag] : [bag]; },
       onOutside: (env) => { state.phase = 'out'; const hm = c.human(); if (hm) { hm.root.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (mm?.isMeshStandardMaterial) { mm.envMap = env; mm.needsUpdate = true; } }); } applyEnv(bag, env); },
       onDone: () => { state.phase = 'done'; c.onDone(); },
     });
     fade.style.opacity = '0';
-    setTimeout(() => tip.classList.add('on'), E.fade * 1000);
+    if (story) { human?.body.sigh(); setTimeout(() => line(0), E.fade * 1000); } // '아빠가 한숨을 쉬며 쓰레기를 들고 나가요.'
+    else setTimeout(() => tip.classList.add('on'), E.fade * 1000);
   }, E.fade * 1000 + 40);
 
   return {

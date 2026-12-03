@@ -155,7 +155,8 @@ async function play() {
   if (q.get('fs') !== '0' && document.documentElement.requestFullscreen) {
     addEventListener('pointerdown', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }, { once: true, capture: true });
   }
-  await bootMarket({ renderer, camera, canvas, q, info });
+  const mk = await bootMarket({ renderer, camera, canvas, q, info });
+  if (q.get('story') === '1') void mk.api.story(); // 시장 첫 화면 자막(거실에서 이어 올 때와 같게 — 이 시험장은 주소로만)
 }
 
 function resize() {

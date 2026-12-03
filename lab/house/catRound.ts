@@ -4,6 +4,7 @@
 // 끝나면 결과 카드(크기·말썽·가장 큰 것·걸린 시간·깨진 물건·아빠 한숨·잡힘) + [한 판 더]. 숫자 shared/rules/houseMission.ts round·grow
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
+import { STORY_RULES } from '../../shared/rules/story';
 import type { CatPlayer } from '../catmove/catPlayer';
 import { itemRule, type Grow } from './catGrow';
 import { stamp } from '../../src/ui/stamps';
@@ -130,7 +131,7 @@ export function createRound(h: RoundHooks) {
     const sec = Math.round(t);
     const rows: [string, string][] = [['크기', G.name()], ['말썽', `${Math.round(G.total * 100)}%`], ['가장 큰 것', biggest.label || '없음'], ['최고 연쇄', `${best}`], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['아빠 한숨', `${sighs}번`], ['잡힘', `${caughtN}번`]];
     (card.querySelector('h2') as HTMLElement).textContent = kind === 'lose' ? '오늘 하루 끝' : quiet ? '집을 빠져나갔어요!' : '아빠가 항복했어요!';
-    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? '저녁이에요. 아빠 품에서 TV를 봤어요.' : quiet ? '아빠가 쓰레기 버리러 문을 연 틈에 쏙! 처음 보는 골목이에요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
+    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? `저녁이에요. 아빠 품에서 TV를 봤어요. ${STORY_RULES.lines.houseLose}` : quiet ? '아빠가 쓰레기 버리러 문을 연 틈에 쏙! 처음 보는 골목이에요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
     if (quiet) { if (showCard) setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, 400); return; } // card false = 카드 없이(시장으로 이어짐)
     h.cinema?.(kind);

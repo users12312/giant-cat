@@ -3,7 +3,7 @@
 //  · 낮잠 = 시장 시간이 끝남(marketHud timeUp, 빅캣 못 감): 그 자리에서 하품 → 엎드려 몸 말고 잠(이김 엔딩과 같은 napPose) · 카메라가 고양이 둘레를 천천히 반 바퀴
 //    (고양이 = 화면 가로 1/3 쯤, 돌 방향은 막힘이 적은 쪽) · 해가 기울어 어두워짐 · 상인들은 서서 쳐다봄 → 결과 카드
 // 엔딩 동안 몸 반투명 끔(catPlayer.setFadeLock) · 낮잠은 주광·테두리 빛을 잠깐 더함(바닥 색에 안 묻히게) · 조작 고양이는 장면 동안 쉼(ownsCat) · 상인 머리도 쉼(createCrowd) · 누르면(탭·클릭·스페이스) 건너뛰기.
-// 숫자 shared/rules/marketEnding.ts carrier·nap.
+// 숫자 shared/rules/marketEnding.ts carrier·nap. 이야기 자막(12-03 '아빠, 나 좀 봐 줘') = shared/rules/story.ts lines.carrier·nap(때 carrier.at·nap.at).
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
 import { stamp } from '../../src/ui/stamps';
@@ -11,6 +11,8 @@ import type { CatPlayer } from '../catmove/catPlayer';
 import { createCatPoser, createCrowd, napPose, cineOn, onSkip } from './endPose';
 import { createCarrierScene } from './endCarrier';
 import { occluders, clear } from './endShot';
+import { say, hush } from '../../src/ui/storyLine';
+import { STORY_RULES as SR } from '../../shared/rules/story';
 
 const CR = RULES.marketEnding.carrier, NP = RULES.marketEnding.nap, D2R = Math.PI / 180;
 const sm = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
@@ -30,6 +32,7 @@ export function createFailEnd(o: FailOpts) {
   const carrier = createCarrierScene({ player: p, camera: cam, scene: o.scene, crowd: o.crowd, poser, start: o.start, envAt: o.envAt });
   let kind: FailKind | null = null, pt = 0, wait = 0, owned = false, carded = false, e0 = 1, lastT = 0;
   let offSkip: (() => void) | null = null;
+  let lineN = 0; // 이야기 자막(rules story carrier·nap) 몇 줄째까지 띄웠나
   const cat0 = new THREE.Vector3(), cam0 = new THREE.Vector3(), look0 = new THREE.Vector3(), look = new THREE.Vector3(), tv = new THREE.Vector3();
   let catYaw = 0;
   // 낮잠 카메라: 도는 가운데 · 처음 각 · 방향(+1/-1) · 거리 · 막힌 곳 수(시험용)
@@ -108,7 +111,7 @@ export function createFailEnd(o: FailOpts) {
     get ownsCat() { return kind !== null && owned; },
     begin(k: FailKind) {
       if (kind) return;
-      kind = k; pt = 0; wait = 0; carded = false; owned = false; lastT = 0;
+      kind = k; pt = 0; wait = 0; carded = false; owned = false; lastT = 0; lineN = 0;
       e0 = o.renderer.toneMappingExposure;
       cineOn(true);
       p.setFadeLock(true); // 카메라가 가까워도 몸을 흐리게 하지 않음
@@ -123,6 +126,8 @@ export function createFailEnd(o: FailOpts) {
         if (p.state.mode !== 'air' || wait > 1.5) ownNap(); else return;
       }
       lastT = pt; pt += dt;
+      const at = kind === 'carrier' ? SR.carrier.at : SR.nap.at, ls = kind === 'carrier' ? SR.lines.carrier : SR.lines.nap;
+      if (lineN < at.length && pt >= at[lineN] && !carded) { void say([ls[lineN]], { onSkip: () => this.skip() }); lineN++; } // 이야기 자막(줄마다 정해진 때)
       if (kind === 'carrier') { carrier.step(dt, pt, lastT); if (pt >= CR.t.card) card(); }
       else napStep(dt);
     },
@@ -140,7 +145,7 @@ export function createFailEnd(o: FailOpts) {
     /** [한 판 더]: 되돌림(상인 자리는 merchants.reset · 고양이 자리는 catPlayer.reset 이 맡음) */
     reset() {
       if (!kind) return;
-      offSkip?.(); offSkip = null; cineOn(false);
+      offSkip?.(); offSkip = null; cineOn(false); hush();
       o.renderer.toneMappingExposure = e0;
       p.setFadeLock(false); lights(false);
       if (p.held) p.hold(null);
