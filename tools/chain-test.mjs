@@ -245,10 +245,7 @@ async function quickRound(browser, kind, rn) {
   const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?title=1&fs=0${EXTRA}${phone ? '&device=touch' : ''}`);
   await page.evaluate(() => localStorage.removeItem('bigcat-quick-v1'));
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('.qt.on', { timeout: 120000 });
-  await wait(1500);
-  const b = await page.locator('.qt-quick').boundingBox();
-  if (phone) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await page.goto(`${base}/lab/house.html?quick=1&fs=0${EXTRA}${phone ? '&device=touch' : ''}`, { waitUntil: 'load' }); // 빠른 판은 주소로만
   await page.waitForFunction(() => window.__quick?.phase === 'play' && window.__house && window.__chain, null, { timeout: 60000 });
   await wait(800);
   const io = makeIO(page, phone, cdp);

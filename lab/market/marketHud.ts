@@ -95,7 +95,7 @@ export function createMarketRound(h: MarketRoundHooks) {
   const slots = [...todo.querySelectorAll('b')] as HTMLElement[];
   const card = document.createElement('div'); card.className = 'mk-card';
   card.innerHTML = '<div><b class="mk-grade"></b><h2></h2><p class="sub"></p><div class="mk-len"></div><table></table><div class="mk-new"></div>' +
-    '<div class="mk-btns"><button>한 판 더</button><button class="mk-stampbtn">도장</button></div></div>';
+    '<div class="mk-btns"><button>한 판 더</button><button class="mk-stampbtn">도장</button><button class="mk-photo">사진 저장</button></div></div>';
   const dim = document.createElement('div'); dim.className = 'mk-dim'; // 결과 카드 뒤 장면을 살짝 어둡게(카드 쪽이 더)
   document.body.append(top, pop, hint, name, todo, dim, card);
   const fill = top.querySelector('.mk-bar i') as HTMLElement, bar = top.querySelector('.mk-bar') as HTMLElement, clock = top.querySelector('.mk-time') as HTMLElement;
@@ -151,7 +151,7 @@ export function createMarketRound(h: MarketRoundHooks) {
     (card.querySelector('h2') as HTMLElement).textContent = TITLE[kind][0];
     (card.querySelector('.sub') as HTMLElement).textContent = TITLE[kind][1];
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
-    grade = fillCard(card, { kind, total: G.total, big: h.bigCount?.() ?? null, caught: caughtN, t, secs: RR.secs }); // 등급·새 도장·[도장 n/30]
+    grade = fillCard(card, lens, { kind, total: G.total, big: h.bigCount?.() ?? null, caught: caughtN, t, secs: RR.secs }); // 등급·새 도장·[도장 n/30]
     card.classList.add('on'); h.sfx.done(); hint.classList.remove('on');
     const DM = RULES.marketEnding.cardDim; dim.style.opacity = String(kind === 'win' ? DM.win : DM.fail);
   }

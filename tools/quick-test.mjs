@@ -1,4 +1,4 @@
-// 빠른 판(1분 부수기 + 강화) 통째 시험: 시작 화면 → [빠른 판] → 거실 한 판(진짜 키·터치 입력) → 정산 → 강화소(도전·안전·실패·떨어짐) → [바로 한 판]
+// 빠른 판(1분 부수기 + 강화) 통째 시험: 시작 화면 → ?quick=1 → 거실 한 판(진짜 키·터치 입력) → 정산 → 강화소(도전·안전·실패·떨어짐) → [바로 한 판]
 //  (능력이 놀이에 들어감: 크기·앞발 힘·쿵 범위) → 잡힘 -5초 → 저장한 단계로 시장(+5) → 빅캣(+8, 조각마다 동전) · 저장 망가짐 → 처음부터 · 콘솔 오류 0.
 // 사진(PC 1600×900 · 폰 390×844) → shots/quick/<pc|phone>-NN-*.png
 // 사용: BASE=http://localhost:5274 node tools/quick-test.mjs [pc|phone|all]
@@ -68,11 +68,12 @@ for (const kind of which === 'all' ? ['pc', 'phone'] : [which]) {
   // ---- 1) 시작 화면 ----
   await page.waitForSelector('.qt.on', { timeout: 120000 });
   await page.waitForTimeout(2500);
-  const title = await page.evaluate(() => ({ logo: document.querySelector('.qt-logo')?.textContent, btns: [...document.querySelectorAll('.qt-btns button')].map((b) => b.textContent), font: getComputedStyle(document.querySelector('.qt-logo')).fontFamily, jua: document.fonts.check('40px Jua', '빅캣') }));
-  check(`${kind} 시작 화면: '빅캣' · [빠른 판] [이야기] · 주아 글꼴`, title.logo === '빅캣' && /빠른 판/.test(title.btns[0]) && /이야기/.test(title.btns[1]) && title.jua, title);
+  const title = await page.evaluate(() => ({ logo: document.querySelector('.qt-logo')?.textContent, btns: [...document.querySelectorAll('.qt-btns button')].map((b) => b.textContent), sub: document.querySelector('.qt-sub')?.textContent, font: getComputedStyle(document.querySelector('.qt-logo')).fontFamily, jua: document.fonts.check('40px Jua', '빅캣') }));
+  check(`${kind} 시작 화면: '빅캣' · [시작] 하나 + 도장 칩 · 빠른 판 단추 없음 · 주아 글꼴`, title.logo === '빅캣' && /^시작/.test(title.btns[0]) && /도장 0\/30/.test(title.btns[1]) && title.btns.length === 2 && /숨고/.test(title.sub) && title.jua, title);
   await shot('title');
-  // ---- 2) [빠른 판] → 거실 첫 판(망가진 저장은 처음부터) ----
-  await tapSel('.qt-quick');
+  // ---- 2) ?quick=1 → 거실 첫 판(망가진 저장은 처음부터) ----
+  // 빠른 판은 숨김 — 주소 ?quick=1 로만(저장은 그대로 남아 있음)
+  await page.goto(`${base}/lab/house.html?quick=1&fs=0${phone ? '&device=touch' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__quick?.phase === 'play' && window.__house, null, { timeout: 60000 });
   await page.waitForTimeout(1200);
   const s0 = await Q('return { save: q.save(), host: q.host.kind, k: h.grow.stats().k, left: q.round.left, tip: document.querySelector(".qk-tip.on")?.textContent ?? "" }');
