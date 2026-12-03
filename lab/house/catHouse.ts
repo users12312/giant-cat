@@ -33,7 +33,7 @@ import { createEat } from './catEat';
 import { createEscape } from './catEscape';
 import { createTopple } from './catTopple';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { captureProbe, applyEnv, contactShadow } from './houseLight';
+import { captureProbe, applyEnv, contactShadow, warmShaders } from './houseLight';
 import { stamp } from '../../src/ui/stamps';
 import type { HouseMeta, Room } from './houseRoom';
 
@@ -60,6 +60,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     patchWall(o.room.group, { x0: -0.6, x1: 1.0, y0: 0.72, y1: 1.7, z: -2.375, n: 1, from: (x, y) => [x, 1.74 + (1.7 - y) * 0.3] });
     patchWall(o.room.group, { x0: 2.27, x1: 2.73, y0: 0.09, y1: 1.95, z: 2.4, n: -1, from: (x, y) => [2.75 + (2.73 - x) * 0.5, y] });
   }
+  await warmShaders(o.renderer, o.scene, o.scene, o.camera); // 빛 탐침이 찍을 재질의 셰이더를 먼저 뒤에서(12-04 최적화, 그림 같음)
   // 빛 탐침 둘(거실장 쪽·소파 쪽): 움직이는 물건·고양이가 그 자리의 구운 빛을 입음
   const pStand = captureProbe(o.renderer, o.scene, new THREE.Vector3(0.2, 0.55, -1.6));
   const pSofa = captureProbe(o.renderer, o.scene, new THREE.Vector3(-0.3, 0.6, 1.2));

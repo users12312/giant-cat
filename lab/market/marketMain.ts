@@ -20,6 +20,8 @@ const bar = document.getElementById('bar')!;
 if (q.get('ui') === '0') document.body.classList.add('clean');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// 셰이더 오류 검사(링크 상태·로그 읽기)는 개발 때만: 켜 두면 새 셰이더마다 그 자리에서 컴파일이 끝날 때까지 기다려 시작·첫 와르르가 멈칫함(12-04 최적화, 화면은 같음). ?glcheck=1 = 늘 검사
+renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('glcheck');
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping; // 거실과 같은 색 변환

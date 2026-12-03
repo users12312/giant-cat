@@ -12,7 +12,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RULES } from '../../shared/rules';
 import type { HouseWorld } from '../../shared/houseWorld';
 import { addGloss, type Room } from './houseRoom';
-import { captureProbe } from './houseLight';
+import { captureProbe, warmShaders } from './houseLight';
 import { DOORS, DOOR_SHUT, zoneAt, type Zone } from './kidsWorld';
 import { SDOOR, STUDY_SHUT } from './studyWorld';
 import { BDOOR, BED_SHUT } from './bedWorld';
@@ -160,6 +160,7 @@ export function createRooms(o: RoomsOpts) {
     glass.position.set((w.xmin + w.xmax) / 2, (w.ymin + w.ymax) / 2, w.z + 0.02); glass.renderOrder = 3;
     gltf.scene.add(glass);
     gltf.scene.name = 'study';
+    await Promise.all([warmShaders(o.renderer, gltf.scene, o.scene, o.camera), warmShaders(o.renderer, o.scene, o.scene, o.camera)]); // 넣기 전에 이 방·이미 있는 물건의 셰이더를 뒤에서(빛 탐침·첫 화면 멈칫 없앰)
     o.scene.add(gltf.scene);
     groups.study = gltf.scene;
     // 빛 탐침(서재 가운데, 층 바꾸기 전 — 큐브 카메라는 층 0 만 봄)
@@ -194,6 +195,7 @@ export function createRooms(o: RoomsOpts) {
     glass.rotation.y = -Math.PI / 2; glass.position.set(w.x - 0.02, (w.ymin + w.ymax) / 2, (w.zmin + w.zmax) / 2); glass.renderOrder = 3;
     gltf.scene.add(glass);
     gltf.scene.name = 'bed';
+    await Promise.all([warmShaders(o.renderer, gltf.scene, o.scene, o.camera), warmShaders(o.renderer, o.scene, o.scene, o.camera)]); // 넣기 전에 이 방·이미 있는 물건의 셰이더를 뒤에서(빛 탐침·첫 화면 멈칫 없앰)
     o.scene.add(gltf.scene);
     groups.bed = gltf.scene;
     o.lod?.full();
@@ -245,6 +247,7 @@ export function createRooms(o: RoomsOpts) {
     glass.rotation.y = Math.PI / 2; glass.position.set(w.x - 0.02, (w.ymin + w.ymax) / 2, (w.zmin + w.zmax) / 2); glass.renderOrder = 3;
     kids?.add(glass);
     gltf.scene.name = 'rooms';
+    await Promise.all([warmShaders(o.renderer, gltf.scene, o.scene, o.camera), warmShaders(o.renderer, o.scene, o.scene, o.camera)]); // 넣기 전에 이 방·이미 있는 물건의 셰이더를 뒤에서(빛 탐침·첫 화면 멈칫 없앰)
     o.scene.add(gltf.scene);
     groups.hall = hall ?? null; groups.kids = kids ?? null;
     // 빛 탐침(방이 다 보이는 채로 찍음): 아이방 · 복도 → 마루 반사·장난감·고양이

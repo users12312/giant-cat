@@ -143,7 +143,8 @@ export function createLod(o: { renderer: THREE.WebGLRenderer; scene: THREE.Scene
     }
     const chunks: Chunk[] = [];
     let total = 0;
-    for (const tri of cells.values()) {
+    // 칸 하나씩 따로 일감으로(12-04 최적화): 예전엔 방 덩어리 하나를 한 화면에 다 줄여 방을 받을 때 0.2초쯤 멈칫(느린 폰은 더). 결과는 같음
+    const cellJob = (tri: number[]) => () => {
       // 칸 안 꼭짓점만 모아 줄이고 다시 원래 번호로
       const map = new Map<number, number>(), back: number[] = [];
       const li = new Uint32Array(tri.length);
@@ -155,14 +156,17 @@ export function createLod(o: { renderer: THREE.WebGLRenderer; scene: THREE.Scene
       const toG = (x: Uint32Array) => { const o2 = new Uint32Array(x.length); for (let i = 0; i < x.length; i++) o2[i] = back[x[i]]; return o2; };
       chunks.push({ box: box.expandByScalar(L.margin), lv: [new Uint32Array(tri), ...lv.map((l) => toG(l.idx))], errs: [0, ...lv.map((l) => l.err)] });
       total += tri.length;
-    }
-    mesh.userData.fullTris = src.count / 3; // 방 예산 셈(houseRooms)은 원래 삼각형으로
-    const idx = new THREE.BufferAttribute(n < 65536 ? new Uint16Array(total) : new Uint32Array(total), 1);
-    idx.setUsage(THREE.DynamicDrawUsage);
-    g.setIndex(idx);
-    const c: Chunked = { mesh, chunks, pick: new Int8Array(chunks.length).fill(-2), idx };
-    write(c, new Int8Array(chunks.length));
-    chunked.push(c);
+    };
+    for (const tri of cells.values()) queue.push(cellJob(tri));
+    queue.push(() => { // 칸을 다 줄인 뒤 색인을 갈아 끼움(그 전엔 원래 모양 그대로 그림)
+      mesh.userData.fullTris = src.count / 3; // 방 예산 셈(houseRooms)은 원래 삼각형으로
+      const idx = new THREE.BufferAttribute(n < 65536 ? new Uint16Array(total) : new Uint32Array(total), 1);
+      idx.setUsage(THREE.DynamicDrawUsage);
+      g.setIndex(idx);
+      const c: Chunked = { mesh, chunks, pick: new Int8Array(chunks.length).fill(-2), idx };
+      write(c, new Int8Array(chunks.length));
+      chunked.push(c);
+    });
   }
   function write(c: Chunked, pick: Int8Array) {
     const a = c.idx.array as Uint16Array | Uint32Array;

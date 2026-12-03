@@ -1,8 +1,7 @@
 // 결과 카드 [사진 저장]: 위 = 지금 게임 화면 · 아래 = '나랑놀아' 글자 · 등급 · 몸길이 비교 · 도장 n/30 · 주소 → 1080×1350 PNG(Canvas 2D, 새 라이브러리 없음).
 // 폰은 공유 창(navigator.share 파일), 안 되면 내려받기. 3D 세상 안엔 글자를 넣지 않고 이 그림에만 넣는다. 숫자 shared/rules/records.ts photo.
 import { RECORDS_RULES } from '../../shared/rules/records';
-import '@fontsource/jua/korean-400.css'; // 사진 글꼴(시장 단독 화면엔 시작 화면이 안 불러서 여기서도)
-import '@fontsource/jua/latin-400.css';
+import '../../src/ui/juaFont'; // 사진 글꼴(시장 단독 화면엔 시작 화면이 안 불러서 여기서도)
 import { grabFrame } from './marketSnap';
 
 const P = RECORDS_RULES.photo;

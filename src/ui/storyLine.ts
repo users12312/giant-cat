@@ -4,8 +4,7 @@
 //  자막이 떠 있는 동안 누름은 놀이·엔딩 건너뛰기(endPose.onSkip)로 새지 않음(창 capture 단계에서 막음) · 조이스틱·단추는 숨김(body.st-on).
 //  storyOn() = 이야기 자막을 쓸 때만(빠른 판 body.quick · 주소 ?story=0 이면 끔). 시작 장면 본 적 = localStorage(try/catch — 막히면 늘 처음).
 // 숫자·글 shared/rules/story.ts. 사람 목소리 없음, 세상 안 글자 없음.
-import '@fontsource/jua/korean-400.css'; // 시장 단독 화면·거실 어디서 떠도 같은 글꼴(이 파일을 부르는 화면마다 CSS 가 같이 옴)
-import '@fontsource/jua/latin-400.css';
+import './juaFont'; // 시장 단독 화면·거실 어디서 떠도 같은 글꼴(이 파일을 부르는 화면마다 CSS 가 같이 옴)
 import { STORY_RULES as SR } from '../../shared/rules/story';
 
 const RD = SR.read;

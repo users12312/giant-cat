@@ -13,14 +13,13 @@ import { loadRoom, HouseMeta } from './houseRoom';
 import { captureProbe, applyEnv, makeSun, contactShadow } from './houseLight';
 import { loadCat, loadButler, catUrl } from './houseActors';
 import { createViews, ViewName } from './houseView';
-import { createCatHouse, CatHouse } from './catHouse';
-import { createHuman, Human } from './human';
+import type { CatHouse } from './catHouse';
+import type { Human } from './human';
 import { HR } from '../../shared/houseScale';
-import { createTip } from './houseTip';
-import { createGoalHud } from './goalHud';
 import { RULES } from '../../shared/rules';
 import { urlNum } from '../../shared/urlNum';
 import { quickView } from '../quick/quickView';
+import '../../src/ui/juaFont'; // 글꼴 규칙은 첫 화면과 같이(놀이 코드를 따로 받게 된 뒤에도 시작 화면 글자가 처음부터 주아로)
 import type { QuickHooks } from './catHouse';
 
 const q = new URLSearchParams(location.search);
@@ -30,6 +29,8 @@ const bar = document.getElementById('bar')!;
 if (q.get('ui') === '0') document.body.classList.add('clean');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// 셰이더 오류 검사(링크 상태·로그 읽기)는 개발 때만: 켜 두면 새 셰이더마다 그 자리에서 컴파일이 끝날 때까지 기다려 시작·첫 와르르가 멈칫함(12-04 최적화, 화면은 같음). ?glcheck=1 = 늘 검사
+renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('glcheck');
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
@@ -52,6 +53,8 @@ if (play && q.get('fs') !== '0' && document.documentElement.requestFullscreen) {
   addEventListener('pointerdown', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }, { once: true, capture: true });
 }
 const scene = new THREE.Scene();
+// 놀이 코드(고양이 조작·물리·집사·안내 글)는 시작 화면에 안 쓰므로 따로 받음(12-04 최적화: 시작 화면까지 받는·읽는 JS 줄임). 시작 화면에선 뜬 뒤 미리 받아 둠
+const playMods = () => Promise.all([import('./catHouse'), import('./human'), import('./houseTip'), import('./goalHud')]);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.03, 300);
 
 async function main() {
@@ -111,6 +114,7 @@ async function main() {
   let house: CatHouse | null = null;
   let human: Human | null = null;
   const buildHouse = async (quick?: QuickHooks) => {
+    const [{ createCatHouse }, { createHuman }] = await playMods();
     const h = house = await createCatHouse({
       renderer, scene, camera, canvas, meta, room, catUrl: catUrl(q), withButler: !!butler, quick,
       touchUi: matchMedia('(pointer: coarse)').matches || q.get('device') === 'touch',
@@ -132,6 +136,8 @@ async function main() {
       });
       (window as unknown as { __human: unknown }).__human = human;
     }
+    // 놀이 장면의 셰이더를 한꺼번에 뒤에서 컴파일하고 기다림(12-04 최적화): 첫 화면들에서 하나씩 멈춰 가며 컴파일하던 것을 여러 개 동시에(그림은 같음)
+    await renderer.compileAsync(scene, camera).catch(() => {});
     resize();
     return h;
   };
@@ -140,6 +146,7 @@ async function main() {
     const house0 = await buildHouse();
     // 시작 장면(12-03 이야기 '아빠, 나 좀 봐 줘' — houseIntro): 시작 화면 [시작] 뒤(두 번째 판부터 자동 건너뜀) · ?intro=1 = 늘 보기(시험)
     const introP = intro ? import('./houseIntro').then((m) => m.playIntro({ house: house0, human: () => human, camera, force: q.has('intro') })) : undefined;
+    const [, , { createTip }, { createGoalHud }] = await playMods();
     createTip(house0, introP); // 시작 뒤 한 줄 안내(시작 장면 뒤 · 첫 말썽에 사라짐)
     createGoalHud(house0); // 게이지 밑 '다음 목표' 한 줄(서재 → 안방 → 현관 탈출까지 말썽 N점 더 · 방이 열리면 알림·화살표)
     // 말썽 게이지 가득(또는 ?escape=1 이면 바로): 판 시계 멈춤 → 현관 탈출 장면(아빠가 쓰레기 버리러 문을 엶 → 고양이가 뛰어나감 → 골목) → 시장 · [한 판 더] = 되돌림
@@ -221,7 +228,7 @@ async function main() {
     cat?.update(dt);
     butler?.update(dt);
     renderer.render(scene, camera);
-    if (frames === 2) loadDone(); // 두 화면을 그린 뒤 로딩 화면을 치움
+    if (frames === 2) { loadDone(); if (mode === 'title') void playMods(); } // 두 화면을 그린 뒤 로딩 화면을 치움 · 시작 화면이면 놀이 코드를 뒤에서 미리 받음
     if (++frames === 30) report(t0, { 방: room.group, 고양이: cat?.root ?? house?.player.cat.root, 집사: butler?.root });
     if (play && q.get('stats') === '1' && house && frames % 15 === 0) {
       const r = renderer.info.render, s = house.player.state;

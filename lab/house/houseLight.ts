@@ -5,6 +5,10 @@
 import * as THREE from 'three';
 import type { HouseMeta } from './houseRoom';
 
+// PMREM 만드는 것은 렌더러마다 하나를 계속 씀(12-04 최적화): 예전엔 탐침마다 새로 만들고 버려 셰이더 3개를 탐침 수만큼 다시 컴파일했음
+// (시작 화면 4·놀이 5+방 4·시장 10곳 → 셰이더 3개 한 번). 만드는 빛 탐침은 같음
+const pmrems = new WeakMap<THREE.WebGLRenderer, THREE.PMREMGenerator>();
+
 /** 그 자리에서 본 방(구운 빛) → 환경맵(PMREM) + 반사용 밉 큐브 */
 export function captureProbe(renderer: THREE.WebGLRenderer, scene: THREE.Scene, at: THREE.Vector3, size = 128) {
   const rt = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
@@ -16,10 +20,25 @@ export function captureProbe(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   cam.update(renderer, scene);
   renderer.toneMapping = tm;
   scene.remove(cam);
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  let pmrem = pmrems.get(renderer);
+  if (!pmrem) { pmrem = new THREE.PMREMGenerator(renderer); pmrems.set(renderer, pmrem); }
   const env = pmrem.fromCubemap(rt.texture).texture;
-  pmrem.dispose();
   return { env, cube: rt.texture };
+}
+
+let warmRT: THREE.WebGLRenderTarget | null = null;
+/** 셰이더 미리 컴파일(12-04 최적화): obj 의 재질을 빛 탐침용(렌더 타깃 — 톤 매핑 없음)·화면용 둘 다 뒤에서 동시에 컴파일하고 기다림.
+ *  빛 탐침(captureProbe)·첫 화면이 그 자리에서 하나씩 멈춰 가며 컴파일하던 것을 없앰. 그림은 같음(같은 셰이더를 먼저 만들 뿐) */
+export async function warmShaders(renderer: THREE.WebGLRenderer, obj: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera) {
+  try {
+    warmRT ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(warmRT);
+    const a = renderer.compileAsync(obj, camera, scene);
+    renderer.setRenderTarget(prev);
+    const b = renderer.compileAsync(obj, camera, scene);
+    await Promise.all([a, b]);
+  } catch { /* 미리 못 해도 그릴 때 컴파일됨 */ }
 }
 
 /** 물체 아래 모든 표준 재질에 환경맵 */
