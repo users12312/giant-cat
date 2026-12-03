@@ -1,6 +1,6 @@
 // 방 늘리기 3단계 시험(11-28): 안방. tools/room-test.mjs 가 부름(같은 입력·숫자 재기 도구를 넘겨받음).
 //  bwalk = 진짜 입력으로 식탁 옆 → 안방 문 → 안방 안, 둘러보기(카메라 벽 속 · 세상 삼각형 · 그리기) + 문 앞 거실에서 안방 보기
-//  bdev  = 장치 셋: N 화분 계단(맨 위 칸 앞발 → 3칸 차례로 · 깨지면 흙) · L 화장대 쓸기 · O 침대 쿠션 산
+//  bdev  = 장치 셋: N 화분 계단(맨 위 칸 앞발 → 3칸 차례로 · 깨지면 흙) · L 화장대 쓸기 · O 머리맡 쿠션 줄
 //  bdad  = 이야기 판(아빠 있음): 화분을 쏟으면 아빠가 안방에 와서 치우고 화분대를 다시 세우나
 //  bquick = 빠른 판 몸 크기 +4: 안방에서 시작
 export function bedTests(T) {
@@ -63,7 +63,7 @@ export function bedTests(T) {
   const DEV = [
     { name: 'N 화분 계단 맨 위 앞발 → 3칸', part: 'stand1', group: '화분 계단', start: [7.18, 3.45, 180, 0.8], aim: null, shot: { x: 6.85, y: 0.5, z: 3.2, d: 1.5, yaw: 2.43, pitch: 0.2 }, need: 7 },
     { name: 'L 화장대 쓸기', part: 'vanity', group: '화장대 쓸기', start: [5.0, 5.7, 180, 0.74], aim: null, shot: { x: 5.05, y: 0.7, z: 5.5, d: 1.4, yaw: -0.7, pitch: 0.3 }, need: 4 },
-    { name: 'O 침대 쿠션 산', part: 'cushions', group: '쿠션 산', start: [6.55, 4.95, -90, 0.5], aim: [6.07, 4.95], shot: { x: 6.1, y: 0.6, z: 4.9, d: 1.5, yaw: 0.64, pitch: 0.3 }, need: 3 },
+    { name: 'O 머리맡 쿠션 줄', part: 'cushions', group: '머리맡 쿠션', start: [6.55, 4.85, -60, 0.5], aim: [6.2, 5.15], shot: { x: 6.1, y: 0.6, z: 4.9, d: 1.5, yaw: 0.64, pitch: 0.3 }, need: 3 },
   ];
   async function devices(browser, kind) {
     const phone = kind === 'phone';

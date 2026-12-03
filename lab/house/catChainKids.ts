@@ -126,9 +126,11 @@ export function buildKidsProps(scene: THREE.Scene) {
   };
   scene.add(bm);
   // E 블록 탑 둘(책상 위, 아래 → 위)
+  // 두 탑은 쌓은 차례를 달리함(12-04 물건 현실성: 판박이 탑 둘은 어색 — 아이가 따로 쌓은 탑처럼)
+  const ORDER = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 2, 1, 4, 3, 6, 5, 8, 7, 9]];
   S.desk.towers.forEach(([tx, tz], t) => {
     let y = S.desk.y;
-    TOWER.forEach(([sx, sy, sz, rot], i) => {
+    ORDER[t].map((k) => TOWER[k]).forEach(([sx, sy, sz, rot], i) => {
       const c = RAINBOW[(i + t * 2) % RAINBOW.length], m = Math.max(0.03, sx * sy * sz * 600);
       items.push({ id: `kblock${t * TOWER.length + i + 1}`, label: '나무 블록', shape: { kind: 'box', x: sx, y: sy, z: sz }, mass: m, mat: 'wood', at: [tx + (i % 3 - 1) * 0.004, tz + ((i + t) % 2) * 0.004, rot + t * 25], y, view: add('block', new THREE.Vector3(sx, sy, sz), c) });
       y += sy + 0.0005;

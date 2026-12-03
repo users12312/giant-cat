@@ -10,13 +10,15 @@ export const BED_RULES = {
   items: {
     bpot: { need: 0, pts: 1 }, bsucc: { need: 0, pts: 0.8 }, // 화분 계단(큰 화분 · 다육 화분) — 깨지면 흙
     bbottle: { need: 0, pts: 0.5 }, bjar: { need: 0, pts: 0.5 }, bperfume: { need: 0, pts: 0.8 }, // 화장대 병 줄
-    bcushion: { need: 0, pts: 0.4 }, // 침대 쿠션 산
+    bcushion: { need: 0, pts: 0.4 }, // 침대 머리맡 쿠션 줄
   } as Readonly<Record<string, { need: number; pts: number }>>,
   // N 화분 계단: 한 칸이 흔들리면(맨 위부터) stagger 초씩 차례로 방 쪽(-x)으로 kick m/s 밀고 up m/s 띄움 · 다음 칸은 next 초 뒤(떨어진 화분이 치기 전에도 이어지게)
   //  again 초 뒤에도 제자리 근처(8 cm 안)면 againK 배로 한 번 더 · 떨어진 화분은 settle 초 지나 settleV m/s 아래면 재움
   pots: { stagger: 0.12, kick: 1.5, up: 0.5, spin: 2.5, next: 0.55, again: 0.6, againK: 1.5, settle: 1.2, settleV: 0.4 },
-  // O 침대 쿠션 산(아래 → 위 크기 가로·높이·깊이 m · 무게 kg)
-  cushions: [[0.46, 0.13, 0.46, 0.45], [0.42, 0.12, 0.42, 0.4], [0.38, 0.12, 0.38, 0.35], [0.34, 0.11, 0.34, 0.3], [0.3, 0.1, 0.3, 0.25]] as readonly (readonly number[])[],
+  // O 침대 머리맡 쿠션 줄(12-04 물건 현실성: 예전 '쿠션 산' = 침대 한가운데 5단 피라미드는 어거지 → 베개 앞에 세워 기대 둔 장식 쿠션 다섯, 줄마다 도미노)
+  //  [가로 · 세운 높이 · 두께 m · 무게 kg] — 도미노 차례(왼쪽 뒤 → 앞 → 가운데 앞 → 앞 → 오른쪽 뒤), 자리는 catChainBed CUSH_AT
+  cushionWaveK: 2.6, // 차례 밀기 세기(rules chain.domino.push 의 배수 — 고양이가 베개 쪽으로 밀어 기대 버려도 발치 쪽으로 엎어지게)
+  cushions: [[0.42, 0.4, 0.13, 0.4], [0.36, 0.34, 0.12, 0.33], [0.4, 0.22, 0.11, 0.25], [0.32, 0.3, 0.11, 0.28], [0.42, 0.4, 0.13, 0.4]] as readonly (readonly number[])[],
   // 빛 탐침(three 좌표): 안방 가운데
   probe: [6.0, 0.6, 4.2] as readonly number[],
 } as const;

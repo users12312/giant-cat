@@ -1,8 +1,10 @@
 // 거실 와르르 장치 3개(docs/아파트-설계.md 4-1 B·C·D, 11-27 1단계 맛보기) — 책 30권 도미노(catShelf) 말고 더:
 //  B 식기 건조대 쏟아짐(④): 싱크 옆 조리대 모퉁이, 접시 6 · 컵 4 가 건조대에 한 덩어리 → 밀면 방 쪽으로 굴러떨어지며 쏟아짐
-//  C 식탁 컵 줄 쓸기(⑤): 식탁 앞(거실 쪽) 가장자리 컵 10개(두 줄 6 + 4) → 하나 치면 줄을 따라 차례로 떨어짐
-//  D 택배 상자 탑 → 공 → 생수병 줄(② → ③ → ①): 에어컨 옆 상자 4단 + 꼭대기 고양이 공, 탑 앞 바닥에서 방 쪽으로 S 자 생수병 20개(뒤 벽 문 앞은 비움)
-// 접시·컵은 house-props.glb 모델(catMore BatchedMesh 에 같이 넣음 = 그리기 호출 그대로). 건조대·상자·생수병·공은 코드로 만든 깔끔한 저폴리(꼭짓점 색 하나, 종류마다 인스턴싱 1번).
+//  C 식탁 그릇 쓸기(⑤): 아빠가 노트북 자리를 만들려고 아침 그릇을 식탁 앞 끝(거실 쪽)으로 밀어 둠 — 밥그릇·국그릇·반찬 접시(포갬)·유리컵·물주전자·숟가락·젓가락 11개
+//     → 하나 치면 줄을 따라 차례로 떨어짐 (12-04 물건 현실성: 예전엔 같은 컵 10개 두 줄)
+//  D 택배 상자 탑 → 공 → 생수 묶음(② → ③ → ①): 에어컨 옆 상자 4단 + 꼭대기 고양이 공, 탑 앞에 2 L 생수 여섯 병 묶음 셋(하나는 뜯어 한 병 꺼냄)
+//     두 줄로 선 병이 줄마다 도미노 (12-04: 예전엔 500 mL 20개 S 자 — 방 한가운데 굽이친 병 줄은 어거지)
+// 접시·컵은 house-props.glb 모델 · 식탁 그릇은 tableware.ts 코드 모양(둘 다 catMore BatchedMesh 에 같이 넣음 = 그리기 호출 그대로). 건조대·상자·생수병·공은 코드로 만든 깔끔한 저폴리(꼭짓점 색 하나, 종류마다 인스턴싱 1번).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -10,27 +12,43 @@ import type { ItemSpec } from './catItems';
 import type { More } from './catMore';
 import type { PartDef } from './catChain';
 import { contactShadow } from './houseLight';
+import { BIG_BOTTLE, DISH, bigBottleGeo, dishGeo, type Dish } from './tableware';
 
 const KITCHEN = 0.9, TABLE = 0.72;
 // ---- 자리(three 좌표) ----
 const RACK = { x: 6.93, z: -1.5, sx: 0.3, sz: 0.44, h: 0.022 }; // 싱크(z -1.2~-0.4) 옆 조리대 모퉁이, 방 쪽 가장자리 x 6.68
-const CUPS: [number, number][] = [ // 식탁 앞 가장자리(z -0.05) 안쪽 두 줄(뒷줄은 노트북 앞까지만)
-  ...Array.from({ length: 6 }, (_, i): [number, number] => [3.82 + i * 0.125, -0.115]),
-  ...Array.from({ length: 4 }, (_, i): [number, number] => [3.86 + i * 0.09, -0.2])];
+/** 식탁 앞 끝(z -0.04, 노트북 앞 z -0.24 까지) 밀어 둔 아침 그릇: [종류, x, z, 방향 도, 쌓인 높이 m, 겉 색] — 반찬 접시 둘은 포개고 숟가락·젓가락은 그 위에 걸침 */
+const DISHES: [Dish, number, number, number, number, number][] = [
+  ['glass', 3.81, -0.11, 0, 0, 0xcfe2e4],
+  ['soup', 3.95, -0.11, 0, 0, 0x9fb69c],
+  ['rice', 3.9, -0.235, 0, 0, 0xf4efe6],
+  ['soup', 3.87, -0.385, 0, 0, 0x9fb69c],
+  ['side', 4.085, -0.12, 0, 0, 0xd08a68],
+  ['side', 4.09, -0.118, 0, 0.018, 0xe0b55a],
+  ['spoon', 4.075, -0.125, 72, 0.036, 0xc9ccd0],
+  ['chop', 4.1, -0.105, 80, 0.036, 0xc9ccd0],
+  ['rice', 4.205, -0.135, 0, 0, 0xf4efe6],
+  ['glass', 4.3, -0.1, 0, 0, 0xcfe2e4],
+  ['jug', 4.425, -0.14, -35, 0, 0xf4eee2],
+];
+const dishIds = () => { const n: Record<string, number> = {}; return DISHES.map(([k]) => `t${k}${(n[k] = (n[k] ?? 0) + 1)}`); };
 const TOWER = { x: 2.7, z: -2.17 }; // 에어컨(x ≤2.48) 오른쪽 벽 앞
 const BOXES: [number, number, number, number][] = [[0.4, 0.27, 0.3, 0.6], [0.34, 0.22, 0.26, 0.45], [0.27, 0.18, 0.22, 0.35], [0.21, 0.14, 0.17, 0.25]]; // 가로·높이·깊이·무게(아래 → 위)
-const BOTTLE = { r: 0.033, h: 0.21, dx: 0.115, n: 20, mass: 0.35, x: 2.62, z0: -1.78, z1: -0.62, amp: 0.26, wave: 0.78 }; // 500 mL 생수병 S 자: 탑 앞에서 방 쪽(+z)으로 굽이침(뒤 벽 미닫이 문 x 2.95~3.85 앞은 비움)
-/** S 자 길(x = 가운데 + amp·sin) 위를 같은 간격 dx 로 나눈 병 자리 20개 */
-const BOTTLES: [number, number][] = (() => {
-  const pts: [number, number][] = [], at = (z: number): [number, number] => [BOTTLE.x + BOTTLE.amp * Math.sin((z - BOTTLE.z0) / BOTTLE.wave * Math.PI * 2), z];
-  let p = at(BOTTLE.z0), acc = 0; pts.push(p);
-  for (let z = BOTTLE.z0; pts.length < BOTTLE.n && z < BOTTLE.z0 + 3; z += 0.002) {
-    const q = at(z); acc += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q;
-    if (acc >= BOTTLE.dx) { pts.push(q); acc = 0; }
+// 2 L 생수 묶음(여섯 병 = 2 × 3): 탑 앞(+z, 방 쪽)으로 묶음 셋을 붙여 둠 — 두 줄(x 0.104 간격) · 묶음 사이 gap. 마지막 묶음은 뜯어서 앞 오른쪽 한 병을 꺼냄
+const BOTTLE = { mass: 0.7, x: [2.645, 2.749], z0: -1.925, dz: 0.103, gap: 0.035, packs: 3, take: [[2, 1, 2]] as [number, number, number][] }; // take = [묶음, 줄, 칸] 빈 자리
+/** 줄마다 병 자리(z 가 작은 쪽 = 탑 쪽부터) */
+const BOTTLE_ROWS: [number, number][][] = BOTTLE.x.map((x, row) => {
+  const out: [number, number][] = [];
+  for (let k = 0; k < BOTTLE.packs; k++) for (let j = 0; j < 3; j++) {
+    if (BOTTLE.take.some(([pk, r, c]) => pk === k && r === row && c === j)) continue;
+    out.push([x + (k % 2 ? 0.006 : -0.004) * (row ? -1 : 1), BOTTLE.z0 + (k * 3 + j) * BOTTLE.dz + k * BOTTLE.gap]); // 묶음마다 살짝 어긋남
   }
-  return pts;
-})();
-const bottleAt = (i: number) => BOTTLES[i];
+  return out;
+});
+const BOTTLES = BOTTLE_ROWS.flat();
+const bottleRowIds = () => { let n = 0; return BOTTLE_ROWS.map((r) => r.map(() => `bottle${++n}`)); };
+/** 두 줄을 섞어 z 차례(탑 쪽 → 방 쪽) */
+const bottlesByZ = () => bottleRowIds().flatMap((r, k) => r.map((id, j) => ({ id, z: BOTTLE_ROWS[k][j][1] }))).sort((a, b) => a.z - b.z).map((x) => x.id);
 const BALL_R = 0.042;
 
 /** 받침 좌표 안 칸: 접시 4(세움, 면이 ±x) · 컵 3(엎음) */
@@ -45,19 +63,21 @@ export function chainMore(): More[] {
   const zone = { key: 'r', env: 1.7 }; // 건조대: 창을 등져 어두워 보이던 접시 → 주방 빛 탐침 + 반사 세게(그리기 1번 더)
   PLATE_SLOTS.forEach((s, i) => out.push({ id: `rplate${i + 1}`, label: '접시', src: 'plate', gloss: true, zone, color: 0xf8f4ec, shape: { kind: 'cyl', r: 0.11, h: 0.022 }, mass: 0.35, mat: 'ceramic', breakable: true, at: [RACK.x + s.p[0], RACK.z + s.p[2], 0], y: KITCHEN + 0.1 }));
   CUP_SLOTS.forEach((s, i) => out.push({ id: `rcup${i + 1}`, label: '컵', src: 'cup', gloss: true, zone, color: cupC[i], shape: { kind: 'cyl', r: 0.036, h: 0.09 }, mass: 0.2, mat: 'ceramic', breakable: true, at: [RACK.x + s.p[0], RACK.z + s.p[2], 0], y: KITCHEN + 0.1 }));
-  CUPS.forEach(([x, z], i) => out.push({ id: `tcup${i + 1}`, label: '컵', src: 'cup', gloss: true, color: cupC[(i + 2) % cupC.length], shape: { kind: 'cyl', r: 0.036, h: 0.09 }, mass: 0.2, mat: 'ceramic', breakable: true, at: [x, z, 30 * i], y: TABLE }));
+  const ids = dishIds();
+  DISHES.forEach(([k, x, z, yaw, y, c], i) => { const d = DISH[k];
+    out.push({ id: ids[i], label: d.label, src: `dish:${k}:${c}`, geo: dishGeo(k, c), gloss: true, shape: d.shape, mass: d.mass, mat: d.breakable ? 'ceramic' : 'plastic', breakable: d.breakable, at: [x, z, yaw], y: TABLE + y }); });
   return out;
 }
 
 /** 장치 조각(catChain) */
 export function chainDefs(): PartDef[] {
-  const bottles = Array.from({ length: BOTTLE.n }, (_, i) => `bottle${i + 1}`);
+  const bottles = bottleRowIds().flat();
   return [
     { name: 'rack', group: '식기 건조대', kind: 'spill', ids: ['rack', ...PLATE_SLOTS.map((_, i) => `rplate${i + 1}`), ...CUP_SLOTS.map((_, i) => `rcup${i + 1}`)], dir: [-0.97, 0.24], slots: [...PLATE_SLOTS, ...CUP_SLOTS] },
-    { name: 'cups', group: '식탁 컵 줄', kind: 'sweep', ids: CUPS.map((_, i) => `tcup${i + 1}`), dir: [1, 0], out: [0, 1] },
+    { name: 'dishes', group: '식탁 그릇', kind: 'sweep', ids: dishIds(), dir: [1, 0], out: [0, 1] },
     { name: 'boxes', group: '상자 탑', kind: 'tower', ids: BOXES.map((_, i) => `cbox${i + 1}`), dir: [0.2, 1] }, // 방 쪽(병 줄 위로)
     { name: 'ball', group: '상자 탑', kind: 'roll', ids: ['cball'], target: bottles, from: 'boxes' },
-    { name: 'bottles', group: '상자 탑', kind: 'domino', ids: bottles, dir: [1, 0] },
+    { name: 'bottles', group: '상자 탑', kind: 'domino', ids: bottlesByZ(), dir: [0, 1], wave: true }, // 붙어 선 묶음 = 탑 쪽부터 차례 밀기(두 줄 섞어 z 차례)
   ];
 }
 
@@ -96,17 +116,6 @@ function boxGeo() {
     paint(at(new THREE.BoxGeometry(0.34, 0.3, 0.01), -0.18, -0.08, 0.501), 0xf6f3ec, 0.9),
   ], false)!;
 }
-/** 500 mL 생수병(회전체): 맑은 하늘빛 몸 · 파란 띠 · 파란 뚜껑 */
-function bottleGeo() {
-  const r = BOTTLE.r, h = BOTTLE.h, hb = h / 2;
-  const ring = (pts: [number, number][], c: number, rough = 0.15) => paint(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y - hb)), 9), c, rough);
-  return mergeGeometries([
-    ring([[0, 0], [r * 0.82, 0], [r, 0.012], [r, 0.075]], 0xcfe6ee),
-    ring([[r * 1.01, 0.075], [r * 1.01, 0.125]], 0x5f9fd6, 0.45),
-    ring([[r, 0.125], [r, 0.15], [r * 0.5, 0.18], [0.0125, 0.188]], 0xcfe6ee),
-    ring([[0.014, 0.188], [0.014, h], [0, h]], 0x2f6fb8, 0.5),
-  ], false)!;
-}
 /** 고양이 공: 크림·주홍 줄(여섯 쪽) */
 function ballGeo() {
   const g = new THREE.SphereGeometry(BALL_R, 14, 9).toNonIndexed(), p = g.getAttribute('position'), n = p.count, col = new Float32Array(n * 4);
@@ -123,9 +132,9 @@ function ballGeo() {
 /** 코드로 만든 물건 4종(물리 물건 + 그림). flush = 물리 걸음 뒤 인스턴스 행렬 쓰기 */
 export function buildChainProps(scene: THREE.Scene, envAt: (x: number, z: number) => THREE.Texture | null) {
   const items: ItemSpec[] = [];
-  const geos = { rack: rackGeo(), box: boxGeo(), ball: ballGeo(), bottle: bottleGeo() };
+  const geos = { rack: rackGeo(), box: boxGeo(), ball: ballGeo(), bottle: bigBottleGeo() };
   const nv = Object.values(geos).reduce((a, g) => a + g.getAttribute('position').count, 0);
-  const n = 1 + BOXES.length + 1 + BOTTLE.n;
+  const n = 1 + BOXES.length + 1 + BOTTLES.length;
   // 하나의 BatchedMesh(그리기 1번): 거칠기는 꼭짓점 색 a 로
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMap: envAt(4.5, -1), envMapIntensity: 1 });
   mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor *= vColor.a;'); };
@@ -151,7 +160,7 @@ export function buildChainProps(scene: THREE.Scene, envAt: (x: number, z: number
     y += sy + 0.001;
   });
   items.push({ id: 'cball', label: '고양이 공', shape: { kind: 'ball', r: BALL_R }, mass: 0.06, mat: 'yarn', at: [TOWER.x + 0.03, TOWER.z + 0.02, 0], y, view: add('ball') });
-  for (let i = 0; i < BOTTLE.n; i++) { const [x, z] = bottleAt(i); items.push({ id: `bottle${i + 1}`, label: '생수병', shape: { kind: 'cyl', r: BOTTLE.r, h: BOTTLE.h }, mass: BOTTLE.mass, mat: 'plastic', at: [x, z, i * 37], y: 0, view: add('bottle') }); }
+  BOTTLES.forEach(([x, z], i) => items.push({ id: `bottle${i + 1}`, label: '생수', shape: { kind: 'cyl', r: BIG_BOTTLE.r, h: BIG_BOTTLE.h }, mass: BOTTLE.mass, mat: 'plastic', at: [x, z, i * 37], y: 0, view: add('bottle') }));
   // 상자 탑 밑 바닥 그늘(움직이지 않는 판 — 무너진 뒤엔 빈 자리 흔적)
   const sh = contactShadow(0.62, 0.48, 0.32); sh.position.set(TOWER.x, 0.003, TOWER.z); scene.add(sh);
   const m4 = new THREE.Matrix4(), sz = new THREE.Vector3();

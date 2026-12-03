@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ItemModel, ItemSpec, bakedGeometry } from './catItems';
 
-export type More = Omit<ItemSpec, 'view'> & { src: string; gloss?: boolean; tint?: number; color?: number; zone?: { key: string; env: number } }; // zone = 따로 그릴 묶음(그 자리 빛 탐침 · 반사 세기 env)
+export type More = Omit<ItemSpec, 'view'> & { src: string; gloss?: boolean; tint?: number; color?: number; zone?: { key: string; env: number }; geo?: THREE.BufferGeometry }; // zone = 따로 그릴 묶음(그 자리 빛 탐침 · 반사 세기 env) · geo = 코드로 만든 모양(src 모델 대신, 12-04 식탁 그릇 lab/house/tableware.ts)
 const KITCHEN = 0.9, TABLE = 0.72;
 /** 자리는 three 좌표(바닥 가운데 x·z, 방향 도). 조리대 윗면 0.90(앞 끝 z -1.78) · 끝 조리대(앞 끝 x 6.68) · 식탁 0.72 · 소파 0.42 · 거실장 0.40 · 선반 1.20·1.55 */
 export const MORE: More[] = [
@@ -13,20 +13,22 @@ export const MORE: More[] = [
   { id: 'plate1', label: '접시', src: 'plate', gloss: true, shape: { kind: 'cyl', r: 0.11, h: 0.022 }, mass: 0.35, mat: 'ceramic', breakable: true, at: [4.62, -1.93, 0], y: KITCHEN },
   { id: 'cup1', label: '컵', src: 'cup', gloss: true, shape: { kind: 'cyl', r: 0.036, h: 0.09 }, mass: 0.2, mat: 'ceramic', breakable: true, at: [4.36, -1.88, 0], y: KITCHEN },
   { id: 'pot', label: '냄비', src: 'pot', gloss: true, shape: { kind: 'cyl', r: 0.11, h: 0.103 }, mass: 1.2, mat: 'plastic', at: [5.08, -2.12, 20] }, // 인덕션 위
-  { id: 'fish1', label: '생선', src: 'fish', shape: { kind: 'box', x: 0.05, y: 0.04, z: 0.15 }, mass: 0.15, mat: 'fruit', at: [5.62, -1.95, 75], y: KITCHEN },
-  { id: 'fish2', label: '생선', src: 'fish', shape: { kind: 'box', x: 0.05, y: 0.04, z: 0.15 }, mass: 0.15, mat: 'fruit', at: [5.84, -1.93, 105], y: KITCHEN },
+  // 생선 둘은 인덕션 옆 접시(plate1) 위 — 굽기 전 해동(12-04: 맨 조리대 위 날생선은 어색)
+  { id: 'fish1', label: '생선', src: 'fish', shape: { kind: 'box', x: 0.05, y: 0.04, z: 0.15 }, mass: 0.15, mat: 'fruit', at: [4.595, -1.935, 78], y: KITCHEN + 0.022 },
+  { id: 'fish2', label: '생선', src: 'fish', shape: { kind: 'box', x: 0.05, y: 0.04, z: 0.15 }, mass: 0.15, mat: 'fruit', at: [4.65, -1.925, 102], y: KITCHEN + 0.022 },
   { id: 'snack1', label: '과자 봉지', src: 'snack', shape: { kind: 'box', x: 0.14, y: 0.17, z: 0.08 }, mass: 0.12, mat: 'paper', at: [6.33, -1.9, 0], y: KITCHEN },
   { id: 'cup2', label: '컵', src: 'cup', gloss: true, shape: { kind: 'cyl', r: 0.036, h: 0.09 }, mass: 0.2, mat: 'ceramic', breakable: true, at: [6.6, -1.88, 0], y: KITCHEN },
   // 끝 조리대(싱크와 냉장고 사이): 시리얼 상자 · 과자 봉지
   { id: 'cereal', label: '시리얼 상자', src: 'cereal', shape: { kind: 'box', x: 0.19, y: 0.28, z: 0.07 }, mass: 0.35, mat: 'paper', at: [6.8, 0.3, 90], y: KITCHEN },
   { id: 'snack2', label: '과자 봉지', src: 'snack', shape: { kind: 'box', x: 0.14, y: 0.17, z: 0.08 }, mass: 0.12, mat: 'paper', at: [6.8, -0.08, 80], y: KITCHEN },
   // ---- 식탁 ----
+  // 식탁(12-04): 뒤 두 자리(의자 2·4) 앞 접시 · 컵, 가운데 과일 그릇(사과·귤은 그릇 위). 앞 끝은 아빠가 밀어 둔 아침 그릇(catChainProps 쓸기 장치)
   { id: 'plate2', label: '접시', src: 'plate', gloss: true, shape: { kind: 'cyl', r: 0.11, h: 0.022 }, mass: 0.35, mat: 'ceramic', breakable: true, at: [3.93, -1.22, 0], y: TABLE },
   { id: 'plate3', label: '접시', src: 'plate', gloss: true, shape: { kind: 'cyl', r: 0.11, h: 0.022 }, mass: 0.35, mat: 'ceramic', breakable: true, at: [4.3, -1.24, 0], y: TABLE },
-  { id: 'cup3', label: '컵', src: 'cup', gloss: true, shape: { kind: 'cyl', r: 0.036, h: 0.09 }, mass: 0.2, mat: 'ceramic', breakable: true, at: [3.86, -0.95, 0], y: TABLE },
-  { id: 'bowl', label: '과일 그릇', src: 'bowl', gloss: true, shape: { kind: 'cyl', r: 0.1, h: 0.065 }, mass: 0.45, mat: 'ceramic', breakable: true, at: [3.98, -0.56, 0], y: TABLE },
-  { id: 'apple2', label: '사과', src: 'apple', shape: { kind: 'ball', r: 0.036 }, mass: 0.2, mat: 'fruit', at: [3.86, -0.37, 0], y: TABLE }, // 컵 줄(뒷줄 z -0.2) 뒤 · 과일 그릇 앞(겹치면 다시 세운 컵이 깨어나 밀려남)
-  { id: 'tangerine2', label: '귤', src: 'tangerine', shape: { kind: 'ball', r: 0.028 }, mass: 0.1, mat: 'fruit', at: [3.98, -0.37, 0], y: TABLE },
+  { id: 'cup3', label: '컵', src: 'cup', gloss: true, shape: { kind: 'cyl', r: 0.036, h: 0.09 }, mass: 0.2, mat: 'ceramic', breakable: true, at: [3.84, -0.93, 0], y: TABLE },
+  { id: 'bowl', label: '과일 그릇', src: 'bowl', gloss: true, shape: { kind: 'cyl', r: 0.1, h: 0.065 }, mass: 0.45, mat: 'ceramic', breakable: true, at: [4.08, -0.86, 0], y: TABLE },
+  { id: 'apple2', label: '사과', src: 'apple', shape: { kind: 'ball', r: 0.036 }, mass: 0.2, mat: 'fruit', at: [4.05, -0.875, 0], y: TABLE + 0.066 }, // 과일 그릇 위(물리는 그릇 원기둥 윗면 = 그릇에 담긴 것처럼 보임)
+  { id: 'tangerine2', label: '귤', src: 'tangerine', shape: { kind: 'ball', r: 0.028 }, mass: 0.1, mat: 'fruit', at: [4.12, -0.83, 0], y: TABLE + 0.066 },
   // ---- 거실 ----
   { id: 'remote2', label: '리모컨', src: 'remote', shape: { kind: 'box', x: 0.045, y: 0.019, z: 0.17 }, mass: 0.15, mat: 'plastic', at: [0.15, 1.62, 70], y: 0.42 }, // 소파 위
   { id: 'cushion2', label: '쿠션', src: 'cushion', color: 0x9fb69c, shape: { kind: 'box', x: 0.3, y: 0.1, z: 0.3 }, mass: 0.4, mat: 'soft', at: [-0.12, 1.84, 12], y: 0.42 },
@@ -64,15 +66,16 @@ export function buildMore(scene: THREE.Scene, props: THREE.Object3D, models: Rec
   const geoCache = new Map<string, THREE.BufferGeometry>();
   const plan: { spec: More; geo: THREE.BufferGeometry; proxy: THREE.Object3D; key: string }[] = [];
   for (const m of [...MORE, ...extra]) {
-    const root = props.getObjectByName('p_' + m.src);
-    if (!root) { console.warn('[house] 물건 모델 없음', m.src); continue; }
+    const root = m.geo ? null : props.getObjectByName('p_' + m.src);
+    if (!m.geo && !root) { console.warn('[house] 물건 모델 없음', m.src); continue; }
     const gk = m.src + (m.color ?? '');
-    if (!geoCache.has(gk)) geoCache.set(gk, flatGeo(root, m.color));
+    if (!geoCache.has(gk)) geoCache.set(gk, m.geo ?? flatGeo(root!, m.color));
     const proxy = new THREE.Object3D();
     plan.push({ spec: m, geo: geoCache.get(gk)!, proxy, key: (m.zone?.key ?? (m.at[0] > 2.9 ? 'k' : 'l')) + (m.gloss ? 'g' : 'm') });
-    const { src: _s, gloss: _g, tint: _t, color: _c, zone: _z, ...spec } = m;
+    const { src: _s, gloss: _g, tint: _t, color: _c, zone: _z, geo: _q, ...spec } = m;
     items.push({ ...spec, view: proxy });
-    if (m.breakable) { // 깨질 조각: p_<src>_s<n>
+    if (m.breakable && !root) models[m.id] = { obj: new THREE.Mesh(geoCache.get(gk)!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: m.gloss ? 0.22 : 0.75 })), shards: [] }; // 코드 모양: 원래 모양을 잘라 조각(catShatter)
+    else if (m.breakable && root) { // 깨질 조각: p_<src>_s<n>
       const shards: THREE.Mesh[] = [];
       for (let i = 0; ; i++) { const s = props.getObjectByName(`p_${m.src}_s${i}`); if (!s) break; s.traverse((o) => { if ((o as THREE.Mesh).isMesh) shards.push(o as THREE.Mesh); }); }
       models[m.id] = { obj: root, shards };

@@ -2,7 +2,7 @@
 //  N 화분 계단(①+④, 주인공): 창 아래 계단식 화분대 3칸 × 화분 3 — 맨 위 칸 화분을 톡 치면 그 칸이 차례로 방 쪽으로 쏟아지고 아래 칸으로 이어짐
 //     화분은 바닥에 세게 떨어지면 깨져 흙 자국(catShatter · rules houseMission.shatter.spill)
 //  L 화장대 병 쓸기(⑤): 상표 없는 병·통 7(향수병 둘은 유리라 깨짐)
-//  O 침대 쿠션 산(②): 이불 위 쿠션 5단
+//  O 머리맡 쿠션 줄(①, 12-04): 베개 앞에 세워 기대 둔 장식 쿠션 다섯(뒤 둘 · 앞 셋) — 하나를 치면 옆으로 차례로 쓰러지고 몇 개는 침대 밖으로
 // 화분 모양은 house-props(p_plant · p_succulent, 조각도 같은 모델). 병·쿠션은 코드로 만든 깔끔한 저폴리. 그림은 BatchedMesh 하나(안방을 그릴 때만).
 // 숫자 shared/rules/bed.ts, 자리 bedWorld.BED_SPOTS.
 import * as THREE from 'three';
@@ -24,23 +24,26 @@ type Bottle = 'tall' | 'jar' | 'perfume' | 'pump';
 const BOTTLES: [Bottle, number][] = [['tall', 0xd9a7a0], ['jar', 0xf1e8d8], ['perfume', 0xd8a55c], ['pump', 0x8fae94], ['perfume', 0xe7c3c8], ['jar', 0xfaf7f1], ['tall', 0x3f5670]];
 const bottleIds = () => { const n: Record<string, number> = {}; return BOTTLES.map(([k]) => { const b = k === 'perfume' ? 'bperfume' : k === 'jar' ? 'bjar' : 'bbottle'; n[b] = (n[b] ?? 0) + 1; return `${b}${n[b]}`; }); };
 const cushionIds = () => BR.cushions.map((_, i) => `bcushion${i + 1}`);
-const CUSH = [0xe2d6c3, 0x9cab95, 0xc38a6a, 0xd6b46e, 0xefe9e0]; // 귀리 · 세이지 · 테라코타 · 겨자 · 크림(흐린 색)
-/** 쿠션(원점 = 몸 가운데): 둥근 상자 → 가장자리로 갈수록 얇아짐(속 채운 쿠션) + 모서리 네 귀가 살짝 뾰족 */
+const CUSH = [0xe2d6c3, 0x9cab95, 0xd6b46e, 0xc38a6a, 0xe2d6c3]; // 귀리 · 세이지 · 겨자 · 테라코타 · 귀리(양 끝 큰 것은 같은 색 한 쌍)
+/** 쿠션 자리 [x, z, 방향 도](도미노 차례 = rules bed.cushions 차례): 뒤 줄은 베개(z ≈ 5.6) 바로 앞, 앞 줄은 그 앞에 엇갈려 */
+const CUSH_AT: [number, number, number][] = [[5.79, 5.36, -8], [5.92, 5.2, 9], [6.08, 5.04, 0], [6.27, 5.19, -11], [6.37, 5.36, 6]];
+/** 쿠션(원점 = 몸 가운데, 세운 꼴): 둥근 상자 → 가장자리로 갈수록 얇아짐(속 채운 쿠션) + 모서리 네 귀가 살짝 뾰족 · 가로 w · 세운 높이 d · 두께 h */
 function cushionGeo(w: number, h: number, d: number, c: number) {
   const g = mergeVertices(new RoundedBoxGeometry(w, h, d, 4, Math.min(h * 0.45, 0.05)).deleteAttribute('normal').deleteAttribute('uv'), 1e-4), p = g.getAttribute('position'); // 이음매를 합쳐 부드러운 법선
   for (let i = 0; i < p.count; i++) {
     const u = Math.abs(p.getX(i)) / (w / 2), v = Math.abs(p.getZ(i)) / (d / 2), e = Math.max(u, v);
     p.setY(i, p.getY(i) * (1 - 0.5 * e * e) * (1 - 0.15 * u * v));
   }
+  g.rotateX(-Math.PI / 2); // 눕힌 꼴(두께 = y) → 세운 꼴(두께 = z, 높이 = y)
   g.computeVertexNormals();
   return paint(g, c, 0.95);
 }
 
-/** 장치 조각(catChain): 화분 칸 셋(같은 무리 → 연쇄 ×3) · 화장대 쓸기 · 쿠션 산 */
+/** 장치 조각(catChain): 화분 칸 셋(같은 무리 → 연쇄 ×3) · 화장대 쓸기 · 머리맡 쿠션 줄 */
 export function bedDefs(): PartDef[] {
   const out: PartDef[] = potIds().map((ids, k) => ({ name: `stand${k + 1}`, group: '화분 계단', kind: 'domino', ids, dir: [0, 1] }));
   out.push({ name: 'vanity', group: '화장대 쓸기', kind: 'sweep', ids: bottleIds(), dir: [1, 0], out: [0, -1] });
-  out.push({ name: 'cushions', group: '쿠션 산', kind: 'tower', ids: cushionIds(), dir: [-1, 0], alt: [1, 0] });
+  out.push({ name: 'cushions', group: '머리맡 쿠션', kind: 'domino', ids: cushionIds(), dir: [0.33, -0.94], wave: true, waveK: BR.cushionWaveK }); // 떨어져 선 쿠션은 서로 못 미니 wave(맞은 것부터 차례로 발치 쪽으로 엎어짐)
   return out;
 }
 
@@ -81,7 +84,7 @@ export function buildBedProps(scene: THREE.Scene, props: THREE.Object3D, models:
   const succGeo = succRoot ? rough4(flatGeo(succRoot), 0.35) : paint(new THREE.CylinderGeometry(0.042, 0.035, 0.07, 14), 0xf1e8d8, 0.4);
   const geos: Record<string, THREE.BufferGeometry> = { p: potGeo, s: succGeo };
   BOTTLES.forEach(([k, c], i) => { geos['b' + i] = bottleGeo(k, c); });
-  BR.cushions.forEach((c, i) => { geos['c' + i] = cushionGeo(c[0], c[1], c[2], CUSH[i % CUSH.length]); });
+  BR.cushions.forEach((c, i) => { geos['c' + i] = cushionGeo(c[0], c[2], c[1], CUSH[i % CUSH.length]); });
   const nv = Object.values(geos).reduce((a, g) => a + g.getAttribute('position').count, 0);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 1 });
   mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor *= vColor.a;'); };
@@ -108,12 +111,10 @@ export function buildBedProps(scene: THREE.Scene, props: THREE.Object3D, models:
       at: [S.vanity.x[i], S.vanity.z + (i % 2 ? 0.012 : -0.008), i * 25], y: S.vanity.y, view: add('b' + i) });
     if (k === 'perfume') models[id] = { obj: new THREE.Mesh(geos['b' + i], new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1 })), shards: [] };
   });
-  // O 쿠션 산(아래 → 위)
-  let y = S.pillows.y;
+  // O 머리맡 쿠션 줄(세워 둠)
   cushionIds().forEach((id, i) => {
-    const c = BR.cushions[i];
-    items.push({ id, label: '쿠션', shape: { kind: 'box', x: c[0], y: c[1], z: c[2] }, mass: c[3], mat: 'soft', at: [S.pillows.x + (i % 2 ? 0.02 : -0.015), S.pillows.z + (i % 3 - 1) * 0.015, (i % 2 ? 6 : -5)], y, view: add('c' + i) });
-    y += c[1] + 0.0005;
+    const c = BR.cushions[i], [x, z, yaw] = CUSH_AT[i];
+    items.push({ id, label: '쿠션', shape: { kind: 'box', x: c[0], y: c[1], z: c[2] }, mass: c[3], mat: 'soft', at: [x, z, yaw], y: S.pillows.y, view: add('c' + i) });
   });
   scene.add(bm);
 

@@ -13,7 +13,7 @@ const C = RULES.chain;
 type V2 = [number, number];
 type It = ItemBody;
 export type PartDef = { name: string; group: string } & (
-  | { kind: 'domino'; ids: string[]; dir: V2 }
+  | { kind: 'domino'; ids: string[]; dir: V2; wave?: boolean; waveK?: number } // wave = 촘촘히 붙은 묶음(생수): 기울기를 기다리지 않고 맞은 것부터 ids 차례로 dir 쪽 윗부분을 밂(rules chain.domino.wave 초 간격)
   | { kind: 'tower'; ids: string[]; dir: V2; alt?: V2 } // 아래 → 위 · alt = 고양이가 dir 쪽에 서서 밀 때 넘어질 쪽
   | { kind: 'roll'; ids: [string]; target: string[]; from?: string } // 굴러가 닿을 것(먼저 선 것) · from = 이 조각이 시작되면 같이 돎
   | { kind: 'spill'; ids: string[]; dir: V2; slots: { p: [number, number, number]; q: [number, number, number, number] }[] } // ids[0] = 받침, 나머지 = 속(받침 좌표 slots)
@@ -137,6 +137,10 @@ export function createChains(o: ChainOpts) {
     if (d.kind === 'spill') {
       kickHolder(p); p.tip = clock;
     }
+    if (d.kind === 'domino' && d.wave) { // 촘촘한 줄: 맞은 것부터 양쪽으로 차례로(붙어 서 있어 혼자서는 기울 틈이 없음)
+      const i0 = p.i0 = Math.max(0, p.its.findIndex((it) => moving(it)));
+      p.its.forEach((it, i) => p.due.set(it, clock + Math.abs(i - i0) * C.domino.wave));
+    }
     if (d.kind === 'sweep') { // 움직인 것부터 줄 양쪽 끝까지 차례로(먼 쪽 먼저 퍼지는 게 아니라 이웃부터)
       const i0 = p.i0 = Math.max(0, p.its.findIndex((it) => moving(it))), a0 = along(p.its[i0], d.dir);
       p.its.forEach((it, i) => { if (i !== i0) p.due.set(it, clock + Math.abs(along(it, d.dir) - a0) * C.sweep.gap); }); // 줄 1 m 당 gap 초(두 줄이면 가까운 것부터)
@@ -194,7 +198,16 @@ export function createChains(o: ChainOpts) {
         tip(it, p.dir[0], p.dir[1], 1 + p.its.indexOf(it), false, C.tower.againK);
       }
     }
-    if (d.kind === 'domino') { // 기운 것 옆(양쪽)의 선 것을 넘어지는 쪽으로(굽은 줄이면 그다음 것 쪽으로)
+    if (d.kind === 'domino' && d.wave) for (const [it, at] of p.due) { // 촘촘한 줄: 차례 밀기(맞은 쪽에서 먼 쪽으로)
+      if (clock < at) continue;
+      p.due.delete(it); p.pushed.add(it);
+      topPush(it, d.dir[0], d.dir[1], C.domino.push * (d.waveK ?? C.domino.waveK)); // 늘 dir 쪽(탑이 뒤에서 덮치는 묶음 — 뒤로 밀면 상자에 막혀 선 채 남음)
+    }
+    if (d.kind === 'domino' && d.wave && !p.again && !p.due.size && t > C.domino.againT) { // 아직 선 병: 한 번 더 세게
+      p.again = true;
+      for (const it of p.its) if (!it.broken && !it.hand && upOf(it.body.quaternion) > 0.85) topPush(it, d.dir[0], d.dir[1], C.domino.push * (d.waveK ?? C.domino.waveK) * C.tower.againK);
+    }
+    else if (d.kind === 'domino') { // 기운 것 옆(양쪽)의 선 것을 넘어지는 쪽으로(굽은 줄이면 그다음 것 쪽으로)
       p.its.forEach((a, i) => {
         if (a.broken || upOf(a.body.quaternion) > C.domino.upY) return;
         for (const j of [i - 1, i + 1]) {

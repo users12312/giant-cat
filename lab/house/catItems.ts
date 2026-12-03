@@ -26,7 +26,7 @@ export const ITEMS: ItemSpec[] = [
   { id: 'mug2', label: '머그컵', shape: { kind: 'cyl', r: 0.04, h: 0.095 }, mass: 0.32, mat: 'ceramic', breakable: true, at: [-0.95, 0.80, 140] },
   { id: 'tangerine', label: '귤', shape: { kind: 'ball', r: 0.028 }, mass: 0.1, mat: 'fruit', at: [-0.96, 0.97, 0] },
   { id: 'budvase', label: '꽃병', shape: { kind: 'cyl', r: 0.035, h: 0.15 }, mass: 0.28, mat: 'ceramic', breakable: true, at: [-0.82, -2.18, 0] },
-  { id: 'apple', label: '사과', shape: { kind: 'ball', r: 0.036 }, mass: 0.2, mat: 'fruit', at: [0.32, 1.6, 0] },
+  { id: 'apple', label: '사과', shape: { kind: 'ball', r: 0.036 }, mass: 0.2, mat: 'fruit', at: [-0.81, 0.93, 0] }, // 방석 앞 낮은 상(간식: 머그·귤 옆) — 12-04 소파 방석 위에서 옮김
   { id: 'book', label: '책', shape: { kind: 'box', x: 0.153, y: 0.024, z: 0.215 }, mass: 0.35, mat: 'paper', at: [-0.87, 1.14, 12] }, // 방석 앞 낮은 상
   { id: 'cushion', label: '방석 쿠션', shape: { kind: 'box', x: 0.3, y: 0.1, z: 0.3 }, mass: 0.4, mat: 'soft', at: [-0.45, 1.585, -8] },
   { id: 'phone', label: '휴대폰', shape: { kind: 'box', x: 0.072, y: 0.009, z: 0.15 }, mass: 0.18, mat: 'plastic', at: [-0.75, 1.72, 6] },

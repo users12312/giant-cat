@@ -54,7 +54,7 @@ export const BED_SHUT: Solid = { name: 'bedShut', x0: BDOOR.x0, x1: BDOOR.x1, z0
 /** 현관 입구 막힘(방묘문 자리 — 예전엔 집 경계 z 2.4 가 막았음). 끝 장면이 현관으로 나갈 때 houseOutro 가 잠깐 뺌 */
 export const ENTRY_SHUT: Solid = { name: 'entryShut', x0: 2.75, x1: 4.10, z0: 2.4, z1: 2.5, y0: 0, y1: HT };
 
-/** 장치 자리(three): N 화분 계단(칸마다 화분 셋, 맨 위 → 아래) · L 화장대 앞 끝 병 줄 · O 침대 쿠션 산 */
+/** 장치 자리(three): N 화분 계단(칸마다 화분 셋, 맨 위 → 아래) · L 화장대 앞 끝 병 줄 · O 침대 머리맡 쿠션 줄 */
 export const BED_SPOTS = {
   pots: STAND.tiers.slice().reverse().map((t) => ({ x: (t.x0 + t.x1) / 2, y: t.top, z: [2.86, 3.24, 3.62] })), // [0] = 맨 위 칸
   vanity: { y: VANITY.h, z: 5.53, x: [4.8, 4.87, 4.94, 5.01, 5.08, 5.16, 5.24] },
