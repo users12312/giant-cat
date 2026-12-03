@@ -3,7 +3,7 @@
 // 만드는 것: /guide/ · /notes/ 목록과 글, /about/ 등 낱장, sitemap.xml · robots.txt · rss.xml · 404.html · (애드센스 ID 가 있으면) ads.txt
 //   + 첫 화면(dist/index.html)의 <!--site:guides--> · <!--site:latest-->(게임 속 고양이 행동 최근 3편) · <!--site:footer-->(바닥) 자리에 글 목록을 채우고, 제목·설명을 설정(homeTitle · description)으로 맞추고, 설정에 있으면 애드센스·검색엔진 확인 태그를 넣는다.
 // 글 형식: 맨 위 --- 사이에 title · description · date(YYYY-MM-DD) · updated(고친 날) · order(게임 방법 순서) · cover(/site/img/…) · faq(true 면 질문 구조 정보)
-//   · seoTitle(있으면 <title>·og:title 에 그대로 쓴다. 뒤에 " · 빅캣"을 붙이지 않는다. 화면의 h1·목록·빵부스러기는 title 그대로)
+//   · seoTitle(있으면 <title>·og:title 에 그대로 쓴다. 뒤에 " · 나랑 놀아"를 붙이지 않는다. 화면의 h1·목록·빵부스러기는 title 그대로)
 // 끝에 검사한다: 제목·설명 빠짐, 설명 길이(40~80자, 네이버 권고), 두 페이지의 <title> 겹침, 깨진 안쪽 링크·그림 → 하나라도 있으면 실패(exit 1).
 // 사이트맵에는 게임 화면(/play/)을 넣지 않는다(게임 화면은 검색 결과에 올리지 않는 페이지).
 import { marked } from 'marked';
@@ -17,8 +17,8 @@ const CFG = JSON.parse(readFileSync(join(ROOT, 'site/site.config.json'), 'utf8')
 const CONTENT = join(ROOT, 'site/content');
 // title = 화면의 h1·메뉴 낱말(짧게) · seoTitle = 브라우저 제목(<title>) · description = 검색 결과 설명(40~80자) · lead = 화면 소개 문장
 const SECTIONS = {
-  guide: { title: '게임 방법', seoTitle: '빅캣 게임 방법 모음 · 거대 고양이 게임 가이드', description: '빅캣 게임 방법 모음. 빅캣의 조작, 크기 세 단계, 현관 탈출과 시장, 빅캣 20초까지 차례로 적었어요.', lead: '빅캣을 처음 하는 분을 위한 안내예요. 위에서부터 차례로 읽으면 돼요.' },
-  notes: { title: '게임 속 고양이 행동', seoTitle: '게임 속 고양이 행동 · 진짜 고양이는 왜 그럴까', description: '물건 떨어뜨리기, 커튼 타기, 상자에 숨기. 게임 속 고양이도 하는 진짜 고양이 행동의 이유를 수의 기관·연구 자료로 풀었어요.', lead: '물건 떨어뜨리기, 커튼 오르기, 높은 곳 뛰어오르기는 진짜 고양이가 하는 행동이고, 빅캣의 고양이도 해요. 글마다 그 이유와 참고한 자료를 적었어요.' },
+  guide: { title: '게임 방법', seoTitle: '나랑 놀아 게임 방법 모음 · 고양이 말썽 게임 가이드', description: '나랑 놀아 게임 방법 모음. 조작, 크기 세 단계, 현관 탈출과 시장, 빅캣 20초까지 차례로 적었어요.', lead: '나랑 놀아를 처음 하는 분을 위한 안내예요. 위에서부터 차례로 읽으면 돼요.' },
+  notes: { title: '게임 속 고양이 행동', seoTitle: '게임 속 고양이 행동 · 진짜 고양이는 왜 그럴까', description: '물건 떨어뜨리기, 커튼 타기, 상자에 숨기. 게임 속 고양이도 하는 진짜 고양이 행동의 이유를 수의 기관·연구 자료로 풀었어요.', lead: '물건 떨어뜨리기, 커튼 오르기, 높은 곳 뛰어오르기는 진짜 고양이가 하는 행동이고, 나랑 놀아의 고양이도 해요. 글마다 그 이유와 참고한 자료를 적었어요.' },
 };
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const abs = (p) => CFG.origin + p;
@@ -139,7 +139,7 @@ ${footBar()}
 
 const fmtDate = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : ''; };
 const card = (p) => `<a class="card" href="${p.url}">${p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy" decoding="async" />` : ''}<span class="card-b"><b>${esc(p.title)}</b><span>${esc(p.description)}</span>${p.section === 'notes' && p.date ? `<time datetime="${p.date}">${fmtDate(p.date)}</time>` : ''}</span></a>`;
-const playBox = `<aside class="cta"><p><b>빅캣</b>폰과 PC 브라우저에서 바로 열려요.</p><a class="play big" href="/play/">플레이</a></aside>`;
+const playBox = `<aside class="cta"><p><b>나랑 놀아</b>폰과 PC 브라우저에서 바로 열려요.</p><a class="play big" href="/play/">플레이</a></aside>`;
 const noteBox = `<aside class="cta"><p><b>이 행동, 게임에서 해 보기</b>아기 고양이가 되어 물건을 밀고, 뛰어오르고, 커튼을 타요.</p><a class="play big" href="/play/">플레이</a></aside>`;
 
 function writeOut(url, html) {

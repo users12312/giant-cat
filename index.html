@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#fff4de" />
   <!-- 제목·설명은 site/site.config.json 의 homeTitle · description 과 같게 둔다(빌드 때 tools/build-site.mjs 가 그 값으로 덮어쓴다) -->
-  <title>빅캣 | 거대 고양이 게임, 브라우저 고양이 액션</title>
-  <meta name="description" content="빅캣은 거실의 아기 고양이로 시작해 시장에서 20초 동안 거대 고양이가 되는 3D 고양이 액션이에요. 설치 없이 폰과 PC에서 바로 해요." />
+  <title>나랑 놀아 | 고양이 말썽 게임 — 아기 고양이가 아파트와 시장을 어지럽히는 3D 브라우저 게임</title>
+  <meta name="description" content="나랑 놀아는 아기 고양이로 말썽을 부리다 마지막에 시장에서 20초 동안 빅캣이 되는 3D 액션이에요. 설치 없이 폰과 PC에서 해요." />
   <!-- {{origin}} 은 빌드 때 tools/build-site.mjs 가 site/site.config.json 의 주소로 바꾼다 -->
   <link rel="canonical" href="{{origin}}/" />
-  <meta property="og:type" content="website" /><meta property="og:site_name" content="빅캣" /><meta property="og:locale" content="ko_KR" />
-  <meta property="og:title" content="빅캣 | 거대 고양이 게임, 브라우저 고양이 액션" />
-  <meta property="og:description" content="빅캣은 거실의 아기 고양이로 시작해 시장에서 20초 동안 거대 고양이가 되는 3D 고양이 액션이에요. 설치 없이 폰과 PC에서 바로 해요." />
+  <meta property="og:type" content="website" /><meta property="og:site_name" content="나랑 놀아" /><meta property="og:locale" content="ko_KR" />
+  <meta property="og:title" content="나랑 놀아 | 고양이 말썽 게임 — 아기 고양이가 아파트와 시장을 어지럽히는 3D 브라우저 게임" />
+  <meta property="og:description" content="나랑 놀아는 아기 고양이로 말썽을 부리다 마지막에 시장에서 20초 동안 빅캣이 되는 3D 액션이에요. 설치 없이 폰과 PC에서 해요." />
   <meta property="og:url" content="{{origin}}/" /><meta property="og:image" content="{{origin}}/site/img/og.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"빅캣","url":"{{origin}}/","inLanguage":"ko"},{"@type":"VideoGame","name":"빅캣","alternateName":["거대고양이게임","거대 고양이 웹게임"],"url":"{{origin}}/play/","description":"아파트 거실에서 아기 고양이로 시작해 물건을 넘어뜨리고, 전통시장에서 20초 동안 거대한 빅캣이 되어 시장을 부수는 3D 고양이 액션","genre":["캐주얼","액션"],"gamePlatform":["웹 브라우저","모바일 웹"],"playMode":"SinglePlayer","applicationCategory":"Game","operatingSystem":"Any","inLanguage":"ko","image":"{{origin}}/site/img/og.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"나랑 놀아","url":"{{origin}}/","inLanguage":"ko"},{"@type":"VideoGame","name":"나랑 놀아","alternateName":["거대고양이게임","거대 고양이 웹게임"],"url":"{{origin}}/play/","description":"아파트 거실에서 아기 고양이로 시작해 물건을 넘어뜨리고, 전통시장에서 20초 동안 거대한 고양이 빅캣이 되어 시장을 부수는 3D 고양이 액션","genre":["캐주얼","액션"],"gamePlatform":["웹 브라우저","모바일 웹"],"playMode":"SinglePlayer","applicationCategory":"Game","operatingSystem":"Any","inLanguage":"ko","image":"{{origin}}/site/img/og.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}]}</script>
   <link rel="preload" as="image" href="/site/img/hero-roof.webp" type="image/webp" fetchpriority="high" />
   <link rel="stylesheet" href="/site/jua.css" /><link rel="stylesheet" href="/site/pretendard.css" /><link rel="stylesheet" href="/site/site.css" /><link rel="stylesheet" href="/site/home.css" />
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -24,7 +24,7 @@
 <body>
   <!-- 머리띠(내려가면 위에 붙는다). 글 페이지 머리띠와 같은 모양(tools/build-site.mjs topBar) -->
   <header class="top"><div class="wrap">
-    <a class="logo" href="/"><img src="/favicon-96.png" alt="" width="34" height="34" /><span class="sign">빅캣</span></a>
+    <a class="logo" href="/"><img src="/favicon-96.png" alt="" width="34" height="34" /><span class="sign">나랑놀아</span></a>
     <nav aria-label="주 메뉴"><a href="/guide/">게임 방법</a><a href="/notes/">게임 속 고양이 행동</a><a href="/updates/">업데이트</a><a href="/about/">소개</a></nav>
     <a class="play" href="/play/">플레이</a>
   </div></header>
@@ -33,7 +33,7 @@
     <img class="hero-bg" src="/site/img/hero-roof.webp" alt="전통시장 지붕 위에 올라선 주황 줄무늬 고양이. 뒤로 노을빛 동네가 펼쳐진다" width="1600" height="855" fetchpriority="high" />
     <div class="wrap hero-in">
       <p class="eyebrow">고양이 액션 · 브라우저 · 무료</p>
-      <h1 class="brand sign">빅캣</h1>
+      <h1 class="brand sign">나랑놀아</h1>
       <p class="tag">아빠가 안 볼 때, 말썽 한 번만 더.</p>
       <p class="blurb">거실에서 시작해 시장 지붕을 뚫고 나오는 고양이 이야기. 설치 없이 폰과 PC 브라우저에서 바로 해요.</p>
       <p class="cta-row"><a class="start" href="/play/">플레이</a><a class="ghost" href="/guide/house-start/">조작법 보기</a></p>
