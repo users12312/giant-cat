@@ -4,12 +4,14 @@ import type { CatHouse } from './catHouse';
 import { STORY_RULES } from '../../shared/rules/story';
 
 const CSS = `
-.ht-tip{position:fixed;left:50%;top:calc(20% + env(safe-area-inset-top));transform:translate(-50%,6px);z-index:21;max-width:min(90vw,470px);text-align:center;
+.ht-tip{position:fixed;left:50%;top:calc(max(20%, 112px) + env(safe-area-inset-top));transform:translate(-50%,6px);z-index:21;box-sizing:border-box;width:max-content;max-width:min(90vw,470px);text-align:center;
   background:rgba(255,248,236,.94);color:#4a2f17;border-radius:18px;padding:9px 16px;font:700 14px/1.5 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all;
   box-shadow:0 3px 14px rgba(60,40,20,.2);pointer-events:none;opacity:0;transition:opacity .5s,transform .5s}
 .ht-tip.on{opacity:1;transform:translate(-50%,0)}
 .ht-tip b{color:#c9692a;font-weight:800}
-body.clean .ht-tip{display:none}
+.ht-tip small{display:block;margin-top:1px;font-size:12px;font-weight:600;color:#8a6f58}
+@media (max-aspect-ratio:1/1){body:has(.ht-tip.on) .hm-list{opacity:0;transition:opacity .4s}} /* 폰 세로: 안내가 떠 있는 동안 왼쪽 '다음 크기' 판은 잠깐 비킴(위쪽 글 판이 넷 겹쳐 쌓이지 않게) */
+body.clean .ht-tip,body:has(.hr-card.on) .ht-tip,body:has(.hr-fade.on) .ht-tip{display:none} /* 끝 카드·저녁 장면 위에는 안 남게 */
 `;
 
 /** after = 이것이 끝난 뒤에 보임(시작 장면 houseIntro) */

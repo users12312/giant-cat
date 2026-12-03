@@ -44,7 +44,6 @@ const sitePlay = location.pathname.startsWith('/play'); // 사이트 입구 /pla
 /** title = 시작 화면 · story = 이야기 판 · quick = 빠른 판 · null = 거실 견본(시점 단추) */
 const mode: 'title' | 'story' | 'quick' | null = q.has('quick') ? 'quick' : q.has('title') || (sitePlay && !q.has('play')) ? 'title' : q.has('play') || sitePlay ? 'story' : null;
 const play = mode !== null;
-if (mode === 'title' || mode === 'quick') { const h1 = document.querySelector('#load h1'); if (h1) h1.textContent = '빅캣'; }
 const escapeNow = q.has('escape') || q.has('outro');
 if (play && escapeNow && !q.has('stage') && !q.has('scale')) location.replace(location.href + '&stage=2'); // 탈출 장면 시험(?escape=1): 어른 고양이로 다시 엶
 if (play) { document.body.classList.add('play'); Object.assign(info.style, { top: 'auto', bottom: '4px', left: '50%', transform: 'translateX(-50%)', fontSize: '10px' }); } // 왼쪽 위는 오늘의 말썽 목록
@@ -175,9 +174,9 @@ async function main() {
   };
   if (mode === 'story') await startStory();
   if (mode === 'quick') await startQuick();
-  if (mode === 'title') { // 시작 화면: 고른 뒤 조는 고양이를 치우고 놀이를 만듦(받는 동안 장면은 그대로)
+  if (mode === 'title') { // 시작 화면: 고른 뒤 조는 고양이를 치우고 놀이를 만듦(받는 동안 장면은 그대로) · 사이트 /play/ 는 주소를 그대로 둠(새로 고침 = 시작 화면, 12-04 점검)
     void import('../quick/quickTitle').then((t) => t.showTitle({ camera, canvas })).then(async ({ pick, close }) => {
-      if (pick === 'story') { const st = q.get('story') === '0' ? '&story=0' : ''; history.replaceState(null, '', location.pathname.startsWith('/play') ? '/play/?play=1' + st : `${location.pathname}?play=1${q.get('fs') ? '&fs=' + q.get('fs') : ''}${q.get('device') ? '&device=' + q.get('device') : ''}${st}`); await startStory(true); }
+      if (pick === 'story') { const st = q.get('story') === '0' ? '&story=0' : ''; if (!location.pathname.startsWith('/play')) history.replaceState(null, '', `${location.pathname}?play=1${q.get('fs') ? '&fs=' + q.get('fs') : ''}${q.get('device') ? '&device=' + q.get('device') : ''}${st}`); await startStory(true); }
       else await startQuick();
       if (cat) scene.remove(cat.root);
       close();

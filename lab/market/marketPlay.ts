@@ -179,6 +179,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
       await new Promise((r) => setTimeout(r, SR.market.delay * 1000));
       await say(SR.lines.market);
       if (storyHold) this.hold(false);
+      if (!ending() && !round!.over) round!.tip(SR.lines.marketTip.replace('3번', `${RULES.marketEnding.catchMax}번`), SR.tipSecs); // 무엇을 할지 한 줄(12-04 점검)
     },
     /** 끝 장면을 시작(천창 아래에 섰거나 기다림이 끝남) */
     finish() { if (ending() || round!.over) return; round!.freeze(true); end.begin(); },

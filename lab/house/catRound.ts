@@ -45,7 +45,7 @@ const CSS = `
 .hr-card{position:fixed;left:0;right:0;bottom:0;display:none;justify-content:center;padding:0 16px 18px;z-index:40;pointer-events:none}
 .hr-card.on{display:flex;animation:hrUp .35s ease-out}
 @keyframes hrUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
-.hr-card>div{pointer-events:auto;background:#fff8ee;border-radius:22px;padding:16px 22px;text-align:center;font:600 14px/1.5 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 8px 30px rgba(40,20,10,.3);min-width:240px;max-width:360px}
+.hr-card>div{pointer-events:auto;background:#fff8ee;border-radius:22px;padding:16px 22px;text-align:center;word-break:keep-all;font:600 14px/1.5 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 8px 30px rgba(40,20,10,.3);min-width:240px;max-width:360px}
 @media (min-width:900px) and (orientation:landscape){.hr-card{left:auto;right:28px;top:0;bottom:0;align-items:center;padding:0}.hr-card>div{padding:20px 24px;font-size:15px}}
 .hr-card h2{margin:0 0 4px;font-size:22px}
 .hr-card table{margin:8px auto 0;border-collapse:collapse}

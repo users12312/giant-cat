@@ -65,6 +65,7 @@ export function createDreamDad(o: DreamDadOpts) {
   const pat = new THREE.Vector3(A.pat.at[0], A.pat.at[1], A.pat.at[2]);
   const want = new THREE.Vector3(), side = new THREE.Vector3(), fwd = new THREE.Vector3(), tv = new THREE.Vector3(), tw = new THREE.Vector3(), palm = new THREE.Vector3();
   let sat = false, sighed = false, grabFrom = yFrom.clone();
+  const sitLook = o.lookCat.clone().setY(o.lookCat.y + A.sitLook.up); // 컷 3 에서 보는 점
 
   /** 털실 공 자리: 소파 밑 → (쥔 뒤) 오른손 밑 → 고양이 얼굴 옆 */
   function placeYarn(T: number) {
@@ -122,13 +123,13 @@ export function createDreamDad(o: DreamDadOpts) {
         sat = true; sighed = false;
         r.position.set(sx, 0, sz); r.rotation.y = sYaw * D2R;
         dad.settle('Sitting_Idle_Loop'); dad.lift(HOUSE_HUMAN.clip.seatDrop); dad.reach('R', null);
-        dad.lookAt(o.lookCat, 0.95); dad.update(1.2); // 앉은 높이·고개를 바로 맞춤(컷이 바뀌는 순간)
+        dad.lookAt(sitLook, A.sitLook.w); dad.update(1.2); // 앉은 높이·고개를 바로 맞춤(컷이 바뀌는 순간)
       }
       const y = r.rotation.y, u = (T - P.sit) * A.pat.hz * Math.PI * 2;
       side.set(Math.cos(y), 0, -Math.sin(y)); fwd.set(Math.sin(y), 0, Math.cos(y));
       want.copy(pat).addScaledVector(fwd, Math.sin(u) * A.pat.amp).setY(pat.y + Math.max(0, Math.cos(u)) * 0.004); // 고양이 곁 소파 위에서 살살
       dad.reach('L', want, tv.copy(r.position).addScaledVector(side, 0.55).addScaledVector(fwd, -0.25).setY(0.75), sm((T - P.sit) / 0.6) * 0.95);
-      dad.lookAt(o.lookCat, 0.95);
+      dad.lookAt(sitLook, A.sitLook.w); // 고개만 살짝 숙여 내려다봄(세게 따라보면 목이 꺾임)
       if (!sighed && T >= P.sigh) { sighed = true; dad.sigh(); }
     }
     placeYarn(T);

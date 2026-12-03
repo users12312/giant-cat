@@ -39,7 +39,8 @@ export const MARKET_ENDING_RULES = {
     //  sit = 컷 3 동안 앉는 자리(x, z, 바라보는 쪽 도 — 소파 = 180) · sigh = 컷 3 시작 뒤 한숨(초) · pat = 왼손을 고양이 머리 옆 소파 위에(x, y, z) · 살살 움직이는 폭 m · 초당 번
     dad: { from: [1.45, 0.75] as readonly number[], to: [0.5, 1.15] as readonly number[], speed: 0.62, lean: 38, face: -30,
       crouch: 0.3, cover: 0.7, covered: 2.7, reach: 2.75, grab: 3.45, place: 4.6, back: 5.1,
-      sit: [0.56, 1.54, 180] as readonly number[], sigh: 0.7, pat: { at: [0.27, 0.46, 1.74] as readonly number[], amp: 0.01, hz: 0.4 } },
+      sit: [0.56, 1.54, 180] as readonly number[], sigh: 0.7, pat: { at: [0.27, 0.46, 1.74] as readonly number[], amp: 0.01, hz: 0.4 },
+      sitLook: { w: 0.55, up: 0.14 } }, // 컷 3 앉아 내려다보기: 고개 따라보기 세기 · 보는 점을 고양이 얼굴보다 위로 m(12-04 점검: 0.95 = 목이 꺾여 얼굴이 머리카락에 묻힘)
     // 털실 공(거실 시작 장면에서 소파 밑으로 굴러간 그 공): from = 소파 앞 밑(x, y, z) → to = 잠든 고양이 얼굴 옆 소파 위 · 쥔 손바닥 밑 hang m
     yarn: { from: [0.42, 0.04, 1.385] as readonly number[], to: [0.16, 0.462, 1.565] as readonly number[], hang: 0.035 },
     // 덮은 노트북(아빠 오른쪽 소파 위): 자리(x, y, z) · 돌림(도) · 크기 가로·깊이·몸 두께·덮개 두께(m) · 색(몸 · 덮개)
@@ -61,8 +62,9 @@ export const MARKET_ENDING_RULES = {
       cut2: { pc: { pos: [-0.57, 0.53, -1.17] as readonly number[], look: [0.13, 0.03, -0.27] as readonly number[], span: 1.9 },
         tall: { pos: [-0.57, 0.55, -1.2] as readonly number[], look: [0.15, 0.05, -0.27] as readonly number[], span: 0.78 }, push: 0.05 },
       // 컷 3 = 소파 앞에서 조금 위: 잠든 고양이 · 옆에 앉아 내려다보는 아빠 · 덮은 노트북 · 털실 공 · 앞쪽에 깨진 화분(12-03)
-      cut3: { pc: { pos: [0.3, 0.83, -1.97] as readonly number[], look: [0.36, 0.32, -0.12] as readonly number[], span: 1.9 },
-        tall: { pos: [0.25, 1.2, -1.55] as readonly number[], look: [0.28, 0.12, -0.17] as readonly number[], span: 1.1 }, push: 0.04 },
+      //  12-04 점검: 아빠 고개를 덜 숙이게 한 뒤 머리가 위로 잘려 보는 점을 올림 · 폰은 카메라를 머리 높이로 내려 얼굴이 보이게(위에서 보면 정수리만)
+      cut3: { pc: { pos: [0.3, 0.83, -1.97] as readonly number[], look: [0.36, 0.42, -0.12] as readonly number[], span: 2.05 },
+        tall: { pos: [0.25, 0.78, -1.55] as readonly number[], look: [0.28, 0.2, -0.17] as readonly number[], span: 1.1 }, push: 0.04 },
     },
   },
   // 실패 엔딩 1 = 이동장(endCarrier.ts): 이동장 크기 w·h·d · 문 창살 수·굵기(m) · 자리 = 입구(houseMarket start)에서 북쪽 back m
