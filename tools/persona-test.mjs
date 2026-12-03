@@ -55,6 +55,7 @@ function installPt() {
     if (card) { o.title = card.querySelector('h2')?.textContent ?? ''; o.grade = card.querySelector('.mk-grade')?.textContent ?? ''; }
     if (st) { o.x = st.x; o.y = st.y; o.z = st.z; o.mode = st.mode; o.held = !!s.player.held; o.yaw = s.player.cam.heading(); }
     try { o.gauge = s.grow.total; o.over = (mk ? s.round.over : s.round.stats().over) ?? null; } catch { /* 아직 준비 안 됨 */ }
+    const gl = document.querySelector('.hg-goal.on'); o.goal = gl ? gl.textContent : null; // 위쪽 '다음 목표' 한 줄(lab/house/goalHud.ts) — 사람이 읽었을 글
     return o;
   };
   const r = { b: [], gaps: [], dirty: false, shot: 0, probe };
@@ -326,6 +327,8 @@ async function monitor(P) {
     if (s) {
       P.s = s;
       if (s.stage !== prevStage) { P.reach[s.stage] ??= +t.toFixed(1); prevStage = s.stage; }
+      if (s.stage === '거실' && typeof s.gauge === 'number') P.gaugeMax = Math.max(P.gaugeMax, s.gauge);
+      if (s.goal && s.goal !== P.goals[P.goals.length - 1]?.글 && P.goals.length < 40) P.goals.push({ t: +t.toFixed(1), 글: s.goal });
       if (s.card && !prevCard) P.cards.push({ t: +t.toFixed(1), 단계: s.stage, 제목: s.title, 등급: s.grade || null, 끝상태: s.over ?? null });
       prevCard = s.card;
       const ok = s.x !== undefined && P.io.want && !s.held && !s.card && !P.paused && ['거실', '시장', '빅캣'].includes(s.stage) && s.bphase !== 'grow' && !(s.stage === '거실' && s.gauge >= 0.999);
@@ -352,7 +355,7 @@ async function runPersona(browser, key) {
   const rand = mulberry(SEED + key.charCodeAt(0));
   const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1600, height: 900 }, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone });
   const page = await ctx.newPage();
-  const P = { key, def, ctx, page, phone, rand, vp: phone ? { w: 390, h: 844 } : { w: 1600, h: 900 }, errs: [], notes: [], stucks: [], cards: [], reach: {}, resizes: [], hides: [], restart: null,
+  const P = { key, def, ctx, page, phone, rand, vp: phone ? { w: 390, h: 844 } : { w: 1600, h: 900 }, errs: [], notes: [], stucks: [], cards: [], gaugeMax: 0, goals: [], reach: {}, resizes: [], hides: [], restart: null,
     s: { stage: '거실', card: false }, paused: false, stopNow: false, end: false, noShot: false, shots: 0, now: () => (Date.now() - T0) / 1000 };
   P.over = () => P.stopNow || P.now() >= def.secs * SCALE;
   P.sleep = async (ms) => { await wait(ms); while (P.paused) await wait(40); };
@@ -396,7 +399,7 @@ async function runPersona(browser, key) {
   const best = STAGES.filter((s) => P.reach[s] !== undefined).pop() ?? '거실';
   const last = P.cards[P.cards.length - 1];
   return {
-    이름: def.name, 기기: phone ? '폰' : 'PC', 계획초: Math.round(def.secs * SCALE), 걸린초: secs, 진행: best, 단계_처음_본_초: P.reach, 카드: P.cards,
+    이름: def.name, 기기: phone ? '폰' : 'PC', 계획초: Math.round(def.secs * SCALE), 걸린초: secs, 진행: best, 단계_처음_본_초: P.reach, 카드: P.cards, 거실_게이지_최고: +P.gaugeMax.toFixed(3), 목표줄: P.goals,
     오류: P.errs, 끼임: P.stucks, 갇힘: P.stucks.filter((s) => !s.빠져나옴).length, 사진: P.shots + 1,
     fps: { 최저: min, 최저_단계: minRow?.s ?? null, 평균: f.length ? +(f.reduce((a, b) => a + b, 0) / f.length).toFixed(1) : null, 단계별_최저: byStage, 칸수: f.length, 느린_칸_30미만: f.filter((x) => x < 30).length, 긴_화면_200ms_넘는: rec.gaps.length, 가장_긴_화면_ms: rec.gaps.reduce((a, g) => Math.max(a, g.ms), 0) },
     와르르: { 횟수: wr.length, 간격: wGaps, 가운데값: wMed, 장치: wr.map((x) => x.groups.join('+') || '낱개') },

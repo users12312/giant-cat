@@ -141,6 +141,9 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
     get ratio() { return stage >= ST.length - 1 && !o.topFill ? 1 : Math.min(1, fill / full()); },
     /** 말썽 게이지 전체 비율 0~1(구간을 이어 붙임 — 화면 막대) */
     get total() { return totalOf(); },
+    /** 게이지 전체 점수(구간 길이 합) · 지금 찬 점수 — '다음 목표' 줄(goalHud)의 '말썽 N점 더' */
+    get allPts() { return GR.full.slice(0, o.topFill ? ST.length : ST.length - 1).reduce((a, b) => a + b, 0); },
+    get pts() { return totalOf() * this.allPts; },
     /** 막대 위 구간 경계(0~1, 자라는 자리) */
     marks() {
       const n = o.topFill ? ST.length : ST.length - 1, all = GR.full.slice(0, n).reduce((a, b) => a + b, 0), out: number[] = [];

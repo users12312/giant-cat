@@ -17,6 +17,7 @@ import { createCatHouse, CatHouse } from './catHouse';
 import { createHuman, Human } from './human';
 import { HR } from '../../shared/houseScale';
 import { createTip } from './houseTip';
+import { createGoalHud } from './goalHud';
 import { RULES } from '../../shared/rules';
 import { urlNum } from '../../shared/urlNum';
 import { quickView } from '../quick/quickView';
@@ -140,6 +141,7 @@ async function main() {
     // 시작 장면(12-03 이야기 '아빠, 나 좀 봐 줘' — houseIntro): 시작 화면 [시작] 뒤(두 번째 판부터 자동 건너뜀) · ?intro=1 = 늘 보기(시험)
     const introP = intro ? import('./houseIntro').then((m) => m.playIntro({ house: house0, human: () => human, camera, force: q.has('intro') })) : undefined;
     createTip(house0, introP); // 시작 뒤 한 줄 안내(시작 장면 뒤 · 첫 말썽에 사라짐)
+    createGoalHud(house0); // 게이지 밑 '다음 목표' 한 줄(서재 → 안방 → 현관 탈출까지 말썽 N점 더 · 방이 열리면 알림·화살표)
     // 말썽 게이지 가득(또는 ?escape=1 이면 바로): 판 시계 멈춤 → 현관 탈출 장면(아빠가 쓰레기 버리러 문을 엶 → 고양이가 뛰어나감 → 골목) → 시장 · [한 판 더] = 되돌림
     let escH: { stop(): void; release(): void } | null = null;
     const toMarketOn = q.get('market') !== '0';
