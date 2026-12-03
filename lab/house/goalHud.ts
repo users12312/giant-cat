@@ -63,7 +63,7 @@ export function createGoalHud(house: CatHouse) {
   const rooms = house.rooms, g = house.grow, touch = document.body.classList.contains('cp-touch');
   const roomsOn = new URLSearchParams(location.search).get('rooms') !== '0';
   const visited = new Set<Zone>();
-  let was = { study: !!rooms?.studyOpen, bed: !!rooms?.bedOpen }, html = '', left = -1, toastT = 0, bumpT = 0, last = performance.now();
+  let was = { study: !!rooms?.studyOpen, bed: !!rooms?.bedOpen }, hintT = 0, html = '', left = -1, toastT = 0, bumpT = 0, last = performance.now();
   const v = new THREE.Vector3();
 
   function opened(room: Room) {
@@ -83,9 +83,10 @@ export function createGoalHud(house: CatHouse) {
     };
     if (roomsOn && rooms) {
       if (!rooms.studyOpen) return more(GL.text.study, RULES.study.open.gauge, GL.text.studyAlt);
-      if (!visited.has('study')) return { main: GL.text.goStudy, sub: '', go: 'study', left: -1 };
+      const esc = GL.text.escapeLeft(need(1));
+      if (!visited.has('study')) return { main: GL.text.goStudy, sub: esc, go: 'study', left: -1 };
       if (!rooms.bedOpen) return more(GL.text.bed, RULES.bed.open.gauge, GL.text.bedAlt);
-      if (!visited.has('bed')) return { main: GL.text.goBed, sub: '', go: 'bed', left: -1 };
+      if (!visited.has('bed')) return { main: GL.text.goBed, sub: esc, go: 'bed', left: -1 };
     }
     return more(GL.text.escape, 1, GL.text.escapeAlt);
   }
@@ -116,8 +117,10 @@ export function createGoalHud(house: CatHouse) {
     const s = house.player.state;
     visited.add(zoneAt(s.x, s.z));
     if (rooms) {
-      if (rooms.studyOpen && !was.study) { visited.delete('study'); opened('study'); }
-      if (rooms.bedOpen && !was.bed) { visited.delete('bed'); opened('bed'); }
+      if (rooms.studyOpen && !was.study) { visited.delete('study'); opened('study'); hintT = 0; }
+      if (rooms.bedOpen && !was.bed) { visited.delete('bed'); opened('bed'); hintT = 0; }
+      const go = rooms.bedOpen ? 'bed' : rooms.studyOpen ? 'study' : null; // '가 보세요' 를 hint 초 넘게 보이면 그만(다음 목표 줄로)
+      if (go && !visited.has(go) && (hintT += dt) > GL.hint) visited.add(go);
       was = { study: rooms.studyOpen, bed: rooms.bedOpen };
     }
     if (toastT > 0 && (toastT -= dt) <= 0) toast.classList.remove('on');

@@ -4,6 +4,7 @@
 // 문 여는 조건(게이지 몫)은 shared/rules/study.ts · bed.ts open.gauge 를 그대로 읽는다(여기 따로 두지 않음). 시간 초 · 길이 px.
 export const GOAL_RULES = {
   toast: 2.6, // 방이 열렸어요 알림이 떠 있는 시간(초)
+  hint: 45, // 방이 열린 뒤 '…로 가 보세요' 를 이만큼(초) 보이고도 안 들어가면 다음 목표 줄로(안 가도 괜찮음)
   pulse: 0.55, // 남은 점수가 줄 때 한 줄이 통 튀는 시간(초)
   doorY: 0.55, // 화살표가 가리키는 문 높이(m, 바닥 위)
   // 화살표: 화면 가장자리에서 edge px 안쪽 · 위쪽 top px 아래(게이지·목표 줄 밑) · 폰은 아래 bottomTouch px 위(조이스틱·단추 위), PC 는 bottom px
@@ -21,5 +22,6 @@ export const GOAL_RULES = {
     bedOpen: '안방이 열렸어요!',
     goStudy: '복도 안쪽 <b>서재</b>로 가 보세요',
     goBed: '식탁 옆 <b>안방</b>으로 가 보세요',
+    escapeLeft: (n: number) => `현관 탈출까지 말썽 ${n}점`, // '가 보세요' 줄 밑 작은 글
   },
 } as const;
