@@ -50,7 +50,7 @@ export function fillCard(card: HTMLElement, lens: [string, number][], o: { kind:
   ph.textContent = '사진 저장'; ph.disabled = false;
   ph.onclick = async () => {
     ph.disabled = true; ph.textContent = '만드는 중…';
-    const r = await savePhoto({ grade: g.grade, lens, stamps: [stampCount(), STAMPS.length] }).catch((e) => { console.warn('[사진 저장]', e); return 'fail' as const; });
+    const r = await savePhoto({ grade: g.grade, kind: o.kind, lens, stamps: [stampCount(), STAMPS.length] }).catch((e) => { console.warn('[사진 저장]', e); return 'fail' as const; });
     ph.disabled = false; ph.textContent = r === 'fail' ? '다시 눌러 주세요' : r === 'saved' ? '저장했어요' : '사진 저장';
   };
   return { ...g, fresh: fresh.map((d) => d.id) };
