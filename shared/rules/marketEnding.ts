@@ -39,10 +39,10 @@ export const MARKET_ENDING_RULES = {
     //  sit = 컷 3 동안 앉는 자리(x, z, 바라보는 쪽 도 — 소파 = 180) · sigh = 컷 3 시작 뒤 한숨(초) · pat = 왼손을 고양이 머리 옆 소파 위에(x, y, z) · 살살 움직이는 폭 m · 초당 번
     dad: { from: [1.45, 0.75] as readonly number[], to: [0.5, 1.15] as readonly number[], speed: 0.62, lean: 38, face: -30,
       crouch: 0.3, cover: 0.7, covered: 2.7, reach: 2.75, grab: 3.45, place: 4.6, back: 5.1,
-      sit: [0.56, 1.54, 180] as readonly number[], sigh: 0.7, pat: { at: [0.27, 0.46, 1.74] as readonly number[], amp: 0.01, hz: 0.4 },
+      sit: [0.56, 1.54, 180] as readonly number[], sigh: 0.7, pat: { at: [0.26, 0.46, 1.8] as readonly number[], amp: 0.01, hz: 0.4 },
       sitLook: { w: 0.55, up: 0.14 } }, // 컷 3 앉아 내려다보기: 고개 따라보기 세기 · 보는 점을 고양이 얼굴보다 위로 m(12-04 점검: 0.95 = 목이 꺾여 얼굴이 머리카락에 묻힘)
     // 털실 공(거실 시작 장면에서 소파 밑으로 굴러간 그 공): from = 소파 앞 밑(x, y, z) → to = 잠든 고양이 얼굴 옆 소파 위 · 쥔 손바닥 밑 hang m
-    yarn: { from: [0.42, 0.04, 1.385] as readonly number[], to: [0.16, 0.462, 1.565] as readonly number[], hang: 0.035 },
+    yarn: { from: [0.42, 0.04, 1.385] as readonly number[], to: [0.06, 0.462, 1.565] as readonly number[], hang: 0.035 }, // to x 0.16 → 0.06(12-04: 컷 3 가까운 컷에서 고양이 얼굴을 안 가리게)
     // 덮은 노트북(아빠 오른쪽 소파 위): 자리(x, y, z) · 돌림(도) · 크기 가로·깊이·몸 두께·덮개 두께(m) · 색(몸 · 덮개)
     laptop: { at: [1.0, 0.42, 1.62] as readonly number[], yaw: 12, size: [0.31, 0.215, 0.011, 0.008] as readonly number[], base: '#8d939b', lid: '#c6cad0' },
     // 담요(3차, endBlanket.ts): 고양이보다 큰 둥근 천 지름 size m · 가운데를 몸 가운데에서 머리 반대쪽(엉덩이 쪽)으로 shift m
@@ -56,15 +56,17 @@ export const MARKET_ENDING_RULES = {
     // 컷 카메라(endDreamCam.ts) — pc = 가로 화면, tall = 세로 화면(폰). 고양이 자리(cat x,y,z)에서 pos·look(m) · span = 보는 점 거리에서 화면 가로에 담을 폭(m) · push = 컷 동안 다가가는 몫
     cams: {
       // 컷 1 = 고양이 왼쪽 옆에서 조금 위(아빠가 들어와 덮는 동안 — 아빠는 고양이 너머에 쭈그려 고양이를 못 가림, 11-27)
-      cut1: { pc: { pos: [-1.35, 0.55, -0.45] as readonly number[], look: [0.12, 0.15, -0.25] as readonly number[], span: 1.08 },
+      //  12-04 가로: 멀리서 좁게 보던 컷이 걸어오는 아빠 다리로 화면 반이 가려져 → 소파 위 낮게·가까이(잠든 고양이 + 담요를 덮는 두 손만)
+      cut1: { pc: { pos: [-0.85, 0.3, -0.3] as readonly number[], look: [0.04, 0.05, 0.0] as readonly number[], span: 0.8 },
         tall: { pos: [-1.35, 0.6, -0.45] as readonly number[], look: [0.08, 0.1, -0.15] as readonly number[], span: 0.58 }, push: 0.05 },
       // 컷 2 = 소파 앞 왼쪽 낮게: 쭈그린 아빠(옆모습)가 소파 밑 털실 공을 꺼내 잠든 고양이 얼굴 옆에 놓음(12-03)
       cut2: { pc: { pos: [-0.57, 0.53, -1.17] as readonly number[], look: [0.13, 0.03, -0.27] as readonly number[], span: 1.9 },
         tall: { pos: [-0.57, 0.55, -1.2] as readonly number[], look: [0.15, 0.05, -0.27] as readonly number[], span: 0.78 }, push: 0.05 },
       // 컷 3 = 소파 앞에서 조금 위: 잠든 고양이 · 옆에 앉아 내려다보는 아빠 · 덮은 노트북 · 털실 공 · 앞쪽에 깨진 화분(12-03)
       //  12-04 점검: 아빠 고개를 덜 숙이게 한 뒤 머리가 위로 잘려 보는 점을 올림 · 폰은 카메라를 머리 높이로 내려 얼굴이 보이게(위에서 보면 정수리만)
-      cut3: { pc: { pos: [0.3, 0.83, -1.97] as readonly number[], look: [0.36, 0.42, -0.12] as readonly number[], span: 2.05 },
-        tall: { pos: [0.25, 0.78, -1.55] as readonly number[], look: [0.28, 0.2, -0.17] as readonly number[], span: 1.1 }, push: 0.04 },
+      //  12-04 다시: 얼굴 없는 아빠가 숙인 온몸 컷이 어색해 → 소파 면 가까이 낮게 '따뜻함' 컷(담요 속 잠든 고양이 · 털실 공 · 고양이 머리 옆에 둔 아빠 손 · 무릎 위 다른 손, 아빠 얼굴은 화면 밖)
+      cut3: { pc: { pos: [-0.35, 0.3, -0.6] as readonly number[], look: [0.06, 0.05, -0.08] as readonly number[], span: 1.0 },
+        tall: { pos: [-0.55, 0.34, -0.3] as readonly number[], look: [0.06, 0.12, -0.02] as readonly number[], span: 0.6 }, push: 0.04 },
     },
   },
   // 실패 엔딩 1 = 이동장(endCarrier.ts): 이동장 크기 w·h·d · 문 창살 수·굵기(m) · 자리 = 입구(houseMarket start)에서 북쪽 back m

@@ -1,5 +1,5 @@
 // 거실 꿈 카메라(endDream 이 씀): 고정 세 컷(12-03 이야기 '아빠, 나 좀 봐 줘'): 컷 1 = 고양이 옆 조금 위(아빠가 담요) · 컷 2 = 소파 앞 왼쪽 낮게(아빠가 털실 공을 꺼내 놓음) ·
-//  컷 3 = 소파 앞 조금 위(옆에 앉은 아빠 · 덮은 노트북). 가로 화면(pc)·세로 화면(tall) 숫자 따로 = shared/rules/marketEnding.ts dream.cams.
+//  컷 3 = 소파 면 가까이 낮게(12-04: 담요 속 고양이 · 털실 공 · 고양이 옆 아빠 손 — 아빠 얼굴은 화면 밖). 가로 화면(pc)·세로 화면(tall) 숫자 따로 = shared/rules/marketEnding.ts dream.cams.
 //  고양이 자리에서 pos·look, 시야 = 보는 점 거리에서 가로 span m 를 담게. 컷 동안 아주 천천히 다가감(push).
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
