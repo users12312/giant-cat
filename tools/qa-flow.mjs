@@ -5,7 +5,7 @@
 //  매 장면 사진 shots/qa/<기기>-<차례>-<장면>.png · 화면 글자 겹침 · 콘솔 오류·경고 전부 기록.
 // 사용: BASE=http://localhost:5293 node tools/qa-flow.mjs [pc|phone|all] [first,return,fails,junk,resize|all]
 import { chromium } from 'playwright-core';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 const base = process.env.BASE || 'http://localhost:5293';
 const OUT = 'shots/qa';
 const kinds = (process.argv[2] ?? 'all') === 'all' ? ['phone', 'pc'] : [process.argv[2]];
@@ -137,8 +137,10 @@ async function first(kind) {
   const goal1 = await page.evaluate(() => document.querySelector('.hg-goal')?.textContent);
   note('목표 줄(첫 말썽 뒤): ' + goal1);
   // 서재 열림: 진짜 점수로 40% 까지
-  for (let i = 0; i < 200 && !(await page.evaluate(() => /가 보세요|서재가/.test(document.querySelector('.hg-goal')?.textContent + (document.querySelector('.hg-toast.on')?.textContent ?? '')))); i++) {
-    await H(page, 'if (!h.grow.pending) h.round.add("break", undefined, "mug3")'); await wait(90);
+  // 방 문은 그 방 모델을 다 받은 뒤에만 열림(시작 뒤 십몇 초, 컴퓨터가 바쁘면 더) → 받기 전엔 점수를 안 넣고 기다림.
+  //  안 기다리면 문이 열리기 전에 게이지가 가득 → 탈출 자막이 먼저 지나가 '가득' 뒤 60초 기다림 실패(12-04 트레일러 담당이 본 실패)
+  for (const t0 = Date.now(); Date.now() - t0 < 120000 && !(await H(page, 'return h.rooms?.studyOpen')) && !(await page.evaluate(() => /가 보세요|서재가/.test(document.querySelector('.hg-goal')?.textContent + (document.querySelector('.hg-toast.on')?.textContent ?? ''))));) {
+    await H(page, 'if (!h.grow.pending && h.rooms?.state().studyLoaded) h.round.add("break", undefined, "mug3")'); await wait(90);
   }
   await page.waitForSelector('.hg-toast.on', { timeout: 15000 }).catch(() => {});
   await wait(300);
@@ -150,9 +152,11 @@ async function first(kind) {
   await H(page, 'const P = h.player; P.reset(1.2, -4.5, 180, 0); P.cam.reset(1.2, 0, -4.5, 0);');
   await wait(1500); await shot('in-study');
   note('목표 줄(서재 안): ' + await page.evaluate(() => document.querySelector('.hg-goal')?.textContent));
-  for (let i = 0; i < 200 && !(await page.evaluate(() => /안방이 열렸|안방으로/.test((document.querySelector('.hg-toast.on')?.textContent ?? '') + (document.querySelector('.hg-goal')?.textContent ?? '')))); i++) {
-    await H(page, 'if (!h.grow.pending) h.round.add("break", undefined, "mug3")'); await wait(90);
+  note('안방 모델 받음(서재 안에 들어선 때): ' + await H(page, 'return h.rooms?.bedLoaded'));
+  for (const t0 = Date.now(); Date.now() - t0 < 120000 && !(await H(page, 'return h.rooms?.state().bedK > 0')) && !(await page.evaluate(() => /안방이 열렸|안방으로/.test((document.querySelector('.hg-toast.on')?.textContent ?? '') + (document.querySelector('.hg-goal')?.textContent ?? ''))));) {
+    await H(page, 'if (!h.grow.pending && h.rooms?.bedLoaded) h.round.add("break", undefined, "mug3")'); await wait(90);
   }
+  check(`${kind} 안방이 가득 전에 열림`, !(await H(page, 'return h.grow.maxed')) && await H(page, 'return h.rooms?.state().bedK > 0'));
   await wait(400); await shot('bed-open');
   await H(page, 'const P = h.player; P.reset(6.0, 3.6, 0, 0); P.cam.reset(6.0, 0, 3.6, Math.PI);');
   await wait(1800); await shot('in-bedroom');
@@ -184,12 +188,22 @@ async function first(kind) {
   await wait(1500); await shot('card');
   const card = await page.evaluate(() => ({ h: document.querySelector('.mk-card h2')?.textContent, grade: document.querySelector('.mk-card .mk-grade, .mk-card [class*=grade]')?.textContent, btns: [...document.querySelectorAll('.mk-card button')].map((b) => b.textContent) }));
   note('결과 카드 ' + JSON.stringify(card));
-  const dl = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
-  await tap('.mk-photo');
-  const d = await dl;
-  if (d) { await d.saveAs(`${OUT}/${kind}-photo.png`); note('사진 저장 → ' + `${OUT}/${kind}-photo.png`); }
-  await wait(800);
-  check(`${kind} [사진 저장] → PNG 내려받기`, !!d, await page.evaluate(() => document.querySelector('.mk-photo')?.textContent));
+  if (phone) { // 폰 = 공유 창(navigator.share). 시험 브라우저는 공유 창이 안 떠 답이 안 옴 → 공유를 받아 적는 가짜로 바꿔 PNG 를 확인(12-04)
+    await page.evaluate(() => { navigator.share = async (d) => { const f = d.files?.[0]; window.__shared = f ? { name: f.name, type: f.type, size: f.size, url: await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); }) } : null; }; navigator.canShare = () => true; });
+    await tap('.mk-photo');
+    const sh = await page.waitForFunction(() => window.__shared, null, { timeout: 15000 }).then((h) => h.jsonValue()).catch(() => null);
+    if (sh?.url) { writeFileSync(`${OUT}/${kind}-photo.png`, Buffer.from(sh.url.split(',')[1], 'base64')); note(`사진 공유 → ${OUT}/${kind}-photo.png (${sh.name} ${sh.type} ${Math.round(sh.size / 1024)}KB)`); }
+    await wait(800);
+    const txt = await page.evaluate(() => document.querySelector('.mk-photo')?.textContent);
+    check(`${kind} [사진 저장] → PNG 공유 창 · 단추 되살아남`, !!sh && sh.type === 'image/png' && sh.size > 50000 && txt === '사진 저장', { sh: sh && { ...sh, url: undefined }, txt });
+  } else {
+    const dl = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+    await tap('.mk-photo');
+    const d = await dl;
+    if (d) { await d.saveAs(`${OUT}/${kind}-photo.png`); note('사진 저장 → ' + `${OUT}/${kind}-photo.png`); }
+    await wait(800);
+    check(`${kind} [사진 저장] → PNG 내려받기`, !!d, await page.evaluate(() => document.querySelector('.mk-photo')?.textContent));
+  }
   await shot('after-photo');
   // 새로 고침(발표 때 다시 하려면): 지금 주소 그대로
   await page.reload({ waitUntil: 'load' });

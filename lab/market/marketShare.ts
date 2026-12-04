@@ -17,7 +17,7 @@ function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: num
 
 /** PNG 그림 만들기(글꼴을 먼저 불러온 뒤 그림) */
 export async function drawPhoto(frame: HTMLCanvasElement | null, o: PhotoInfo): Promise<HTMLCanvasElement> {
-  const wait = new Promise((r) => setTimeout(r, 2500)); // 글꼴이 안 와도 2.5초 뒤엔 대체 글꼴로 그림
+  const wait = new Promise((r) => setTimeout(r, P.fontMs)); // 글꼴이 안 와도 fontMs 뒤엔 대체 글꼴로 그림
   try { await Promise.race([Promise.all([document.fonts.load(`140px Jua`, '나랑놀아'), document.fonts.load(`120px Jua`, 'SABC'), document.fonts.load(`44px Jua`, '아기어른도장지붕위의이동장낮잠엔딩cm0123456789/.:lasttrain.kr/play')]), wait]); } catch { /* 글꼴이 없어도 대체 글꼴로 그림 */ }
   const c = document.createElement('canvas'); c.width = P.w; c.height = P.h;
   const g = c.getContext('2d')!;
@@ -58,17 +58,26 @@ export async function drawPhoto(frame: HTMLCanvasElement | null, o: PhotoInfo): 
   return c;
 }
 
-/** 카드 단추가 부름: 화면 잡기 → 그림 → 공유 또는 내려받기. 끝나면 알림 글(다른 글로 바꿀 것) */
+const late = <T,>(ms: number, v: T) => new Promise<T>((r) => setTimeout(() => r(v), ms));
+
+/** 화면 잡기 → 그림 → PNG(어디서 멈춰도 makeMs 뒤엔 null) */
+async function makeBlob(o: PhotoInfo): Promise<Blob | null> {
+  const make = (async () => {
+    const c = await drawPhoto(await grabFrame(), o);
+    return await new Promise<Blob | null>((r) => c.toBlob((b) => r(b), 'image/png'));
+  })().catch((e) => { console.warn('[사진 저장]', e); return null; });
+  return Promise.race([make, late(P.makeMs, null)]);
+}
+
+/** 카드 단추가 부름: 화면 잡기 → 그림 → 공유 또는 내려받기. 어떤 경우에도 끝남(만들기 makeMs · 공유 창 shareMs 상한) */
 export async function savePhoto(o: PhotoInfo): Promise<'shared' | 'saved' | 'fail'> {
-  const frame = await grabFrame();
-  const c = await drawPhoto(frame, o);
-  const blob: Blob | null = await new Promise((r) => c.toBlob((b) => r(b), 'image/png'));
+  const blob = await makeBlob(o);
   if (!blob) return 'fail';
   const file = new File([blob], P.file, { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   const phone = matchMedia('(pointer:coarse)').matches; // PC 크롬도 공유 창이 있지만 파일로 내려받는 쪽이 자연스러움
   if (phone && nav.share && nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file], text: P.shareText }); return 'shared'; }
+    try { await Promise.race([nav.share({ files: [file], text: P.shareText }), late(P.shareMs, undefined)]); return 'shared'; } // 공유 창이 답을 안 줘도 shareMs 뒤 단추를 되살림
     catch (e) { if ((e as Error).name === 'AbortError') return 'shared'; /* 닫음 — 그대로 끝 · 다른 오류는 내려받기로 */ }
   }
   const url = URL.createObjectURL(blob), a = document.createElement('a');

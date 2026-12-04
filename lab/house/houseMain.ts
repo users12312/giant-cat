@@ -53,6 +53,11 @@ if (play && q.get('fs') !== '0' && document.documentElement.requestFullscreen) {
 }
 const scene = new THREE.Scene();
 // 놀이 코드(고양이 조작·물리·집사·안내 글)는 시작 화면에 안 쓰므로 따로 받음(12-04 최적화: 시작 화면까지 받는·읽는 JS 줄임). 시작 화면에선 뜬 뒤 미리 받아 둠
+// 판 도중 받는 코드 조각(탈출·시장 넘어가기): 못 받으면(망 끊김·그 사이 새로 올림) 두 번 더 해 보고, 그래도 안 되면 새로 고침(시작 화면) — 게이지 가득 뒤 멈춘 채 남지 않게(12-04)
+const lateMod = <T,>(f: () => Promise<T>, n = 2): Promise<T> => f().catch((e) => {
+  if (n > 0) return new Promise<T>((r) => setTimeout(() => r(lateMod(f, n - 1)), 800));
+  console.warn('[조각 받기 실패 → 새로 고침]', e); location.reload(); return new Promise<T>(() => {});
+});
 const playMods = () => Promise.all([import('./catHouse'), import('./human'), import('./houseTip'), import('./goalHud')]);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.03, 300);
 
@@ -153,12 +158,12 @@ async function main() {
     const toMarketOn = q.get('market') !== '0';
     const goMarket = () => { // 골목 뒤 → 시장(이김 표시만, 카드는 시장 끝에 한꺼번에)
       house0.round.winQuiet(false);
-      void import('./houseToMarket').then((t) => t.toMarket({ renderer, scene, camera, canvas, meta, house: house0, outro: escH!, q, info, catUrl: catUrl(q), stopHouse }));
+      void lateMod(() => import('./houseToMarket')).then((t) => t.toMarket({ renderer, scene, camera, canvas, meta, house: house0, outro: escH!, q, info, catUrl: catUrl(q), stopHouse }));
     };
     const escape = () => {
       if (escH) return;
       house0.round.freeze(true);
-      void import('./houseEscape').then((o) => {
+      void lateMod(() => import('./houseEscape')).then((o) => {
         escH = o.playEscape({ renderer, scene, camera, room, meta, house: house0, human: () => human,
           onDone: () => { dispatchEvent(new Event('house-outro-done')); if (toMarketOn) goMarket(); else house0.round.winQuiet(); } });
         (window as unknown as { __outro: unknown }).__outro = escH;
