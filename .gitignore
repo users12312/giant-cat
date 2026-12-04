@@ -17,3 +17,7 @@ shots/
 *.log
 _도구/
 __pycache__/
+# 트레일러 영상·작업 파일(크다 — 다시 만드는 법 trailer/README.md)
+trailer/*.mp4
+trailer/work/
+trailer/frames-check/
