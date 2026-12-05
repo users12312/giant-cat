@@ -113,7 +113,7 @@ export function createShatter(o: ShatterCtx) {
     liveN += b.live.length;
     breaks.push(b);
     const r = Math.max(...piecesOf(pr, n).map((x) => Math.hypot(x.c.x, x.c.z) + Math.max(x.half.x, x.half.z)), 0.04);
-    fx.burst(id, p.x, Math.max(0.006, low + 0.006), p.z, r, low < 0.08 ? S.spill[id] : undefined, v.x, v.z);
+    fx.burst(id, p.x, Math.max(0.006, low + 0.006), p.z, r, low < 0.08 ? S.spill[id] ?? S.spill[id.replace(/\d+$/, '')] : undefined, v.x, v.z);
     return true;
   }
 

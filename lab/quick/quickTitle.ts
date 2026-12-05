@@ -1,12 +1,12 @@
-// 시작 화면(두 놀이 공통, 사이트 입구 /play/): 거실 장면 그대로 배경(소파에서 조는 고양이 둘레를 카메라가 천천히 돎) + '빅캣' 큰 글자 + [빠른 판] [이야기].
+// 시작 화면(두 놀이 공통, 사이트 입구 /play/): 거실 장면 그대로 배경(소파에서 조는 고양이 둘레를 카메라가 천천히 돎) + '빅캣' 큰 글자 + [시작] 한 개(이야기 판. 빠른 판은 ?quick=1 로만) + 남은 기록 칩(도장·최고 등급).
 // 크림·주황·갈색, 글꼴 주아 하나. 폰 세로 = 글자 위 · 단추 아래 · 고양이 가운데 / PC = 왼쪽에 글자·단추, 오른쪽에 고양이(setViewOffset 으로 그림만 옮김).
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
-import { FONT, COIN } from './quickHud';
+import { FONT } from './quickHud';
 import { quickView } from './quickView';
 import { quickSfx } from './quickSfx';
-import { load } from './quickSave';
-import { sizeLabel } from './quickShop';
+import { stampCount, STAMPS, openBoard } from '../../src/ui/stamps';
+import { bestGrade } from '../../src/ui/records';
 
 const T = RULES.quick.title;
 const CSS = `
@@ -19,17 +19,19 @@ const CSS = `
 @keyframes qt-bob{50%{transform:translateY(-6px) rotate(-1deg)}}
 .qt-sub{margin:14px 0 0;font-size:clamp(17px,4.6vw,22px);color:#5a3417;background:rgba(255,248,236,.85);padding:5px 16px;border-radius:999px;box-shadow:0 2px 10px rgba(60,40,20,.12)}
 .qt-btns{display:flex;flex-direction:column;gap:12px;width:min(100%,360px);pointer-events:auto}
-.qt-btns button{font-family:${FONT};display:flex;flex-direction:column;align-items:center;gap:3px;padding:15px 0 13px;border-radius:22px;border:3px solid #4a2a14;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .08s}
-.qt-btns button:active{transform:translateY(3px)}
-.qt-quick{background:#f08a3c;color:#fff8ee;font-size:30px;box-shadow:0 6px 0 #4a2a14}
-.qt-quick small{color:#ffe3c4}
-.qt-story{background:#fff8ee;color:#4a2a14;font-size:24px;box-shadow:0 5px 0 #4a2a14}
-.qt-story small{color:#8b6f55}
+.qt-start{font-family:${FONT};display:flex;flex-direction:column;align-items:center;gap:3px;padding:20px 0 17px;border-radius:22px;border:3px solid #4a2a14;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .08s}
+.qt-start:active{transform:translateY(3px)}
+.qt-start{background:#f08a3c;color:#fff8ee;font-size:40px;box-shadow:0 7px 0 #4a2a14;animation:qt-pulse 2.2s ease-in-out infinite}
+.qt-start small{color:#ffe3c4}
+@keyframes qt-pulse{50%{transform:scale(1.035)}}
+.qt-chips{display:flex;justify-content:center;gap:8px;margin-top:6px}
+.qt-chips button{font-family:${FONT};font-size:15px;padding:6px 14px;border-radius:999px;border:2px solid #8b6f55;background:rgba(255,248,236,.9);color:#5a3417;cursor:pointer;box-shadow:0 2px 0 rgba(74,42,20,.35);-webkit-tap-highlight-color:transparent}
+
+.qt-chips span.qt-chip{font-size:15px;padding:6px 14px;border-radius:999px;border:2px solid #8b6f55;background:rgba(255,248,236,.9);color:#5a3417}
+.qt-chips b{font-weight:400;color:#f08a3c}
 .qt-btns small{font-size:15px;line-height:1}
-.qt-btns button.wait{animation:qt-wait 1s ease-in-out infinite}
+.qt-start.wait{animation:qt-wait 1s ease-in-out infinite}
 @keyframes qt-wait{50%{filter:brightness(1.12)}}
-.qt-save{display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;color:#5a3417;margin-top:2px}
-.qt-save:empty{display:none}
 @media (min-aspect-ratio:1/1){
   .qt{background:linear-gradient(90deg,rgba(255,244,222,.92) 0%,rgba(255,244,222,.6) 30%,rgba(255,244,222,0) 52%)}
   .qt-in{align-items:flex-start;justify-content:center;gap:5vh;padding:0 0 0 clamp(40px,7vw,130px)}
@@ -42,10 +44,10 @@ const CSS = `
 export function showTitle(o: { camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement }): Promise<{ pick: 'quick' | 'story'; close(): void }> {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const w = document.createElement('div'); w.className = 'qt';
-  const sv = load();
-  w.innerHTML = `<div class="qt-in"><div class="qt-head"><h1 class="qt-logo">빅캣</h1><p class="qt-sub">부수고 · 강화하고 · 커지자</p></div>
-  <div class="qt-btns"><button class="qt-quick">빠른 판<small>1분 부수기 + 강화</small></button><button class="qt-story">이야기<small>거실에서 시장까지</small></button>
-  <div class="qt-save">${sv.rounds > 0 ? `${COIN(20)}${sv.coins} · 최고 ${sv.best} · ${sizeLabel(sv.lv.size)}` : ''}</div></div></div>`;
+  const best = bestGrade();
+  const chips = `<button class="qt-stamps">도장 <b>${stampCount()}/${STAMPS.length}</b></button>${best ? `<span class="qt-chip">최고 등급 <b>${best}</b></span>` : ''}`; // 등급은 한 판을 끝낸 뒤에만
+  w.innerHTML = `<div class="qt-in"><div class="qt-head"><h1 class="qt-logo">빅캣</h1><p class="qt-sub">어지럽히고 · 숨고 · 커지자</p></div>
+  <div class="qt-btns"><button class="qt-start">시작<small>거실에서 시장까지</small></button><div class="qt-chips">${chips}</div></div></div>`;
   document.body.appendChild(w);
   const ld = document.getElementById('load');
   const wait = setInterval(() => { if (!ld || !document.body.contains(ld) || ld.classList.contains('off')) { clearInterval(wait); w.classList.add('on'); } }, 120);
@@ -73,6 +75,7 @@ export function showTitle(o: { camera: THREE.PerspectiveCamera; canvas: HTMLCanv
         w.classList.remove('on'); setTimeout(() => w.remove(), 600);
       } });
     };
-    for (const [cls, v] of [['.qt-quick', 'quick'], ['.qt-story', 'story']] as const) { const b = w.querySelector(cls) as HTMLButtonElement; b.onclick = () => pick(v, b); }
+    const b = w.querySelector('.qt-start') as HTMLButtonElement; b.onclick = () => pick('story', b);
+    (w.querySelector('.qt-stamps') as HTMLButtonElement).onclick = () => { quickSfx.tap(); openBoard(); };
   });
 }

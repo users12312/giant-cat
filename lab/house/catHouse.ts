@@ -22,6 +22,7 @@ import { buildChainProps, chainDefs, chainMore } from './catChainProps';
 import { createChains, Chains } from './catChain';
 import { buildKidsProps, kidsDefs, createKidsAssist } from './catChainKids';
 import { buildStudyProps, studyDefs, createStudyAssist } from './catChainStudy';
+import { buildBedProps, bedDefs, createBedAssist } from './catChainBed';
 import { CASE_FRONT } from './studyWorld';
 import { createRooms, Rooms } from './houseRooms';
 import { createLod } from './houseLod';
@@ -32,7 +33,7 @@ import { createEat } from './catEat';
 import { createEscape } from './catEscape';
 import { createTopple } from './catTopple';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { captureProbe, applyEnv, contactShadow } from './houseLight';
+import { captureProbe, applyEnv, contactShadow, warmShaders } from './houseLight';
 import { stamp } from '../../src/ui/stamps';
 import type { HouseMeta, Room } from './houseRoom';
 
@@ -59,6 +60,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     patchWall(o.room.group, { x0: -0.6, x1: 1.0, y0: 0.72, y1: 1.7, z: -2.375, n: 1, from: (x, y) => [x, 1.74 + (1.7 - y) * 0.3] });
     patchWall(o.room.group, { x0: 2.27, x1: 2.73, y0: 0.09, y1: 1.95, z: 2.4, n: -1, from: (x, y) => [2.75 + (2.73 - x) * 0.5, y] });
   }
+  await warmShaders(o.renderer, o.scene, o.scene, o.camera); // 빛 탐침이 찍을 재질의 셰이더를 먼저 뒤에서(12-04 최적화, 그림 같음)
   // 빛 탐침 둘(거실장 쪽·소파 쪽): 움직이는 물건·고양이가 그 자리의 구운 빛을 입음
   const pStand = captureProbe(o.renderer, o.scene, new THREE.Vector3(0.2, 0.55, -1.6));
   const pSofa = captureProbe(o.renderer, o.scene, new THREE.Vector3(-0.3, 0.6, 1.2));
@@ -99,6 +101,9 @@ export async function createCatHouse(o: CatHouseOpts) {
   const studyP = buildStudyProps(o.scene, propsScene); // 11-28 서재 장치(책장 책 50 · 책상 물건 · 서류 상자) — 방은 뒤에서 받음
   studyP.setEnv(pMid.env);
   let studyA: ReturnType<typeof createStudyAssist> | null = null;
+  const bedP = buildBedProps(o.scene, propsScene, models); // 11-28 안방 장치(화분 계단 9 · 화장대 병 7 · 쿠션 산 5) — 방은 뒤에서 받음
+  bedP.setEnv(pMid.env);
+  let bedA: ReturnType<typeof createBedAssist> | null = null;
   let chains: Chains | null = null, fx: ChainFx | null = null; // fx = 와르르 손맛(흔들기·글씨·소리·멈칫·먼지)
   buildHide(o.scene, propsScene, envAt); // 11-26 ⑤ 숨을 곳 소품(택배 상자·창가 선반)
   const naughtyCbs: (() => void)[] = [];
@@ -109,7 +114,7 @@ export async function createCatHouse(o: CatHouseOpts) {
   let eat: ReturnType<typeof createEat> | null = null;
   let topple: ReturnType<typeof createTopple> | null = null;
   const physics = createHousePhysics({
-    scene: o.scene, world, models, envAt, extra: [...shelf.items, ...more.items, ...chainP.items, ...kidsP.items, ...studyP.items],
+    scene: o.scene, world, models, envAt, extra: [...shelf.items, ...more.items, ...chainP.items, ...kidsP.items, ...studyP.items, ...bedP.items],
     rugAt: (x, z) => x > -0.95 && x < 1.45 && z > 0.15 && z < 1.75,
     onImpact: (mat, v, at) => {
       if (!player) return;
@@ -120,7 +125,7 @@ export async function createCatHouse(o: CatHouseOpts) {
       if (mat === 'shatter') { player.sfx.impact('shatter', v, e.rate, e.vol); player.emitNoise(at, 0.9, 'shatter'); }
       else { player.sfx.impact(mat, v, e.rate, e.vol); player.emitNoise(at, Math.min(1, v / 3), 'prop:' + mat); }
     },
-    afterSync: () => { eat?.step(1 / 60); chains?.step(1 / 60); kidsA?.step(1 / 60); studyA?.step(1 / 60); shelf.flush(); more.flush(); chainP.flush(); kidsP.flush(); studyP.flush(); topple?.step(); },
+    afterSync: () => { eat?.step(1 / 60); chains?.step(1 / 60); kidsA?.step(1 / 60); studyA?.step(1 / 60); bedA?.step(1 / 60); shelf.flush(); more.flush(); chainP.flush(); kidsP.flush(); studyP.flush(); bedP.flush(); topple?.step(); },
     onEvent: (kind, id, at) => { chains?.event(kind, id); fx?.event(kind, id, at); round?.add(kind, at, id); o.quick?.event(kind, id, at); for (const f of naughtyCbs) f(); },
     needOf: (id) => itemRule(id).need, // 필요 크기(shared/rules/houseMission.ts items) — 더 작으면 붙박이
     onLocked: (id, at) => grow?.locked(id, at),
@@ -128,23 +133,26 @@ export async function createCatHouse(o: CatHouseOpts) {
   });
   // 와르르 장치(catChain): 끝나고 여럿이 움직였으면 마무리 소리 + 말썽 하나만큼 더(이야기 판)
   if (chainOn) chains = createChains({
-    physics, defs: [...chainDefs(), ...kidsDefs(), ...studyDefs()], onPayoff: (g, at) => { player?.sfx.check(); round?.add('mission', at, 'chain'); if (g === '블록·도미노' || g === '복도 볼링') kidsDone = true; },
+    physics, defs: [...chainDefs(), ...kidsDefs(), ...studyDefs(), ...bedDefs()], onPayoff: (g, at) => { player?.sfx.check(); round?.add('mission', at, 'chain'); if (g === '블록·도미노' || g === '복도 볼링') kidsDone = true; if (g === '책장 와르르' || g === '책상 쓸기' || g === '서류 상자 탑') studyDone = true; },
     cat: () => ({ x: player?.state.x ?? 0, z: player?.state.z ?? 0, k: catScale() }),
     quick: () => !!o.quick, onRearm: () => player?.sfx.pop(), // 빠른 판: 끝난 장치를 저절로 다시 세움
   });
   kidsA = createKidsAssist(physics);
   studyA = createStudyAssist(physics, () => { const s = player?.state; return { x: s?.x ?? 0, z: s?.z ?? 0, ground: s?.ground ?? 0, yaw: s?.yaw ?? 0, paw: s?.mode === 'swipe' || !!s?.swat }; });
-  (globalThis as { __studyA?: unknown }).__studyA = studyA; // 시험 손잡이
+  bedA = createBedAssist(physics);
+  (globalThis as { __studyA?: unknown; __bedA?: unknown }).__studyA = studyA; (globalThis as { __bedA?: unknown }).__bedA = bedA; // 시험 손잡이
   world.solids.push(CASE_FRONT); // 책장 앞: 고양이·카메라만 막음(물리 몸은 없음 — 책이 칸 안에 있음)
-  shelf.flush(); more.flush(); chainP.flush(); kidsP.flush(); studyP.flush();
+  shelf.flush(); more.flush(); chainP.flush(); kidsP.flush(); studyP.flush(); bedP.flush();
   // 복도·아이방: 물리 뒤에 만듦(문 막힘 상자는 고양이·아빠만 보고 물리 몸은 없음) · RULES.rooms.load 초 뒤 받음, 이야기 판은 받자마자 문을 엶(?rooms=0 = 거실만)
   const lod = createLod({ renderer: o.renderer, scene: o.scene, camera: o.camera, skip: [] }); // 멀리 있는 모양 줄이기(세상 5만 삼각형)
-  rooms = createRooms({ renderer: o.renderer, scene: o.scene, camera: o.camera, room: o.room, world, lod, toys: kidsP, study: studyP });
+  rooms = createRooms({ renderer: o.renderer, scene: o.scene, camera: o.camera, room: o.room, world, lod, toys: kidsP, study: studyP, bed: bedP });
   rooms.onEnv((e) => kidsP.setEnv(e ?? pMid.env));
   rooms.onStudyEnv((e) => studyP.setEnv(e ?? pMid.env));
+  rooms.onBedEnv((e) => bedP.setEnv(e ?? pMid.env));
   // 서재(11-28): 복도·아이방 다음 RULES.study.load 초 뒤 받아 둠 · 이야기 판은 아이방 장치가 처음 와르르 끝나거나 게이지·시간(rules study.open)에 문이 열림
-  let kidsDone = false, storyT = 0;
-  if (new URLSearchParams(location.search).get('rooms') !== '0') setTimeout(() => void rooms!.load().then(() => { if (!o.quick) rooms!.setOpen(true); setTimeout(() => void rooms!.loadStudy(), RULES.study.load * 1000); }), RULES.rooms.load * 1000);
+  // 안방(11-28): 서재 다음 RULES.bed.load 초 뒤 받아 둠 · 이야기 판은 서재 문이 열린 뒤 서재 장치 첫 와르르·게이지·시간(rules bed.open)에 문이 열림
+  let kidsDone = false, studyDone = false, storyT = 0, bedT = 0;
+  if (new URLSearchParams(location.search).get('rooms') !== '0') setTimeout(() => void rooms!.load().then(() => { if (!o.quick) rooms!.setOpen(true); setTimeout(() => void rooms!.loadStudy().then(() => setTimeout(() => void rooms!.loadBed(), RULES.bed.load * 1000)), RULES.study.load * 1000); }), RULES.rooms.load * 1000);
 
   // ---- 넘어뜨리기 손맛(몸으로 밀기·앞발 돕기, 시장과 같이 씀 — catTopple.ts): 물리 한 걸음마다 ----
   topple = createTopple(physics, () => player);
@@ -183,14 +191,14 @@ export async function createCatHouse(o: CatHouseOpts) {
   });
   /** 새 판: 물건·크기·고양이 자리를 처음으로(이야기 [한 판 더] · 빠른 판 [바로 한 판]) */
   function restartAll() {
-    physics.restoreAll(); chains?.reset(); kidsA?.reset(); studyA?.reset(); fx?.reset(); fullNow = false; g.reset(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
+    physics.restoreAll(); chains?.reset(); kidsA?.reset(); studyA?.reset(); bedA?.reset(); fx?.reset(); fullNow = false; g.reset(); p.hold(null); p.reset(start.x, start.z, start.yaw, CAT_BED.h); missions.reset();
     api.peek = null; // 끝 장면 시점 풀기
     noiseCbs.length = 0; // 옛 집사의 귀를 떼고 새 집사를 만듦
     onRestart?.();
   }
   missions.attach(() => g.stage, () => round!.stats().biggest);
   round.onFull(() => { fullNow = true; fx?.reset(); dispatchEvent(new Event('house-mischief-full')); });
-  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !p.held && !round?.over, o.camera);
+  const mark = createMark(o.scene, physics, () => p.state, topple.focus, () => !p.held && !round?.over && !api.cine, o.camera); // 시작 장면(cine) 동안은 반짝임 없음
   eat = createEat({ player: p, physics, stage: () => g.stage, ate: (pts) => { round?.ate(pts); o.quick?.ate(pts, p.catPos()); } }); // 떨어진 먹을 것 옆에서 F = 먹기 // 왼쪽 위: 다음 크기에서 넘어뜨릴 것 · 가장 큰 것
   // 안전장치(11-20 결정): 깨지는 물건을 바닥에 내려놓음 — 떨어질 높이가 없으니 고양이가 밀어도 안 깨짐.
   // 자리는 오른쪽 벽 아래 바닥(고양이가 다니는 러그·소파 길에서 조금 떨어진 구석), 여러 개면 벽을 따라 나란히
@@ -233,7 +241,7 @@ export async function createCatHouse(o: CatHouseOpts) {
     },
     catHide: () => { const s = p.state, h = s.mode !== 'climb' && !p.held ? hideAt(s.x, s.z, s.ground) : null; return h ? { name: h.name, kind: h.kind } : null; },
     propsDown: () => physics.propsDown(),
-    restoreProp: (id) => { physics.restoreProp(id); chains?.restored(id); kidsA?.reset(); studyA?.reset(); round?.cleaned(); }, // 장치 물건이면 장치 전체를 다시 세움(재장전)
+    restoreProp: (id) => { physics.restoreProp(id); chains?.restored(id); kidsA?.reset(); studyA?.reset(); bedA?.reset(); round?.cleaned(); }, // 장치 물건이면 장치 전체를 다시 세움(재장전)
     carryProp: (id, hand) => physics.carryProp(id, hand),
     // 아빠가 안아 나름: 고양이를 두 손 가운데에 붙임 → 방석에 내려놓음
     // 실제 크기(아기 → 어른)는 모두 안아 듦(11-26 결정: 아빠는 끝까지 잡을 수 있게)
@@ -288,6 +296,8 @@ export async function createCatHouse(o: CatHouseOpts) {
     setOnRestart(fn: () => void) { onRestart = fn; },
     /** 시험 도구가 걸음을 직접 돌릴 때 true(화면은 그리기만) */
     manual: false,
+    /** 이야기 시작 장면(houseIntro) 동안 true: 넘어뜨릴 물건 반짝임을 끔 */
+    cine: false,
     /** 사진용: 이 자리를 가까이서 봄(카메라를 잠깐 넘겨받음). null 이면 고양이 카메라 */
     peek: null as null | { x: number; y: number; z: number; d: number; yaw: number; pitch: number },
     update(dt: number) {
@@ -324,6 +334,11 @@ export async function createCatHouse(o: CatHouseOpts) {
         storyT += dtReal;
         const SO = RULES.study.open;
         if (kidsDone || g.total >= SO.gauge || storyT >= SO.secs) rooms.setStudyOpen(true);
+      }
+      if (!o.quick && rooms?.bedLoaded && rooms.studyOpen && !rooms.bedOpen && rooms.state().bedK === 0) { // 이야기 판 안방 문 여는 때(서재가 열린 뒤)
+        bedT += dtReal;
+        const BO = RULES.bed.open;
+        if (studyDone || g.total >= BO.gauge || storyT + bedT >= BO.secs) rooms.setBedOpen(true);
       }
       rooms?.update(dtReal); // 문 · 방마다 그리기(카메라 자리가 다 정해진 뒤)
       batch.update(); // 묶어 그리는 물건 자리·보임

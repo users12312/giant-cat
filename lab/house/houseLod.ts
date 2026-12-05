@@ -143,7 +143,8 @@ export function createLod(o: { renderer: THREE.WebGLRenderer; scene: THREE.Scene
     }
     const chunks: Chunk[] = [];
     let total = 0;
-    for (const tri of cells.values()) {
+    // 칸 하나씩 따로 일감으로(12-04 최적화): 예전엔 방 덩어리 하나를 한 화면에 다 줄여 방을 받을 때 0.2초쯤 멈칫(느린 폰은 더). 결과는 같음
+    const cellJob = (tri: number[]) => () => {
       // 칸 안 꼭짓점만 모아 줄이고 다시 원래 번호로
       const map = new Map<number, number>(), back: number[] = [];
       const li = new Uint32Array(tri.length);
@@ -155,14 +156,17 @@ export function createLod(o: { renderer: THREE.WebGLRenderer; scene: THREE.Scene
       const toG = (x: Uint32Array) => { const o2 = new Uint32Array(x.length); for (let i = 0; i < x.length; i++) o2[i] = back[x[i]]; return o2; };
       chunks.push({ box: box.expandByScalar(L.margin), lv: [new Uint32Array(tri), ...lv.map((l) => toG(l.idx))], errs: [0, ...lv.map((l) => l.err)] });
       total += tri.length;
-    }
-    mesh.userData.fullTris = src.count / 3; // 방 예산 셈(houseRooms)은 원래 삼각형으로
-    const idx = new THREE.BufferAttribute(n < 65536 ? new Uint16Array(total) : new Uint32Array(total), 1);
-    idx.setUsage(THREE.DynamicDrawUsage);
-    g.setIndex(idx);
-    const c: Chunked = { mesh, chunks, pick: new Int8Array(chunks.length).fill(-2), idx };
-    write(c, new Int8Array(chunks.length));
-    chunked.push(c);
+    };
+    for (const tri of cells.values()) queue.push(cellJob(tri));
+    queue.push(() => { // 칸을 다 줄인 뒤 색인을 갈아 끼움(그 전엔 원래 모양 그대로 그림)
+      mesh.userData.fullTris = src.count / 3; // 방 예산 셈(houseRooms)은 원래 삼각형으로
+      const idx = new THREE.BufferAttribute(n < 65536 ? new Uint16Array(total) : new Uint32Array(total), 1);
+      idx.setUsage(THREE.DynamicDrawUsage);
+      g.setIndex(idx);
+      const c: Chunked = { mesh, chunks, pick: new Int8Array(chunks.length).fill(-2), idx };
+      write(c, new Int8Array(chunks.length));
+      chunked.push(c);
+    });
   }
   function write(c: Chunked, pick: Int8Array) {
     const a = c.idx.array as Uint16Array | Uint32Array;
@@ -238,8 +242,19 @@ export function createLod(o: { renderer: THREE.WebGLRenderer; scene: THREE.Scene
     }
     forced = false;
   }
+  /** root 안 구운 덩어리의 원래 삼각형(fr 이 있으면 화면 안 칸만) — 방 그리기 예산 어림(houseRooms). 칸이 아직 없으면 -1 */
+  function trisIn(root: THREE.Object3D, fr?: THREE.Frustum) {
+    let t = 0, any = false;
+    for (const c of chunked) {
+      let mine = false; for (let p: THREE.Object3D | null = c.mesh; p && !mine; p = p.parent) mine = p === root;
+      if (!mine) continue;
+      any = true;
+      for (const ch of c.chunks) if (!fr || fr.intersectsBox(ch.box)) t += ch.lv[0].length / 3;
+    }
+    return any ? t : -1;
+  }
   const api = {
-    on, add, full, update, skip: o.skip,
+    on, add, full, update, trisIn, skip: o.skip,
     /** 시험 숫자: 만든 것·남은 것·지금 줄인 수 */
     list: () => singles.map((x) => { x.mesh.updateWorldMatrix(true, false); const c = x.c.clone().applyMatrix4(x.mesh.matrixWorld); return { n: (x.mesh.parent?.name ?? '') + '/' + x.mesh.name, mat: (x.mesh.material as THREE.Material).name, at: c.toArray().map((v) => +v.toFixed(2)), cur: x.cur, tris: x.geos.map((g) => g.index!.count / 3), errs: x.errs.map((e) => +(e * x.mesh.matrixWorld.getMaxScaleOnAxis()).toExponential(1)) }; }),
     info: () => ({ on, ready, built, pending: queue.length, singles: singles.length, low: singles.filter((s) => s.cur > 0).length, batches: batches.reduce((a, b) => a + b.inst.length, 0), batchLow: batches.reduce((a, b) => a + b.inst.filter((i) => i.cur > 0).length, 0), chunks: chunked.map((c) => ({ name: c.mesh.name, n: c.chunks.length, shown: [...c.pick].filter((p) => p >= 0).length, low: [...c.pick].filter((p) => p > 0).length, tris: c.mesh.geometry.drawRange.count / 3 })) }),

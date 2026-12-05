@@ -20,9 +20,11 @@ import { createOverhead, createFloorPatches } from './bigcatScene';
 import { createBackHide } from './bigcatHide';
 import { createBigPerf } from './bigcatPerf';
 import { stamp } from '../../src/ui/stamps';
+import { say, hush, storyOn } from '../../src/ui/storyLine';
+import { STORY_RULES as SR } from '../../shared/rules/story';
 
 const BC = RULES.bigCat, MR = RULES.houseMarket, SH = BC.shake;
-type Phase = 'idle' | 'wait' | 'grow' | 'rage' | 'run' | 'end';
+type Phase = 'idle' | 'wait' | 'line' | 'grow' | 'rage' | 'run' | 'end'; // line = 커지기 직전 이야기 자막('나도 크면… 다들 나를 봐 줄까?') 동안 멈칫
 const ease = (u: number) => u * u * (3 - 2 * u);
 
 export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: Market; props: MarketProps }) {
@@ -54,6 +56,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
   const walls: Solid[] = BC.walls.map(([x0, x1, z0, z1]) => ({ name: 'item:bigwall', x0, x1, z0, z1, y0: 0, y1: 20 })); // 'item:' = 카메라는 안 막음(catCam)
   let humanBoxes: Solid[] = [];
   let phase: Phase = 'idle', t = 0, clock = 0, k0 = 1, trauma = 0, did = false, moved = false;
+  let lineT = 0, lineDone = false;
   let lastSwipe: object | null = null, airTop = -1, stepDist = 0, lastX = 0, lastZ = 0, runT = 0;
   const flee = createFlee(api), over = createOverhead(o.scene, o.market), floor = createFloorPatches(o.scene);
   const backs = createBackHide(o.market), perf = createBigPerf(p.cat.root, camera); // 빅캣 동안 볼 수 없는 뒷면 빼기 · 시험용 단계별 성능
@@ -168,8 +171,12 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
       clock += dt;
       if (phase === 'wait') { // 엔딩은 하나만: 실패 엔딩(낮잠·이동장)이 먼저 시작됐으면 빅캣 취소 · 잡힘 어둠(0.42초) 중이면 끝날 때까지 기다림
         if (api.fail.active || api.round.over) phase = 'idle';
-        else if (!p.held && !api.end.active && !api.npc?.busy) begin();
+        else if (!p.held && !api.end.active && !api.npc?.busy) {
+          if (!storyOn()) begin();
+          else { phase = 'line'; lineT = 0; lineDone = false; api.hold(true); void say(SR.lines.bigcat).then(() => { lineDone = true; }); } // 이야기: 멈칫 + 자막 한 줄 → 커짐
+        }
       }
+      if (phase === 'line') { lineT += dt; if (lineDone && lineT >= SR.bigcat.hold) { api.hold(false); begin(); } }
       if (phase === 'grow') {
         t += dt;
         const GC = BC.cam;
@@ -204,6 +211,7 @@ export function createBigcat(o: { api: MarketPlay; scene: THREE.Scene; market: M
     /** [한 판 더](marketPlay restart 맨 앞): 모두 되돌림 */
     reset() {
       if (phase === 'idle') return;
+      if (phase === 'line') { hush(); api.hold(false); }
       phase = 'idle'; did = false; trauma = 0; airTop = -1; lastSwipe = null;
       hud.stop(); dust.clear(); backs.reset(); breaker.reset(); // 바꿔 끼운 색인은 나중 것부터 되돌림(뒷면 → 부서짐)
       const ws = api.world.solids;

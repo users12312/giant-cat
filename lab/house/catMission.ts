@@ -18,6 +18,8 @@ const CSS = `
 .hm-list.pop{animation:hm-pop .5s}
 .hm-list.low{top:calc(92px + env(safe-area-inset-top))}
 @keyframes hm-pop{40%{transform:scale(1.1)}}
+@media (min-width:900px){.hm-list{max-width:330px}} /* PC: 이름 넷이 '노트/북'처럼 잘려 접히던 것 */
+@media (max-width:899px){body.hg-on .hm-list{top:calc(104px + env(safe-area-inset-top));max-width:min(64vw,250px);padding:5px 9px 6px}} /* 폰: 가운데 '다음 목표' 줄(goalHud) 밑으로 비켜나고 넓게(이름 넷이 세 줄로 접히던 것) */
 body.clean .hm-list{display:none}
 `;
 

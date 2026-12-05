@@ -216,3 +216,16 @@ edge = np.minimum(np.minimum(u, 2.1 - u), np.minimum(v, 1.6 - v))
 sr[(edge > 0.08) & (edge < 0.1)] *= hexc('#e8dcc4') / hexc('#5b6670')
 sr[(edge > 0.125) & (edge < 0.133)] *= hexc('#cf9f55') / hexc('#5b6670')
 save(np.asarray(Image.fromarray((np.clip(sr, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS), np.float32) / 255, 'srug.jpg')
+
+# ---- 안방(11-28, tools/blender/house_bed.py) ----
+# 23) 안방 벽지: 거실 벽지 결 그대로, 아주 연한 따뜻한 분홍 베이지
+save(hexc('#ece2da')[None, None, :] * (wd + noise * 0.05)[..., None], 'bwall.jpg')
+# 24) 이불(귀리색 리넨 결)
+save(recolor(load('rough_linen', 512), hexc('#e6dccb'), 0.9), 'bbed.jpg')
+# 25) 안방 러그(모래색 니트 + 테라코타 테두리 띠). 한 장 = 러그 전체(2.05 × 1.25 m)
+br = hexc('#d9cdb8')[None, None, :] * k4[..., None]
+u, v = xx / W2 * 2.05, yy / H2 * 1.25
+edge = np.minimum(np.minimum(u, 2.05 - u), np.minimum(v, 1.25 - v))
+br[(edge > 0.07) & (edge < 0.095)] *= hexc('#c4825f') / hexc('#d9cdb8')
+br[(edge > 0.12) & (edge < 0.128)] *= hexc('#8fae94') / hexc('#d9cdb8')
+save(np.asarray(Image.fromarray((np.clip(br, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS), np.float32) / 255, 'brug.jpg')

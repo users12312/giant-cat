@@ -175,10 +175,7 @@ for (const kind of which === 'all' ? ['pc', 'phone'] : [which]) {
 
   if (process.env.ONLY === 'house') { await ctx.close(); continue; } // 사진만 빨리 다시 볼 때
   // ===== 빠른 판 =====
-  await page.goto(`${base}/lab/house.html?title=1&fs=0${phone ? '&device=touch' : ''}`, { waitUntil: 'load' });
-  await page.waitForSelector('.qt.on', { timeout: 120000 });
-  await page.waitForTimeout(1500);
-  { const b = await page.locator('.qt-quick').boundingBox(); if (phone) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); }
+  await page.goto(`${base}/lab/house.html?quick=1&fs=0${phone ? '&device=touch' : ''}`, { waitUntil: 'load' }); // 빠른 판은 주소로만
   await page.waitForFunction(() => window.__quick?.phase === 'play' && window.__house, null, { timeout: 60000 });
   await page.waitForTimeout(1200);
   await houseSuite(`${kind} 빠른 판`);

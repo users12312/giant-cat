@@ -1,4 +1,4 @@
-// 와르르 장치 시험(11-27, docs/아파트-설계.md 7장 1단계): 거실 장치 3개(식기 건조대 · 식탁 컵 줄 · 상자 탑 → 공 → 생수병 줄)를 진짜 입력으로 건드려
+// 와르르 장치 시험(11-27, docs/아파트-설계.md 7장 1단계): 거실 장치 3개(식기 건조대 · 식탁 그릇 · 상자 탑 → 공 → 생수 묶음)를 진짜 입력으로 건드려
 //  연쇄 크기(움직인 물건 수) · 걸린 초 · 동시에 깨어 있는 몸 · 초당 화면 · 삼각형·그리기 를 재고, 사진 줄을 shots/chain/ 에 남김.
 //  + 아빠가 하나 치우면 장치 전체가 다시 세워지나(재장전) · [한 판 더] 되돌리기 · 손맛 기록(window.__chainFx: 덩어리 크기·멈칫).
 //  빠른 판은 끝난 장치가 저절로 다시 세워진 횟수(다시세움)도 적음.
@@ -22,7 +22,7 @@ const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y)
 const DEVICES = [
   { group: '상자 탑', part: 'boxes', start: [3.45, -2.1, 270, 0], peek: { x: 2.6, y: 0.2, z: -1.4, d: 2.3, yaw: 120, pitch: 26 } }, // 옆(+x, 문 앞)에서 다가감 — 앞은 병 줄
   { group: '식기 건조대', part: 'rack', start: [6.93, -2.06, 0, 0.9], peek: { x: 6.7, y: 0.6, z: -1.4, d: 1.7, yaw: 100, pitch: 14 } },
-  { group: '식탁 컵 줄', part: 'cups', start: [4.5, -0.95, -13, 0.72], peek: { x: 4.05, y: 0.4, z: 0.05, d: 1.7, yaw: 160, pitch: 16 } },
+  { group: '식탁 그릇', part: 'dishes', start: [4.5, -0.95, -13, 0.72], peek: { x: 4.05, y: 0.4, z: 0.05, d: 1.7, yaw: 160, pitch: 16 } },
 ];
 
 function installRec() {
@@ -245,10 +245,7 @@ async function quickRound(browser, kind, rn) {
   const { ctx, page, errs, cdp } = await makePage(browser, phone, `${base}/lab/house.html?title=1&fs=0${EXTRA}${phone ? '&device=touch' : ''}`);
   await page.evaluate(() => localStorage.removeItem('bigcat-quick-v1'));
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('.qt.on', { timeout: 120000 });
-  await wait(1500);
-  const b = await page.locator('.qt-quick').boundingBox();
-  if (phone) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await page.goto(`${base}/lab/house.html?quick=1&fs=0${EXTRA}${phone ? '&device=touch' : ''}`, { waitUntil: 'load' }); // 빠른 판은 주소로만
   await page.waitForFunction(() => window.__quick?.phase === 'play' && window.__house && window.__chain, null, { timeout: 60000 });
   await wait(800);
   const io = makeIO(page, phone, cdp);

@@ -94,7 +94,7 @@ export async function toMarket(c: ToMarketCtx) {
   const fade = document.createElement('div');
   fade.style.cssText = `position:fixed;inset:0;background:#1d1712;opacity:0;pointer-events:none;transition:opacity ${FH.fade}s;z-index:70`;
   document.body.appendChild(fade);
-  for (const el of [...document.body.children]) if (el !== c.canvas && el !== fade && el.tagName !== 'SCRIPT') (el as HTMLElement).style.visibility = 'hidden'; // 거실 게이지·안내는 장면 동안 숨김
+  for (const el of [...document.body.children]) if (el !== c.canvas && el !== fade && el.tagName !== 'SCRIPT' && !el.classList.contains('st-line')) (el as HTMLElement).style.visibility = 'hidden'; // 거실 게이지·안내는 장면 동안 숨김(이야기 자막은 그대로)
   await new Promise<void>((done) => {
     let last = performance.now(), t = 0;
     const frame = () => {
@@ -126,6 +126,7 @@ export async function toMarket(c: ToMarketCtx) {
   const mk = await boot.bootMarket({ renderer: c.renderer, camera: c.camera, canvas: c.canvas, q: c.q, info: c.info, from, catUrl: c.catUrl });
   fade.style.opacity = '0';
   mk.api.round.intro(); // 밝아질 때 이름 카드('시장')·할 일 카드를 다시(어둠 속에서 지나가지 않게)
+  void mk.api.story(); // 이야기 자막 '시장은 너무 넓고, 나는 너무 작아요.'(자막 동안 고양이·상인·시계 멈춤)
   setTimeout(() => fade.remove(), FH.fade * 1000 + 100);
   state.phase = 'done'; state.ms = Math.round(performance.now() - t0);
 }

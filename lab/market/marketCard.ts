@@ -2,6 +2,8 @@
 // 등급 점수 = 말썽 게이지 × mischief + 빅캣 와장창(bigFull 개면 가득) × big + 남은 시간 몫 × time(이김만) − 잡힌 횟수 × caught.
 //  실패 엔딩(낮잠·이동장)은 failMax(B) 까지만. 숫자 shared/rules/marketEnding.ts grade.
 import { RULES } from '../../shared/rules';
+import { saveGrade } from '../../src/ui/records';
+import { savePhoto } from './marketShare';
 import { stamp, takeFresh, stampCount, stampHtml, openBoard, STAMPS } from '../../src/ui/stamps';
 
 const G = RULES.marketEnding.grade;
@@ -17,7 +19,8 @@ export const CARD_CSS = `
 .mk-new{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin-top:8px;font-size:12px;color:#7a6a5c}
 .mk-new:empty{display:none}
 .mk-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.mk-card button.mk-stampbtn{background:#fff8ee;font-size:14px;padding:9px 16px}
+.mk-card button.mk-stampbtn,.mk-card button.mk-photo{background:#fff8ee;font-size:14px;padding:9px 16px}
+.mk-card button:disabled{opacity:.6}
 `;
 
 /** 등급(점수는 시험용) */
@@ -30,17 +33,25 @@ export function gradeOf(o: { kind: EndKind; total: number; big: number | null; c
 }
 
 /** 결과 카드 안을 채움(카드 틀은 marketHud): 등급 · 끝에서 얻는 도장 · 새 도장 · 도장 단추 */
-export function fillCard(card: HTMLElement, o: { kind: EndKind; total: number; big: number | null; caught: number; t: number; secs: number }) {
+export function fillCard(card: HTMLElement, lens: [string, number][], o: { kind: EndKind; total: number; big: number | null; caught: number; t: number; secs: number }) {
   const g = gradeOf(o);
   if (o.kind === 'win' && o.caught === 0) stamp('nocatch');
   if (g.grade === 'S') stamp('grade_s');
   if ((o.big ?? 0) >= RULES.marketEnding.bigStamp) stamp('big');
   const gEl = card.querySelector('.mk-grade') as HTMLElement;
+  saveGrade(g.grade); // 최고 등급 기록(시작 화면 칩)
   gEl.textContent = g.grade; gEl.className = 'mk-grade ' + g.grade;
   const fresh = takeFresh();
   (card.querySelector('.mk-new') as HTMLElement).innerHTML = fresh.length ? `<span>새 도장</span>${fresh.map((d) => stampHtml(d, true, true)).join('')}` : '';
   const btn = card.querySelector('.mk-stampbtn') as HTMLButtonElement;
   btn.textContent = `도장 ${stampCount()}/${STAMPS.length}`;
   btn.onclick = () => openBoard();
+  const ph = card.querySelector('.mk-photo') as HTMLButtonElement; // 사진 저장: 지금 화면 + 등급·몸길이·도장 → PNG
+  ph.textContent = '사진 저장'; ph.disabled = false;
+  ph.onclick = async () => {
+    ph.disabled = true; ph.textContent = '만드는 중…';
+    const r = await savePhoto({ grade: g.grade, kind: o.kind, lens, stamps: [stampCount(), STAMPS.length] }).catch((e) => { console.warn('[사진 저장]', e); return 'fail' as const; });
+    ph.disabled = false; ph.textContent = r === 'fail' ? '다시 눌러 주세요' : r === 'saved' ? '저장했어요' : '사진 저장';
+  };
   return { ...g, fresh: fresh.map((d) => d.id) };
 }

@@ -28,6 +28,8 @@ import { createCrowd } from './endPose';
 import { createWinEnd, type WinEnd } from './endWin';
 import { createFailEnd, type FailEnd } from './endFail';
 import { stamp } from '../../src/ui/stamps';
+import { say, storyOn } from '../../src/ui/storyLine';
+import { STORY_RULES as SR } from '../../shared/rules/story';
 import type { Market, MarketMeta } from './marketWorld';
 import type { MarketProps } from './marketProps';
 import type { HouseCarry } from './marketHud';
@@ -56,6 +58,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
   const items = buildMarketItems(o.scene, o.meta, o.props, envAt);
 
   let player: CatPlayer | null = null, sndT = 0;
+  let storyHold = false; // 이야기 자막 동안(시장 첫 화면·빅캣 직전 — src/ui/storyLine): 상인 머리·시계 멈춤, 고양이는 멈춰 섬
   // 엔딩(11-26): 이김 뒷부분(endWin — 지붕 위 한 바퀴·올려다봄·잠·거실 꿈) · 실패(endFail — 이동장·낮잠) · 꿈 동안 그릴 장면(view, null = 시장)
   let win: WinEnd | null = null, fail: FailEnd | null = null, view: THREE.Scene | null = null;
   const ending = () => end.active || !!fail?.active;
@@ -111,6 +114,7 @@ export async function createMarketPlay(o: MarketPlayOpts) {
     timeUp: () => { if (api.bigOn()) return; if (fail) fail.begin('nap'); else round?.lose(); }, // 시간 끝 = 낮잠 엔딩(빅캣 중엔 시계가 멈춰 안 옴 — 그래도 한 번 더 막음)
     restart: () => {
       api.onRestart(); // 빅캣 되돌리기(먼저: 단계 표·막힘 상자를 시장 것으로)
+      if (storyHold) api.hold(false);
       end.reset(); fail?.reset(); physics.restoreAll(); g.reset(); skyOn = false; p.hold(null); p.reset(S.x, S.z, S.yaw, 0); mw.focus(S.x, S.z, true); npc?.reset();
       o.camera.far = far0; o.camera.updateProjectionMatrix(); peek = null;
     },
@@ -165,6 +169,18 @@ export async function createMarketPlay(o: MarketPlayOpts) {
     /** 엔딩: 이김 뒷부분(endWin) · 실패(endFail) · 꿈 동안 그릴 장면(marketBoot 가 읽음, null = 시장) */
     win: win!, fail: fail!,
     get view() { return view; },
+    /** 이야기 자막 동안 멈춤(상인·시계, 고양이는 멈춰 섬) — 시장 첫 화면 · 빅캣 직전 */
+    hold(on: boolean) { storyHold = on; p.setStill(on); round!.freeze(on); for (const m of npc?.list ?? []) m.h.brain.paused = on; }, // 상인은 머리만 쉼(몸·멀리 모양·화면 밖 빼기는 그대로)
+    get holding() { return storyHold; },
+    /** 시장 첫 화면 자막(거실에서 이어 와 밝아질 때 houseToMarket 이 부름 · market.html 은 ?story=1 일 때만): 자막 동안 멈춤 */
+    async story() {
+      if (!storyOn() || storyHold || ending() || round!.over) return;
+      this.hold(true);
+      await new Promise((r) => setTimeout(r, SR.market.delay * 1000));
+      await say(SR.lines.market);
+      if (storyHold) this.hold(false);
+      if (!ending() && !round!.over) round!.tip(SR.lines.marketTip.replace('3번', `${RULES.marketEnding.catchMax}번`), SR.tipSecs); // 무엇을 할지 한 줄(12-04 점검)
+    },
     /** 끝 장면을 시작(천창 아래에 섰거나 기다림이 끝남) */
     finish() { if (ending() || round!.over) return; round!.freeze(true); end.begin(); },
     update(dt: number) {

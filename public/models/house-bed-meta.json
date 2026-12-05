@@ -1,0 +1,19 @@
+{
+ "lm": {
+  "file": "/models/house-bed-lm.webp",
+  "range": 4.886,
+  "size": 2048
+ },
+ "shared": [
+  "floor",
+  "oak",
+  "linen"
+ ],
+ "window": {
+  "x": 7.3999999999999995,
+  "zmin": 2.7,
+  "zmax": 3.8,
+  "ymin": 0.95,
+  "ymax": 2.1
+ }
+}

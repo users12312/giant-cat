@@ -1,18 +1,21 @@
 // RULES.chain: 와르르 장치(연쇄 장치 5종, docs/아파트-설계.md 2장·7장 1단계). 길이 m · 빠르기 m/s · 시간 초.
-// 쓰는 곳: lab/house/catChain.ts(장치 돌리기·와르르 기록) · catChainProps.ts(거실 장치 3개 자리·물건) · catGrow.itemRule(장치 물건 점수).
+// 쓰는 곳: lab/house/catChain.ts(장치 돌리기·와르르 기록) · catChainProps.ts(거실 장치 3개 자리·물건, 식탁 그릇 모양 tableware.ts) · catGrow.itemRule(장치 물건 점수).
 export const CHAIN_RULES = {
   // 장치 물건 점수(id 끝 숫자를 뗀 이름 → 필요 크기·점수, houseMission.items 와 같은 뜻 · 표에 없으면 need 0 · pts 1)
   items: {
     rack: { need: 0, pts: 1.5 }, rplate: { need: 0, pts: 0.6 }, rcup: { need: 0, pts: 0.6 }, // 식기 건조대 · 그 안 접시·컵
-    tcup: { need: 0, pts: 0.5 }, // 식탁 컵 줄(10개)
-    cbox: { need: 0, pts: 0.8 }, cball: { need: 0, pts: 0.5 }, bottle: { need: 0, pts: 0.25 }, // 택배 상자 탑 · 고양이 공 · 생수병 줄
+    // 식탁 앞 끝 아침 그릇 11개(12-04, 합 5.0 = 예전 컵 10개 × 0.5 와 같게): 유리컵 · 국그릇 · 밥그릇 · 반찬 접시 · 숟가락 · 젓가락 · 물주전자
+    tglass: { need: 0, pts: 0.5 }, tsoup: { need: 0, pts: 0.5 }, trice: { need: 0, pts: 0.5 }, tside: { need: 0, pts: 0.4 }, tspoon: { need: 0, pts: 0.2 }, tchop: { need: 0, pts: 0.2 }, tjug: { need: 0, pts: 0.8 },
+    // 택배 상자 탑 · 고양이 공 · 2 L 생수 17병(12-04, 0.3 × 17 = 5.1 ≈ 예전 500 mL 20개 × 0.25)
+    cbox: { need: 0, pts: 0.8 }, cball: { need: 0, pts: 0.5 }, bottle: { need: 0, pts: 0.3 },
   } as Readonly<Record<string, { need: number; pts: number; eat?: number }>>,
   // 방아쇠: 장치 물건이 이 빠르기(m/s)나 도는 빠르기(rad/s)를 넘게 움직이면 시작(고양이가 살짝 스친 것은 빼려고)
   trigger: { v: 0.18, w: 1.2 },
   // 끝: 장치 물건이 다 거의 멈춘 채 still 초 지나면 끝(아무리 길어도 max 초) · 끝난 뒤 moved 개 넘게 움직였으면 '와르르' 마무리 소리
   done: { still: 0.8, max: 9, stillV: 0.12, payoff: 4, grace: 1 }, // grace = 다시 세운 뒤 이 초 동안은 저절로 시작 안 함
   // ① 줄 도미노: 앞 것이 upY 아래로 기울면 gap 초 뒤 다음 것 윗부분을 줄 방향으로 push m/s 만큼 밂(무게 × push 충격)
-  domino: { upY: 0.93, gap: 0.05, push: 0.55, at: 0.8 },
+  //  (12-04) 촘촘한 묶음(생수 wave): 맞은 것부터 wave 초 간격으로 차례로 dir 쪽으로 push × waveK 만큼 밂(붙어 서 있어 혼자서는 못 기욺)
+  domino: { upY: 0.93, gap: 0.05, push: 0.55, at: 0.8, wave: 0.07, waveK: 1.6, againT: 1.6 }, // againT = 시작 뒤 이 초에 아직 선 병은 tower.againK 배로 한 번 더
   // ② 탑: 방아쇠 뒤 맞은 칸부터 위를 stagger 초 간격으로 넘어질 쪽으로 push m/s(윗부분을 침) (한 칸 위마다 25% 더) · 맨 아래는 slide m/s 만 밀림
   // (11-27 손질) 칸마다 넘어질 쪽으로 spin rad/s 기울임(층마다 30% 더) — 통째로 미끄러지기만 하던 아래 칸도 쓰러짐
   tower: { stagger: 0.06, push: 0.9, slide: 0.35, up: 0.4, spin: 5.5,

@@ -76,6 +76,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
 
   let s: CatState = createCatState(o.start.x, o.start.z, o.start.yawDeg * Math.PI / 180, o.start.ground ?? 0);
   let growing = false; // 커지는 중(catGrow): 조작을 잠깐 멈추고 발 고정을 풂
+  let still = false; // 이야기 자막 동안 멈춰 섬(src/ui/storyLine — 시장 첫 화면·빅캣 직전): 입력만 0, 동작·카메라는 그대로
   let held: THREE.Object3D | null = null, heldPose: 'carry' | 'lap' = 'carry'; // 아빠 품에 안김(hold)
 
   // ---- 앞발 치기: 팔 끝 맞추기 + 맞는 순간 힘 ----
@@ -282,6 +283,8 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       if (!on) feet.reset();
     },
     get growing() { return growing; },
+    /** 이야기 자막 동안 멈춰 섬(입력만 0 — 걸음·카메라는 그대로) */
+    setStill(on: boolean) { still = on; },
     update(dt: number) {
       if (held) { // 안겨 가는 동안: 손 자리를 따라감(carry = 가로로 두 손에 얹혀 다리 늘어짐 · lap = 식빵)
         s.t += dt; s.restClock += dt;
@@ -293,7 +296,7 @@ export async function createCatPlayer(o: CatPlayerOpts) {
       }
       acc += dt;
       let inp = moveInput();
-      if (growing) { inp = { mx: 0, mz: 0, run: false, jump: false, paw: false, jumpHeld: false }; pendJump = pendPaw = false; } // 쑥 커지는 0.6초는 멈춰 섬
+      if (growing || still) { inp = { mx: 0, mz: 0, run: false, jump: false, paw: false, jumpHeld: false }; pendJump = pendPaw = false; } // 쑥 커지는 0.6초·이야기 자막 동안은 멈춰 섬
       if (leapT > 0) { if (s.mode !== 'air') leapT -= dt; inp = { mx: 0, mz: 0, run: false, jump: false, paw: false, jumpHeld: false }; pendJump = pendPaw = false; } // 뿌리치고 뛰어내리는 중(+착지 뒤 잠깐)
       let n = 0;
       while (acc >= STEP && n < maxSteps) {

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { HOUSE_HUMAN as H } from '../../shared/rules/house';
 import type { HumanBody } from './humanBody';
-import { blocked, type Nav, type V2 } from './humanNav';
+import { blocked, standSpot, type Nav, type V2 } from './humanNav';
 import { makeSteps, wrap, yawTo, type Mover, type Step } from './humanSteps';
 import type { IconKind } from './humanIcons';
 import { routineTask, SPOTS } from './humanRoutine';
@@ -286,8 +286,7 @@ export function createBrain(body: HumanBody, nav: Nav, world: HumanWorld, icon: 
     const pos = p.pos.clone();
     const reach = H.clip.harvestReach;
     const dir = yawTo(v2(pos), v2(m.pos));
-    let stand = { x: pos.x + Math.sin(dir) * reach, z: pos.z + Math.cos(dir) * reach };
-    if (!nav.free(stand)) stand = v2(pos);
+    const stand = standSpot(nav, v2(pos), dir, reach, cfg.solids) ?? v2(pos); // 숙인 몸이 의자·책상에 안 닿는 쪽
     let picked = false;
     const carry = !!(world.carryProp && p.home);
     steps.push(

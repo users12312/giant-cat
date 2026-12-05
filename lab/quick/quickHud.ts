@@ -1,7 +1,6 @@
 // 빠른 판 화면 글자(판 도중): 위 가운데 생선 동전 수 + 남은 시간 · 무대 이름 · 연쇄 ×2·×3 · 물건 자리에서 튀어나오는 +N 동전 · 잡힘 -5초 · 첫 판 한 줄 안내.
 // 글꼴 주아 하나(@fontsource, 크림·주황·갈색). 이야기 판 글자(말썽 게이지·할 일 카드)는 body.quick 일 때 숨김(아래 CSS).
-import '@fontsource/jua/korean-400.css';
-import '@fontsource/jua/latin-400.css';
+import '../../src/ui/juaFont'; // 주아(게임 글자만 담은 작은 파일 먼저, src/ui/juaFont.ts)
 import * as THREE from 'three';
 
 export const FONT = `'Jua','Malgun Gothic','Apple SD Gothic Neo',sans-serif`;

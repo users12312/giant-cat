@@ -4,6 +4,7 @@
 // 끝나면 결과 카드(크기·말썽·가장 큰 것·걸린 시간·깨진 물건·아빠 한숨·잡힘) + [한 판 더]. 숫자 shared/rules/houseMission.ts round·grow
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
+import { STORY_RULES } from '../../shared/rules/story';
 import type { CatPlayer } from '../catmove/catPlayer';
 import { itemRule, type Grow } from './catGrow';
 import { stamp } from '../../src/ui/stamps';
@@ -44,7 +45,7 @@ const CSS = `
 .hr-card{position:fixed;left:0;right:0;bottom:0;display:none;justify-content:center;padding:0 16px 18px;z-index:40;pointer-events:none}
 .hr-card.on{display:flex;animation:hrUp .35s ease-out}
 @keyframes hrUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
-.hr-card>div{pointer-events:auto;background:#fff8ee;border-radius:22px;padding:16px 22px;text-align:center;font:600 14px/1.5 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 8px 30px rgba(40,20,10,.3);min-width:240px;max-width:360px}
+.hr-card>div{pointer-events:auto;background:#fff8ee;border-radius:22px;padding:16px 22px;text-align:center;word-break:keep-all;font:600 14px/1.5 system-ui,"Malgun Gothic",sans-serif;color:#3b322b;box-shadow:0 8px 30px rgba(40,20,10,.3);min-width:240px;max-width:360px}
 @media (min-width:900px) and (orientation:landscape){.hr-card{left:auto;right:28px;top:0;bottom:0;align-items:center;padding:0}.hr-card>div{padding:20px 24px;font-size:15px}}
 .hr-card h2{margin:0 0 4px;font-size:22px}
 .hr-card table{margin:8px auto 0;border-collapse:collapse}
@@ -130,7 +131,7 @@ export function createRound(h: RoundHooks) {
     const sec = Math.round(t);
     const rows: [string, string][] = [['크기', G.name()], ['말썽', `${Math.round(G.total * 100)}%`], ['가장 큰 것', biggest.label || '없음'], ['최고 연쇄', `${best}`], ['걸린 시간', `${Math.floor(sec / 60)}분 ${sec % 60}초`], ['깨진 물건', `${broken}개`], ['아빠 한숨', `${sighs}번`], ['잡힘', `${caughtN}번`]];
     (card.querySelector('h2') as HTMLElement).textContent = kind === 'lose' ? '오늘 하루 끝' : quiet ? '집을 빠져나갔어요!' : '아빠가 항복했어요!';
-    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? '저녁이에요. 아빠 품에서 TV를 봤어요.' : quiet ? '아빠가 쓰레기 버리러 문을 연 틈에 쏙! 처음 보는 골목이에요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
+    (card.querySelector('.sub') as HTMLElement).textContent = kind === 'lose' ? `저녁이에요. 아빠 품에서 TV를 봤어요. ${STORY_RULES.lines.houseLose}` : quiet ? '아빠가 쓰레기 버리러 문을 연 틈에 쏙! 처음 보는 골목이에요.' : '집이 엉망이 됐어요. 아빠는 소파에 누워 버렸어요.';
     (card.querySelector('table') as HTMLElement).innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
     if (quiet) { if (showCard) setTimeout(() => { card.classList.add('on'); h.player.sfx.done(); }, 400); return; } // card false = 카드 없이(시장으로 이어짐)
     h.cinema?.(kind);

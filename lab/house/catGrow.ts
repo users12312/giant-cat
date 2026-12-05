@@ -29,7 +29,7 @@ body.clean .hg-say{display:none}
 export function itemRule(id: string) {
   const T = RULES.houseMission.items;
   const base = id.replace(/\d+$/, '');
-  return T[id] ?? T['shelf:' + base] ?? RULES.chain.items[base] ?? RULES.rooms.items[base] ?? RULES.study.items[base] ?? { need: 0, pts: 1 }; // 와르르 장치 물건(rules/chain.ts) · 아이방·복도(rules/rooms.ts) · 서재(rules/study.ts)
+  return T[id] ?? T['shelf:' + base] ?? RULES.chain.items[base] ?? RULES.rooms.items[base] ?? RULES.study.items[base] ?? RULES.bed.items[base] ?? { need: 0, pts: 1 }; // 와르르 장치 물건(rules/chain.ts) · 아이방·복도(rules/rooms.ts) · 서재(rules/study.ts) · 안방(rules/bed.ts)
 }
 
 /** 배율 k 의 몸이 (x,z,yaw) 높이 g 에 들어가나(같은 면 · 머리 위 공간·천장 · 그 높이 가구에 안 박힘). 부르는 동안만 배율을 잠깐 바꿔 봄 */
@@ -141,6 +141,9 @@ export function createGrow(o: { player: CatPlayer; physics: HousePhysics; world:
     get ratio() { return stage >= ST.length - 1 && !o.topFill ? 1 : Math.min(1, fill / full()); },
     /** 말썽 게이지 전체 비율 0~1(구간을 이어 붙임 — 화면 막대) */
     get total() { return totalOf(); },
+    /** 게이지 전체 점수(구간 길이 합) · 지금 찬 점수 — '다음 목표' 줄(goalHud)의 '말썽 N점 더' */
+    get allPts() { return GR.full.slice(0, o.topFill ? ST.length : ST.length - 1).reduce((a, b) => a + b, 0); },
+    get pts() { return totalOf() * this.allPts; },
     /** 막대 위 구간 경계(0~1, 자라는 자리) */
     marks() {
       const n = o.topFill ? ST.length : ST.length - 1, all = GR.full.slice(0, n).reduce((a, b) => a + b, 0), out: number[] = [];

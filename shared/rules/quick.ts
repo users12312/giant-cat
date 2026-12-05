@@ -9,7 +9,7 @@ export const QUICK_RULES = {
   //  연쇄(window 초 안에 이어짐) 개수가 chain[i] 이상이면 ×(i+2) — ×2·×3 글씨 · 빅캣 조각 하나 = big
   coin: { mul: 1.5, min: 1, eat: 0.6, window: 1.6, chain: [3, 6] as readonly number[], big: 1 },
   // 무대 열쇠(몸 크기 단계): kids 단계부터 아이방에서 시작(거실 무대 안, 11-27 방 늘리기) · study 단계부터 서재(11-28) · 이 단계부터 시장에서 시작 · 빅캣으로 시장 60초
-  stage: { kids: 2, study: 3, market: 5, bigcat: 8 },
+  stage: { kids: 2, study: 3, bed: 4, market: 5, bigcat: 8 }, // 11-28 bed 단계부터 안방에서 시작
   maxLv: 20,
   // 강화 값: 도전 = round(base × grow^지금 단계) · 안전 = 도전 × safeMul(성공 100%)
   cost: { base: 12, grow: 1.3, safeMul: 2 },
@@ -32,6 +32,8 @@ export const QUICK_RULES = {
   kidsStart: { x: -0.75, z: -3.0, yaw: -112 },
   // 서재 시작 자리: 러그 위에서 책장(남쪽 벽, 0 = +z)을 봄 — 왼쪽엔 책상·서류 상자(lab/house/studyWorld.ts)
   studyStart: { x: 0.75, z: -4.75, yaw: 0 },
+  // 안방 시작 자리: 문 안쪽에서 동쪽 창 아래 화분 계단을 봄 — 오른쪽엔 침대 머리맡 쿠션(lab/house/bedWorld.ts)
+  bedStart: { x: 6.1, z: 3.25, yaw: 90 },
   // 시장 시작 자리(three x·z · 방향 도, 0 = 남쪽 · 발 높이 y): 입구 안 왼쪽 과일 좌판 위, 귤 줄을 바로 앞에 두고
   marketStart: { x: 9.6, z: -5.05, yaw: 0, y: 0.85 },
   bigSecs: 58.5, // 빅캣 판: 날뛰는 시간(커지는 1.5초 포함 판 60초에 맞춤 — rules/bigCat.ts secs 를 빠른 판 동안만 이 값으로)

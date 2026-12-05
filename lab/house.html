@@ -31,7 +31,16 @@
   </style>
 </head>
 <body>
-  <div id="load"><h1>아기 고양이 되기</h1><div class="ld-bar"><i></i></div><div class="ld-pct">0%</div><p class="ld-help"></p></div>
+  <div id="load"><h1>빅캣</h1><div class="ld-bar"><i></i></div><div class="ld-pct">0%</div><p class="ld-help"></p></div>
+  <script>
+    // 첫 화면 큰 파일을 JS 를 읽는 동안 미리 받기 시작(12-04 최적화 — 받는 것은 같고 기다림만 줄어듦). 고양이 모델은 houseActors.catUrl 과 같은 규칙
+    (function () {
+      var q = new URLSearchParams(location.search), cq = q.get('catq') || (matchMedia('(pointer: coarse)').matches ? 'lite' : 'full');
+      var add = function (href, as) { var l = document.createElement('link'); l.rel = 'preload'; l.as = as; l.href = href; l.crossOrigin = 'anonymous'; document.head.appendChild(l); };
+      add('/models/house-meta.json', 'fetch'); add('/models/house-room.glb', 'fetch'); add('/models/house-lm.webp', 'image');
+      if (q.get('cat') !== '0') add(cq === 'lite' ? '/models/cat-adult-lod1.glb' : '/models/cat-adult.glb', 'fetch');
+    })();
+  </script>
   <script>document.querySelector('.ld-help').textContent = matchMedia('(pointer: coarse)').matches ? '왼쪽 조이스틱으로 걷고, 오른쪽 점프·앞발 단추를 눌러요' : 'WASD 로 걷고, 스페이스로 점프, 클릭(F)으로 앞발';</script>
   <canvas id="c"></canvas>
   <div id="info"></div>

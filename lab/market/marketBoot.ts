@@ -6,6 +6,7 @@ import { loadMarket, type MarketMeta } from './marketWorld';
 import { loadMarketProps } from './marketProps';
 import { captureProbe } from '../house/houseLight';
 import { createMarketPlay } from './marketPlay';
+import { afterRender } from './marketSnap';
 import type { HouseCarry } from './marketHud';
 import { HR } from '../../shared/houseScale';
 import { createBigcat } from './bigcat';
@@ -78,6 +79,7 @@ export async function bootMarket(o: BootOpts) {
     api.update(dt);
     big.update(dt); // 빅캣: 부서짐·먼지·흔들림(카메라를 조작 뒤에 흔듦)
     renderer.render(api.view ?? scene, camera); // 이김 엔딩 꿈(거실) 동안은 그 장면(lab/market/endWin.ts)
+    afterRender(canvas); // 결과 카드 [사진 저장]이 기다리면 이 화면을 복사(marketSnap)
     big.measure(renderer.info); // 시험 손잡이 __bigcat.perf(): 빅캣·엔딩 단계별 삼각형·그리기
     if (++frames === 30) report(renderer, o.info, q, t0, { 시장: market.group, 진열: props.group, 고양이: api.player.cat.root });
     if (q.get('stats') === '1' && frames % 15 === 0) {
