@@ -67,7 +67,7 @@ async function runLoad() {
   await page.waitForSelector('.qt.on .qt-start', { timeout: 180000 });
   const tTitle = (Date.now() - t0) / 1000;
   const n0 = net.mark(), titleFiles = net.done.slice(0, n0);
-  const fontAtTitle = await page.evaluate(() => document.fonts.check('40px Jua', '나랑놀아')); // 시작 화면이 뜬 순간 제목 글꼴이 이미 왔나(늦으면 글꼴이 바뀌어 보임)
+  const fontAtTitle = await page.evaluate(() => document.fonts.check('40px Jua', '빅캣')); // 시작 화면이 뜬 순간 제목 글꼴이 이미 왔나(늦으면 글꼴이 바뀌어 보임)
   if (PT) await profDump(cdp);
   await wait(3000); // 시작 화면에 머무는 동안 뒤에서 받는 것(놀이 코드 미리 받기)
   const n1 = net.mark(), idleFiles = net.done.slice(n0, n1);

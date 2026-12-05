@@ -6,7 +6,7 @@ export const RECORDS_RULES = {
   best: { key: 'bigcat-best-v1', maxChars: 16, order: ['S', 'A', 'B', 'C'] as readonly string[] },
   /** 사진 저장 PNG: 가로 · 세로 px · 위쪽 게임 화면이 차지하는 세로 몫 · 파일 이름 · 공유 글 · 주소 글자
    *  fontMs = 글꼴 기다림 상한 · makeMs = 화면 잡기~PNG 만들기 상한(넘으면 '다시 눌러 주세요') · shareMs = 공유 창이 답을 안 줘도 단추를 다시 살리는 시간(12-04: 단추가 '만드는 중…'에 영영 멈추지 않게) */
-  photo: { w: 1080, h: 1350, frameFrac: 0.52, file: 'narang-nolla.png', url: 'lasttrain.kr/play', shareText: '나랑 놀아 — 아기 고양이가 아파트와 시장을 어지럽히는 3D 게임',
+  photo: { w: 1080, h: 1350, frameFrac: 0.52, file: 'bigcat.png', url: 'lasttrain.kr/play', shareText: '빅캣 — 아기 고양이가 아파트와 시장을 어지럽히는 3D 게임',
     fontMs: 2500, makeMs: 8000, shareMs: 20000 },
   /** 사진 등급 동그라미 색(S 금 · A 주황 · B 초록 · C 갈색) · 테두리·그림자 갈색 */
   gradeColor: { S: '#f2b430', A: '#f08a3c', B: '#6fae5a', C: '#a7805a' } as Record<string, string>,

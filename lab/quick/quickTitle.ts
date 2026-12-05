@@ -1,4 +1,4 @@
-// 시작 화면(두 놀이 공통, 사이트 입구 /play/): 거실 장면 그대로 배경(소파에서 조는 고양이 둘레를 카메라가 천천히 돎) + '나랑놀아' 큰 글자 + [시작] 한 개(이야기 판. 빠른 판은 ?quick=1 로만) + 남은 기록 칩(도장·최고 등급).
+// 시작 화면(두 놀이 공통, 사이트 입구 /play/): 거실 장면 그대로 배경(소파에서 조는 고양이 둘레를 카메라가 천천히 돎) + '빅캣' 큰 글자 + [시작] 한 개(이야기 판. 빠른 판은 ?quick=1 로만) + 남은 기록 칩(도장·최고 등급).
 // 크림·주황·갈색, 글꼴 주아 하나. 폰 세로 = 글자 위 · 단추 아래 · 고양이 가운데 / PC = 왼쪽에 글자·단추, 오른쪽에 고양이(setViewOffset 으로 그림만 옮김).
 import * as THREE from 'three';
 import { RULES } from '../../shared/rules';
@@ -14,7 +14,7 @@ const CSS = `
   background:linear-gradient(180deg,rgba(255,244,222,.55) 0%,rgba(255,244,222,0) 34%,rgba(255,244,222,0) 58%,rgba(251,236,210,.9) 100%)}
 .qt.on{opacity:1}
 .qt-in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(9vh + env(safe-area-inset-top)) 22px calc(5vh + env(safe-area-inset-bottom))}
-.qt-logo{margin:0;font-weight:400;font-size:clamp(64px,23vw,150px);line-height:1;color:#fff4de;-webkit-text-stroke:clamp(7px,2.1vw,12px) #5a3417;paint-order:stroke fill;letter-spacing:-.01em;white-space:nowrap;
+.qt-logo{margin:0;font-weight:400;font-size:clamp(84px,27vw,168px);line-height:1;color:#fff4de;-webkit-text-stroke:clamp(8px,2.4vw,13px) #5a3417;paint-order:stroke fill;letter-spacing:.02em;
   text-shadow:0 clamp(6px,1.6vw,10px) 0 #f08a3c,0 clamp(10px,2.6vw,16px) 18px rgba(90,52,23,.35);animation:qt-bob 3.2s ease-in-out infinite}
 @keyframes qt-bob{50%{transform:translateY(-6px) rotate(-1deg)}}
 .qt-sub{margin:14px 0 0;font-size:clamp(17px,4.6vw,22px);color:#5a3417;background:rgba(255,248,236,.85);padding:5px 16px;border-radius:999px;box-shadow:0 2px 10px rgba(60,40,20,.12)}
@@ -35,7 +35,7 @@ const CSS = `
 @media (min-aspect-ratio:1/1){
   .qt{background:linear-gradient(90deg,rgba(255,244,222,.92) 0%,rgba(255,244,222,.6) 30%,rgba(255,244,222,0) 52%)}
   .qt-in{align-items:flex-start;justify-content:center;gap:5vh;padding:0 0 0 clamp(40px,7vw,130px)}
-  .qt-logo{font-size:clamp(100px,9vw,160px)}
+  .qt-logo{font-size:clamp(110px,11vw,190px)}
   .qt-head{display:flex;flex-direction:column;align-items:flex-start}
 }
 `;
@@ -46,7 +46,7 @@ export function showTitle(o: { camera: THREE.PerspectiveCamera; canvas: HTMLCanv
   const w = document.createElement('div'); w.className = 'qt';
   const best = bestGrade();
   const chips = `<button class="qt-stamps">도장 <b>${stampCount()}/${STAMPS.length}</b></button>${best ? `<span class="qt-chip">최고 등급 <b>${best}</b></span>` : ''}`; // 등급은 한 판을 끝낸 뒤에만
-  w.innerHTML = `<div class="qt-in"><div class="qt-head"><h1 class="qt-logo">나랑놀아</h1><p class="qt-sub">어지럽히고 · 숨고 · 커지자</p></div>
+  w.innerHTML = `<div class="qt-in"><div class="qt-head"><h1 class="qt-logo">빅캣</h1><p class="qt-sub">어지럽히고 · 숨고 · 커지자</p></div>
   <div class="qt-btns"><button class="qt-start">시작<small>거실에서 시장까지</small></button><div class="qt-chips">${chips}</div></div></div>`;
   document.body.appendChild(w);
   const ld = document.getElementById('load');

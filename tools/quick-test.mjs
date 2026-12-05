@@ -68,8 +68,8 @@ for (const kind of which === 'all' ? ['pc', 'phone'] : [which]) {
   // ---- 1) 시작 화면 ----
   await page.waitForSelector('.qt.on', { timeout: 120000 });
   await page.waitForTimeout(2500);
-  const title = await page.evaluate(() => ({ logo: document.querySelector('.qt-logo')?.textContent, btns: [...document.querySelectorAll('.qt-btns button')].map((b) => b.textContent), sub: document.querySelector('.qt-sub')?.textContent, font: getComputedStyle(document.querySelector('.qt-logo')).fontFamily, jua: document.fonts.check('40px Jua', '나랑놀아') }));
-  check(`${kind} 시작 화면: '나랑놀아' · [시작] 하나 + 도장 칩 · 빠른 판 단추 없음 · 주아 글꼴`, title.logo === '나랑놀아' && /^시작/.test(title.btns[0]) && /도장 0\/30/.test(title.btns[1]) && title.btns.length === 2 && /숨고/.test(title.sub) && title.jua, title);
+  const title = await page.evaluate(() => ({ logo: document.querySelector('.qt-logo')?.textContent, btns: [...document.querySelectorAll('.qt-btns button')].map((b) => b.textContent), sub: document.querySelector('.qt-sub')?.textContent, font: getComputedStyle(document.querySelector('.qt-logo')).fontFamily, jua: document.fonts.check('40px Jua', '빅캣') }));
+  check(`${kind} 시작 화면: '빅캣' · [시작] 하나 + 도장 칩 · 빠른 판 단추 없음 · 주아 글꼴`, title.logo === '빅캣' && /^시작/.test(title.btns[0]) && /도장 0\/30/.test(title.btns[1]) && title.btns.length === 2 && /숨고/.test(title.sub) && title.jua, title);
   await shot('title');
   // ---- 2) ?quick=1 → 거실 첫 판(망가진 저장은 처음부터) ----
   // 빠른 판은 숨김 — 주소 ?quick=1 로만(저장은 그대로 남아 있음)

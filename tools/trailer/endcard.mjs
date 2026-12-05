@@ -10,7 +10,7 @@ for (const [kind, K] of Object.entries(KINDS)) {
   if (kind === 'tall') await page.evaluate(() => { const s = document.body.style; s.setProperty('--fs', '118px'); s.setProperty('--us', '30px'); s.setProperty('--ss', '22px'); });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
-  const ok = await page.evaluate(() => document.fonts.check("150px Jua", '나랑놀아'));
+  const ok = await page.evaluate(() => document.fonts.check("150px Jua", '빅캣'));
   await page.screenshot({ path: `${OUT}/endcard-${kind}.png`, omitBackground: true });
   console.log(kind, '주아 글꼴', ok);
   await page.close();

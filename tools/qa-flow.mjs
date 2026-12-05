@@ -83,7 +83,7 @@ async function first(kind) {
   await wait(250);
   const ldTitle = await page.evaluate(() => document.querySelector('#load h1')?.textContent);
   await shot('loading');
-  check(`${kind} 로딩 화면 이름 = 나랑 놀아`, /나랑 ?놀아/.test(ldTitle ?? ''), ldTitle);
+  check(`${kind} 로딩 화면 이름 = 빅캣`, /빅캣/.test(ldTitle ?? ''), ldTitle);
   await page.waitForSelector('.qt.on .qt-start', { timeout: 120000 });
   await wait(1200);
   const tTitle = await page.evaluate(() => ({ title: document.title, logo: document.querySelector('.qt-logo')?.textContent, chips: document.querySelector('.qt-chips')?.textContent, ls: Object.keys(localStorage) }));

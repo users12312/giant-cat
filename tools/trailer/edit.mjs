@@ -1,13 +1,13 @@
 // 트레일러 편집(tools/trailer/README.md): shoot.mjs 가 찍은 장면 영상을 표시 시각(marks)에 맞춰 잘라 이어 붙이고(짧은 겹침),
 //  끝 카드(흐린 꿈 장면 + endcard.mjs 글자판) · 게임 효과음(public/sounds/sx, CC0)으로 만든 소리를 얹어 H.264 mp4 로 냄.
-// 사용: node tools/trailer/edit.mjs <wide|tall>  → trailer/narang-nolla-30s-1080p.mp4 | trailer/narang-nolla-30s-vertical.mp4
+// 사용: node tools/trailer/edit.mjs <wide|tall>  → trailer/bigcat-30s-1080p.mp4 | trailer/bigcat-30s-vertical.mp4
 import { readFileSync, mkdirSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { FF, OUT, KINDS } from './lib.mjs';
 
 const kind = process.argv[2] || 'wide';
 const K = KINDS[kind], W = Math.round(K.w * K.dpr), Hh = Math.round(K.h * K.dpr);
-const FINAL = kind === 'wide' ? 'trailer/narang-nolla-30s-1080p.mp4' : 'trailer/narang-nolla-30s-vertical.mp4';
+const FINAL = kind === 'wide' ? 'trailer/bigcat-30s-1080p.mp4' : 'trailer/bigcat-30s-vertical.mp4';
 const SX = 'public/sounds/sx/';
 const FADE = 0.2, CUT = 1 / 30 + 0.001;
 const marks = (c) => JSON.parse(readFileSync(`${OUT}/${kind}-${c}.json`, 'utf8')).marks;
